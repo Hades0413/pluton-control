@@ -3,10 +3,11 @@
 use std::fmt::Write;
 
 use pluton_contract::{
-    AccessStateDto, AccountDto, AlertCountsDto, AvailabilityDto, CiReportDto, CiStatusDto,
-    ConclusionDto, ConnectedAccountDto, InboxItemDto, LabelDto, OwnerTypeDto, RepoRefDto,
-    RepoReportDto, ReposReportDto, ResourceDto, RunStatusDto, SeverityDto, TodayReportDto,
-    TokenIssueDto, VisibilityDto,
+    AccessStateDto, AccountDto, AlertCountsDto, AvailabilityDto, CiReportDto, CiRunDto,
+    CiStatusDto, ConclusionDto, ConnectedAccountDto, DeploymentStateDto, InboxItemDto, JobDto,
+    LabelDto, OwnerTypeDto, RepoDeploymentsDto, RepoRefDto, RepoReportDto, ReposReportDto,
+    ResourceDto, RunStatusDto, RunnerOriginDto, SeverityDto, TodayReportDto, TokenIssueDto,
+    VisibilityDto,
 };
 
 use crate::text::{age, clean, span};
@@ -267,24 +268,107 @@ pub(crate) fn ci(report: &CiReportDto) -> String {
         }
         writeln!(
             out,
-            "{:<9} {} · {} ({}) · {} de {} · {time}\n  {}",
+            "{:<9} {} · {} ({}) {} · {} de {} · {time}\n  {}",
             run_status(run.status),
             name(&entry.repo),
             clean(&run.workflow),
             clean(&run.branch),
+            clean(&run.sha).chars().take(7).collect::<String>(),
             clean(&run.event),
             clean(&run.actor),
             clean(&run.url),
         )
         .ok();
+        job_lines(&mut out, entry, now);
     }
     if report.runs.is_empty() {
         out.push_str("No hay ejecuciones en la caché.\n");
     }
+    deployment_lines(&mut out, &report.deployments, now);
     if !data.complete {
         out.push_str("Faltan datos o alguna fuente falló.\n");
     }
     out
+}
+
+/// Dónde corre y por qué paso va cada trabajo sin terminar.
+fn job_lines(out: &mut String, entry: &CiRunDto, now: i64) {
+    let unfinished = |job: &&JobDto| !matches!(job.status, RunStatusDto::Completed { .. });
+    for job in entry.jobs.iter().filter(unfinished) {
+        let origin = match job.origin {
+            RunnerOriginDto::GitHubHosted => "en GitHub",
+            RunnerOriginDto::SelfHosted => "en ejecutor propio",
+        };
+        let runner = job
+            .runner
+            .as_deref()
+            .map_or_else(String::new, |runner| format!(" ({})", clean(runner)));
+        let current = job
+            .steps
+            .iter()
+            .find(|step| Some(step.number) == job.current_step);
+        let step = match current {
+            Some(step) => format!(
+                "paso {}/{}: {}",
+                step.number,
+                job.steps.len(),
+                clean(&step.name)
+            ),
+            None => run_status(job.status).to_owned(),
+        };
+        writeln!(
+            out,
+            "    {} {origin}{runner} · {step} · leído {}",
+            clean(&job.name),
+            age(now, entry.jobs_updated_at),
+        )
+        .ok();
+    }
+}
+
+fn deployment_state(state: DeploymentStateDto) -> &'static str {
+    match state {
+        DeploymentStateDto::Pending => "pendiente",
+        DeploymentStateDto::Queued => "en cola",
+        DeploymentStateDto::InProgress => "en marcha",
+        DeploymentStateDto::Success => "correcto",
+        DeploymentStateDto::Failure => "fallido",
+        DeploymentStateDto::Error => "con error",
+        DeploymentStateDto::Inactive => "inactivo",
+    }
+}
+
+/// Lo que no se sabe se dice; un repositorio sin despliegues no ocupa línea.
+fn deployment_lines(out: &mut String, repos: &[RepoDeploymentsDto], now: i64) {
+    out.push_str("Despliegues\n");
+    let before = out.len();
+    for entry in repos {
+        let repo = name(&entry.repo);
+        let unknown = match &entry.environments {
+            AvailabilityDto::Known(environments) => {
+                for deployment in environments {
+                    writeln!(
+                        out,
+                        "  {repo} · {}: {} {} · {} · dato de {}",
+                        clean(&deployment.environment),
+                        clean(&deployment.version),
+                        deployment_state(deployment.state),
+                        age(now, Some(deployment.created_at)),
+                        age(now, entry.updated_at),
+                    )
+                    .ok();
+                }
+                continue;
+            }
+            AvailabilityDto::NoPermission => "sin permiso",
+            AvailabilityDto::Unavailable => "no disponible",
+            AvailabilityDto::NotSynced => "sin consultar",
+        };
+        writeln!(out, "  {repo}: {unknown}").ok();
+    }
+    if out.len() == before {
+        out.push_str("  Sin despliegues.\n");
+    }
 }
 
 pub(crate) fn resource(resource: ResourceDto) -> &'static str {

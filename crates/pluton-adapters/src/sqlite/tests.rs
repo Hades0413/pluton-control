@@ -256,6 +256,12 @@ async fn gives_back_exactly_what_was_saved_and_keeps_it_after_reopening() {
         [run(100, 1, RunStatus::InProgress)]
     );
     assert_eq!(store.deployments(&ctx).await.unwrap(), [deployment(1)]);
+    // Las de un solo repositorio, sin traer las demás.
+    assert_eq!(
+        store.repo_runs(&ctx, RepoId(1)).await.unwrap(),
+        [run(100, 1, RunStatus::InProgress)]
+    );
+    assert_eq!(store.repo_runs(&ctx, RepoId(2)).await.unwrap(), []);
     let jobs = store.jobs(&ctx, RunId(100)).await.unwrap();
     assert_eq!(jobs.jobs, [job(1000, 100)]);
     assert_eq!(jobs.updated_at, Some(AT));

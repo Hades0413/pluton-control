@@ -4,6 +4,7 @@ mod accounts;
 mod ci;
 mod fakes;
 mod inbox;
+mod live;
 mod schedule;
 mod sync;
 

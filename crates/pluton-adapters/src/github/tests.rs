@@ -1367,7 +1367,10 @@ async fn a_step_log_is_downloaded_without_the_token() {
         .await
         .unwrap();
 
-    assert_eq!(log, "line 1\nline 2\n");
+    assert_eq!(
+        (log.text.as_str(), log.truncated),
+        ("line 1\nline 2\n", false)
+    );
     assert!(
         requests(&server).await[0]
             .headers
@@ -1386,6 +1389,7 @@ async fn a_step_log_that_cannot_be_delivered() {
     let storage = MockServer::start().await;
     let client = GitHubClient::with(Config {
         max_log: 8,
+        max_log_download: 8,
         ..config(&server)
     })
     .unwrap();
@@ -1418,6 +1422,8 @@ async fn a_step_log_that_cannot_be_delivered() {
             SERVER,
         ),
         (ResponseTemplate::new(302), None, INVALID),
+        // Caducado.
+        (refused(410, "Gone"), None, FetchError::Unavailable),
     ] {
         server.reset().await;
         storage.reset().await;
@@ -1434,7 +1440,187 @@ async fn a_step_log_that_cannot_be_delivered() {
     server.reset().await;
     serve(&server, &log_route(), text(200, "direct")).await;
     let direct = client.step_log(&repo(), JobId(9), 2, &token()).await;
-    assert_eq!(direct.unwrap(), "direct");
+    assert_eq!(direct.unwrap().text, "direct");
+}
+
+#[tokio::test]
+async fn a_long_log_keeps_its_end_from_a_whole_line_and_says_so() {
+    let server = MockServer::start().await;
+    let client = GitHubClient::with(Config {
+        max_log: 12,
+        ..config(&server)
+    })
+    .unwrap();
+    let job_route = format!("{BASE}/actions/jobs/9/logs");
+    for (body, kept) in [
+        ("first line\nsecond\nlast\n", "second\nlast\n"),
+        // Sin un salto de línea aprovechable no se corta un carácter por la mitad.
+        ("ááááááá!", "ááááá!"),
+        ("0123456789abcdef\n", "56789abcdef\n"),
+    ] {
+        server.reset().await;
+        serve(
+            &server,
+            &job_route,
+            ResponseTemplate::new(200).set_body_string(body),
+        )
+        .await;
+
+        let log = client.job_log(&repo(), JobId(9), &token()).await.unwrap();
+
+        assert_eq!((log.text.as_str(), log.truncated), (kept, true), "{body}");
+    }
+}
+
+/// Sin `Content-Length` no se sabe el tamaño de antemano: se corta mientras se descarga.
+#[tokio::test]
+async fn a_log_of_unknown_length_stops_at_the_download_limit() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let serving = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut request = [0_u8; 4096];
+        assert!(std::io::Read::read(&mut stream, &mut request).unwrap() > 0);
+        stream
+            .write_all(
+                b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\n\
+                  10\r\n0123456789abcdef\r\n0\r\n\r\n",
+            )
+            .unwrap();
+    });
+    let client = GitHubClient::with(Config {
+        base: Box::leak(format!("http://{address}").into_boxed_str()),
+        insecure: true,
+        max_log: 8,
+        max_log_download: 8,
+        ..Config::default()
+    })
+    .unwrap();
+
+    let result = client.job_log(&repo(), JobId(9), &token()).await;
+
+    assert_eq!(result.unwrap_err(), FetchError::Unavailable);
+    serving.join().unwrap();
+}
+
+/// Una página de ejecuciones terminadas, o en marcha si `status` lo dice.
+fn runs_page(ids: &[u64], branch: &str, status: &str) -> Value {
+    let runs: Vec<Value> = ids
+        .iter()
+        .map(|id| {
+            json!({
+                "id": id, "name": "build", "head_branch": branch, "head_sha": "abc", "event": "push",
+                "status": status, "conclusion": (status == "completed").then_some("failure"),
+                "html_url": "https://github.com/example-org/example.project/actions/runs/1"
+            })
+        })
+        .collect();
+    json!({ "workflow_runs": runs })
+}
+
+/// La lista reciente (con más páginas) y la de la rama principal, ambas con `ETag`.
+async fn serve_runs(server: &MockServer, recent: (&str, &[u64]), branch: (&[u64], &str)) {
+    server.reset().await;
+    let route = format!("{BASE}/actions/runs");
+    let next = format!("<{}{route}?page=2>; rel=\"next\"", server.uri());
+    let (etag, ids) = recent;
+    let answer = |etag: String, body: Value, link: Option<String>| {
+        move |request: &Request| {
+            if request
+                .headers
+                .get("if-none-match")
+                .is_some_and(|sent| sent.as_bytes() == etag.as_bytes())
+            {
+                return ResponseTemplate::new(304);
+            }
+            let response = ok(&body).insert_header("etag", etag.as_str());
+            match &link {
+                Some(link) => response.insert_header("link", link.as_str()),
+                None => response,
+            }
+        }
+    };
+    Mock::given(method("GET"))
+        .and(path(route.clone()))
+        .and(query_param("branch", "main"))
+        .respond_with(answer(
+            format!("\"{:?}{}\"", branch.0, branch.1),
+            runs_page(branch.0, "main", branch.1),
+            None,
+        ))
+        .with_priority(1)
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(route))
+        .respond_with(answer(
+            format!("\"{etag}\""),
+            runs_page(ids, "feature/sample", "completed"),
+            Some(next),
+        ))
+        .mount(server)
+        .await;
+}
+
+fn branch_requests(all: &[Request]) -> usize {
+    all.iter()
+        .filter(|request| request.url.query_pairs().any(|(name, _)| name == "branch"))
+        .count()
+}
+
+async fn run_ids(client: &GitHubClient) -> Vec<u64> {
+    let runs = client.runs(&repo(), &token()).await.unwrap();
+    runs.iter().map(|run| run.id.0).collect()
+}
+
+#[tokio::test]
+async fn the_main_branch_is_read_apart_when_the_recent_runs_do_not_fit() {
+    let server = MockServer::start().await;
+    let client = client(&server);
+    serve_runs(&server, ("a", &[9, 8]), (&[8, 1], "completed")).await;
+
+    // La ejecución 1, rota en la rama principal, no está entre las recientes. Sin repetir la 8.
+    assert_eq!(run_ids(&client).await, [9, 8, 1]);
+    assert_eq!(branch_requests(&requests(&server).await), 1);
+    // Sin cambios no se vuelve a pedir: solo la revalidación de las recientes.
+    assert_eq!(run_ids(&client).await, [9, 8, 1]);
+    assert_eq!(requests(&server).await.len(), 3);
+
+    // Pasado el plazo se pregunta, aunque las recientes no cambien.
+    later(Duration::from_mins(16)).await;
+    run_ids(&client).await;
+    assert_eq!(branch_requests(&requests(&server).await), 2);
+
+    // Y en cuanto cambian las recientes.
+    serve_runs(&server, ("b", &[10, 9]), (&[10, 1], "completed")).await;
+    assert_eq!(run_ids(&client).await, [10, 9, 1]);
+    assert_eq!(branch_requests(&requests(&server).await), 1);
+}
+
+#[tokio::test]
+async fn an_unfinished_run_of_the_main_branch_is_always_asked_again() {
+    let server = MockServer::start().await;
+    let client = client(&server);
+    serve_runs(&server, ("a", &[9]), (&[1], "in_progress")).await;
+
+    run_ids(&client).await;
+    run_ids(&client).await;
+
+    assert_eq!(branch_requests(&requests(&server).await), 2);
+}
+
+#[tokio::test]
+async fn runs_that_fit_in_one_page_need_no_second_request() {
+    let server = MockServer::start().await;
+    serve(
+        &server,
+        &format!("{BASE}/actions/runs"),
+        ok(&runs_page(&[1], "feature/sample", "completed")),
+    )
+    .await;
+
+    assert_eq!(run_ids(&client(&server)).await, [1]);
+    assert_eq!(requests(&server).await.len(), 1);
 }
 
 // --- Despliegues ---

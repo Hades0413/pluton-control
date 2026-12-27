@@ -39,8 +39,10 @@ mod report;
 mod sync;
 
 pub use account::{AccessStateDto, AccountDto, OwnerTypeDto, TokenIssueDto};
-pub use ci::{ConclusionDto, JobDto, RunDto, RunStatusDto, RunnerOriginDto, StepDto};
-pub use deployment::{DeploymentDto, DeploymentStateDto};
+pub use ci::{
+    ConclusionDto, JobDto, RunDetailDto, RunDto, RunStatusDto, RunnerOriginDto, StepDto, StepLogDto,
+};
+pub use deployment::{DeploymentDto, DeploymentStateDto, RepoDeploymentsDto};
 pub use inbox::{IconColorDto, InboxItemDto, RepoRefDto, SeverityDto, TodayDto};
 pub use pull_request::PullRequestDto;
 pub use repo::{

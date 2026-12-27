@@ -1,5 +1,7 @@
 //! Errores de los casos de uso. Son enumeraciones cerradas, sin texto libre: no pueden arrastrar un token.
 
+use pluton_domain::sync::SyncError;
+
 use crate::ports::{ConfigError, DataError, FetchError, SecretError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -23,4 +25,19 @@ pub enum AppError {
     /// No está en la caché, está excluido o queda fuera de la cuenta del contexto.
     #[error("not found")]
     NotFound,
+}
+
+impl AppError {
+    /// Cómo se cuenta a una vista por qué no se actualizó un dato. `None` si el fallo no es de la fuente ni del token.
+    #[must_use]
+    pub fn sync_error(self) -> Option<SyncError> {
+        match self {
+            Self::Secret(_) => Some(SyncError::Keyring),
+            Self::Source(FetchError::Failed(error)) => Some(error),
+            Self::Source(FetchError::NoPermission) => Some(SyncError::Forbidden),
+            Self::Source(FetchError::Unavailable) => Some(SyncError::InvalidResponse),
+            Self::MissingToken => Some(SyncError::Unauthorized),
+            _ => None,
+        }
+    }
 }

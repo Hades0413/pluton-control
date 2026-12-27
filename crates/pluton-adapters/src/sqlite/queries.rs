@@ -88,6 +88,8 @@ queries! {
         excluded.status, excluded.started_at, excluded.ended_at, excluded.url)";
     RUNS = "SELECT id, repo_id, workflow, branch, sha, event, actor, status, started_at, ended_at, url FROM run
         WHERE user = ?1 AND profile = ?2 ORDER BY id";
+    REPO_RUNS = "SELECT id, repo_id, workflow, branch, sha, event, actor, status, started_at, ended_at, url FROM run
+        INDEXED BY run_by_repo WHERE user = ?1 AND profile = ?2 AND repo_id = ?3";
     RUN_ACTIVITY = "SELECT repo_id, max(status IN ('queued', 'in_progress')), max(started_at) FROM run
         WHERE user = ?1 AND profile = ?2 GROUP BY repo_id";
     RUN_EXISTS = "SELECT EXISTS (SELECT 1 FROM run WHERE user = ?1 AND profile = ?2 AND id = ?3)";
@@ -535,22 +537,37 @@ pub(super) fn pull_requests(
     })
 }
 
-pub(super) fn runs(db: &rusqlite::Transaction<'_>, owner: &Owner) -> rusqlite::Result<Vec<Run>> {
-    rows(db, RUNS, params![owner.user, owner.profile], |row| {
-        Ok(Run {
-            id: RunId(read_id(row, 0)?),
-            repo_id: RepoId(read_id(row, 1)?),
-            workflow: row.get(2)?,
-            branch: row.get(3)?,
-            sha: row.get(4)?,
-            event: row.get(5)?,
-            actor: row.get(6)?,
-            status: RunStatus::read(row, 7)?,
-            started_at: time(row, 8)?,
-            ended_at: time(row, 9)?,
-            url: url(row, 10)?,
-        })
+fn read_run(row: &Row<'_>) -> rusqlite::Result<Run> {
+    Ok(Run {
+        id: RunId(read_id(row, 0)?),
+        repo_id: RepoId(read_id(row, 1)?),
+        workflow: row.get(2)?,
+        branch: row.get(3)?,
+        sha: row.get(4)?,
+        event: row.get(5)?,
+        actor: row.get(6)?,
+        status: RunStatus::read(row, 7)?,
+        started_at: time(row, 8)?,
+        ended_at: time(row, 9)?,
+        url: url(row, 10)?,
     })
+}
+
+pub(super) fn runs(db: &rusqlite::Transaction<'_>, owner: &Owner) -> rusqlite::Result<Vec<Run>> {
+    rows(db, RUNS, params![owner.user, owner.profile], read_run)
+}
+
+pub(super) fn repo_runs(
+    db: &rusqlite::Transaction<'_>,
+    owner: &Owner,
+    repo: RepoId,
+) -> rusqlite::Result<Vec<Run>> {
+    rows(
+        db,
+        REPO_RUNS,
+        params![owner.user, owner.profile, id(repo.0)],
+        read_run,
+    )
 }
 
 pub(super) fn deployments(

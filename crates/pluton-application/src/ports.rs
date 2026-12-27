@@ -12,6 +12,7 @@ use pluton_domain::ci::{Job, Run};
 use pluton_domain::deployment::Deployment;
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::labels::LabelRules;
+use pluton_domain::log::LogTail;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::repo::Repo;
 use pluton_domain::sync::{Resource, SyncError, SyncState};
@@ -106,7 +107,8 @@ pub trait PullRequestSource: Send + Sync {
 }
 
 pub trait CiSource: Send + Sync {
-    /// Ejecuciones recientes, con historial suficiente para estimar duraciones.
+    /// Ejecuciones recientes, con historial suficiente para estimar duraciones. Si hay más de las que caben en una
+    /// consulta, también las recientes de la rama principal: una CI rota allí no puede quedar fuera.
     fn runs(
         &self,
         repo: &Repo,
@@ -120,14 +122,22 @@ pub trait CiSource: Send + Sync {
         token: &SecretString,
     ) -> impl Future<Output = Result<Vec<Job>, FetchError>> + Send;
 
-    /// Puede no existir: su disponibilidad real está por confirmar (T0).
+    /// El final del registro de un paso. Solo existe para pasos terminados; si no, «no disponible».
     fn step_log(
         &self,
         repo: &Repo,
         job: JobId,
         step: u32,
         token: &SecretString,
-    ) -> impl Future<Output = Result<String, FetchError>> + Send;
+    ) -> impl Future<Output = Result<LogTail, FetchError>> + Send;
+
+    /// El final del registro de un trabajo entero. Solo existe cuando el trabajo ha terminado.
+    fn job_log(
+        &self,
+        repo: &Repo,
+        job: JobId,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<LogTail, FetchError>> + Send;
 }
 
 pub trait DeploymentSource: Send + Sync {
@@ -311,6 +321,13 @@ pub trait DataRepository: Send + Sync {
     ) -> impl Future<Output = Result<Vec<PullRequest>, DataError>> + Send;
 
     fn runs(&self, ctx: &Context) -> impl Future<Output = Result<Vec<Run>, DataError>> + Send;
+
+    /// Las ejecuciones en caché de un solo repositorio.
+    fn repo_runs(
+        &self,
+        ctx: &Context,
+        repo: RepoId,
+    ) -> impl Future<Output = Result<Vec<Run>, DataError>> + Send;
 
     fn deployments(
         &self,

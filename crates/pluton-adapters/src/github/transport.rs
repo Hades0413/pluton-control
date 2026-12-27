@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use pluton_application::ports::FetchError;
+use pluton_domain::log::LogTail;
 use pluton_domain::sync::SyncError;
 use pluton_domain::time::Timestamp;
 use reqwest::header::{
@@ -80,10 +81,19 @@ pub(super) enum Target {
     Lookup,
 }
 
+/// Para quien solo lee la primera página: cuánto vale sin preguntar y cuándo, aun así, hay que preguntar.
+struct Single<T> {
+    max_age: Duration,
+    /// El contenido puede cambiar en cualquier momento: no se reutiliza.
+    changing: fn(&T) -> bool,
+}
+
 pub(super) struct Page<T> {
     pub(super) data: Arc<T>,
     pub(super) next: Option<Url>,
     pub(super) expires_at: Option<Timestamp>,
+    /// Es la misma respuesta que ya se tenía.
+    pub(super) unchanged: bool,
 }
 
 pub(super) struct Transport {
@@ -380,6 +390,32 @@ impl Session<'_> {
         url: Url,
         target: Target,
     ) -> Result<Page<T>, FetchError> {
+        self.answer(url, target, None).await
+    }
+
+    /// Como [`Self::fetch`] para quien solo lee esta página: si se confirmó hace menos de `max_age` y no es
+    /// `changing` no se pregunta, y llena también se guarda (que aparezca otra detrás no importa).
+    pub(super) async fn fetch_single<T: Payload>(
+        &self,
+        url: Url,
+        max_age: Duration,
+        changing: fn(&T) -> bool,
+    ) -> Result<Page<T>, FetchError> {
+        let single = Single { max_age, changing };
+        self.answer(url, Target::Query, Some(single)).await
+    }
+
+    /// La próxima [`Self::fetch_single`] de esta dirección preguntará, sea cual sea su plazo.
+    pub(super) fn expire(&self, url: &Url) {
+        lock(&self.transport.cache).expire(&(self.fingerprint, url.as_str().to_owned()));
+    }
+
+    async fn answer<T: Payload>(
+        &self,
+        url: Url,
+        target: Target,
+        single: Option<Single<T>>,
+    ) -> Result<Page<T>, FetchError> {
         let transport = self.transport;
         let key: Key = (self.fingerprint, url.as_str().to_owned());
         let cached = lock(&transport.cache).get(&key);
@@ -390,10 +426,24 @@ impl Session<'_> {
                 value,
                 next,
                 expires_at,
-            }) => value
-                .downcast::<T>()
-                .ok()
-                .map(|data| (etag, data, next, expires_at)),
+                checked,
+            }) => match value.downcast::<T>() {
+                Ok(data)
+                    if single.as_ref().is_some_and(|single| {
+                        checked.is_some_and(|at| at.elapsed() < single.max_age)
+                            && !(single.changing)(&data)
+                    }) =>
+                {
+                    return Ok(Page {
+                        data,
+                        next,
+                        expires_at,
+                        unchanged: true,
+                    });
+                }
+                Ok(data) => Some((etag, data, next, expires_at)),
+                Err(_) => None,
+            },
             _ => None,
         };
 
@@ -414,7 +464,7 @@ impl Session<'_> {
                 let bytes = body(response, transport.config.max_response).await?;
                 let data: Arc<T> = Arc::new(serde_json::from_slice(&bytes).map_err(|_| invalid())?);
                 // Una última página llena puede tener pronto una siguiente sin que cambie su contenido.
-                let may_grow = next.is_none() && data.items() >= PER_PAGE;
+                let may_grow = single.is_none() && next.is_none() && data.items() >= PER_PAGE;
                 // Lo que queda en memoria no es el cuerpo recibido, sino los pocos campos que se leen de él.
                 let retained = weight(&key)
                     + size_of::<T>()
@@ -428,6 +478,7 @@ impl Session<'_> {
                             value: Arc::clone(&data) as _,
                             next: next.clone(),
                             expires_at,
+                            checked: Some(Instant::now()),
                         };
                         lock(&transport.cache).insert(key, entry, retained);
                     }
@@ -437,11 +488,14 @@ impl Session<'_> {
                     data,
                     next,
                     expires_at,
+                    unchanged: false,
                 })
             }
             StatusCode::NOT_MODIFIED => {
                 let (_, data, next, cached_expiry) = stored.ok_or_else(invalid)?;
+                lock(&transport.cache).confirm(&key, Instant::now());
                 Ok(Page {
+                    unchanged: true,
                     data,
                     next: transport.next_page(headers)?.or(next),
                     expires_at: expires_at.or(cached_expiry),
@@ -492,8 +546,8 @@ impl Session<'_> {
         }
     }
 
-    /// Texto plano de un registro. GitHub redirige a una dirección firmada: se descarga **sin** el token.
-    pub(super) async fn fetch_log(&self, url: Url, max: usize) -> Result<String, FetchError> {
+    /// El final de un registro en texto plano. GitHub redirige a una dirección firmada: se descarga **sin** el token.
+    pub(super) async fn fetch_log(&self, url: Url) -> Result<LogTail, FetchError> {
         let transport = self.transport;
         let _permit = transport.permits.acquire().await.map_err(|_| invalid())?;
         let response = self.send(url, None).await?;
@@ -509,19 +563,71 @@ impl Session<'_> {
                     .map_err(network)?;
                 match download.status() {
                     StatusCode::OK => download,
-                    StatusCode::NOT_FOUND => return Err(FetchError::Unavailable),
+                    StatusCode::NOT_FOUND | StatusCode::GONE => {
+                        return Err(FetchError::Unavailable);
+                    }
                     _ => return Err(failed(SyncError::Server)),
                 }
             }
+            // Caducado: GitHub ya no lo guarda.
+            StatusCode::GONE => return Err(FetchError::Unavailable),
             _ => return Err(self.refusal(response, Target::Lookup).await),
         };
-        // Un registro demasiado grande no se trae a memoria: queda «Ver en GitHub».
-        let bytes = body(response, max).await.map_err(|error| match error {
-            FetchError::Failed(SyncError::InvalidResponse) => FetchError::Unavailable,
-            other => other,
-        })?;
-        Ok(String::from_utf8_lossy(&bytes).into_owned())
+        tail(
+            response,
+            transport.config.max_log,
+            transport.config.max_log_download,
+        )
+        .await
     }
+}
+
+/// Los últimos `keep` bytes, desde un principio de línea. No retiene en memoria mucho más que eso; más de `max` no se
+/// descarga.
+async fn tail(mut response: Response, keep: usize, max: usize) -> Result<LogTail, FetchError> {
+    if response
+        .content_length()
+        .is_some_and(|len| len > max as u64)
+    {
+        return Err(FetchError::Unavailable);
+    }
+    // Un byte de más dice si el final empieza justo en una línea.
+    let window = keep.saturating_add(1);
+    let mut kept = Vec::new();
+    let mut received = 0_usize;
+    while let Some(chunk) = response.chunk().await.map_err(network)? {
+        received = received.saturating_add(chunk.len());
+        if received > max {
+            return Err(FetchError::Unavailable);
+        }
+        kept.extend_from_slice(&chunk);
+        // Con holgura, para no mover el contenido en cada trozo.
+        if kept.len() > window.saturating_mul(2) {
+            kept.drain(..kept.len() - window);
+        }
+    }
+    let truncated = received > keep;
+    if truncated {
+        kept.drain(..kept.len().saturating_sub(window));
+        // Se quita la línea cortada; si todo es una sola, solo los bytes sueltos de un carácter.
+        let start = kept
+            .iter()
+            .position(|&byte| byte == b'\n')
+            .map(|end| end + 1)
+            .filter(|&start| start < kept.len())
+            .unwrap_or_else(|| {
+                1 + kept
+                    .iter()
+                    .skip(1)
+                    .take_while(|&&byte| byte & 0b1100_0000 == 0b1000_0000)
+                    .count()
+            });
+        kept.drain(..start.min(kept.len()));
+    }
+    Ok(LogTail {
+        text: String::from_utf8_lossy(&kept).into_owned(),
+        truncated,
+    })
 }
 
 /// Peso mínimo de una entrada: su clave y las estructuras que la sostienen.

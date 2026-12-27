@@ -2,53 +2,12 @@
 
 use std::fmt::Write;
 
-/// Caracteres que cambian el orden o la forma de lo que se ve sin ser de control.
-fn is_direction_or_separator(c: char) -> bool {
-    matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-}
+use pluton_domain::log::{is_direction_or_separator, sanitize};
 
-/// Quita secuencias de escape ANSI, caracteres de control y controles bidireccionales. Los saltos de línea y
-/// tabuladores quedan en un espacio: un título no puede inventar líneas.
+/// Texto de una sola línea: sin secuencias de escape ni controles ([`sanitize`]), y con los saltos de línea y
+/// tabuladores convertidos en un espacio para que un título no pueda inventar líneas.
 pub(crate) fn clean(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars();
-    while let Some(c) = chars.next() {
-        match c {
-            '\u{1b}' => match chars.next() {
-                Some('[') => skip_control_sequence(&mut chars),
-                // Cadenas (título de ventana, enlaces…): hasta BEL o el terminador.
-                Some(']' | 'P' | 'X' | '^' | '_') => skip_string(&mut chars),
-                _ => {}
-            },
-            '\u{9b}' => skip_control_sequence(&mut chars),
-            '\u{90}' | '\u{9d}'..='\u{9f}' | '\u{98}' => skip_string(&mut chars),
-            '\n' | '\t' => out.push(' '),
-            c if c.is_control() || is_direction_or_separator(c) => {}
-            c => out.push(c),
-        }
-    }
-    out
-}
-
-fn skip_control_sequence(chars: &mut std::str::Chars<'_>) {
-    for c in chars {
-        if ('\u{40}'..='\u{7e}').contains(&c) {
-            break;
-        }
-    }
-}
-
-fn skip_string(chars: &mut std::str::Chars<'_>) {
-    while let Some(c) = chars.next() {
-        match c {
-            '\u{7}' | '\u{9c}' => break,
-            '\u{1b}' => {
-                chars.next();
-                break;
-            }
-            _ => {}
-        }
-    }
+    sanitize(text).replace(['\n', '\t'], " ")
 }
 
 /// `serde_json` ya escapa los controles C0; DEL, C1 y los bidireccionales se escapan aquí, sin perder el dato.

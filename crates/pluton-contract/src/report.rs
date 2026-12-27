@@ -4,7 +4,8 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::account::AccountDto;
-use crate::ci::RunDto;
+use crate::ci::{JobDto, RunDto};
+use crate::deployment::RepoDeploymentsDto;
 use crate::inbox::{InboxItemDto, RepoRefDto, TodayDto};
 use crate::repo::{RepoDto, RepoHealthDto};
 use crate::sync::{ResourceDto, SyncStateDto};
@@ -64,16 +65,22 @@ pub struct ReposReportDto {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
 #[ts(export, rename = "CiRun")]
 pub struct CiRunDto {
     pub repo: RepoRefDto,
     pub run: RunDto,
+    /// Solo de las ejecuciones en marcha.
+    pub jobs: Vec<JobDto>,
+    #[ts(type = "number | null")]
+    pub jobs_updated_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export, rename = "CiReport")]
 pub struct CiReportDto {
     pub runs: Vec<CiRunDto>,
+    pub deployments: Vec<RepoDeploymentsDto>,
     pub data: DataStatusDto,
 }
 

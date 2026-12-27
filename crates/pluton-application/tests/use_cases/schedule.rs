@@ -25,7 +25,7 @@ const HOUR: i64 = 3600;
 const DAY: i64 = 24 * HOUR;
 
 /// La hora real: la del reloj en pausa más lo que el equipo haya estado suspendido.
-struct WallClock {
+pub struct WallClock {
     start: Instant,
     epoch: i64,
     suspended: AtomicI64,
@@ -38,17 +38,17 @@ impl Clock for WallClock {
     }
 }
 
-type TestScheduler =
+pub type TestScheduler =
     Scheduler<'static, FakeGitHub, FakeGitHub, FakeSecrets, FakeData, FakeConfig, WallClock>;
 
 /// El mundo y su reloj viven lo que la prueba, para poder crear tareas.
-struct Rig {
-    world: &'static World,
+pub struct Rig {
+    pub world: &'static World,
     clock: &'static WallClock,
 }
 
 impl Rig {
-    fn new(world: World) -> Self {
+    pub fn new(world: World) -> Self {
         let epoch = *world.clock.0.lock().unwrap();
         let clock = WallClock {
             start: Instant::now(),
@@ -61,7 +61,7 @@ impl Rig {
         }
     }
 
-    fn scheduler(&self) -> TestScheduler {
+    pub fn scheduler(&self) -> TestScheduler {
         let world = self.world;
         let sync = SyncData {
             identity: &world.github,
@@ -74,12 +74,12 @@ impl Rig {
         Scheduler::new(sync, world.ctx.clone())
     }
 
-    fn calls(&self, call: &str) -> usize {
+    pub fn calls(&self, call: &str) -> usize {
         let calls = &self.world.remote().calls;
         calls.iter().filter(|c| *c == call).count()
     }
 
-    fn forget_calls(&self) {
+    pub fn forget_calls(&self) {
         self.world.remote().calls.clear();
     }
 
@@ -93,7 +93,7 @@ impl Rig {
 }
 
 /// Una cuenta con un repositorio en marcha, uno activo y uno parado.
-fn three_levels() -> World {
+pub fn three_levels() -> World {
     let world = World::new();
     world.add_owner(1, "example-user");
     let mut running = repo(1, 1, "example-user", "running");
@@ -168,7 +168,7 @@ async fn neither_starting_nor_waking_up_causes_a_storm() {
     // Sin caché, la primera pasada solo descubre los repositorios.
     assert_eq!(next_pass(&rig, &mut scheduler).await, 0);
     advance(Duration::from_secs(5)).await;
-    assert_eq!(next_pass(&rig, &mut scheduler).await, 50);
+    assert_eq!(next_pass(&rig, &mut scheduler).await, 30);
     // Las ejecuciones van primero.
     assert_eq!(
         rig.world
@@ -177,14 +177,14 @@ async fn neither_starting_nor_waking_up_causes_a_storm() {
             .iter()
             .filter(|c| c.starts_with("Runs:"))
             .count(),
-        50
+        30
     );
-    rig.tick_for(&mut scheduler, 30, true).await;
+    rig.tick_for(&mut scheduler, 40, true).await;
     assert_eq!(next_pass(&rig, &mut scheduler).await, 0);
 
     // Tres horas suspendido: vence todo, pero se reparte.
     rig.clock.suspended.fetch_add(3 * HOUR, Ordering::Relaxed);
-    assert_eq!(next_pass(&rig, &mut scheduler).await, 50);
+    assert_eq!(next_pass(&rig, &mut scheduler).await, 30);
 }
 
 #[tokio::test(start_paused = true)]
@@ -259,13 +259,13 @@ async fn a_hanging_source_times_out_and_the_next_pass_still_happens() {
 }
 
 /// Deja correr la tarea del planificador hasta que no tenga nada más que hacer.
-async fn settle() {
+pub async fn settle() {
     for _ in 0..50 {
         tokio::task::yield_now().await;
     }
 }
 
-async fn wait(secs: u64) {
+pub async fn wait(secs: u64) {
     for _ in 0..secs {
         advance(Duration::from_secs(1)).await;
         settle().await;
@@ -482,7 +482,10 @@ async fn catching_up_takes_several_passes_and_asks_for_each_datum_once() {
         assert!(steps.len() < 20, "{steps:?}");
     }
 
-    assert_eq!(steps, [(0, 0), (50, 100), (50, 50), (50, 0)]);
+    assert_eq!(
+        steps,
+        [(0, 0), (30, 120), (30, 90), (30, 60), (30, 30), (30, 0)]
+    );
     let mut calls = item_calls(&rig);
     assert_eq!(calls.len(), 150);
     calls.dedup();

@@ -6,6 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::pin::pin;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pluton_domain::id::{AccountId, RepoId};
@@ -15,6 +16,8 @@ use tokio::sync::watch;
 
 use crate::context::Context;
 use crate::error::AppError;
+use crate::live::{LiveRuns, Sampler};
+use crate::pause::{Pauses, lock};
 use crate::ports::{
     AlertSource, CiSource, Clock, ConfigRepository, DataRepository, DeploymentSource,
     IdentityProvider, PullRequestSource, RepoResource, RepoSource, SecretStore,
@@ -25,9 +28,9 @@ use crate::sync::{SyncData, SyncReport, SyncScope};
 /// Cada cuánto se mira qué toca, con la ventana visible y oculta.
 const TICK: Duration = Duration::from_secs(5);
 const HIDDEN_TICK: Duration = Duration::from_secs(15);
-/// Datos pedidos como mucho en una pasada: con [`TICK`], menos de 600 por minuto aun al arrancar o al volver de una
-/// suspensión, cuando todo ha vencido a la vez.
-const MAX_PER_PASS: usize = 50;
+/// Datos pedidos como mucho en una pasada: con [`TICK`], no más de 360 por minuto aun al arrancar o al volver de una
+/// suspensión, cuando todo ha vencido a la vez. Un dato puede necesitar varias peticiones y GitHub admite 900 por minuto.
+const MAX_PER_PASS: usize = 30;
 const PASS_TIMEOUT: Duration = Duration::from_mins(2);
 /// Lo que falló se reintenta como mucho a este plazo, aunque su cadencia sea más lenta: así una caída de red no deja
 /// datos viejos una hora después de recuperarse.
@@ -36,10 +39,6 @@ const RETRY: Duration = Duration::from_mins(5);
 const DISCOVERY: Duration = Duration::from_mins(5);
 /// Con actividad en este plazo, un repositorio es activo.
 const ACTIVE: Duration = days(7);
-/// Pausa de una cuenta tras un límite de peticiones; se duplica mientras se repita.
-const RATE_PAUSE: (Duration, Duration) = (Duration::from_mins(1), Duration::from_mins(15));
-/// Lo mismo si falla el llavero, para no insistir. Mostrar la ventana la levanta.
-const KEYRING_PAUSE: (Duration, Duration) = (Duration::from_mins(5), Duration::from_hours(1));
 
 /// Cuánto se mueve un repositorio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,35 +67,6 @@ pub fn period(activity: Activity, resource: RepoResource, visible: bool) -> Dura
 /// Sin fecha, o con una posterior a ahora (reloj atrasado), toca ya.
 fn is_due(last: Option<Timestamp>, now: Timestamp, period: Duration) -> bool {
     last.is_none_or(|last| now < last || now.since(last) >= period)
-}
-
-fn after(now: Timestamp, wait: Duration) -> Timestamp {
-    Timestamp(
-        now.0
-            .saturating_add(i64::try_from(wait.as_secs()).unwrap_or(i64::MAX)),
-    )
-}
-
-/// Pausa creciente tras fallos repetidos.
-#[derive(Debug, Clone, Copy)]
-struct Pause {
-    until: Timestamp,
-    length: Duration,
-}
-
-impl Pause {
-    fn next(previous: Option<Self>, now: Timestamp, (first, max): (Duration, Duration)) -> Self {
-        let length = previous.map_or(first, |pause| pause.length.saturating_mul(2).min(max));
-        Self {
-            until: after(now, length),
-            length,
-        }
-    }
-
-    fn holds(self, now: Timestamp) -> bool {
-        // Si el reloj se atrasa, la pausa no se alarga más de lo previsto.
-        now < self.until && self.until.since(now) <= self.length
-    }
 }
 
 /// Cómo acabó una pasada.
@@ -139,15 +109,17 @@ pub struct RefreshStep {
     pub remaining: usize,
 }
 
-/// El único muestreador: se crea uno por contexto.
+/// El único muestreador: se crea uno por contexto. Las ejecuciones que se estén mirando ([`Self::live_runs`]) se
+/// actualizan dentro de la misma tarea y con las mismas pausas.
 pub struct Scheduler<'a, I, G, S, D, C, K> {
     sync: SyncData<'a, I, G, S, D, C, K>,
     ctx: Context,
     /// Último intento de cada dato. Los aciertos ya quedan en la caché; esto evita repetir enseguida lo que falla.
     attempts: HashMap<(RepoId, RepoResource), Attempt>,
     discovered: HashMap<AccountId, Timestamp>,
-    limited: HashMap<AccountId, Pause>,
-    keyring: Option<Pause>,
+    /// Compartidas con el detalle en vivo.
+    pauses: Arc<Mutex<Pauses>>,
+    live: LiveRuns,
     /// Puesta al día de una sola vez: cada dato se pide como mucho una vez.
     once: bool,
     /// Cuentas en las que no tiene sentido seguir durante la puesta al día.
@@ -170,16 +142,40 @@ where
             ctx,
             attempts: HashMap::new(),
             discovered: HashMap::new(),
-            limited: HashMap::new(),
-            keyring: None,
+            pauses: Arc::default(),
+            live: LiveRuns::default(),
             once: false,
             stopped: HashSet::new(),
         }
     }
 
-    /// Sondea hasta que se suelte el emisor de `visible`, que cancela también la pasada en curso. La siguiente espera
-    /// empieza al acabar la pasada: nunca se solapan ni se recuperan las perdidas.
-    pub async fn run(
+    /// Con esto se piden las ejecuciones que se quieren ver en vivo; solo se actualizan mientras corre [`Self::run`].
+    #[must_use]
+    pub fn live_runs(&self) -> LiveRuns {
+        self.live.clone()
+    }
+
+    /// Sondea hasta que se suelte el emisor de `visible`, que cancela también la pasada en curso y el detalle en vivo.
+    pub async fn run(self, visible: watch::Receiver<bool>, status: watch::Sender<SchedulerStatus>) {
+        let sampler = Sampler {
+            ci: self.sync.github,
+            secrets: self.sync.secrets,
+            data: self.sync.data,
+            config: self.sync.config,
+            clock: self.sync.clock,
+            ctx: self.ctx.clone(),
+            pauses: Arc::clone(&self.pauses),
+        };
+        let live = self.live.clone();
+        let watching = visible.clone();
+        tokio::select! {
+            () = sampler.run(live, watching) => {}
+            () = self.schedule(visible, status) => {}
+        }
+    }
+
+    /// La siguiente espera empieza al acabar la pasada: nunca se solapan ni se recuperan las perdidas.
+    async fn schedule(
         mut self,
         mut visible: watch::Receiver<bool>,
         status: watch::Sender<SchedulerStatus>,
@@ -212,7 +208,7 @@ where
             }
             let now_shown = *visible.borrow_and_update();
             if now_shown && !shown {
-                self.keyring = None;
+                lock(&self.pauses).release_keyring();
             }
             shown = now_shown;
         }
@@ -260,7 +256,7 @@ where
 
     async fn pass(&mut self, visible: bool) -> Option<(Plan, PassOutcome)> {
         let now = self.sync.clock.now();
-        if self.keyring.is_some_and(|pause| pause.holds(now)) {
+        if lock(&self.pauses).keyring(now).is_some() {
             return None;
         }
         let plan = match self.plan(now, visible).await {
@@ -357,18 +353,15 @@ where
         let now = self.sync.clock.now();
         let mut limited = HashSet::new();
         let mut failed = HashSet::new();
-        let mut keyring_failed = false;
+        let mut keyring = None;
         if let PassOutcome::Done(report) = outcome {
-            keyring_failed = report.keyring.is_some();
+            keyring = report.keyring;
             failed.extend(
                 report
                     .failures
                     .iter()
                     .map(|failure| (failure.account_id, failure.resource)),
             );
-            self.keyring = report
-                .keyring
-                .map(|_| Pause::next(self.keyring, now, KEYRING_PAUSE));
             limited.extend(
                 report
                     .failures
@@ -377,18 +370,25 @@ where
                     .map(|failure| failure.account_id),
             );
         }
-        let involved = plan.accounts.values().chain(&plan.scope.discover);
-        for &account in involved.collect::<HashSet<_>>() {
-            if limited.contains(&account) {
-                let previous = self.limited.get(&account).copied();
-                self.limited
-                    .insert(account, Pause::next(previous, now, RATE_PAUSE));
-            } else {
-                self.limited.remove(&account);
+        {
+            let mut pauses = lock(&self.pauses);
+            if let PassOutcome::Done(_) = outcome {
+                match keyring {
+                    Some(error) => pauses.keyring_failed(error, now),
+                    None => pauses.keyring_worked(now),
+                }
+            }
+            let involved = plan.accounts.values().chain(&plan.scope.discover);
+            for &account in involved.collect::<HashSet<_>>() {
+                if limited.contains(&account) {
+                    pauses.limit(account, now);
+                } else {
+                    pauses.account_worked(account, now);
+                }
             }
         }
         // Con el llavero fallando no se pidió nada: se reintenta al acabar su pausa. Lo de una cuenta limitada, igual.
-        if keyring_failed {
+        if keyring.is_some() {
             return;
         }
         for &(repo, resource) in &plan.scope.items {
@@ -412,13 +412,12 @@ where
         let data = self.sync.data;
         let rules = self.sync.config.label_rules(&self.ctx).await?;
         let mut accounts = scope::accounts(data, &self.ctx).await?;
-        accounts.retain(|account| {
-            !self.stopped.contains(&account.id)
-                && !self
-                    .limited
-                    .get(&account.id)
-                    .is_some_and(|pause| pause.holds(now))
-        });
+        {
+            let pauses = lock(&self.pauses);
+            accounts.retain(|account| {
+                !self.stopped.contains(&account.id) && !pauses.is_limited(account.id, now)
+            });
+        }
         let repos = scope::repos(data, &self.ctx, &accounts, &rules).await?;
         let activity: HashMap<RepoId, _> = data
             .run_activity(&self.ctx)
@@ -489,7 +488,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{Activity, KEYRING_PAUSE, Pause, is_due, period};
+    use super::{Activity, is_due, period};
     use crate::ports::RepoResource;
     use pluton_domain::time::Timestamp;
     use std::time::Duration;
@@ -520,23 +519,5 @@ mod tests {
         assert!(!is_due(Some(Timestamp(91)), Timestamp(100), period));
         assert!(is_due(Some(Timestamp(90)), Timestamp(100), period));
         assert!(is_due(Some(Timestamp(5000)), Timestamp(100), period));
-
-        let pause = Pause::next(None, Timestamp(100), KEYRING_PAUSE);
-        assert!(pause.holds(Timestamp(100)));
-        assert!(!pause.holds(Timestamp(400)));
-        assert!(!pause.holds(Timestamp(0)));
-    }
-
-    #[test]
-    fn pauses_double_up_to_a_limit() {
-        let mut pause = None;
-        let mut lengths = Vec::new();
-        for _ in 0..6 {
-            let next = Pause::next(pause, Timestamp(0), KEYRING_PAUSE);
-            lengths.push(next.length.as_secs() / 60);
-            pause = Some(next);
-        }
-
-        assert_eq!(lengths, [5, 10, 20, 40, 60, 60]);
     }
 }
