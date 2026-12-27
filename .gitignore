@@ -1,0 +1,39 @@
+# Secrets: never in git
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+secrets/*
+.npmrc
+
+# Dependencies and build output
+node_modules/
+.pnpm-store/
+dist/
+build/
+out/
+coverage/
+target/
+*.tsbuildinfo
+apps/desktop/gen/schemas/
+
+# Local data and reports
+*.dump
+*.sqlite
+*.db
+*.log
+gitleaks*.json
+playwright-report/
+test-results/
+
+# Editor and system
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+*.swp
