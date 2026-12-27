@@ -10,6 +10,8 @@ mod sources;
 mod time;
 mod transport;
 
+#[cfg(all(test, unix))]
+mod measure;
 #[cfg(test)]
 mod tests;
 
@@ -38,7 +40,7 @@ struct Config {
     /// Lo mismo para «sin permiso»; más corto porque se puede arreglar sin cambiar de token.
     forbidden_ttl: Duration,
     cache_entries: usize,
-    /// Suma de los cuerpos recibidos que se guardan.
+    /// Memoria retenida (estimada) por las respuestas guardadas.
     cache_bytes: usize,
 }
 
@@ -54,7 +56,8 @@ impl Default for Config {
             max_pages: 50,
             unavailable_ttl: Duration::from_hours(1),
             forbidden_ttl: Duration::from_mins(15),
-            cache_entries: 4096,
+            // 200 repositorios con 20 estados de despliegue cada uno, y holgura.
+            cache_entries: 8192,
             cache_bytes: 32 * 1024 * 1024,
         }
     }

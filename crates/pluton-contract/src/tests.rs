@@ -10,7 +10,7 @@ use pluton_domain::inbox::{InboxItem, RepoRef};
 use pluton_domain::labels::{Label, LabelRules, Scope};
 use pluton_domain::link::GitHubUrl;
 use pluton_domain::pull_request::PullRequest;
-use pluton_domain::repo::{AlertCounts, CiStatus, Repo, RepoHealth, Visibility};
+use pluton_domain::repo::{AlertCounts, CiStatus, Repo, RepoFreshness, RepoHealth, Visibility};
 use pluton_domain::sync::{Resource, SyncError, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
 use serde_json::{Value, json};
@@ -154,6 +154,12 @@ fn keeps_unknown_apart_from_zero() {
         secrets: Availability::NoPermission,
         open_pull_requests: Availability::Unavailable,
         default_branch_ci: Availability::<CiStatus>::NotSynced,
+        updated: RepoFreshness {
+            repo: Some(Timestamp(1)),
+            dependabot: Some(Timestamp(2)),
+            runs: Some(Timestamp(3)),
+            ..RepoFreshness::default()
+        },
     });
 
     assert_eq!(
@@ -162,7 +168,9 @@ fn keeps_unknown_apart_from_zero() {
                "dependabot": {"state": "known", "value": {"low": 0, "medium": 0, "high": 0, "critical": 0}},
                "secrets": {"state": "noPermission"},
                "openPullRequests": {"state": "unavailable"},
-               "defaultBranchCi": {"state": "notSynced"}})
+               "defaultBranchCi": {"state": "notSynced"},
+               "updated": {"repo": 1, "dependabot": 2, "secrets": null, "pullRequests": null, "runs": 3,
+                           "deployments": null}})
     );
 }
 
@@ -211,8 +219,10 @@ fn converts_runs_jobs_and_steps() {
     let json = to_json(&RunDto::new(
         run,
         Some(Duration::from_secs(30)),
+        Some(Timestamp(1999)),
         Timestamp(2000),
     ));
+    assert_eq!(json["updatedAt"], 1999);
     assert_eq!(json["id"], BIG_TEXT);
     assert_eq!(json["status"], json!({"state": "inProgress"}));
     assert_eq!(json["elapsedSecs"], 2000);

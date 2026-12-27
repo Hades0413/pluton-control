@@ -5,4 +5,8 @@ export type Run = { id: string, repoId: string, workflow: string, branch: string
 /**
  * `null` sin historial.
  */
-estimatedSecs: number | null, longRunning: boolean, };
+estimatedSecs: number | null, longRunning: boolean, 
+/**
+ * Cuándo se confirmó por última vez.
+ */
+updatedAt: number | null, };

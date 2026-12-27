@@ -26,6 +26,10 @@ reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] 
 secret-service = { version = "6.0.0", default-features = false, features = ["crypto-rust", "rt-default"] }
 serde = { version = "1.0.230", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
+# Caché local. SQLite va incluido (con la corrección de WAL) y `cache` reutiliza las sentencias preparadas. La 0.44 no
+# es compatible con la biblioteca de migraciones.
+rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache"] }
+rusqlite_migration = { version = "2.9.0", default-features = false }
 secrecy = { version = "0.10.3", default-features = false }
 tauri = { version = "=2.13.1", default-features = false, features = ["wry", "compression", "x11"] }
 tauri-build = { version = "=2.8.1" }

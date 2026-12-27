@@ -48,4 +48,17 @@ pub struct RepoHealth {
     pub secrets: Availability<u32>,
     pub open_pull_requests: Availability<u32>,
     pub default_branch_ci: Availability<CiStatus>,
+    pub updated: RepoFreshness,
+}
+
+/// Cuándo se confirmó por última vez cada dato de un repositorio. `None`: nunca.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RepoFreshness {
+    /// La lista de repositorios de la cuenta.
+    pub repo: Option<Timestamp>,
+    pub dependabot: Option<Timestamp>,
+    pub secrets: Option<Timestamp>,
+    pub pull_requests: Option<Timestamp>,
+    pub runs: Option<Timestamp>,
+    pub deployments: Option<Timestamp>,
 }

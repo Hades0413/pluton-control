@@ -1,0 +1,693 @@
+//! Con archivos temporales y datos ficticios.
+
+use std::fs;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use pluton_application::ports::{
+    DataRepository, RepoDataState, RepoResource, RepoUpdate, RunActivity,
+};
+use pluton_application::{Context, ProfileId, UserId};
+use pluton_domain::access::AccessState;
+use pluton_domain::account::{Account, OwnerType};
+use pluton_domain::alert::{Alert, AlertKind, AlertState, Severity};
+use pluton_domain::ci::{Conclusion, Job, Run, RunStatus, RunnerOrigin, Step};
+use pluton_domain::deployment::{Deployment, DeploymentState};
+use pluton_domain::id::{AccountId, DeploymentId, JobId, PullRequestId, RepoId, RunId};
+use pluton_domain::link::GitHubUrl;
+use pluton_domain::pull_request::PullRequest;
+use pluton_domain::repo::{Repo, Visibility};
+use pluton_domain::sync::{Resource, SyncError, SyncFailure, SyncState};
+use pluton_domain::time::Timestamp;
+use rusqlite::Connection;
+
+use super::codes::Code;
+use super::open::{MIGRATIONS, is_supported, with_suffix};
+use super::queries;
+use super::{SqliteRepository, cache_path};
+
+const ACCOUNT: AccountId = AccountId(1);
+/// Por encima de `i64::MAX`: los identificadores conservan sus 64 bits.
+const BIG: u64 = u64::MAX - 1;
+const AT: Timestamp = Timestamp(1000);
+
+/// Carpeta propia de cada prueba, que se borra al terminar.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new() -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let path = std::env::temp_dir().join(format!(
+            "pluton-cache-test-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    fn db(&self) -> PathBuf {
+        self.0.join("app").join("cache.db")
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        drop(fs::remove_dir_all(&self.0));
+    }
+}
+
+fn mode(path: &Path) -> u32 {
+    fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+fn account(id: AccountId, owner: &str) -> Account {
+    Account {
+        id,
+        owner: owner.to_owned(),
+        owner_type: OwnerType::Organization,
+        expires_at: Some(Timestamp(5)),
+        access: AccessState::PendingApproval,
+    }
+}
+
+fn repo(id: u64, account: AccountId) -> Repo {
+    Repo {
+        id: RepoId(id),
+        account_id: account,
+        owner: "example-org".to_owned(),
+        name: format!("project-{id}"),
+        visibility: Visibility::Internal,
+        default_branch: "main".to_owned(),
+        archived: true,
+        last_activity: Some(Timestamp(9)),
+    }
+}
+
+fn link() -> GitHubUrl {
+    GitHubUrl::token_settings()
+}
+
+fn alert(repo: u64, secret: bool) -> Alert {
+    Alert {
+        repo_id: RepoId(repo),
+        number: 1,
+        kind: if secret {
+            AlertKind::SecretScanning {
+                secret_type: "Sample token".to_owned(),
+            }
+        } else {
+            AlertKind::Dependabot {
+                severity: Severity::Critical,
+                summary: "example".to_owned(),
+            }
+        },
+        state: AlertState::Open,
+        url: link(),
+        created_at: Timestamp(3),
+    }
+}
+
+fn pull(repo: u64) -> PullRequest {
+    PullRequest {
+        id: PullRequestId(70),
+        repo_id: RepoId(repo),
+        number: 7,
+        title: "Example change".to_owned(),
+        author: "someone".to_owned(),
+        draft: true,
+        branch: "feature/x".to_owned(),
+        sha: "abc".to_owned(),
+        url: link(),
+    }
+}
+
+fn run(id: u64, repo: u64, status: RunStatus) -> Run {
+    Run {
+        id: RunId(id),
+        repo_id: RepoId(repo),
+        workflow: "build".to_owned(),
+        branch: "main".to_owned(),
+        sha: "abc".to_owned(),
+        event: "push".to_owned(),
+        actor: "someone".to_owned(),
+        status,
+        started_at: Some(Timestamp(i64::try_from(id).unwrap_or(0))),
+        ended_at: None,
+        url: link(),
+    }
+}
+
+fn job(id: u64, run: u64) -> Job {
+    Job {
+        id: JobId(id),
+        run_id: RunId(run),
+        name: "test".to_owned(),
+        origin: RunnerOrigin::SelfHosted,
+        runner: Some("runner-1".to_owned()),
+        status: RunStatus::InProgress,
+        started_at: Some(Timestamp(1)),
+        ended_at: None,
+        steps: (1..=2)
+            .map(|number| Step {
+                number,
+                name: format!("step {number}"),
+                status: RunStatus::Completed(Conclusion::Success),
+                started_at: None,
+                ended_at: Some(Timestamp(2)),
+            })
+            .collect(),
+    }
+}
+
+fn deployment(repo: u64) -> Deployment {
+    Deployment {
+        id: DeploymentId(80),
+        repo_id: RepoId(repo),
+        environment: "production".to_owned(),
+        version: "v1".to_owned(),
+        state: DeploymentState::Failure,
+        created_at: Timestamp(4),
+        actor: "someone".to_owned(),
+        url: link(),
+    }
+}
+
+/// Una cuenta con los repositorios `repos` y un dato de cada clase en cada uno.
+async fn filled(store: &SqliteRepository, ctx: &Context, account_id: AccountId, repos: &[u64]) {
+    store
+        .save_account(ctx, &account(account_id, "example-org"))
+        .await
+        .unwrap();
+    let list: Vec<Repo> = repos.iter().map(|&id| repo(id, account_id)).collect();
+    store.replace_repos(ctx, account_id, &list).await.unwrap();
+    for &id in repos {
+        let updates = [
+            RepoUpdate::DependabotAlerts(vec![alert(id, false)]),
+            RepoUpdate::SecretAlerts(vec![alert(id, true)]),
+            RepoUpdate::PullRequests(vec![pull(id)]),
+            RepoUpdate::Runs(vec![run(id * 100, id, RunStatus::InProgress)]),
+            RepoUpdate::Deployments(vec![deployment(id)]),
+        ];
+        for update in updates {
+            store
+                .save_repo_data(ctx, RepoId(id), update, AT)
+                .await
+                .unwrap();
+        }
+        store
+            .save_jobs(ctx, RunId(id * 100), &[job(id * 1000, id * 100)], AT)
+            .await
+            .unwrap();
+    }
+    let state = SyncState {
+        account_id,
+        resource: Resource::Runs,
+        last_ok: Some(Timestamp(8)),
+        last_error: Some(SyncFailure {
+            error: SyncError::RateLimited,
+            at: Timestamp(9),
+        }),
+    };
+    store.save_sync_state(ctx, state).await.unwrap();
+}
+
+/// Cuántas filas hay de cada cosa, para ver qué sobrevive.
+async fn sizes(store: &SqliteRepository, ctx: &Context) -> [usize; 8] {
+    let mut jobs = 0;
+    for run in [100, 200, 300] {
+        jobs += store.jobs(ctx, RunId(run)).await.unwrap().jobs.len();
+    }
+    [
+        store.accounts(ctx).await.unwrap().len(),
+        store.repos(ctx).await.unwrap().len(),
+        store.alerts(ctx).await.unwrap().len(),
+        store.pull_requests(ctx).await.unwrap().len(),
+        store.runs(ctx).await.unwrap().len(),
+        jobs,
+        store.deployments(ctx).await.unwrap().len(),
+        store.repo_data_states(ctx).await.unwrap().len(),
+    ]
+}
+
+#[tokio::test]
+async fn gives_back_exactly_what_was_saved_and_keeps_it_after_reopening() {
+    let folder = Folder::new();
+    let ctx = Context::local();
+    {
+        let store = SqliteRepository::open(&folder.db()).unwrap();
+        filled(&store, &ctx, AccountId(BIG), &[1]).await;
+    }
+    let store = SqliteRepository::open(&folder.db()).unwrap();
+
+    assert_eq!(
+        store.accounts(&ctx).await.unwrap(),
+        [account(AccountId(BIG), "example-org")]
+    );
+    assert_eq!(store.repos(&ctx).await.unwrap(), [repo(1, AccountId(BIG))]);
+    assert_eq!(
+        store.alerts(&ctx).await.unwrap(),
+        [alert(1, false), alert(1, true)]
+    );
+    assert_eq!(store.pull_requests(&ctx).await.unwrap(), [pull(1)]);
+    assert_eq!(
+        store.runs(&ctx).await.unwrap(),
+        [run(100, 1, RunStatus::InProgress)]
+    );
+    assert_eq!(store.deployments(&ctx).await.unwrap(), [deployment(1)]);
+    let jobs = store.jobs(&ctx, RunId(100)).await.unwrap();
+    assert_eq!(jobs.jobs, [job(1000, 100)]);
+    assert_eq!(jobs.updated_at, Some(AT));
+    let states = store.sync_states(&ctx).await.unwrap();
+    assert_eq!(states[0].account_id, AccountId(BIG));
+    assert_eq!(states[0].last_ok, Some(Timestamp(8)));
+    assert_eq!(
+        states[0].last_error.map(|f| (f.error, f.at)),
+        Some((SyncError::RateLimited, Timestamp(9)))
+    );
+}
+
+#[tokio::test]
+async fn replacing_the_list_deletes_everything_about_what_disappeared() {
+    let folder = Folder::new();
+    let ctx = Context::local();
+    let store = SqliteRepository::open(&folder.db()).unwrap();
+    filled(&store, &ctx, ACCOUNT, &[1, 2]).await;
+    assert_eq!(sizes(&store, &ctx).await, [1, 2, 4, 2, 2, 2, 2, 10]);
+
+    store
+        .replace_repos(&ctx, ACCOUNT, &[repo(2, ACCOUNT)])
+        .await
+        .unwrap();
+
+    assert_eq!(sizes(&store, &ctx).await, [1, 1, 2, 1, 1, 1, 1, 5]);
+}
+
+#[tokio::test]
+async fn saving_the_account_or_the_list_again_keeps_the_data() {
+    let folder = Folder::new();
+    let ctx = Context::local();
+    let store = SqliteRepository::open(&folder.db()).unwrap();
+    filled(&store, &ctx, ACCOUNT, &[1]).await;
+
+    store
+        .save_account(&ctx, &account(ACCOUNT, "Example-Org"))
+        .await
+        .unwrap();
+    store
+        .update_account(&ctx, &account(ACCOUNT, "Example-Org"))
+        .await
+        .unwrap();
+    store
+        .replace_repos(&ctx, ACCOUNT, &[repo(1, ACCOUNT)])
+        .await
+        .unwrap();
+    // El mismo listado de ejecuciones no borra sus trabajos.
+    let runs = RepoUpdate::Runs(vec![run(100, 1, RunStatus::Queued)]);
+    store
+        .save_repo_data(&ctx, RepoId(1), runs, AT)
+        .await
+        .unwrap();
+
+    assert_eq!(sizes(&store, &ctx).await, [1, 1, 2, 1, 1, 1, 1, 5]);
+    assert_eq!(store.accounts(&ctx).await.unwrap()[0].owner, "Example-Org");
+}
+
+#[tokio::test]
+async fn no_permission_keeps_the_data_and_its_age_and_unavailable_deletes_it() {
+    let folder = Folder::new();
+    let ctx = Context::local();
+    let store = SqliteRepository::open(&folder.db()).unwrap();
+    filled(&store, &ctx, ACCOUNT, &[1]).await;
+    let later = Timestamp(2000);
+    let status = async |resource| {
+        let states = store.repo_data_states(&ctx).await.unwrap();
+        let found = states.iter().find(|s| s.resource == resource).unwrap();
+        (found.state, found.updated_at)
+    };
+
+    for resource in RepoResource::ALL {
+        store
+            .save_repo_data(&ctx, RepoId(1), RepoUpdate::NoPermission(resource), later)
+            .await
+            .unwrap();
+        assert_eq!(
+            status(resource).await,
+            (RepoDataState::NoPermission, Some(AT))
+        );
+    }
+    assert_eq!(sizes(&store, &ctx).await, [1, 1, 2, 1, 1, 1, 1, 5]);
+
+    store
+        .save_repo_data(
+            &ctx,
+            RepoId(1),
+            RepoUpdate::Unavailable(RepoResource::SecretAlerts),
+            later,
+        )
+        .await
+        .unwrap();
+    assert_eq!(store.alerts(&ctx).await.unwrap(), [alert(1, false)]);
+    for resource in RepoResource::ALL {
+        store
+            .save_repo_data(&ctx, RepoId(1), RepoUpdate::Unavailable(resource), later)
+            .await
+            .unwrap();
+        assert_eq!(
+            status(resource).await,
+            (RepoDataState::Unavailable, Some(later))
+        );
+    }
+    assert_eq!(sizes(&store, &ctx).await, [1, 1, 0, 0, 0, 0, 0, 5]);
+}
+
+#[tokio::test]
+async fn deleting_an_account_leaves_nothing_of_it_and_nothing_brings_it_back() {
+    let folder = Folder::new();
+    let ctx = Context::local();
+    let store = SqliteRepository::open(&folder.db()).unwrap();
+    filled(&store, &ctx, ACCOUNT, &[1]).await;
+    filled(&store, &ctx, AccountId(2), &[2]).await;
+
+    store.delete_account(&ctx, ACCOUNT).await.unwrap();
+
+    assert_eq!(sizes(&store, &ctx).await, [1, 1, 2, 1, 1, 1, 1, 5]);
+    assert_eq!(store.sync_states(&ctx).await.unwrap().len(), 1);
+    // Lo que intente guardar una pasada que ya estaba en curso se ignora.
+    store
+        .update_account(&ctx, &account(ACCOUNT, "example-org"))
+        .await
+        .unwrap();
+    store
+        .replace_repos(&ctx, ACCOUNT, &[repo(1, ACCOUNT)])
+        .await
+        .unwrap();
+    store
+        .save_repo_data(&ctx, RepoId(1), RepoUpdate::PullRequests(vec![pull(1)]), AT)
+        .await
+        .unwrap();
+    store
+        .save_jobs(&ctx, RunId(100), &[job(1000, 100)], AT)
+        .await
+        .unwrap();
+    let state = SyncState {
+        account_id: ACCOUNT,
+        resource: Resource::Repos,
+        last_ok: Some(AT),
+        last_error: None,
+    };
+    store.save_sync_state(&ctx, state).await.unwrap();
+
+    assert_eq!(sizes(&store, &ctx).await, [1, 1, 2, 1, 1, 1, 1, 5]);
+    assert_eq!(store.sync_states(&ctx).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn each_user_and_profile_only_sees_its_own_rows() {
+    let folder = Folder::new();
+    let mine = Context::local();
+    let other_user = Context {
+        user: UserId("other".to_owned()),
+        ..mine.clone()
+    };
+    let other_profile = Context {
+        profile: ProfileId("work".to_owned()),
+        ..mine.clone()
+    };
+    let store = SqliteRepository::open(&folder.db()).unwrap();
+    filled(&store, &mine, ACCOUNT, &[1]).await;
+
+    for ctx in [&other_user, &other_profile] {
+        assert_eq!(sizes(&store, ctx).await, [0; 8]);
+        assert_eq!(store.sync_states(ctx).await.unwrap(), []);
+        assert_eq!(store.run_activity(ctx).await.unwrap(), []);
+        // Los mismos identificadores en otro contexto no se pisan.
+        filled(&store, ctx, ACCOUNT, &[1]).await;
+        store.delete_account(ctx, ACCOUNT).await.unwrap();
+    }
+
+    assert_eq!(sizes(&store, &mine).await, [1, 1, 2, 1, 1, 1, 1, 5]);
+}
+
+#[tokio::test]
+async fn summarizes_which_repositories_are_running() {
+    let folder = Folder::new();
+    let ctx = Context::local();
+    let store = SqliteRepository::open(&folder.db()).unwrap();
+    filled(&store, &ctx, ACCOUNT, &[1, 2]).await;
+    let finished = RepoUpdate::Runs(vec![
+        run(5, 2, RunStatus::Waiting),
+        run(6, 2, RunStatus::Completed(Conclusion::Failure)),
+    ]);
+    store
+        .save_repo_data(&ctx, RepoId(2), finished, AT)
+        .await
+        .unwrap();
+
+    let activity = store.run_activity(&ctx).await.unwrap();
+
+    let summary = |repo, running, start| RunActivity {
+        repo: RepoId(repo),
+        running,
+        latest_start: Some(Timestamp(start)),
+    };
+    assert_eq!(activity, [summary(1, true, 100), summary(2, false, 6)]);
+}
+
+#[test]
+fn the_files_are_private_and_the_settings_are_the_expected_ones() {
+    let folder = Folder::new();
+    let path = folder.db();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, "").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+    fs::set_permissions(path.parent().unwrap(), fs::Permissions::from_mode(0o755)).unwrap();
+
+    let store = SqliteRepository::open(&path).unwrap();
+    let ctx = Context::local();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    runtime.block_on(filled(&store, &ctx, ACCOUNT, &[1]));
+
+    assert_eq!(mode(path.parent().unwrap()), 0o700);
+    for file in [
+        path.clone(),
+        with_suffix(&path, "-wal"),
+        with_suffix(&path, "-shm"),
+    ] {
+        assert_eq!(mode(&file), 0o600, "{}", file.display());
+    }
+    let settings = runtime.block_on(store.read(&ctx, |db, _| {
+        let text = |pragma| db.query_row(pragma, [], |row| row.get::<_, String>(0));
+        let number = |pragma| db.query_row(pragma, [], |row| row.get::<_, i64>(0));
+        Ok((
+            text("PRAGMA journal_mode")?,
+            number("PRAGMA synchronous")?,
+            number("PRAGMA foreign_keys")?,
+            number("PRAGMA busy_timeout")?,
+        ))
+    }));
+    assert_eq!(settings.unwrap(), ("wal".to_owned(), 1, 1, 5000));
+}
+
+#[test]
+fn does_not_follow_symbolic_links() {
+    let folder = Folder::new();
+    let target = folder.0.join("elsewhere");
+    fs::write(&target, "do not touch").unwrap();
+    let path = folder.db();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+
+    for link_at in [path.clone(), with_suffix(&path, "-wal")] {
+        symlink(&target, &link_at).unwrap();
+        assert!(SqliteRepository::open(&path).is_err());
+        fs::remove_file(&link_at).unwrap();
+    }
+    // La carpeta tampoco puede ser un enlace.
+    let linked = folder.0.join("linked");
+    symlink(path.parent().unwrap(), &linked).unwrap();
+    assert!(SqliteRepository::open(&linked.join("cache.db")).is_err());
+
+    assert_eq!(fs::read_to_string(&target).unwrap(), "do not touch");
+}
+
+/// Abre, comprueba que sirve y que no se ha tocado nada más de la carpeta.
+fn is_recreated(break_it: impl FnOnce(&Path)) {
+    let folder = Folder::new();
+    let path = folder.db();
+    let ctx = Context::local();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    {
+        let store = SqliteRepository::open(&path).unwrap();
+        runtime.block_on(filled(&store, &ctx, ACCOUNT, &[1]));
+    }
+    let neighbour = path.with_file_name("cache.db.backup");
+    fs::write(&neighbour, "keep me").unwrap();
+    break_it(&path);
+
+    let store = SqliteRepository::open(&path).unwrap();
+
+    assert_eq!(runtime.block_on(sizes(&store, &ctx)), [0; 8]);
+    runtime.block_on(filled(&store, &ctx, ACCOUNT, &[1]));
+    assert_eq!(fs::read_to_string(neighbour).unwrap(), "keep me");
+}
+
+#[test]
+fn a_file_that_is_not_a_database_is_created_again() {
+    is_recreated(|path| fs::write(path, vec![7_u8; 8192]).unwrap());
+}
+
+#[test]
+fn a_damaged_database_is_created_again() {
+    is_recreated(|path| {
+        let mut bytes = fs::read(path).unwrap();
+        // Se conserva la cabecera y se estropean las páginas.
+        bytes[4096..].fill(0xFF);
+        fs::write(path, bytes).unwrap();
+    });
+}
+
+#[test]
+fn damage_in_a_page_not_read_on_opening_is_found_too() {
+    is_recreated(|path| {
+        let mut bytes = fs::read(path).unwrap();
+        // La última página: abrir solo lee la cabecera y el esquema.
+        let last = bytes.len() - 4096;
+        bytes[last..].fill(0xFF);
+        fs::write(path, bytes).unwrap();
+    });
+}
+
+#[test]
+fn a_database_from_a_newer_version_is_created_again() {
+    is_recreated(|path| {
+        let db = Connection::open(path).unwrap();
+        db.pragma_update(None, "user_version", 99).unwrap();
+    });
+}
+
+#[test]
+fn a_foreign_schema_is_created_again() {
+    is_recreated(|path| {
+        fs::remove_file(path).unwrap();
+        let db = Connection::open(path).unwrap();
+        db.execute_batch("CREATE TABLE account (other TEXT)")
+            .unwrap();
+    });
+}
+
+#[test]
+fn an_unopenable_path_is_an_error_and_nothing_is_deleted() {
+    let folder = Folder::new();
+    let path = folder.db();
+    fs::create_dir_all(&path).unwrap();
+
+    assert!(SqliteRepository::open(&path).is_err());
+
+    assert!(path.is_dir());
+}
+
+#[test]
+fn the_migrations_are_valid_and_upgrade_an_empty_database() {
+    MIGRATIONS.validate().unwrap();
+    let mut db = Connection::open_in_memory().unwrap();
+
+    MIGRATIONS.to_latest(&mut db).unwrap();
+    MIGRATIONS.to_latest(&mut db).unwrap();
+
+    let version: i64 = db
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 1);
+}
+
+#[test]
+fn every_query_uses_an_index() {
+    let mut db = Connection::open_in_memory().unwrap();
+    MIGRATIONS.to_latest(&mut db).unwrap();
+
+    for query in queries::ALL {
+        let mut statement = db.prepare(&format!("EXPLAIN QUERY PLAN {query}")).unwrap();
+        let parameters = vec![0; statement.parameter_count()];
+        let plan: Vec<String> = statement
+            .query_map(rusqlite::params_from_iter(parameters), |row| row.get(3))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        // Recorrer una tabla entera se anota como `SCAN`; `json_each` es la lista del parámetro.
+        let scans: Vec<&String> = plan
+            .iter()
+            .filter(|step| step.starts_with("SCAN"))
+            .filter(|step| !step.contains("json_each") && *step != "SCAN CONSTANT ROW")
+            .collect();
+        assert!(scans.is_empty(), "{query}\n{plan:?}");
+        if !query.starts_with("INSERT") {
+            assert!(
+                plan.iter().any(|step| step.starts_with("SEARCH")),
+                "{query}\n{plan:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn only_versions_with_the_wal_fix_are_accepted() {
+    for good in ["3.51.3", "3.54.1", "4.0.0"] {
+        assert!(is_supported(good), "{good}");
+    }
+    for bad in ["3.51.2", "3.50.7", "3.9", "", "x.y.z"] {
+        assert!(!is_supported(bad), "{bad}");
+    }
+}
+
+#[test]
+fn every_value_has_a_code_of_its_own() {
+    fn check<T: Code + std::fmt::Debug>(expected: usize) {
+        assert_eq!(T::CODES.len(), expected);
+        for (value, code) in T::CODES {
+            assert_eq!(value.code(), *code);
+            assert_eq!(
+                T::CODES.iter().filter(|(_, other)| other == code).count(),
+                1
+            );
+        }
+    }
+    check::<OwnerType>(2);
+    check::<AccessState>(4);
+    check::<Visibility>(3);
+    check::<Severity>(4);
+    check::<AlertState>(3);
+    check::<RunnerOrigin>(2);
+    check::<RunStatus>(12);
+    check::<DeploymentState>(7);
+    check::<RepoResource>(5);
+    check::<RepoDataState>(3);
+    check::<Resource>(6);
+    check::<SyncError>(7);
+}
+
+#[test]
+fn the_cache_lives_in_the_data_directory() {
+    let path = |data: Option<&str>, home: Option<&str>| {
+        cache_path(data.map(Path::new), home.map(Path::new))
+    };
+
+    assert_eq!(
+        path(Some("/data"), Some("/home/example")),
+        Some(PathBuf::from("/data/pluton-control/cache.db"))
+    );
+    for ignored in [None, Some(""), Some("relative")] {
+        assert_eq!(
+            path(ignored, Some("/home/example")),
+            Some(PathBuf::from(
+                "/home/example/.local/share/pluton-control/cache.db"
+            ))
+        );
+    }
+    assert_eq!(path(None, None), None);
+    assert_eq!(path(None, Some("relative")), None);
+}

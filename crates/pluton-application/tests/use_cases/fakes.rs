@@ -13,9 +13,10 @@ use std::task::{Context as TaskContext, Poll, Waker};
 use std::time::Duration;
 
 use pluton_application::ports::{
-    AlertSource, CiSource, Clock, ConfigError, ConfigRepository, DataError, DataRepository,
-    DeploymentSource, FetchError, Identity, IdentityProvider, PullRequestSource, RepoDataState,
-    RepoResource, RepoSource, RepoUpdate, SecretError, SecretStore,
+    AlertSource, CachedJobs, CiSource, Clock, ConfigError, ConfigRepository, DataError,
+    DataRepository, DeploymentSource, FetchError, Identity, IdentityProvider, PullRequestSource,
+    RepoDataState, RepoDataStatus, RepoResource, RepoSource, RepoUpdate, RunActivity, SecretError,
+    SecretStore,
 };
 use pluton_application::{
     AppError, ConnectAccount, ConnectedAccount, Context, DisconnectAccount, GetRunDetail,
@@ -152,6 +153,8 @@ pub struct Remote {
     pub deployments: Vec<Deployment>,
     pub jobs: Vec<Job>,
     pub errors: HashMap<(RepoId, RepoResource), FetchError>,
+    /// La lista de repositorios no responde nunca.
+    pub hang: bool,
     pub jobs_error: Option<FetchError>,
     pub step_log: Option<Result<String, FetchError>>,
     /// Peticiones hechas, sin el token.
@@ -227,6 +230,10 @@ impl RepoSource for FakeGitHub {
         account: &Account,
         _token: &SecretString,
     ) -> Result<Vec<Repo>, FetchError> {
+        let hang = lock(&self.0).hang;
+        if hang {
+            std::future::pending::<()>().await;
+        }
         let mut remote = lock(&self.0);
         remote.calls.push(format!("repos:{}", account.owner));
         if let Some(error) = remote.repos_error {
@@ -389,7 +396,8 @@ pub struct Db {
     pub runs: Vec<Run>,
     pub deployments: Vec<Deployment>,
     pub jobs: Vec<Job>,
-    pub states: HashMap<(RepoId, RepoResource), RepoDataState>,
+    pub states: HashMap<(RepoId, RepoResource), (RepoDataState, Option<Timestamp>)>,
+    pub jobs_updated_at: HashMap<RunId, Timestamp>,
     pub sync: Vec<SyncState>,
     pub fail_save_account: bool,
 }
@@ -453,6 +461,15 @@ impl DataRepository for FakeData {
         })
     }
 
+    async fn update_account(&self, _ctx: &Context, account: &Account) -> Result<(), DataError> {
+        self.with(|db| {
+            if let Some(known) = db.accounts.iter_mut().find(|known| known.id == account.id) {
+                *known = account.clone();
+            }
+            Ok(())
+        })
+    }
+
     async fn delete_account(&self, _ctx: &Context, account: AccountId) -> Result<(), DataError> {
         self.with(|db| {
             let gone = db
@@ -479,6 +496,9 @@ impl DataRepository for FakeData {
         repos: &[Repo],
     ) -> Result<(), DataError> {
         self.with(|db| {
+            if !db.accounts.iter().any(|known| known.id == account) {
+                return Ok(());
+            }
             let gone = db
                 .repos
                 .iter()
@@ -499,8 +519,12 @@ impl DataRepository for FakeData {
         _ctx: &Context,
         repo: RepoId,
         update: RepoUpdate,
+        at: Timestamp,
     ) -> Result<(), DataError> {
         self.with(|db| {
+            if !db.repos.iter().any(|known| known.id == repo) {
+                return Ok(());
+            }
             let (resource, state) = match &update {
                 RepoUpdate::DependabotAlerts(_) => {
                     (RepoResource::DependabotAlerts, RepoDataState::Synced)
@@ -512,7 +536,14 @@ impl DataRepository for FakeData {
                 RepoUpdate::NoPermission(resource) => (*resource, RepoDataState::NoPermission),
                 RepoUpdate::Unavailable(resource) => (*resource, RepoDataState::Unavailable),
             };
-            db.states.insert((repo, resource), state);
+            let updated_at = if state == RepoDataState::NoPermission {
+                db.states
+                    .get(&(repo, resource))
+                    .and_then(|&(_, updated_at)| updated_at)
+            } else {
+                Some(at)
+            };
+            db.states.insert((repo, resource), (state, updated_at));
             if state != RepoDataState::NoPermission {
                 db.clear(repo, resource);
             }
@@ -529,16 +560,34 @@ impl DataRepository for FakeData {
         })
     }
 
-    async fn repo_data_states(
-        &self,
-        _ctx: &Context,
-    ) -> Result<Vec<(RepoId, RepoResource, RepoDataState)>, DataError> {
+    async fn repo_data_states(&self, _ctx: &Context) -> Result<Vec<RepoDataStatus>, DataError> {
         self.with(|db| {
             Ok(db
                 .states
                 .iter()
-                .map(|(&(repo, resource), &state)| (repo, resource, state))
+                .map(|(&(repo, resource), &(state, updated_at))| RepoDataStatus {
+                    repo,
+                    resource,
+                    state,
+                    updated_at,
+                })
                 .collect())
+        })
+    }
+
+    async fn run_activity(&self, _ctx: &Context) -> Result<Vec<RunActivity>, DataError> {
+        self.with(|db| {
+            let mut activity: BTreeMap<RepoId, RunActivity> = BTreeMap::new();
+            for run in &db.runs {
+                let entry = activity.entry(run.repo_id).or_insert(RunActivity {
+                    repo: run.repo_id,
+                    running: false,
+                    latest_start: None,
+                });
+                entry.running |= matches!(run.status, RunStatus::Queued | RunStatus::InProgress);
+                entry.latest_start = entry.latest_start.max(run.started_at);
+            }
+            Ok(activity.into_values().collect())
         })
     }
 
@@ -558,19 +607,32 @@ impl DataRepository for FakeData {
         Ok(lock(&self.0).deployments.clone())
     }
 
-    async fn jobs(&self, _ctx: &Context, run: RunId) -> Result<Vec<Job>, DataError> {
+    async fn jobs(&self, _ctx: &Context, run: RunId) -> Result<CachedJobs, DataError> {
         self.with(|db| {
-            Ok(db
-                .jobs
-                .iter()
-                .filter(|j| j.run_id == run)
-                .cloned()
-                .collect())
+            Ok(CachedJobs {
+                jobs: db
+                    .jobs
+                    .iter()
+                    .filter(|j| j.run_id == run)
+                    .cloned()
+                    .collect(),
+                updated_at: db.jobs_updated_at.get(&run).copied(),
+            })
         })
     }
 
-    async fn save_jobs(&self, _ctx: &Context, run: RunId, jobs: &[Job]) -> Result<(), DataError> {
+    async fn save_jobs(
+        &self,
+        _ctx: &Context,
+        run: RunId,
+        jobs: &[Job],
+        at: Timestamp,
+    ) -> Result<(), DataError> {
         self.with(|db| {
+            if !db.runs.iter().any(|known| known.id == run) {
+                return Ok(());
+            }
+            db.jobs_updated_at.insert(run, at);
             db.jobs.retain(|job| job.run_id != run);
             db.jobs.extend_from_slice(jobs);
             Ok(())
@@ -583,6 +645,9 @@ impl DataRepository for FakeData {
 
     async fn save_sync_state(&self, _ctx: &Context, state: SyncState) -> Result<(), DataError> {
         self.with(|db| {
+            if !db.accounts.iter().any(|known| known.id == state.account_id) {
+                return Ok(());
+            }
             db.sync
                 .retain(|s| (s.account_id, s.resource) != (state.account_id, state.resource));
             db.sync.push(state);
@@ -752,6 +817,7 @@ impl World {
             secrets: &self.secrets,
             data: &self.data,
             config: &self.config,
+            clock: &self.clock,
         };
         block_on(use_case.execute(&self.ctx, RepoId(repo), RunId(run)))
     }

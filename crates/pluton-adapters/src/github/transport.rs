@@ -22,6 +22,7 @@ use tokio::sync::Semaphore;
 use tokio::time::Instant;
 
 use super::cache::{Cache, Entry, Key};
+use super::dto::Retained;
 use super::{ClientError, Config, time};
 
 const USER_AGENT: &str = concat!("pluton-control/", env!("CARGO_PKG_VERSION"));
@@ -48,18 +49,20 @@ const FEATURE_OFF: [&str; 3] = [
 /// Ninguna cabecera puede bloquear el cliente más de esto.
 const MAX_BLOCK: Duration = Duration::from_hours(1);
 const MAX_ERROR_BODY: usize = 64 * 1024;
+/// Lo que ocupa una entrada de la caché aparte de sus textos (hueco del mapa, cabecera del `Arc`, dirección).
+const ENTRY_OVERHEAD: usize = 384;
 /// Tamaño de página que se pide al paginar.
 pub(super) const PER_PAGE: usize = 100;
 
 /// Contenido de una respuesta.
-pub(super) trait Payload: DeserializeOwned + Send + Sync + 'static {
+pub(super) trait Payload: DeserializeOwned + Retained + Send + Sync + 'static {
     /// Número de elementos, para acotar la caché y reconocer una página llena.
     fn items(&self) -> usize {
         1
     }
 }
 
-impl<T: DeserializeOwned + Send + Sync + 'static> Payload for Vec<T> {
+impl<T: DeserializeOwned + Retained + Send + Sync + 'static> Payload for Vec<T> {
     fn items(&self) -> usize {
         self.len()
     }
@@ -150,6 +153,11 @@ impl Transport {
             warned_expiry: AtomicBool::new(false),
             config,
         })
+    }
+
+    #[cfg(test)]
+    pub(super) fn cache_usage(&self) -> (usize, usize) {
+        lock(&self.cache).usage()
     }
 
     pub(super) fn session(&self, token: &SecretString) -> Result<Session<'_>, FetchError> {
@@ -398,12 +406,21 @@ impl Session<'_> {
         let expires_at = transport.expiry(headers);
         match response.status() {
             StatusCode::OK => {
-                let etag = headers.get(ETAG).cloned();
+                // Copiado: el valor recibido es una vista del búfer de lectura y guardarlo lo retendría entero.
+                let etag = headers
+                    .get(ETAG)
+                    .and_then(|etag| HeaderValue::try_from(etag.as_bytes()).ok());
                 let next = transport.next_page(headers)?;
                 let bytes = body(response, transport.config.max_response).await?;
                 let data: Arc<T> = Arc::new(serde_json::from_slice(&bytes).map_err(|_| invalid())?);
                 // Una última página llena puede tener pronto una siguiente sin que cambie su contenido.
                 let may_grow = next.is_none() && data.items() >= PER_PAGE;
+                // Lo que queda en memoria no es el cuerpo recibido, sino los pocos campos que se leen de él.
+                let retained = weight(&key)
+                    + size_of::<T>()
+                    + data.heap()
+                    + etag.as_ref().map_or(0, HeaderValue::len)
+                    + next.as_ref().map_or(0, |next| next.as_str().len());
                 match etag.filter(|_| !may_grow) {
                     Some(etag) => {
                         let entry = Entry::Stored {
@@ -412,7 +429,7 @@ impl Session<'_> {
                             next: next.clone(),
                             expires_at,
                         };
-                        lock(&transport.cache).insert(key, entry, bytes.len());
+                        lock(&transport.cache).insert(key, entry, retained);
                     }
                     None => lock(&transport.cache).remove(&key),
                 }
@@ -439,7 +456,8 @@ impl Session<'_> {
                 };
                 if let Some(ttl) = ttl.filter(|_| target == Target::RepoData) {
                     let until = Instant::now() + ttl;
-                    lock(&transport.cache).insert(key, Entry::Refused { error, until }, 0);
+                    let retained = weight(&key);
+                    lock(&transport.cache).insert(key, Entry::Refused { error, until }, retained);
                 }
                 Err(error)
             }
@@ -504,6 +522,11 @@ impl Session<'_> {
         })?;
         Ok(String::from_utf8_lossy(&bytes).into_owned())
     }
+}
+
+/// Peso mínimo de una entrada: su clave y las estructuras que la sostienen.
+fn weight(key: &Key) -> usize {
+    ENTRY_OVERHEAD + key.1.len()
 }
 
 /// La dirección de descarga de un registro: solo HTTPS (salvo en las pruebas) y sin credenciales.
