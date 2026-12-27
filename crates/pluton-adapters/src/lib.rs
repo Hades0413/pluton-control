@@ -1,5 +1,11 @@
 //! Implementaciones de los puertos del dominio.
 
+#[cfg(target_os = "linux")]
+mod keyring;
+
+#[cfg(target_os = "linux")]
+pub use keyring::SecretServiceStore;
+
 use pluton_domain::{AppInfo, AppInfoSource};
 
 /// Identidad tomada de los datos de compilación.
