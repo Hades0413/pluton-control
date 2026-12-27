@@ -1,7 +1,8 @@
 //! Los puertos de la aplicación sobre el transporte, y la traducción de cada respuesta al dominio.
 
 use std::cmp::Reverse;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
 use pluton_application::ports::{
     AlertSource, CiSource, DeploymentSource, FetchError, Identity, IdentityProvider,
@@ -14,6 +15,7 @@ use pluton_domain::ci::{Conclusion, Job, Run, RunStatus, RunnerOrigin, Step};
 use pluton_domain::deployment::{Deployment, DeploymentState};
 use pluton_domain::id::{AccountId, DeploymentId, JobId, PullRequestId, RepoId, RunId};
 use pluton_domain::link::GitHubUrl;
+use pluton_domain::log::LogTail;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::repo::{Repo, Visibility};
 use pluton_domain::sync::Resource;
@@ -33,6 +35,10 @@ const STATUSES_PER_REPO: usize = 20;
 const HIDE_SECRET: (&str, &str) = ("hide_secret", "true");
 const PAGE: (&str, &str) = ("per_page", "100");
 const OPEN: (&str, &str) = ("state", "open");
+const NO_PULLS: (&str, &str) = ("exclude_pull_requests", "true");
+/// Cuánto vale la lista de la rama principal mientras las ejecuciones recientes no cambian. Cubre lo que no se nota
+/// en ellas: repetir una ejecución antigua.
+const BRANCH_MAX_AGE: Duration = Duration::from_mins(15);
 
 /// Los nombres van a la ruta: solo los caracteres que GitHub admite.
 fn is_name(name: &str, max: usize) -> bool {
@@ -309,6 +315,13 @@ fn run(repo: RepoId, raw: &dto::Run) -> Result<Run, FetchError> {
         ended_at: optional_timestamp(raw.updated_at.as_deref()).filter(|_| ended),
         url: link(&raw.html_url)?,
     })
+}
+
+/// Alguna ejecución que no ha terminado.
+fn has_unfinished(runs: &dto::Runs) -> bool {
+    runs.workflow_runs
+        .iter()
+        .any(|run| run.status.as_deref() != Some("completed"))
 }
 
 fn job(raw: &dto::Job) -> Job {
@@ -591,20 +604,41 @@ impl PullRequestSource for GitHubClient {
 }
 
 impl CiSource for GitHubClient {
-    /// Las 100 más recientes: una sola página.
+    /// Las 100 más recientes. Si hay más, también las 100 más recientes de la rama principal, para que un flujo roto
+    /// allí no quede tapado por la actividad de otras ramas. Esa segunda lista solo se vuelve a pedir si la primera
+    /// ha cambiado, si tiene algo sin terminar o si ha pasado [`BRANCH_MAX_AGE`].
     async fn runs(&self, repo: &Repo, token: &SecretString) -> Result<Vec<Run>, FetchError> {
-        let url = self.repo_url(
-            repo,
-            &["actions", "runs"],
-            &[PAGE, ("exclude_pull_requests", "true")],
-        )?;
+        let url = self.repo_url(repo, &["actions", "runs"], &[PAGE, NO_PULLS])?;
         let session = self.transport.session(token)?;
-        let page = session.fetch::<dto::Runs>(url, Target::RepoData).await?;
-        page.data
+        let recent = session.fetch::<dto::Runs>(url, Target::RepoData).await?;
+        let mut runs = recent
+            .data
             .workflow_runs
             .iter()
             .map(|raw| run(repo.id, raw))
-            .collect()
+            .collect::<Result<Vec<Run>, FetchError>>()?;
+        if recent.next.is_none() || repo.default_branch.is_empty() {
+            return Ok(runs);
+        }
+
+        let url = self.repo_url(
+            repo,
+            &["actions", "runs"],
+            &[PAGE, NO_PULLS, ("branch", &repo.default_branch)],
+        )?;
+        if !recent.unchanged {
+            session.expire(&url);
+        }
+        let branch = session
+            .fetch_single::<dto::Runs>(url, BRANCH_MAX_AGE, has_unfinished)
+            .await?;
+        let known: HashSet<RunId> = runs.iter().map(|run| run.id).collect();
+        for raw in &branch.data.workflow_runs {
+            if !known.contains(&RunId(raw.id)) {
+                runs.push(run(repo.id, raw)?);
+            }
+        }
+        Ok(runs)
     }
 
     async fn jobs(
@@ -641,15 +675,25 @@ impl CiSource for GitHubClient {
         job: JobId,
         step: u32,
         token: &SecretString,
-    ) -> Result<String, FetchError> {
+    ) -> Result<LogTail, FetchError> {
         let (job, step) = (job.0.to_string(), step.to_string());
         let url = self.repo_url(
             repo,
             &["actions", "jobs", &job, "steps", &step, "logs"],
             &[],
         )?;
-        let session = self.transport.session(token)?;
-        session.fetch_log(url, self.max_log).await
+        self.transport.session(token)?.fetch_log(url).await
+    }
+
+    async fn job_log(
+        &self,
+        repo: &Repo,
+        job: JobId,
+        token: &SecretString,
+    ) -> Result<LogTail, FetchError> {
+        let job = job.0.to_string();
+        let url = self.repo_url(repo, &["actions", "jobs", &job, "logs"], &[])?;
+        self.transport.session(token)?.fetch_log(url).await
     }
 }
 

@@ -15,19 +15,46 @@ use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
 
 use clap::Parser;
-use fakes::{SENTINEL, World, critical, leaked, repo, run, success};
+use fakes::{SENTINEL, World, critical, job, leaked, repo, run, success};
 use pluton_adapters::SqliteRepository;
 use pluton_application::ports::{DataRepository, FetchError, RepoResource, SecretError};
 use pluton_application::{Context, SecretString};
 use pluton_cli::{App, Cli, Input, InputError, Streams, exit, parse_error_message, run as execute};
 use pluton_domain::access::AccessState;
-use pluton_domain::ci::{Conclusion, RunStatus};
+use pluton_domain::ci::{Conclusion, RunStatus, Step};
 use pluton_domain::deployment::{Deployment, DeploymentState};
 use pluton_domain::id::{DeploymentId, PullRequestId, RepoId};
 use pluton_domain::link::GitHubUrl;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::sync::SyncError;
 use pluton_domain::time::Timestamp;
+
+fn step(number: u32, name: &str, running: bool) -> Step {
+    Step {
+        number,
+        name: name.to_owned(),
+        status: if running {
+            RunStatus::InProgress
+        } else {
+            RunStatus::Completed(Conclusion::Success)
+        },
+        started_at: None,
+        ended_at: None,
+    }
+}
+
+fn deployment(id: u64, state: DeploymentState) -> Deployment {
+    Deployment {
+        id: DeploymentId(id),
+        repo_id: RepoId(10),
+        environment: "production".to_owned(),
+        version: format!("v{id}"),
+        state,
+        created_at: Timestamp(10_000_000),
+        actor: "someone".to_owned(),
+        url: GitHubUrl::token_settings(),
+    }
+}
 
 struct Keyboard {
     terminal: bool,
@@ -444,12 +471,12 @@ fn a_first_load_bigger_than_a_pass_reports_progress_and_finishes() {
 
     assert_eq!(shown.code, exit::OK, "{}", shown.err);
     assert!(
-        shown.err.contains("50 datos pedidos, quedan 100"),
+        shown.err.contains("30 datos pedidos, quedan 120"),
         "{}",
         shown.err
     );
     assert!(
-        shown.err.contains("50 datos pedidos, quedan 0"),
+        shown.err.contains("30 datos pedidos, quedan 0"),
         "{}",
         shown.err
     );
@@ -724,4 +751,96 @@ fn parse_errors_that_could_repeat_a_token_use_a_fixed_message() {
         assert!(!message.contains("SENTINEL") && !message.contains("plain-secret"));
     }
     assert!(parse_error_message(&args(&["todya"])).is_none());
+}
+
+#[test]
+fn ci_shows_where_a_running_run_goes_and_the_latest_deployments() {
+    let world = World::synced();
+    world.remote().runs = vec![run(1, 10, RunStatus::InProgress), success(2, 20)];
+    let mut tested = job(7, 1);
+    tested.runner = Some("builder".to_owned());
+    tested.steps = vec![step(1, "setup", false), step(2, "compile", true)];
+    world.remote().jobs = vec![tested];
+    world.remote().deployments = vec![deployment(1, DeploymentState::Success)];
+    world.remote().errors.insert(
+        (RepoId(20), RepoResource::Deployments),
+        FetchError::NoPermission,
+    );
+    world.sync().unwrap();
+    world.advance(3600);
+    world.remote().calls.clear();
+
+    let shown = pluton(&world, &["ci"]);
+
+    assert!(
+        shown
+            .out
+            .contains("test en ejecutor propio (builder) · paso 2/2: compile"),
+        "{}",
+        shown.out
+    );
+    assert!(shown.out.contains("lleva demasiado"), "{}", shown.out);
+    assert!(shown.out.contains("(main) abc"), "{}", shown.out);
+    assert!(
+        shown
+            .out
+            .contains("example-user/alpha · production: v1 correcto"),
+        "{}",
+        shown.out
+    );
+    assert!(
+        shown.out.contains("example-org/beta: sin permiso"),
+        "{}",
+        shown.out
+    );
+    assert_eq!(shown.code, exit::INCOMPLETE);
+    // Solo los trabajos de lo que está en marcha.
+    let calls = world.remote().calls.clone();
+    assert_eq!(
+        calls
+            .iter()
+            .filter(|call| call.starts_with("jobs:"))
+            .count(),
+        1,
+        "{calls:?}"
+    );
+
+    world.remote().calls.clear();
+    let report = json(&pluton(&world, &["ci", "--offline", "--json"]));
+    assert_eq!(world.remote().calls.len(), 0);
+    assert_eq!(report["runs"][1]["jobs"][0]["currentStep"], 2);
+    assert_eq!(report["runs"][1]["run"]["longRunning"], true);
+    assert_eq!(
+        report["deployments"][0]["environments"]["state"],
+        "noPermission"
+    );
+}
+
+#[test]
+fn ci_warns_when_the_jobs_cannot_be_read_and_asks_no_more() {
+    let world = World::synced();
+    world.remote().runs = vec![
+        run(1, 10, RunStatus::InProgress),
+        run(2, 20, RunStatus::InProgress),
+    ];
+    world.remote().jobs_error = Some(FetchError::Failed(SyncError::Network));
+    world.sync().unwrap();
+    world.remote().calls.clear();
+
+    let shown = pluton(&world, &["ci"]);
+
+    assert!(
+        shown.err.contains("No se pudieron actualizar los trabajos"),
+        "{}",
+        shown.err
+    );
+    let calls = world.remote().calls.clone();
+    assert_eq!(
+        calls
+            .iter()
+            .filter(|call| call.starts_with("jobs:"))
+            .count(),
+        1,
+        "{calls:?}"
+    );
 }

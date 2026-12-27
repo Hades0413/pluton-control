@@ -4,7 +4,10 @@
 mod accounts;
 mod ci;
 mod context;
+mod deployments;
 mod error;
+mod live;
+mod pause;
 pub mod ports;
 mod repos;
 mod schedule;
@@ -14,9 +17,12 @@ mod sync;
 mod today;
 
 pub use accounts::{ConnectAccount, ConnectedAccount, DisconnectAccount, ListAccounts};
-pub use ci::{CiSnapshot, GetRunDetail, ReadStepLog, RunDetail, StepLog, WatchCi, WatchedRun};
+pub use ci::{CiSnapshot, GetRunDetail, ReadStepLog, RunDetail, StepRef, WatchCi, WatchedRun};
 pub use context::{Context, ProfileId, UserId};
+pub use deployments::{ListDeployments, RepoDeployments};
 pub use error::AppError;
+pub use live::{LiveRun, LiveRuns};
+pub use pluton_domain::log::{LogTail, StepLog};
 pub use repos::{ListRepoHealth, RepoOverview};
 pub use schedule::{Activity, PassOutcome, RefreshStep, Scheduler, SchedulerStatus, period};
 pub use secrecy::SecretString;

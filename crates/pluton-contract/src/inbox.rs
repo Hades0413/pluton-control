@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use pluton_domain::alert::Severity;
 use pluton_domain::inbox::{InboxItem, RepoRef};
+use pluton_domain::repo::Repo;
 use pluton_domain::status::{IconColor, all_good, icon_color};
 use pluton_domain::sync::SyncState;
 use pluton_domain::time::Timestamp;
@@ -27,6 +28,16 @@ impl From<RepoRef> for RepoRefDto {
             id: repo.id.0.to_string(),
             owner: repo.owner,
             name: repo.name,
+        }
+    }
+}
+
+impl From<&Repo> for RepoRefDto {
+    fn from(repo: &Repo) -> Self {
+        Self {
+            id: repo.id.0.to_string(),
+            owner: repo.owner.clone(),
+            name: repo.name.clone(),
         }
     }
 }

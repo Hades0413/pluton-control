@@ -25,7 +25,8 @@ use pluton_application::ports::{
     Clock, ConfigError, ConfigRepository, DataRepository, SecretError, SecretStore,
 };
 use pluton_application::{
-    ConnectAccount, Context, GetRunDetail, PassOutcome, ReadStepLog, Scheduler, StepLog, SyncData,
+    ConnectAccount, Context, GetRunDetail, PassOutcome, ReadStepLog, Scheduler, StepLog, StepRef,
+    SyncData,
 };
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType};
@@ -91,9 +92,9 @@ fn repo_json(number: usize) -> Value {
     })
 }
 
-/// 100 ejecuciones.
-fn runs_json(number: usize) -> Value {
-    let runs: Vec<Value> = (0..100)
+/// 100 ejecuciones. Las de la rama principal son otras, para medir el peor caso de memoria: nada coincide.
+fn runs_json(number: usize, first: usize) -> Value {
+    let runs: Vec<Value> = (first..first + 100)
         .map(|index| {
             let running = number < RUNNING && index == 0;
             let at = "2026-09-01T10:00:00Z";
@@ -185,7 +186,9 @@ impl GitHub {
             // Como en un repositorio con más de 100 ejecuciones: hay página siguiente.
             ["repos", _, name, "actions", "runs"] => {
                 let next = format!("<{}{path}?page=2>; rel=\"next\"", self.base);
-                (runs_json(repo_number(name)), Some(next))
+                let branch = request.url.query_pairs().any(|(name, _)| name == "branch");
+                let first = if branch { 100 } else { 0 };
+                (runs_json(repo_number(name), first), Some(next))
             }
             ["repos", _, name, "pulls"] => (pulls_json(repo_number(name)), None),
             ["repos", _, name, "dependabot", "alerts"] => match repo_number(name) {
@@ -416,10 +419,18 @@ async fn neither_the_token_nor_secrets_nor_ci_logs_reach_the_cache_files() {
         data: &data,
         config: &NoLabels,
     }
-    .execute(&ctx, RepoId(1000), JobId(11), 1)
+    .execute(
+        &ctx,
+        StepRef {
+            repo: RepoId(1000),
+            run: RunId(9),
+            job: JobId(11),
+            step: 1,
+        },
+    )
     .await
     .unwrap();
-    assert_eq!(log, StepLog::Available(LOG.to_owned()));
+    assert!(matches!(&log, StepLog::Available { log, .. } if log.text == LOG));
     assert_eq!(data.alerts(&ctx).await.unwrap().len(), 1);
 
     let files: Vec<PathBuf> = std::fs::read_dir(&folder.0)
@@ -526,10 +537,13 @@ async fn measures_an_hour_of_polling_200_unchanged_repositories() {
              body_bytes={bytes} cache_entries={entries} cache_weight={retained} elapsed={:?}",
             started.elapsed()
         );
+        // El límite secundario de GitHub es de 900 por minuto: debe quedar margen.
+        assert!(worst_minute < 700, "{phase}: {worst_minute}");
         phases.push((counted, refused, retained));
     }
     assert_eq!(data.repos(&ctx).await.unwrap().len(), REPOS);
-    assert_eq!(data.runs(&ctx).await.unwrap().len(), REPOS * 100);
+    // Las recientes y las de la rama principal.
+    assert_eq!(data.runs(&ctx).await.unwrap().len(), REPOS * 200);
     drop(release);
     drop(inhibitor.await);
 

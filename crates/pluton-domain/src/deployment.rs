@@ -1,6 +1,6 @@
 //! Despliegues por entorno.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::id::{DeploymentId, RepoId};
 use crate::link::GitHubUrl;
@@ -34,6 +34,23 @@ pub struct Deployment {
     pub created_at: Timestamp,
     pub actor: String,
     pub url: GitHubUrl,
+}
+
+/// El despliegue más reciente de cada entorno (su versión y su estado), por nombre de entorno.
+#[must_use]
+pub fn latest_by_environment<'a>(
+    deployments: impl IntoIterator<Item = &'a Deployment>,
+) -> Vec<&'a Deployment> {
+    let mut latest: BTreeMap<&str, &Deployment> = BTreeMap::new();
+    for deployment in deployments {
+        let current = latest
+            .entry(deployment.environment.as_str())
+            .or_insert(deployment);
+        if (deployment.created_at, deployment.id) > (current.created_at, current.id) {
+            *current = deployment;
+        }
+    }
+    latest.into_values().collect()
 }
 
 /// Entornos cuyo último despliegue con resultado (correcto o fallido) falló.

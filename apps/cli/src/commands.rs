@@ -7,17 +7,18 @@ use std::pin::pin;
 use std::time::Duration;
 
 use pluton_application::ports::{
-    AlertSource, CiSource, Clock, ConfigRepository, DataRepository, DeploymentSource, FetchError,
-    IdentityProvider, PullRequestSource, RepoSource, SecretError, SecretStore,
+    AlertSource, CachedJobs, CiSource, Clock, ConfigRepository, DataRepository, DeploymentSource,
+    FetchError, IdentityProvider, PullRequestSource, RepoSource, SecretError, SecretStore,
 };
 use pluton_application::{
-    AppError, ConnectAccount, Context, DisconnectAccount, GetDataStatus, GetTodayInbox,
-    ListAccounts, ListRepoHealth, PassOutcome, RefreshStep, Scheduler, SyncData, WatchCi,
+    AppError, ConnectAccount, Context, DisconnectAccount, GetDataStatus, GetRunDetail,
+    GetTodayInbox, ListAccounts, ListDeployments, ListRepoHealth, PassOutcome, RefreshStep,
+    Scheduler, SyncData, WatchCi, WatchedRun,
 };
 use pluton_contract::{
     AccountDto, AccountsReportDto, CiReportDto, CiRunDto, ConnectedAccountDto, DataStatusDto,
-    RemovedAccountDto, RepoDto, RepoRefDto, RepoReportDto, ReposReportDto, RunDto, TodayDto,
-    TodayReportDto,
+    RemovedAccountDto, RepoDeploymentsDto, RepoDto, RepoReportDto, ReposReportDto, RunDto,
+    TodayDto, TodayReportDto,
 };
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, TokenIssue};
@@ -39,7 +40,9 @@ const REPO_VIEW: [Resource; 5] = [
     Resource::PullRequests,
     Resource::Runs,
 ];
-const CI_VIEW: [Resource; 2] = [Resource::Repos, Resource::Runs];
+const CI_VIEW: [Resource; 3] = [Resource::Repos, Resource::Runs, Resource::Deployments];
+/// Ejecuciones en marcha de las que `pluton ci` pide los trabajos como mucho: una petición cada una.
+const MAX_RUNNING_DETAILS: usize = 10;
 const MAX_AGE: Duration = Duration::from_secs(render::STALE_SECS.unsigned_abs());
 
 /// Los adaptadores con los que se monta la CLI; en las pruebas, falsos.
@@ -247,8 +250,15 @@ where
     let ctx = Context::local();
     let mut keyring = None;
     if !cli.offline {
-        let refreshed = runtime
-            .block_on(async { unless_interrupted(refresh(app, &ctx, streams), interrupt()).await });
+        let work = async {
+            let keyring = refresh(app, &ctx, streams).await?;
+            // Con el llavero fallando no se le vuelve a pedir nada.
+            if matches!(view, View::Ci) && keyring.is_none() {
+                return running_details(app, &ctx, streams).await;
+            }
+            Ok(keyring)
+        };
+        let refreshed = runtime.block_on(async { unless_interrupted(work, interrupt()).await });
         match refreshed {
             None => {
                 streams.note("Interrumpido: lo ya descargado queda en la caché.");
@@ -313,6 +323,92 @@ where
         }
     }
     Ok(keyring)
+}
+
+/// Las ejecuciones en caché, sin pedir nada: ni red ni llavero.
+async fn cached_runs<G, S, D, C, K>(
+    app: &App<'_, G, S, D, C, K>,
+    ctx: &Context,
+) -> Result<Vec<WatchedRun>, AppError>
+where
+    G: CiSource,
+    S: SecretStore,
+    D: DataRepository,
+    C: ConfigRepository,
+    K: Clock,
+{
+    // Sin repositorios que pedir solo lee la caché.
+    let snapshot = WatchCi {
+        ci: app.github,
+        secrets: app.secrets,
+        data: app.data,
+        config: app.config,
+        clock: app.clock,
+    }
+    .execute(ctx, Some(&[]))
+    .await?;
+    Ok(snapshot.runs)
+}
+
+/// Trabajos y pasos de lo que está en marcha, que la sincronización no pide: dónde corre y por qué paso va. Solo
+/// quedan en la caché; si algo falla se avisa y se muestra lo que hubiera.
+async fn running_details<G, S, D, C, K>(
+    app: &App<'_, G, S, D, C, K>,
+    ctx: &Context,
+    streams: &mut Streams<'_>,
+) -> Result<Option<SecretError>, AppError>
+where
+    G: CiSource,
+    S: SecretStore,
+    D: DataRepository,
+    C: ConfigRepository,
+    K: Clock,
+{
+    let mut running = cached_runs(app, ctx).await?;
+    running.retain(|watched| watched.run.status == RunStatus::InProgress);
+    if running.len() > MAX_RUNNING_DETAILS {
+        streams.note(&format!(
+            "Hay {} ejecuciones en marcha: se piden los trabajos de las {MAX_RUNNING_DETAILS} más recientes.",
+            running.len()
+        ));
+    }
+    let detail = GetRunDetail {
+        ci: app.github,
+        secrets: app.secrets,
+        data: app.data,
+        config: app.config,
+        clock: app.clock,
+    };
+    let mut warned = false;
+    for watched in running.into_iter().take(MAX_RUNNING_DETAILS) {
+        let error = detail
+            .execute(ctx, watched.repo.id, watched.run.id)
+            .await?
+            .refresh_error;
+        match error {
+            None => {}
+            Some(AppError::Secret(error)) => return Ok(Some(error)),
+            Some(error) => {
+                if !warned {
+                    streams.note(&format!(
+                        "No se pudieron actualizar los trabajos de alguna ejecución en marcha: {}",
+                        describe(error).0
+                    ));
+                    warned = true;
+                }
+                // Sin red o limitados, las demás fallarían igual.
+                if matches!(
+                    error,
+                    AppError::Source(FetchError::Failed(
+                        SyncError::Network | SyncError::RateLimited
+                    ))
+                ) {
+                    break;
+                }
+            }
+        }
+    }
+    Ok(None)
 }
 
 async fn show<G, S, D, C, K>(
@@ -455,35 +551,45 @@ where
     C: ConfigRepository,
     K: Clock,
 {
-    // Sin repositorios que pedir solo lee la caché: ni red ni llavero.
-    let snapshot = WatchCi {
-        ci: app.github,
-        secrets: app.secrets,
-        data: app.data,
-        config: app.config,
-        clock: app.clock,
-    }
-    .execute(ctx, Some(&[]))
-    .await?;
     let mut latest = HashSet::new();
-    let runs = snapshot
-        .runs
+    let shown = cached_runs(app, ctx)
+        .await?
         .into_iter()
         // Vienen de la más reciente a la más antigua: la primera de cada flujo es la última.
         .filter(|watched| {
             let newest = latest.insert((watched.repo.id, watched.run.workflow.clone()));
             newest || !matches!(watched.run.status, RunStatus::Completed(_))
-        })
-        .map(|watched| CiRunDto {
-            repo: RepoRefDto {
-                id: watched.repo.id.0.to_string(),
-                owner: watched.repo.owner,
-                name: watched.repo.name,
-            },
+        });
+    let mut runs = Vec::new();
+    for watched in shown {
+        let jobs = if watched.run.status == RunStatus::InProgress {
+            app.data.jobs(ctx, watched.run.id).await?
+        } else {
+            CachedJobs::default()
+        };
+        runs.push(CiRunDto {
+            repo: (&watched.repo).into(),
             run: RunDto::new(watched.run, watched.estimate, watched.updated_at, now),
-        })
-        .collect();
-    Ok(CiReportDto { runs, data })
+            jobs: jobs.jobs.into_iter().map(Into::into).collect(),
+            jobs_updated_at: jobs.updated_at.map(|at| at.0),
+        });
+    }
+    let deployments = ListDeployments {
+        data: app.data,
+        config: app.config,
+    }
+    .execute(ctx)
+    .await?
+    .into_iter()
+    .map(|found| {
+        RepoDeploymentsDto::new((&found.repo).into(), found.environments, found.updated_at)
+    })
+    .collect();
+    Ok(CiReportDto {
+        runs,
+        deployments,
+        data,
+    })
 }
 
 /// Lo que hay que hacer para que los datos vuelvan a estar completos.

@@ -33,7 +33,10 @@ struct Config {
     connect_timeout: Duration,
     timeout: Duration,
     max_response: usize,
+    /// Cuánto se conserva de un registro (su final).
     max_log: usize,
+    /// Un registro más grande que esto no se descarga: queda «Ver en GitHub».
+    max_log_download: usize,
     max_pages: usize,
     /// Cuánto se recuerda que una función está desactivada: esas respuestas no tienen `ETag` y sí consumen límite.
     unavailable_ttl: Duration,
@@ -52,7 +55,8 @@ impl Default for Config {
             connect_timeout: Duration::from_secs(10),
             timeout: Duration::from_secs(30),
             max_response: 10 * 1024 * 1024,
-            max_log: 5 * 1024 * 1024,
+            max_log: 1024 * 1024,
+            max_log_download: 64 * 1024 * 1024,
             max_pages: 50,
             unavailable_ttl: Duration::from_hours(1),
             forbidden_ttl: Duration::from_mins(15),
@@ -67,7 +71,6 @@ impl Default for Config {
 /// `ETag` y los límites de peticiones, separados por token.
 pub struct GitHubClient {
     transport: transport::Transport,
-    max_log: usize,
 }
 
 impl GitHubClient {
@@ -82,7 +85,6 @@ impl GitHubClient {
 
     fn with(config: Config) -> Result<Self, ClientError> {
         Ok(Self {
-            max_log: config.max_log,
             transport: transport::Transport::new(config)?,
         })
     }

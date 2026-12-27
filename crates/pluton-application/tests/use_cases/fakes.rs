@@ -20,8 +20,8 @@ use pluton_application::ports::{
 };
 use pluton_application::{
     AppError, ConnectAccount, ConnectedAccount, Context, DisconnectAccount, GetRunDetail,
-    GetTodayInbox, ListRepoHealth, ReadStepLog, RepoOverview, SecretString, SyncData, SyncReport,
-    TodayInbox, WatchCi,
+    GetTodayInbox, ListDeployments, ListRepoHealth, LogTail, ReadStepLog, RepoDeployments,
+    RepoOverview, SecretString, StepRef, SyncData, SyncReport, TodayInbox, WatchCi,
 };
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType};
@@ -156,7 +156,10 @@ pub struct Remote {
     /// La lista de repositorios no responde nunca.
     pub hang: bool,
     pub jobs_error: Option<FetchError>,
+    /// Los trabajos no responden nunca.
+    pub hang_jobs: bool,
     pub step_log: Option<Result<String, FetchError>>,
+    pub job_log: Option<Result<String, FetchError>>,
     /// Datos cuya **siguiente** petición no responde.
     pub stall: HashSet<(RepoId, RepoResource)>,
     /// Peticiones hechas, sin el token.
@@ -296,6 +299,13 @@ impl PullRequestSource for FakeGitHub {
     }
 }
 
+fn tail_of(text: String) -> LogTail {
+    LogTail {
+        text,
+        truncated: false,
+    }
+}
+
 impl CiSource for FakeGitHub {
     async fn runs(&self, repo: &Repo, token: &SecretString) -> Result<Vec<Run>, FetchError> {
         self.stall(repo, RepoResource::Runs).await;
@@ -311,8 +321,15 @@ impl CiSource for FakeGitHub {
         run: RunId,
         _token: &SecretString,
     ) -> Result<Vec<Job>, FetchError> {
-        let mut remote = lock(&self.0);
-        remote.calls.push(format!("jobs:{}", repo.name));
+        let hang = {
+            let mut remote = lock(&self.0);
+            remote.calls.push(format!("jobs:{}", repo.name));
+            remote.hang_jobs
+        };
+        if hang {
+            std::future::pending::<()>().await;
+        }
+        let remote = lock(&self.0);
         if let Some(error) = remote.jobs_error {
             return Err(error);
         }
@@ -330,13 +347,29 @@ impl CiSource for FakeGitHub {
         _job: JobId,
         _step: u32,
         _token: &SecretString,
-    ) -> Result<String, FetchError> {
+    ) -> Result<LogTail, FetchError> {
         let mut remote = lock(&self.0);
         remote.calls.push(format!("log:{}", repo.name));
         remote
             .step_log
             .clone()
             .unwrap_or(Err(FetchError::Unavailable))
+            .map(tail_of)
+    }
+
+    async fn job_log(
+        &self,
+        repo: &Repo,
+        _job: JobId,
+        _token: &SecretString,
+    ) -> Result<LogTail, FetchError> {
+        let mut remote = lock(&self.0);
+        remote.calls.push(format!("job_log:{}", repo.name));
+        remote
+            .job_log
+            .clone()
+            .unwrap_or(Err(FetchError::Unavailable))
+            .map(tail_of)
     }
 }
 
@@ -618,6 +651,15 @@ impl DataRepository for FakeData {
         Ok(lock(&self.0).runs.clone())
     }
 
+    async fn repo_runs(&self, _ctx: &Context, repo: RepoId) -> Result<Vec<Run>, DataError> {
+        let runs = &lock(&self.0).runs;
+        Ok(runs
+            .iter()
+            .filter(|run| run.repo_id == repo)
+            .cloned()
+            .collect())
+    }
+
     async fn deployments(&self, _ctx: &Context) -> Result<Vec<Deployment>, DataError> {
         Ok(lock(&self.0).deployments.clone())
     }
@@ -812,6 +854,14 @@ impl World {
         block_on(use_case.execute(ctx))
     }
 
+    pub fn deployments(&self, ctx: &Context) -> Result<Vec<RepoDeployments>, AppError> {
+        let use_case = ListDeployments {
+            data: &self.data,
+            config: &self.config,
+        };
+        block_on(use_case.execute(ctx))
+    }
+
     pub fn watch(
         &self,
         only: Option<&[RepoId]>,
@@ -837,6 +887,7 @@ impl World {
         block_on(use_case.execute(&self.ctx, RepoId(repo), RunId(run)))
     }
 
+    /// El registro del paso 1 del trabajo 7 de la ejecución 1.
     pub fn log(&self, repo: u64) -> Result<pluton_application::StepLog, AppError> {
         let use_case = ReadStepLog {
             ci: &self.github,
@@ -844,6 +895,12 @@ impl World {
             data: &self.data,
             config: &self.config,
         };
-        block_on(use_case.execute(&self.ctx, RepoId(repo), JobId(1), 1))
+        let wanted = StepRef {
+            repo: RepoId(repo),
+            run: RunId(1),
+            job: JobId(7),
+            step: 1,
+        };
+        block_on(use_case.execute(&self.ctx, wanted))
     }
 }

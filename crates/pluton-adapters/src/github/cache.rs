@@ -26,6 +26,8 @@ pub(super) enum Entry {
         value: Arc<dyn Any + Send + Sync>,
         next: Option<Url>,
         expires_at: Option<Timestamp>,
+        /// Última vez que GitHub la dio o la confirmó; `None` si hay que volver a preguntar.
+        checked: Option<Instant>,
     },
     /// Negativa reciente: no se vuelve a preguntar hasta `until`.
     Refused { error: FetchError, until: Instant },
@@ -61,6 +63,28 @@ impl Cache {
         let slot = self.entries.get_mut(key)?;
         slot.used = self.tick;
         Some(slot.entry.clone())
+    }
+
+    /// GitHub acaba de confirmar la respuesta.
+    pub(super) fn confirm(&mut self, key: &Key, now: Instant) {
+        if let Some(Slot {
+            entry: Entry::Stored { checked, .. },
+            ..
+        }) = self.entries.get_mut(key)
+        {
+            *checked = Some(now);
+        }
+    }
+
+    /// Deja de darse por reciente: la próxima vez se pregunta.
+    pub(super) fn expire(&mut self, key: &Key) {
+        if let Some(Slot {
+            entry: Entry::Stored { checked, .. },
+            ..
+        }) = self.entries.get_mut(key)
+        {
+            *checked = None;
+        }
     }
 
     /// `bytes` es lo que la entrada retiene en memoria. Lo que no quepa sin desalojar algo más pequeño no se guarda.

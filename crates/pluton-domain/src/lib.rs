@@ -11,6 +11,7 @@ pub mod id;
 pub mod inbox;
 pub mod labels;
 pub mod link;
+pub mod log;
 pub mod pull_request;
 pub mod repo;
 pub mod status;
