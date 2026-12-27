@@ -1,8 +1,52 @@
 //! DTO que cruzan el límite con la interfaz. Los tipos TypeScript se generan desde aquí.
+//!
+//! Los identificadores de 64 bits viajan como texto, porque `number` de TypeScript pierde precisión por encima de
+//! 2^53. Los instantes son segundos Unix y las duraciones, segundos. Ningún DTO tiene campos para un token o para el
+//! valor de un secreto.
 
 use pluton_domain::AppInfo;
 use serde::Serialize;
 use ts_rs::TS;
+
+/// Enumeración sin datos que replica la del dominio.
+macro_rules! mirror_enum {
+    ($(#[$doc:meta])* $dto:ident as $ts:literal from $domain:ty { $($variant:ident),+ $(,)? }) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+        #[serde(rename_all = "camelCase")]
+        #[ts(export, rename = $ts)]
+        pub enum $dto {
+            $($variant),+
+        }
+
+        impl From<$domain> for $dto {
+            fn from(value: $domain) -> Self {
+                match value {
+                    $(<$domain>::$variant => Self::$variant),+
+                }
+            }
+        }
+    };
+}
+
+mod account;
+mod ci;
+mod deployment;
+mod inbox;
+mod pull_request;
+mod repo;
+mod sync;
+
+pub use account::{AccessStateDto, AccountDto, OwnerTypeDto, TokenIssueDto};
+pub use ci::{ConclusionDto, JobDto, RunDto, RunStatusDto, RunnerOriginDto, StepDto};
+pub use deployment::{DeploymentDto, DeploymentStateDto};
+pub use inbox::{IconColorDto, InboxItemDto, RepoRefDto, SeverityDto, TodayDto};
+pub use pull_request::PullRequestDto;
+pub use repo::{
+    AlertCountsDto, AvailabilityDto, CiStatusDto, LabelDto, LabelPolicyDto, RepoDto, RepoHealthDto,
+    VisibilityDto,
+};
+pub use sync::{ResourceDto, SyncErrorDto, SyncFailureDto, SyncStateDto};
 
 /// Identidad de la aplicación tal como la recibe la interfaz.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -22,16 +66,4 @@ impl From<AppInfo> for AppInfoDto {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::AppInfoDto;
-    use pluton_domain::AppInfo;
-
-    #[test]
-    fn serializes_with_the_field_names_the_ui_expects() {
-        let dto = AppInfoDto::from(AppInfo::new("name", "1.2.3"));
-
-        let json = serde_json::to_string(&dto).unwrap();
-
-        assert_eq!(json, r#"{"name":"name","version":"1.2.3"}"#);
-    }
-}
+mod tests;
