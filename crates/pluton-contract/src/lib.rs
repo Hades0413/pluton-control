@@ -35,6 +35,7 @@ mod deployment;
 mod inbox;
 mod pull_request;
 mod repo;
+mod report;
 mod sync;
 
 pub use account::{AccessStateDto, AccountDto, OwnerTypeDto, TokenIssueDto};
@@ -45,6 +46,10 @@ pub use pull_request::PullRequestDto;
 pub use repo::{
     AlertCountsDto, AvailabilityDto, CiStatusDto, LabelDto, LabelPolicyDto, RepoDto,
     RepoFreshnessDto, RepoHealthDto, VisibilityDto,
+};
+pub use report::{
+    AccountsReportDto, CiReportDto, CiRunDto, ConnectedAccountDto, DataStatusDto,
+    RemovedAccountDto, RepoReportDto, ReposReportDto, TodayReportDto,
 };
 pub use sync::{ResourceDto, SyncErrorDto, SyncFailureDto, SyncStateDto};
 

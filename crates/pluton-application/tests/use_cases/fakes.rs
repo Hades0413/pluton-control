@@ -157,6 +157,8 @@ pub struct Remote {
     pub hang: bool,
     pub jobs_error: Option<FetchError>,
     pub step_log: Option<Result<String, FetchError>>,
+    /// Datos cuya **siguiente** petición no responde.
+    pub stall: HashSet<(RepoId, RepoResource)>,
     /// Peticiones hechas, sin el token.
     pub calls: Vec<String>,
 }
@@ -165,6 +167,14 @@ pub struct Remote {
 pub struct FakeGitHub(pub Mutex<Remote>);
 
 impl FakeGitHub {
+    /// Se queda sin responder, una sola vez, si la prueba lo pidió.
+    async fn stall(&self, repo: &Repo, resource: RepoResource) {
+        let stalled = lock(&self.0).stall.remove(&(repo.id, resource));
+        if stalled {
+            std::future::pending::<()>().await;
+        }
+    }
+
     fn fetch<T: Clone>(
         &self,
         repo: &Repo,
@@ -254,6 +264,7 @@ impl AlertSource for FakeGitHub {
         repo: &Repo,
         token: &SecretString,
     ) -> Result<Vec<Alert>, FetchError> {
+        self.stall(repo, RepoResource::DependabotAlerts).await;
         self.fetch(repo, RepoResource::DependabotAlerts, token, |remote| {
             Self::alerts(remote, repo.id, false)
         })
@@ -264,6 +275,7 @@ impl AlertSource for FakeGitHub {
         repo: &Repo,
         token: &SecretString,
     ) -> Result<Vec<Alert>, FetchError> {
+        self.stall(repo, RepoResource::SecretAlerts).await;
         self.fetch(repo, RepoResource::SecretAlerts, token, |remote| {
             Self::alerts(remote, repo.id, true)
         })
@@ -276,6 +288,7 @@ impl PullRequestSource for FakeGitHub {
         repo: &Repo,
         token: &SecretString,
     ) -> Result<Vec<PullRequest>, FetchError> {
+        self.stall(repo, RepoResource::PullRequests).await;
         self.fetch(repo, RepoResource::PullRequests, token, |remote| {
             let mine = remote.pull_requests.iter().filter(|p| p.repo_id == repo.id);
             mine.cloned().collect()
@@ -285,6 +298,7 @@ impl PullRequestSource for FakeGitHub {
 
 impl CiSource for FakeGitHub {
     async fn runs(&self, repo: &Repo, token: &SecretString) -> Result<Vec<Run>, FetchError> {
+        self.stall(repo, RepoResource::Runs).await;
         self.fetch(repo, RepoResource::Runs, token, |remote| {
             let mine = remote.runs.iter().filter(|run| run.repo_id == repo.id);
             mine.cloned().collect()
@@ -332,6 +346,7 @@ impl DeploymentSource for FakeGitHub {
         repo: &Repo,
         token: &SecretString,
     ) -> Result<Vec<Deployment>, FetchError> {
+        self.stall(repo, RepoResource::Deployments).await;
         self.fetch(repo, RepoResource::Deployments, token, |remote| {
             let mine = remote.deployments.iter().filter(|d| d.repo_id == repo.id);
             mine.cloned().collect()

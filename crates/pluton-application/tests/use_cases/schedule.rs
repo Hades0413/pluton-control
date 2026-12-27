@@ -9,7 +9,9 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
 use pluton_application::ports::{Clock, FetchError, RepoResource, SecretError};
-use pluton_application::{PassOutcome, Scheduler, SchedulerStatus, SyncData};
+use pluton_application::{
+    GetDataStatus, PassOutcome, RefreshStep, Scheduler, SchedulerStatus, SyncData,
+};
 use pluton_domain::ci::RunStatus;
 use pluton_domain::id::{AccountId, RepoId};
 use pluton_domain::sync::{Resource, SyncError, SyncState};
@@ -429,4 +431,182 @@ fn a_running_pass_never_creates_accounts() {
     world.db().fail_save_account = true;
 
     assert_eq!(world.sync().unwrap().failures, []);
+}
+
+/// Una cuenta conectada con `count` repositorios, sin sincronizar nada todavía.
+fn connected(count: u64) -> World {
+    let world = World::new();
+    world.add_owner(1, "example-user");
+    world.remote().repos = (0..count)
+        .map(|n| repo(100 + n, 1, "example-user", &format!("repo-{n}")))
+        .collect();
+    world.connect("example-user").unwrap();
+    world.remote().calls.clear();
+    world
+}
+
+/// Pone al día hasta que no queda nada; falla si no termina.
+async fn catch_up(scheduler: &mut TestScheduler) -> Vec<RefreshStep> {
+    let mut steps = Vec::new();
+    while let Some(step) = scheduler.refresh_step().await {
+        steps.push(step);
+        assert!(steps.len() < 20, "the catch up does not end: {steps:?}");
+    }
+    steps
+}
+
+fn item_calls(rig: &Rig) -> Vec<String> {
+    let calls = &rig.world.remote().calls;
+    let mut items: Vec<String> = calls
+        .iter()
+        .filter(|call| call.starts_with(|c: char| c.is_uppercase()))
+        .cloned()
+        .collect();
+    items.sort();
+    items
+}
+
+#[tokio::test(start_paused = true)]
+async fn catching_up_takes_several_passes_and_asks_for_each_datum_once() {
+    let world = connected(30);
+    // Una ejecución en marcha vence cada 10 s: aun así se pide una sola vez.
+    world.remote().runs = vec![run(1, 100, RunStatus::InProgress)];
+    let rig = Rig::new(world);
+    let mut scheduler = rig.scheduler();
+    scheduler.resume().await.unwrap();
+
+    let mut steps = Vec::new();
+    while let Some(step) = scheduler.refresh_step().await {
+        steps.push((step.requested, step.remaining));
+        advance(Duration::from_secs(30)).await;
+        assert!(steps.len() < 20, "{steps:?}");
+    }
+
+    assert_eq!(steps, [(0, 0), (50, 100), (50, 50), (50, 0)]);
+    let mut calls = item_calls(&rig);
+    assert_eq!(calls.len(), 150);
+    calls.dedup();
+    assert_eq!(calls.len(), 150);
+    assert!(rig.world.today(&rig.world.ctx).unwrap().all_good);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recent_list_of_repositories_is_not_discovered_again() {
+    let rig = Rig::new(connected(1));
+    catch_up(&mut rig.scheduler()).await;
+    rig.forget_calls();
+    advance(Duration::from_secs(60)).await;
+
+    let mut resumed = rig.scheduler();
+    resumed.resume().await.unwrap();
+
+    assert_eq!(catch_up(&mut resumed).await, []);
+    assert_eq!(rig.calls("identify:example-user"), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_a_network_it_gives_up_on_the_account_after_one_pass() {
+    let world = connected(30);
+    let rig = Rig::new(world);
+    catch_up(&mut rig.scheduler()).await;
+    rig.forget_calls();
+    advance(Duration::from_hours(2)).await;
+    for id in 100..130 {
+        for resource in RepoResource::ALL {
+            rig.world.remote().errors.insert(
+                (RepoId(id), resource),
+                FetchError::Failed(SyncError::Network),
+            );
+        }
+    }
+    rig.world.remote().identity_error = Some(FetchError::Failed(SyncError::Network));
+
+    let mut scheduler = rig.scheduler();
+    scheduler.resume().await.unwrap();
+    let steps = catch_up(&mut scheduler).await;
+
+    assert_eq!(steps.len(), 1, "{steps:?}");
+    assert!(!rig.world.today(&rig.world.ctx).unwrap().all_good);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rejected_token_is_not_tried_for_the_rest_of_the_data() {
+    let world = connected(30);
+    for id in 100..130 {
+        for resource in RepoResource::ALL {
+            world.remote().errors.insert(
+                (RepoId(id), resource),
+                FetchError::Failed(SyncError::Unauthorized),
+            );
+        }
+    }
+    let rig = Rig::new(world);
+
+    catch_up(&mut rig.scheduler()).await;
+
+    assert_eq!(item_calls(&rig).len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pass_cut_by_time_that_made_progress_retries_what_was_left() {
+    let world = connected(2);
+    world
+        .remote()
+        .stall
+        .insert((RepoId(100), RepoResource::Deployments));
+    let rig = Rig::new(world);
+
+    let steps = catch_up(&mut rig.scheduler()).await;
+
+    assert!(
+        steps
+            .iter()
+            .any(|step| step.outcome == PassOutcome::TimedOut),
+        "{steps:?}"
+    );
+    assert!(rig.world.today(&rig.world.ctx).unwrap().all_good);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pass_cut_by_time_without_progress_ends_the_catch_up() {
+    let world = connected(1);
+    let rig = Rig::new(world);
+    let mut scheduler = rig.scheduler();
+    // Descubrimiento hecho; la primera petición de datos (la primera que se hace) no responde.
+    scheduler.refresh_step().await.unwrap();
+    rig.world
+        .remote()
+        .stall
+        .insert((RepoId(100), RepoResource::DependabotAlerts));
+
+    let steps = catch_up(&mut scheduler).await;
+
+    assert_eq!(steps.len(), 1, "{steps:?}");
+    assert_eq!(steps[0].outcome, PassOutcome::TimedOut);
+    assert!(!rig.world.today(&rig.world.ctx).unwrap().all_good);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_newly_found_repository_is_not_all_good_until_it_is_asked() {
+    let rig = Rig::new(connected(1));
+    catch_up(&mut rig.scheduler()).await;
+    assert!(rig.world.today(&rig.world.ctx).unwrap().all_good);
+
+    // Las fuentes siguen correctas, pero hay un repositorio del que no se sabe nada.
+    rig.world
+        .db()
+        .repos
+        .push(repo(200, 1, "example-user", "brand-new"));
+
+    let status = GetDataStatus {
+        data: &rig.world.data,
+        config: &rig.world.config,
+    }
+    .execute(&rig.world.ctx, &Resource::ALL)
+    .await
+    .unwrap();
+    assert!(!rig.world.today(&rig.world.ctx).unwrap().all_good);
+    assert_eq!(status.pending_repos, 1);
+    assert!(!status.is_complete());
+    assert!(status.updated_at().is_some());
 }

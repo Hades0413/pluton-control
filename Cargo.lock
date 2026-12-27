@@ -2765,12 +2765,18 @@ dependencies = [
 name = "pluton-cli"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "clap",
  "pluton-adapters",
  "pluton-application",
  "pluton-contract",
+ "pluton-domain",
+ "rustix",
+ "secrecy",
+ "serde",
  "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -4140,6 +4146,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
+ "signal-hook-registry",
  "socket2",
  "tokio-macros",
  "windows-link 0.101.0",

@@ -9,7 +9,7 @@ use pluton_domain::sync::{Resource, SyncState};
 use crate::context::Context;
 use crate::error::AppError;
 use crate::ports::{Clock, ConfigRepository, DataRepository};
-use crate::scope;
+use crate::{scope, status};
 
 pub struct GetTodayInbox<'a, D, C, K> {
     pub data: &'a D,
@@ -56,25 +56,16 @@ impl<D: DataRepository, C: ConfigRepository, K: Clock> GetTodayInbox<'_, D, C, K
             &rules,
             now,
         );
-        let sources: Vec<SyncState> = accounts
-            .iter()
-            .flat_map(|account| Resource::ALL.map(|resource| (account.id, resource)))
-            .map(|(account_id, resource)| {
-                states
-                    .iter()
-                    .find(|state| state.account_id == account_id && state.resource == resource)
-                    .copied()
-                    .unwrap_or(SyncState {
-                        account_id,
-                        resource,
-                        last_ok: None,
-                        last_error: None,
-                    })
-            })
-            .collect();
+        let sources = status::expected_sources(&accounts, &Resource::ALL, &states);
+        // Un repositorio recién descubierto y sin consultar no está cubierto por las fuentes correctas anteriores.
+        let pending = status::pending_repos(
+            &repos,
+            &Resource::ALL,
+            &self.data.repo_data_states(ctx).await?,
+        );
 
         Ok(TodayInbox {
-            all_good: all_good(&items, &sources),
+            all_good: pending == 0 && all_good(&items, &sources),
             icon: icon_color(&items, &sources, now, max_age),
             items,
             sources,

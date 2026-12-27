@@ -13,8 +13,11 @@
 ```sh
 pnpm install --frozen-lockfile
 pnpm tauri dev                  # aplicación de escritorio
-cargo run -p pluton-cli -- --json
+cargo run -p pluton-cli -- today --offline --json
 ```
+
+`pluton` usa la caché y el llavero reales del usuario. Para probarlo aislado, apunta `HOME` y `XDG_DATA_HOME` a un
+directorio temporal y usa `--offline`; las pruebas lo hacen así y nunca tocan el llavero.
 
 Antes de abrir un PR:
 

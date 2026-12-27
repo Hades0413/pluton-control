@@ -9,16 +9,18 @@ pub mod ports;
 mod repos;
 mod schedule;
 mod scope;
+mod status;
 mod sync;
 mod today;
 
-pub use accounts::{ConnectAccount, ConnectedAccount, DisconnectAccount};
+pub use accounts::{ConnectAccount, ConnectedAccount, DisconnectAccount, ListAccounts};
 pub use ci::{CiSnapshot, GetRunDetail, ReadStepLog, RunDetail, StepLog, WatchCi, WatchedRun};
 pub use context::{Context, ProfileId, UserId};
 pub use error::AppError;
 pub use repos::{ListRepoHealth, RepoOverview};
-pub use schedule::{Activity, PassOutcome, Scheduler, SchedulerStatus, period};
+pub use schedule::{Activity, PassOutcome, RefreshStep, Scheduler, SchedulerStatus, period};
 pub use secrecy::SecretString;
+pub use status::{DataStatus, GetDataStatus};
 pub use sync::{SourceFailure, SyncData, SyncReport, SyncScope};
 pub use today::{GetTodayInbox, TodayInbox};
 

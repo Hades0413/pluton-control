@@ -11,14 +11,32 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[lib]
+name = "pluton_cli"
+path = "src/lib.rs"
+
 [[bin]]
 name = "pluton"
 path = "src/main.rs"
 
 [dependencies]
-anyhow.workspace = true
 clap.workspace = true
 pluton-adapters.workspace = true
 pluton-application.workspace = true
 pluton-contract.workspace = true
+pluton-domain.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+# `signal`: Ctrl-C y SIGTERM; `net` y `time`: lo que necesita el cliente HTTP.
+tokio = { workspace = true, features = ["macros", "net", "rt", "signal", "time"] }
+
+# Terminal sin eco para el token.
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
+[dev-dependencies]
+# Un terminal falso (`pty`) para comprobar que el token no se muestra.
+rustix = { workspace = true, features = ["pipe", "pty"] }
+secrecy.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
