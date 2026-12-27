@@ -1,0 +1,26 @@
+/* Único sitio con colores y medidas fijas. */
+:root {
+  color-scheme: light dark;
+
+  --color-surface: #ffffff;
+  --color-text: #16181d;
+  --color-text-muted: #545a68;
+  --color-danger: #a3141f;
+
+  --space-2: 0.5rem;
+  --space-4: 1rem;
+  --space-8: 2rem;
+
+  --font-ui: system-ui, sans-serif;
+  --font-size-body: 1rem;
+  --font-size-title: 1.5rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-surface: #16181d;
+    --color-text: #f2f3f5;
+    --color-text-muted: #b4b9c5;
+    --color-danger: #ff9a9f;
+  }
+}

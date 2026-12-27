@@ -12,7 +12,7 @@ and CI/CD across your GitHub accounts, in one prioritized inbox. Linux first (Ta
 ## Contributing
 
 Contributions are accepted under the [Developer Certificate of Origin](https://developercertificate.org/):
-sign off every commit with `git commit -s`.
+sign off every commit with `git commit -s`. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
