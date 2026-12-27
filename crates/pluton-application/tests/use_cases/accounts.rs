@@ -22,6 +22,21 @@ fn connecting_stores_the_token_and_reports_what_it_can_read() {
 }
 
 #[test]
+fn if_the_readable_data_cannot_be_checked_nothing_is_stored() {
+    let world = World::new();
+    world.add_owner(1, "example-user");
+    let limited = FetchError::Failed(SyncError::RateLimited);
+    world.remote().readable_error = Some(limited);
+
+    assert_eq!(
+        world.connect("example-user").unwrap_err(),
+        AppError::Source(limited)
+    );
+    assert_eq!(world.keyring().tokens.len(), 0);
+    assert_eq!(world.db().accounts.len(), 0);
+}
+
+#[test]
 fn a_rejected_token_is_not_stored() {
     let world = World::new();
 

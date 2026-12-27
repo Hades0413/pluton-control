@@ -55,8 +55,6 @@ pub struct Identity {
     pub owner_type: OwnerType,
     pub expires_at: Option<Timestamp>,
     pub access: AccessState,
-    /// Datos que el token puede leer.
-    pub readable: Vec<Resource>,
 }
 
 pub trait IdentityProvider: Send + Sync {
@@ -66,6 +64,14 @@ pub trait IdentityProvider: Send + Sync {
         owner: &str,
         token: &SecretString,
     ) -> impl Future<Output = Result<Identity, FetchError>> + Send;
+
+    /// Datos que el token puede leer. Cuesta varias peticiones: solo se pide al conectar la cuenta, no en cada
+    /// sincronización.
+    fn readable(
+        &self,
+        identity: &Identity,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<Vec<Resource>, FetchError>> + Send;
 }
 
 pub trait RepoSource: Send + Sync {
