@@ -25,7 +25,7 @@ use rusqlite::Connection;
 use super::codes::Code;
 use super::open::{MIGRATIONS, is_supported, with_suffix};
 use super::queries;
-use super::{SqliteRepository, cache_path};
+use super::{CacheError, SqliteRepository, cache_path};
 
 const ACCOUNT: AccountId = AccountId(1);
 /// Por encima de `i64::MAX`: los identificadores conservan sus 64 bits.
@@ -690,4 +690,59 @@ fn the_cache_lives_in_the_data_directory() {
     }
     assert_eq!(path(None, None), None);
     assert_eq!(path(None, Some("relative")), None);
+}
+
+/// Cada conexión es independiente (su hilo y sus bloqueos), como las de dos procesos.
+#[test]
+fn opening_at_the_same_time_creates_and_migrates_once() {
+    for _ in 0..20 {
+        let folder = Folder::new();
+        let path = folder.db();
+        let barrier = std::sync::Barrier::new(8);
+
+        let opened: Vec<bool> = std::thread::scope(|scope| {
+            let threads: Vec<_> = (0..8)
+                .map(|_| {
+                    scope.spawn(|| {
+                        barrier.wait();
+                        SqliteRepository::open(&path).map(|store| store.was_recreated())
+                    })
+                })
+                .collect();
+            threads
+                .into_iter()
+                .map(|thread| thread.join().unwrap().unwrap())
+                .collect()
+        });
+
+        assert_eq!(opened, [false; 8]);
+    }
+}
+
+#[test]
+fn a_damaged_database_is_not_deleted_while_someone_has_it_open() {
+    let folder = Folder::new();
+    let path = folder.db();
+    let first = SqliteRepository::open(&path).unwrap();
+    let second = SqliteRepository::open(&path).unwrap();
+    // Las páginas ya escritas pasan al archivo y se estropea con las dos conexiones abiertas.
+    Connection::open(&path)
+        .unwrap()
+        .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+        .unwrap();
+    let damaged = vec![b'x'; 8192];
+    fs::write(&path, &damaged).unwrap();
+
+    assert_eq!(SqliteRepository::open(&path).err(), Some(CacheError::InUse));
+    assert_eq!(fs::read(&path).unwrap(), damaged);
+
+    drop(first);
+    assert_eq!(SqliteRepository::open(&path).err(), Some(CacheError::InUse));
+    drop(second);
+    // Al cerrar, SQLite puede haber escrito en el archivo: se vuelve a estropear.
+    fs::write(&path, &damaged).unwrap();
+    let recreated = SqliteRepository::open(&path).unwrap();
+    assert!(recreated.was_recreated());
+    // Tras recrearla el bloqueo vuelve a ser compartido.
+    assert!(!SqliteRepository::open(&path).unwrap().was_recreated());
 }

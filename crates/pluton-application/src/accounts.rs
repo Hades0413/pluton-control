@@ -100,3 +100,19 @@ impl<S: SecretStore, D: DataRepository> DisconnectAccount<'_, S, D> {
         Ok(())
     }
 }
+
+/// Las cuentas conectadas, ordenadas por propietario. Solo lee la caché: ni red ni llavero.
+pub struct ListAccounts<'a, D> {
+    pub data: &'a D,
+}
+
+impl<D: DataRepository> ListAccounts<'_, D> {
+    /// # Errors
+    ///
+    /// Si falla la caché o la cuenta del contexto no existe.
+    pub async fn execute(&self, ctx: &Context) -> Result<Vec<Account>, AppError> {
+        let mut accounts = scope::accounts(self.data, ctx).await?;
+        accounts.sort_by_key(|account| account.owner.to_ascii_lowercase());
+        Ok(accounts)
+    }
+}

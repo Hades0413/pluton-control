@@ -9,7 +9,7 @@ use std::pin::pin;
 use std::time::Duration;
 
 use pluton_domain::id::{AccountId, RepoId};
-use pluton_domain::sync::SyncError;
+use pluton_domain::sync::{Resource, SyncError};
 use pluton_domain::time::{Timestamp, days};
 use tokio::sync::watch;
 
@@ -125,6 +125,18 @@ struct Plan {
     scope: SyncScope,
     /// La cuenta de cada repositorio del plan.
     accounts: HashMap<RepoId, AccountId>,
+    /// Datos vencidos que no caben en esta pasada.
+    remaining: usize,
+}
+
+/// Una pasada de [`Scheduler::refresh_step`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefreshStep {
+    pub outcome: PassOutcome,
+    /// Datos de repositorios pedidos en esta pasada.
+    pub requested: usize,
+    /// Datos vencidos que quedan para las siguientes. No cuenta lo que aún no se ha descubierto.
+    pub remaining: usize,
 }
 
 /// El único muestreador: se crea uno por contexto.
@@ -136,6 +148,10 @@ pub struct Scheduler<'a, I, G, S, D, C, K> {
     discovered: HashMap<AccountId, Timestamp>,
     limited: HashMap<AccountId, Pause>,
     keyring: Option<Pause>,
+    /// Puesta al día de una sola vez: cada dato se pide como mucho una vez.
+    once: bool,
+    /// Cuentas en las que no tiene sentido seguir durante la puesta al día.
+    stopped: HashSet<AccountId>,
 }
 
 impl<'a, I, G, S, D, C, K> Scheduler<'a, I, G, S, D, C, K>
@@ -156,6 +172,8 @@ where
             discovered: HashMap::new(),
             limited: HashMap::new(),
             keyring: None,
+            once: false,
+            stopped: HashSet::new(),
         }
     }
 
@@ -202,13 +220,52 @@ where
 
     /// Una pasada con lo que toca ahora; `None` si no toca nada.
     pub async fn tick(&mut self, visible: bool) -> Option<PassOutcome> {
+        self.pass(visible).await.map(|(_, outcome)| outcome)
+    }
+
+    /// Da por hecha la lista de repositorios que la caché dice que se pidió bien, para que un proceso recién
+    /// arrancado no vuelva a descubrirla antes de tiempo.
+    ///
+    /// # Errors
+    ///
+    /// Si falla la caché.
+    pub async fn resume(&mut self) -> Result<(), AppError> {
+        for state in self.sync.data.sync_states(&self.ctx).await? {
+            if state.resource == Resource::Repos
+                && state.last_attempt_succeeded()
+                && let Some(last_ok) = state.last_ok
+            {
+                self.discovered.insert(state.account_id, last_ok);
+            }
+        }
+        Ok(())
+    }
+
+    /// Para quien se pone al día y termina (la CLI): se llama hasta que devuelva `None`. A diferencia de [`Self::tick`],
+    /// cada dato se pide como mucho una vez, salvo que una pasada se corte por tiempo habiendo avanzado, y se deja de
+    /// insistir en una cuenta sin token válido, limitada o sin red.
+    pub async fn refresh_step(&mut self) -> Option<RefreshStep> {
+        self.once = true;
+        let started = self.sync.clock.now();
+        let (plan, mut outcome) = self.pass(true).await?;
+        if let Err(error) = self.conclude(&plan, &outcome, started).await {
+            outcome = PassOutcome::Failed(error);
+        }
+        Some(RefreshStep {
+            outcome,
+            requested: plan.scope.items.len(),
+            remaining: plan.remaining,
+        })
+    }
+
+    async fn pass(&mut self, visible: bool) -> Option<(Plan, PassOutcome)> {
         let now = self.sync.clock.now();
         if self.keyring.is_some_and(|pause| pause.holds(now)) {
             return None;
         }
         let plan = match self.plan(now, visible).await {
             Ok(plan) => plan,
-            Err(error) => return Some(PassOutcome::Failed(error)),
+            Err(error) => return Some((Plan::default(), PassOutcome::Failed(error))),
         };
         if plan.scope.discover.is_empty() && plan.scope.items.is_empty() {
             return None;
@@ -220,7 +277,79 @@ where
             Err(_) => PassOutcome::TimedOut,
         };
         self.settle(&plan, &outcome);
-        Some(outcome)
+        Some((plan, outcome))
+    }
+
+    /// Decide, tras una pasada de la puesta al día, en qué cuentas seguir y qué reintentar.
+    async fn conclude(
+        &mut self,
+        plan: &Plan,
+        outcome: &PassOutcome,
+        started: Timestamp,
+    ) -> Result<(), AppError> {
+        let fresh: HashSet<(RepoId, RepoResource)> = self
+            .sync
+            .data
+            .repo_data_states(&self.ctx)
+            .await?
+            .into_iter()
+            .filter(|status| status.updated_at.is_some_and(|at| at >= started))
+            .map(|status| (status.repo, status.resource))
+            .collect();
+        let mut progressed: HashSet<AccountId> = plan
+            .scope
+            .items
+            .iter()
+            .filter(|key| fresh.contains(key))
+            .filter_map(|(repo, _)| plan.accounts.get(repo).copied())
+            .collect();
+        progressed.extend(
+            self.sync
+                .data
+                .sync_states(&self.ctx)
+                .await?
+                .into_iter()
+                .filter(|state| {
+                    state.resource == Resource::Repos
+                        && plan.scope.discover.contains(&state.account_id)
+                        && state.last_ok.is_some_and(|at| at >= started)
+                })
+                .map(|state| state.account_id),
+        );
+
+        match outcome {
+            PassOutcome::Done(report) => {
+                for failure in &report.failures {
+                    let stops = match failure.error {
+                        SyncError::Unauthorized | SyncError::RateLimited => true,
+                        SyncError::Network | SyncError::Server => {
+                            !progressed.contains(&failure.account_id)
+                        }
+                        SyncError::Forbidden | SyncError::InvalidResponse | SyncError::Keyring => {
+                            false
+                        }
+                    };
+                    if stops {
+                        self.stopped.insert(failure.account_id);
+                    }
+                }
+            }
+            PassOutcome::TimedOut => {
+                for &account in plan.accounts.values().chain(&plan.scope.discover) {
+                    if !progressed.contains(&account) {
+                        self.stopped.insert(account);
+                    }
+                }
+                // Lo que no llegó a pedirse vuelve a tocar.
+                for key in &plan.scope.items {
+                    if !fresh.contains(key) {
+                        self.attempts.remove(key);
+                    }
+                }
+            }
+            PassOutcome::Failed(_) => {}
+        }
+        Ok(())
     }
 
     /// Anota lo intentado y ajusta las pausas.
@@ -284,10 +413,11 @@ where
         let rules = self.sync.config.label_rules(&self.ctx).await?;
         let mut accounts = scope::accounts(data, &self.ctx).await?;
         accounts.retain(|account| {
-            !self
-                .limited
-                .get(&account.id)
-                .is_some_and(|pause| pause.holds(now))
+            !self.stopped.contains(&account.id)
+                && !self
+                    .limited
+                    .get(&account.id)
+                    .is_some_and(|pause| pause.holds(now))
         });
         let repos = scope::repos(data, &self.ctx, &accounts, &rules).await?;
         let activity: HashMap<RepoId, _> = data
@@ -330,6 +460,9 @@ where
                 let period = period(level, resource, visible);
                 let last = updated.get(&key).copied();
                 let allowed = self.attempts.get(&key).is_none_or(|attempt| {
+                    if self.once {
+                        return false;
+                    }
                     let wait = if attempt.failed {
                         period.min(RETRY)
                     } else {
@@ -345,6 +478,7 @@ where
             }
         }
         due.sort_unstable_by_key(|&(order, (repo, _), _)| (order, repo));
+        plan.remaining = due.len().saturating_sub(MAX_PER_PASS);
         for (_, key, account) in due.into_iter().take(MAX_PER_PASS) {
             plan.scope.items.insert(key);
             plan.accounts.insert(key.0, account);

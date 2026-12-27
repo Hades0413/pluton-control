@@ -8,6 +8,7 @@ mod queries;
 #[cfg(test)]
 mod tests;
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::thread::{self, JoinHandle};
 
@@ -43,11 +44,33 @@ pub fn cache_path(data_home: Option<&Path>, home: Option<&Path>) -> Option<PathB
     Some(base.join("pluton-control").join("cache.db"))
 }
 
+/// Por qué no se pudo abrir la caché.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum CacheError {
+    /// Habría que recrearla y otro proceso la tiene abierta; no se ha borrado nada.
+    #[error("the local cache is in use by another process")]
+    InUse,
+    #[error("the local cache could not be opened")]
+    Unavailable,
+}
+
+impl From<open::OpenError> for CacheError {
+    fn from(error: open::OpenError) -> Self {
+        match error {
+            open::OpenError::InUse => Self::InUse,
+            open::OpenError::Unusable | open::OpenError::Other => Self::Unavailable,
+        }
+    }
+}
+
 type Task = Box<dyn FnOnce(&mut Connection) + Send>;
 
 pub struct SqliteRepository {
     tasks: Option<mpsc::Sender<Task>>,
     thread: Option<JoinHandle<()>>,
+    recreated: bool,
+    /// Bloqueo compartido: se suelta después de cerrar la conexión en [`Drop`].
+    _lock: File,
 }
 
 impl SqliteRepository {
@@ -56,9 +79,14 @@ impl SqliteRepository {
     /// # Errors
     ///
     /// Si la carpeta o el archivo no se pueden usar (por ejemplo, son un enlace) o no hay espacio. Un archivo corrupto
-    /// o de una versión posterior no es un error: se crea de nuevo.
-    pub fn open(path: &Path) -> Result<Self, DataError> {
-        let mut connection = open::open(path).map_err(|_| DataError)?;
+    /// o de una versión posterior no es un error: se crea de nuevo, salvo que otro proceso lo tenga abierto
+    /// ([`CacheError::InUse`]).
+    pub fn open(path: &Path) -> Result<Self, CacheError> {
+        let open::Opened {
+            mut connection,
+            lock,
+            recreated,
+        } = open::open(path)?;
         let (tasks, mut queue) = mpsc::channel::<Task>(QUEUE);
         let thread = thread::Builder::new()
             .name("pluton-cache".to_owned())
@@ -70,11 +98,19 @@ impl SqliteRepository {
                     tracing::debug!("the local cache could not be optimized");
                 }
             })
-            .map_err(|_| DataError)?;
+            .map_err(|_| CacheError::Unavailable)?;
         Ok(Self {
             tasks: Some(tasks),
             thread: Some(thread),
+            recreated,
+            _lock: lock,
         })
+    }
+
+    /// Al abrirla se borró lo que había, cuentas incluidas.
+    #[must_use]
+    pub fn was_recreated(&self) -> bool {
+        self.recreated
     }
 
     async fn run<T: Send + 'static>(

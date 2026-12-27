@@ -1,10 +1,11 @@
 //! Abrir la caché: permisos, ajustes, versión, migraciones y recreación si el archivo no sirve.
 
-use std::fs::{self, DirBuilder, OpenOptions, Permissions};
+use std::fs::{self, DirBuilder, File, OpenOptions, Permissions, TryLockError};
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 use rusqlite_migration::{M, MigrationDefinitionError, Migrations};
@@ -17,11 +18,20 @@ pub(super) const MIGRATIONS: Migrations<'static> = Migrations::from_slice(STEPS)
 const MIN_SQLITE: (u32, u32, u32) = (3, 51, 3);
 /// Archivos que acompañan a la base.
 pub(super) const COMPANIONS: [&str; 3] = ["-wal", "-shm", "-journal"];
+/// Bloqueo compartido mientras se usa la base y exclusivo para recrearla.
+pub(super) const USE_LOCK: &str = ".lock";
+/// Bloqueo exclusivo mientras se abre: la creación y las migraciones van de una en una.
+pub(super) const SETUP_LOCK: &str = ".setup";
+/// Espera máxima a que otro proceso termine de abrirla.
+const SETUP_WAIT: Duration = Duration::from_secs(20);
+const SETUP_RETRY: Duration = Duration::from_millis(20);
 
 /// Por qué no se pudo abrir. Solo lo inservible se borra: un disco lleno o un archivo ocupado, no.
 #[derive(Debug)]
 pub(super) enum OpenError {
     Unusable,
+    /// Habría que recrearla, pero otro proceso la está usando o abriendo.
+    InUse,
     Other,
 }
 
@@ -69,8 +79,11 @@ pub(super) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 fn restrict(path: &Path) -> io::Result<bool> {
     match fs::symlink_metadata(path) {
         Ok(found) if found.is_file() => {
-            fs::set_permissions(path, Permissions::from_mode(0o600))?;
-            Ok(true)
+            // Los acompañantes pueden desaparecer entre medias si otro proceso cierra la base.
+            match fs::set_permissions(path, Permissions::from_mode(0o600)) {
+                Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+                result => result.map(|()| true),
+            }
         }
         Ok(_) => Err(ErrorKind::InvalidInput.into()),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
@@ -78,8 +91,8 @@ fn restrict(path: &Path) -> io::Result<bool> {
     }
 }
 
-/// Carpeta 0700 y archivos 0600. Devuelve la ruta sin enlaces intermedios, para abrirla sin seguir ninguno.
-fn prepare(path: &Path) -> io::Result<PathBuf> {
+/// Carpeta 0700. Devuelve la ruta sin enlaces intermedios, para abrirla sin seguir ninguno.
+fn prepare_folder(path: &Path) -> io::Result<PathBuf> {
     let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(ErrorKind::InvalidInput.into());
     };
@@ -91,18 +104,50 @@ fn prepare(path: &Path) -> io::Result<PathBuf> {
         return Err(ErrorKind::InvalidInput.into());
     }
     fs::set_permissions(folder, Permissions::from_mode(0o700))?;
-    let path = folder.canonicalize()?.join(name);
-    if !restrict(&path)? {
-        OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&path)?;
-    }
+    Ok(folder.canonicalize()?.join(name))
+}
+
+/// Archivo en 0600, creado si no existe.
+fn private_file(path: &Path) -> io::Result<File> {
+    restrict(path)?;
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(path)
+}
+
+/// La base y sus acompañantes en 0600.
+fn prepare_files(path: &Path) -> io::Result<()> {
+    drop(private_file(path)?);
     for suffix in COMPANIONS {
-        restrict(&with_suffix(&path, suffix))?;
+        restrict(&with_suffix(path, suffix))?;
     }
-    Ok(path)
+    Ok(())
+}
+
+fn not_locked(error: &TryLockError) -> OpenError {
+    match error {
+        TryLockError::WouldBlock => OpenError::InUse,
+        TryLockError::Error(_) => OpenError::Other,
+    }
+}
+
+/// Espera, con límite, a ser el único que está abriendo la base.
+fn setup_lock(path: &Path) -> Result<File, OpenError> {
+    let file = private_file(&with_suffix(path, SETUP_LOCK))?;
+    let deadline = Instant::now() + SETUP_WAIT;
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
+                thread::sleep(SETUP_RETRY);
+            }
+            Err(error) => return Err(not_locked(&error)),
+        }
+    }
 }
 
 pub(super) fn is_supported(version: &str) -> bool {
@@ -133,12 +178,27 @@ fn configure(path: &Path) -> Result<Connection, OpenError> {
     Ok(connection)
 }
 
+/// Una base abierta. El bloqueo se suelta al destruirlo, después de cerrar la conexión.
+pub(super) struct Opened {
+    pub(super) connection: Connection,
+    pub(super) lock: File,
+    /// Se borró lo que había: se han perdido también las cuentas guardadas.
+    pub(super) recreated: bool,
+}
+
 /// Abre o crea la base. Si el archivo está corrupto o es de una versión posterior, se borran **solo** él y sus
-/// acompañantes y se empieza de cero: es una caché.
-pub(super) fn open(path: &Path) -> Result<Connection, OpenError> {
-    let path = prepare(path)?;
-    match configure(&path) {
+/// acompañantes y se empieza de cero: es una caché. Nunca se borra mientras otro proceso la tiene abierta.
+pub(super) fn open(path: &Path) -> Result<Opened, OpenError> {
+    let path = prepare_folder(path)?;
+    let _setup = setup_lock(&path)?;
+    let lock = private_file(&with_suffix(&path, USE_LOCK))?;
+    // Solo se toma en exclusiva con el bloqueo de apertura, así que aquí no puede estar ocupado por otra apertura.
+    lock.try_lock_shared().map_err(|error| not_locked(&error))?;
+    prepare_files(&path)?;
+    let (connection, recreated) = match configure(&path) {
         Err(OpenError::Unusable) => {
+            lock.unlock()?;
+            lock.try_lock().map_err(|error| not_locked(&error))?;
             tracing::warn!("the local cache could not be used and is created again");
             for file in std::iter::once(path.clone())
                 .chain(COMPANIONS.iter().map(|suffix| with_suffix(&path, suffix)))
@@ -148,8 +208,17 @@ pub(super) fn open(path: &Path) -> Result<Connection, OpenError> {
                     _ => {}
                 }
             }
-            configure(&prepare(&path)?)
+            prepare_files(&path)?;
+            let connection = configure(&path)?;
+            lock.unlock()?;
+            lock.try_lock_shared().map_err(|error| not_locked(&error))?;
+            (connection, true)
         }
-        opened => opened,
-    }
+        opened => (opened?, false),
+    };
+    Ok(Opened {
+        connection,
+        lock,
+        recreated,
+    })
 }

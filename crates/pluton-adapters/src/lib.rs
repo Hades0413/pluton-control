@@ -1,13 +1,15 @@
 //! Implementaciones de los puertos del dominio.
 
 mod github;
+mod local;
 #[cfg(unix)]
 mod sqlite;
 
 #[cfg(unix)]
-pub use sqlite::{SqliteRepository, cache_path};
+pub use sqlite::{CacheError, SqliteRepository, cache_path};
 
 pub use github::{ClientError, GitHubClient};
+pub use local::{LocalConfig, SystemClock, labels_path};
 
 #[cfg(target_os = "linux")]
 mod keyring;

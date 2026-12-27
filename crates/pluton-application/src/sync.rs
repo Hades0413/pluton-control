@@ -357,7 +357,6 @@ where
         let all: Vec<&Repo> = repos.iter().collect();
 
         let mut stopped = None;
-        let mut sources = Vec::with_capacity(RepoResource::ALL.len());
         for resource in RepoResource::ALL {
             let targets: Vec<&Repo> = all
                 .iter()
@@ -381,13 +380,14 @@ where
                     stopped = Some(error).filter(|&error| stops_account(error));
                 }
             }
-            sources.push(Source {
+            // Se anota al acabar cada recurso: si la pasada se corta, lo ya terminado no se pierde.
+            let source = Source {
                 resource,
                 failure,
                 asked: targets.len(),
-            });
+            };
+            recorder.finish(account.id, &all, &[source]).await?;
         }
-        recorder.finish(account.id, &all, &sources).await?;
         if stopped == Some(SyncError::Unauthorized) {
             set_access(self.data, ctx, &mut account, AccessState::Unauthorized).await?;
         }
