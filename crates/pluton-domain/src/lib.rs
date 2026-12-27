@@ -1,4 +1,21 @@
 //! Entidades, reglas y puertos. Sin Tauri, sin red y sin disco.
+//!
+//! El dominio no lee el reloj: toda regla que dependa de la hora la recibe como parámetro.
+
+pub mod access;
+pub mod account;
+pub mod alert;
+pub mod ci;
+pub mod deployment;
+pub mod id;
+pub mod inbox;
+pub mod labels;
+pub mod link;
+pub mod pull_request;
+pub mod repo;
+pub mod status;
+pub mod sync;
+pub mod time;
 
 /// Identidad de la aplicación en ejecución.
 #[derive(Debug, Clone, PartialEq, Eq)]

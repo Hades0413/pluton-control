@@ -1,0 +1,196 @@
+use std::time::Duration;
+
+use pluton_domain::alert::Severity;
+use pluton_domain::inbox::{InboxItem, RepoRef};
+use pluton_domain::status::{IconColor, all_good, icon_color};
+use pluton_domain::sync::SyncState;
+use pluton_domain::time::Timestamp;
+use serde::Serialize;
+use ts_rs::TS;
+
+use crate::account::TokenIssueDto;
+
+mirror_enum!(SeverityDto as "Severity" from Severity { Low, Medium, High, Critical });
+mirror_enum!(IconColorDto as "IconColor" from IconColor { Red, Yellow, Green });
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, rename = "RepoRef")]
+pub struct RepoRefDto {
+    pub id: String,
+    pub owner: String,
+    pub name: String,
+}
+
+impl From<RepoRef> for RepoRefDto {
+    fn from(repo: RepoRef) -> Self {
+        Self {
+            id: repo.id.0.to_string(),
+            owner: repo.owner,
+            name: repo.name,
+        }
+    }
+}
+
+/// Elemento de «Hoy». La interfaz pone los textos; la lista ya llega ordenada.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export, rename = "InboxItem")]
+pub enum InboxItemDto {
+    LeakedSecret {
+        repo: RepoRefDto,
+        number: u32,
+        secret_type: String,
+        url: String,
+        #[ts(type = "number")]
+        created_at: i64,
+    },
+    DependencyAlert {
+        repo: RepoRefDto,
+        number: u32,
+        severity: SeverityDto,
+        summary: String,
+        url: String,
+        #[ts(type = "number")]
+        created_at: i64,
+    },
+    BrokenDefaultBranch {
+        repo: RepoRefDto,
+        run_id: String,
+        workflow: String,
+        branch: String,
+        url: String,
+    },
+    FailedDeployment {
+        repo: RepoRefDto,
+        deployment_id: String,
+        environment: String,
+        url: String,
+        #[ts(type = "number")]
+        created_at: i64,
+    },
+    GreenPullRequest {
+        repo: RepoRefDto,
+        number: u32,
+        title: String,
+        url: String,
+    },
+    Token {
+        account_id: String,
+        owner: String,
+        issue: TokenIssueDto,
+        url: String,
+    },
+}
+
+impl From<InboxItem> for InboxItemDto {
+    fn from(item: InboxItem) -> Self {
+        match item {
+            InboxItem::LeakedSecret {
+                repo,
+                number,
+                secret_type,
+                url,
+                created_at,
+            } => Self::LeakedSecret {
+                repo: repo.into(),
+                number,
+                secret_type,
+                url: url.into_string(),
+                created_at: created_at.0,
+            },
+            InboxItem::DependencyAlert {
+                repo,
+                number,
+                severity,
+                summary,
+                url,
+                created_at,
+            } => Self::DependencyAlert {
+                repo: repo.into(),
+                number,
+                severity: severity.into(),
+                summary,
+                url: url.into_string(),
+                created_at: created_at.0,
+            },
+            InboxItem::BrokenDefaultBranch {
+                repo,
+                run_id,
+                workflow,
+                branch,
+                url,
+            } => Self::BrokenDefaultBranch {
+                repo: repo.into(),
+                run_id: run_id.0.to_string(),
+                workflow,
+                branch,
+                url: url.into_string(),
+            },
+            InboxItem::FailedDeployment {
+                repo,
+                deployment_id,
+                environment,
+                url,
+                created_at,
+            } => Self::FailedDeployment {
+                repo: repo.into(),
+                deployment_id: deployment_id.0.to_string(),
+                environment,
+                url: url.into_string(),
+                created_at: created_at.0,
+            },
+            InboxItem::GreenPullRequest {
+                repo,
+                number,
+                title,
+                url,
+            } => Self::GreenPullRequest {
+                repo: repo.into(),
+                number,
+                title,
+                url: url.into_string(),
+            },
+            InboxItem::Token {
+                account_id,
+                owner,
+                issue,
+                url,
+            } => Self::Token {
+                account_id: account_id.0.to_string(),
+                owner,
+                issue: issue.into(),
+                url: url.into_string(),
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "Today")]
+pub struct TodayDto {
+    pub items: Vec<InboxItemDto>,
+    pub all_good: bool,
+    pub icon: IconColorDto,
+}
+
+impl TodayDto {
+    /// `items` viene de [`pluton_domain::inbox::today`].
+    #[must_use]
+    pub fn new(
+        items: Vec<InboxItem>,
+        sources: &[SyncState],
+        now: Timestamp,
+        max_age: Duration,
+    ) -> Self {
+        Self {
+            all_good: all_good(&items, sources),
+            icon: icon_color(&items, sources, now, max_age).into(),
+            items: items.into_iter().map(Into::into).collect(),
+        }
+    }
+}
