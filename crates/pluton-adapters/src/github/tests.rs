@@ -847,17 +847,19 @@ async fn at_most_four_requests_at_once() {
 }
 
 #[tokio::test]
-async fn the_cache_is_bounded_by_the_bytes_received() {
+async fn the_cache_is_bounded_by_what_it_keeps_not_by_what_it_receives() {
     let server = MockServer::start().await;
+    let mut pull = pull_json(1);
+    pull["ignored_by_the_client"] = json!("x".repeat(100_000));
     serve(
         &server,
         &format!("{BASE}/pulls"),
-        ok(&json!([pull_json(1)])).insert_header("etag", "\"v1\""),
+        ok(&json!([pull])).insert_header("etag", "\"v1\""),
     )
     .await;
-    let size = serde_json::to_vec(&json!([pull_json(1)])).unwrap().len();
 
-    for (cache_bytes, revalidates) in [(size, true), (size - 1, false)] {
+    // Cabe de sobra lo que se lee de un cuerpo de 100 KB; en 400 bytes, ni eso.
+    for (cache_bytes, revalidates) in [(4096, true), (400, false)] {
         let client = GitHubClient::with(Config {
             cache_bytes,
             ..config(&server)

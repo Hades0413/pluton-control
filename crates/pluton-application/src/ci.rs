@@ -1,5 +1,6 @@
 //! CI en vivo: ejecuciones, trabajos y registro de un paso. Una pasada cada vez; el sondeo es de T5.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use pluton_domain::access::AccessState;
@@ -7,7 +8,8 @@ use pluton_domain::account::Account;
 use pluton_domain::ci::{Job, Run, estimate_duration};
 use pluton_domain::id::{JobId, RepoId, RunId};
 use pluton_domain::repo::Repo;
-use pluton_domain::sync::{Resource, SyncError};
+use pluton_domain::sync::SyncError;
+use pluton_domain::time::Timestamp;
 use secrecy::SecretString;
 
 use crate::context::Context;
@@ -17,7 +19,7 @@ use crate::ports::{
     SecretError, SecretStore,
 };
 use crate::scope;
-use crate::sync::{Recorder, SourceFailure, set_access, stops_account, store};
+use crate::sync::{Recorder, Source, SourceFailure, set_access, stops_account, store};
 
 /// Actualiza las ejecuciones y devuelve las que hay en caché.
 pub struct WatchCi<'a, G, S, D, C, K> {
@@ -34,6 +36,8 @@ pub struct WatchedRun {
     pub run: Run,
     /// `None` sin historial.
     pub estimate: Option<Duration>,
+    /// Última vez que se confirmaron las ejecuciones de su repositorio.
+    pub updated_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,8 +56,8 @@ where
     C: ConfigRepository,
     K: Clock,
 {
-    /// Con `only` se consultan solo esos repositorios (sondeo adaptativo). Una pasada parcial anota fallos, pero no
-    /// marca como correcta la fuente de la cuenta.
+    /// Con `only` se consultan solo esos repositorios. Una pasada parcial solo marca correcta la fuente de la cuenta
+    /// si los datos de todos sus repositorios son posteriores al último fallo.
     ///
     /// # Errors
     ///
@@ -70,15 +74,18 @@ where
         let mut keyring = None;
 
         for mut account in accounts {
-            let owned = repos.iter().filter(|repo| repo.account_id == account.id);
+            let owned: Vec<&Repo> = repos
+                .iter()
+                .filter(|repo| repo.account_id == account.id)
+                .collect();
             let targets: Vec<&Repo> = owned
-                .clone()
+                .iter()
+                .copied()
                 .filter(|repo| only.is_none_or(|ids| ids.contains(&repo.id)))
                 .collect();
             if targets.is_empty() {
                 continue;
             }
-            let complete = targets.len() == owned.count();
             let token = match keyring {
                 Some(error) => Err(error),
                 None => self.secrets.token(ctx, &account.owner).await,
@@ -98,11 +105,22 @@ where
                     Some(SyncError::Keyring)
                 }
             };
-            if failure.is_some() || complete {
-                recorder.record(account.id, Resource::Runs, failure).await?;
-            }
+            let source = Source {
+                resource: RepoResource::Runs,
+                failure,
+                asked: targets.len(),
+            };
+            recorder.finish(account.id, &owned, &[source]).await?;
         }
 
+        let updated: HashMap<RepoId, Timestamp> = self
+            .data
+            .repo_data_states(ctx)
+            .await?
+            .into_iter()
+            .filter(|status| status.resource == RepoResource::Runs)
+            .filter_map(|status| Some((status.repo, status.updated_at?)))
+            .collect();
         let cached = self.data.runs(ctx).await?;
         let mut runs: Vec<WatchedRun> = cached
             .iter()
@@ -112,6 +130,7 @@ where
                     repo: repo.clone(),
                     run: run.clone(),
                     estimate: estimate_duration(&cached, run.repo_id, &run.workflow),
+                    updated_at: updated.get(&run.repo_id).copied(),
                 })
             })
             .collect();
@@ -134,7 +153,10 @@ where
         let mut failure = None;
         for &repo in repos {
             let fetched = self.ci.runs(repo, token).await.map(RepoUpdate::Runs);
-            if let Some(error) = store(self.data, ctx, repo, RepoResource::Runs, fetched).await? {
+            let now = self.clock.now();
+            if let Some(error) =
+                store(self.data, ctx, repo, RepoResource::Runs, fetched, now).await?
+            {
                 failure = Some(error);
                 if stops_account(error) {
                     break;
@@ -149,11 +171,12 @@ where
 }
 
 /// Trabajos y pasos de una ejecución.
-pub struct GetRunDetail<'a, G, S, D, C> {
+pub struct GetRunDetail<'a, G, S, D, C, K> {
     pub ci: &'a G,
     pub secrets: &'a S,
     pub data: &'a D,
     pub config: &'a C,
+    pub clock: &'a K,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -162,16 +185,18 @@ pub struct RunDetail {
     pub run: Run,
     pub estimate: Option<Duration>,
     pub jobs: Vec<Job>,
+    pub jobs_updated_at: Option<Timestamp>,
     /// Si no se pudieron actualizar, `jobs` es lo que había en caché.
     pub refresh_error: Option<AppError>,
 }
 
-impl<G, S, D, C> GetRunDetail<'_, G, S, D, C>
+impl<G, S, D, C, K> GetRunDetail<'_, G, S, D, C, K>
 where
     G: CiSource,
     S: SecretStore,
     D: DataRepository,
     C: ConfigRepository,
+    K: Clock,
 {
     /// # Errors
     ///
@@ -200,18 +225,23 @@ where
                 .map_err(AppError::from),
             Err(error) => Err(error),
         };
-        let (jobs, refresh_error) = match fetched {
+        let (jobs, jobs_updated_at, refresh_error) = match fetched {
             Ok(jobs) => {
-                self.data.save_jobs(ctx, run.id, &jobs).await?;
-                (jobs, None)
+                let now = self.clock.now();
+                self.data.save_jobs(ctx, run.id, &jobs, now).await?;
+                (jobs, Some(now), None)
             }
-            Err(error) => (self.data.jobs(ctx, run.id).await?, Some(error)),
+            Err(error) => {
+                let cached = self.data.jobs(ctx, run.id).await?;
+                (cached.jobs, cached.updated_at, Some(error))
+            }
         };
         Ok(RunDetail {
             repo,
             run,
             estimate,
             jobs,
+            jobs_updated_at,
             refresh_error,
         })
     }

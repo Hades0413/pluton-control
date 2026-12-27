@@ -1,4 +1,4 @@
-//! Caché en memoria de respuestas ya interpretadas, acotada en entradas y en bytes recibidos.
+//! Caché en memoria de respuestas ya interpretadas, acotada en entradas y en memoria retenida.
 //!
 //! Cada fallo de caché cuesta una petición, pese lo que pese: al faltar bytes salen primero las respuestas más grandes.
 //! Desalojar por antigüedad no sirve, porque cada pasada recorre los repositorios en el mismo orden y, si no caben
@@ -63,7 +63,7 @@ impl Cache {
         Some(slot.entry.clone())
     }
 
-    /// `bytes` es el tamaño del cuerpo recibido. Lo que no quepa sin desalojar algo más pequeño no se guarda.
+    /// `bytes` es lo que la entrada retiene en memoria. Lo que no quepa sin desalojar algo más pequeño no se guarda.
     pub(super) fn insert(&mut self, key: Key, entry: Entry, bytes: usize) {
         self.remove(&key);
         if self.max_entries == 0 {
@@ -86,6 +86,12 @@ impl Cache {
         self.bytes += bytes;
         let used = self.tick;
         self.entries.insert(key, Slot { entry, bytes, used });
+    }
+
+    /// Entradas y peso guardados.
+    #[cfg(test)]
+    pub(super) fn usage(&self) -> (usize, usize) {
+        (self.entries.len(), self.bytes)
     }
 
     /// La entrada con la mayor `rank` y su tamaño.

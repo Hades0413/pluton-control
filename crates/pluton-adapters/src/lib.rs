@@ -1,6 +1,11 @@
 //! Implementaciones de los puertos del dominio.
 
 mod github;
+#[cfg(unix)]
+mod sqlite;
+
+#[cfg(unix)]
+pub use sqlite::{SqliteRepository, cache_path};
 
 pub use github::{ClientError, GitHubClient};
 

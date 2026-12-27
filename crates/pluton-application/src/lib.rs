@@ -1,4 +1,5 @@
-//! Casos de uso: orquestan los puertos. Sin Tauri, sin red, sin disco y sin reloj del sistema.
+//! Casos de uso: orquestan los puertos. Sin Tauri, sin red, sin disco y sin reloj del sistema (el planificador usa los
+//! temporizadores de Tokio para saber cuándo mirar, y el puerto [`ports::Clock`] para saber qué toca).
 
 mod accounts;
 mod ci;
@@ -6,6 +7,7 @@ mod context;
 mod error;
 pub mod ports;
 mod repos;
+mod schedule;
 mod scope;
 mod sync;
 mod today;
@@ -15,8 +17,9 @@ pub use ci::{CiSnapshot, GetRunDetail, ReadStepLog, RunDetail, StepLog, WatchCi,
 pub use context::{Context, ProfileId, UserId};
 pub use error::AppError;
 pub use repos::{ListRepoHealth, RepoOverview};
+pub use schedule::{Activity, PassOutcome, Scheduler, SchedulerStatus, period};
 pub use secrecy::SecretString;
-pub use sync::{SourceFailure, SyncData, SyncReport};
+pub use sync::{SourceFailure, SyncData, SyncReport, SyncScope};
 pub use today::{GetTodayInbox, TodayInbox};
 
 use pluton_domain::{AppInfo, AppInfoSource};

@@ -5,6 +5,78 @@ use serde::Deserialize;
 
 use super::transport::Payload;
 
+/// Memoria que un valor retiene en el montón, para acotar la caché por lo que ocupa de verdad.
+pub(super) trait Retained {
+    fn heap(&self) -> usize;
+}
+
+impl Retained for String {
+    fn heap(&self) -> usize {
+        self.capacity()
+    }
+}
+
+impl<T: Retained> Retained for Option<T> {
+    fn heap(&self) -> usize {
+        self.as_ref().map_or(0, Retained::heap)
+    }
+}
+
+impl<T: Retained> Retained for Vec<T> {
+    fn heap(&self) -> usize {
+        self.capacity() * size_of::<T>() + self.iter().map(Retained::heap).sum::<usize>()
+    }
+}
+
+/// Los campos se desestructuran sin `..`: uno nuevo que no se cuente no compila.
+macro_rules! retained {
+    ($($type:ty { $($field:ident),+ })+) => {
+        $(impl Retained for $type {
+            fn heap(&self) -> usize {
+                let Self { $($field),+ } = self;
+                0 $(+ $field.heap())+
+            }
+        })+
+    };
+}
+
+macro_rules! inline_only {
+    ($($type:ty),+) => {
+        $(impl Retained for $type {
+            fn heap(&self) -> usize {
+                0
+            }
+        })+
+    };
+}
+
+inline_only!(bool, u32, u64, usize, serde::de::IgnoredAny);
+
+retained! {
+    User { id, login, kind }
+    Login { login }
+    Repo { id, name, owner, private, visibility, default_branch, archived, pushed_at }
+    DependabotAlert { number, state, security_advisory, security_vulnerability, html_url, created_at }
+    Advisory { summary, severity }
+    Vulnerability { severity }
+    SecretAlert { number, state, secret_type, secret_type_display_name, html_url, created_at }
+    PullRequest { id, number, title, user, draft, head, html_url }
+    Head { branch, sha }
+    Runs { workflow_runs }
+    Run {
+        id, name, path, head_branch, head_sha, event, actor, status, conclusion, started_at, created_at,
+        updated_at, html_url
+    }
+    Jobs { total_count, jobs }
+    Job {
+        id, run_id, name, status, conclusion, started_at, completed_at, runner_name, runner_group_name, labels,
+        steps
+    }
+    Step { number, name, status, conclusion, started_at, completed_at }
+    Deployment { id, environment, production_environment, transient_environment, reference, creator, created_at }
+    DeploymentStatus { state }
+}
+
 #[derive(Deserialize)]
 pub(super) struct User {
     pub(super) id: u64,

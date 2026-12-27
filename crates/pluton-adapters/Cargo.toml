@@ -16,6 +16,9 @@ pluton-application.workspace = true
 pluton-domain.workspace = true
 # GitHub REST.
 reqwest.workspace = true
+# Caché SQLite.
+rusqlite.workspace = true
+rusqlite_migration.workspace = true
 secrecy.workspace = true
 serde.workspace = true
 serde_json.workspace = true

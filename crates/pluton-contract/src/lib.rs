@@ -43,8 +43,8 @@ pub use deployment::{DeploymentDto, DeploymentStateDto};
 pub use inbox::{IconColorDto, InboxItemDto, RepoRefDto, SeverityDto, TodayDto};
 pub use pull_request::PullRequestDto;
 pub use repo::{
-    AlertCountsDto, AvailabilityDto, CiStatusDto, LabelDto, LabelPolicyDto, RepoDto, RepoHealthDto,
-    VisibilityDto,
+    AlertCountsDto, AvailabilityDto, CiStatusDto, LabelDto, LabelPolicyDto, RepoDto,
+    RepoFreshnessDto, RepoHealthDto, VisibilityDto,
 };
 pub use sync::{ResourceDto, SyncErrorDto, SyncFailureDto, SyncStateDto};
 

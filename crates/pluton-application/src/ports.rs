@@ -218,6 +218,32 @@ pub enum RepoUpdate {
     Unavailable(RepoResource),
 }
 
+/// Un dato de un repositorio en la caché.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RepoDataStatus {
+    pub repo: RepoId,
+    pub resource: RepoResource,
+    pub state: RepoDataState,
+    /// Última vez que la fuente confirmó el dato. «Sin permiso» conserva la anterior.
+    pub updated_at: Option<Timestamp>,
+}
+
+/// Resumen de las ejecuciones en caché de un repositorio, para decidir cada cuánto se consulta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunActivity {
+    pub repo: RepoId,
+    /// Alguna ejecución en cola o en marcha. Las que esperan aprobación no cuentan: pueden tardar semanas.
+    pub running: bool,
+    pub latest_start: Option<Timestamp>,
+}
+
+/// Trabajos en caché de una ejecución.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CachedJobs {
+    pub jobs: Vec<Job>,
+    pub updated_at: Option<Timestamp>,
+}
+
 /// Caché local. Es el único sitio donde se guardan datos y nunca recibe tokens ni registros de CI.
 pub trait DataRepository: Send + Sync {
     fn accounts(
@@ -232,6 +258,14 @@ pub trait DataRepository: Send + Sync {
         account: &Account,
     ) -> impl Future<Output = Result<(), DataError>> + Send;
 
+    /// Actualiza una cuenta que ya existe; si no existe no hace nada. Así una pasada en curso no resucita una cuenta
+    /// recién desconectada.
+    fn update_account(
+        &self,
+        ctx: &Context,
+        account: &Account,
+    ) -> impl Future<Output = Result<(), DataError>> + Send;
+
     /// Borra la cuenta y toda su caché: repositorios, sus datos y el estado de sincronización.
     fn delete_account(
         &self,
@@ -241,7 +275,8 @@ pub trait DataRepository: Send + Sync {
 
     fn repos(&self, ctx: &Context) -> impl Future<Output = Result<Vec<Repo>, DataError>> + Send;
 
-    /// Deja exactamente estos repositorios en la cuenta; de los que desaparecen se borra todo.
+    /// Deja exactamente estos repositorios en la cuenta; de los que desaparecen se borra todo. Sin la cuenta no hace
+    /// nada.
     fn replace_repos(
         &self,
         ctx: &Context,
@@ -249,17 +284,24 @@ pub trait DataRepository: Send + Sync {
         repos: &[Repo],
     ) -> impl Future<Output = Result<(), DataError>> + Send;
 
+    /// Sin el repositorio en la caché no hace nada. `at` queda como fecha del dato, salvo con «sin permiso».
     fn save_repo_data(
         &self,
         ctx: &Context,
         repo: RepoId,
         update: RepoUpdate,
+        at: Timestamp,
     ) -> impl Future<Output = Result<(), DataError>> + Send;
 
     fn repo_data_states(
         &self,
         ctx: &Context,
-    ) -> impl Future<Output = Result<Vec<(RepoId, RepoResource, RepoDataState)>, DataError>> + Send;
+    ) -> impl Future<Output = Result<Vec<RepoDataStatus>, DataError>> + Send;
+
+    fn run_activity(
+        &self,
+        ctx: &Context,
+    ) -> impl Future<Output = Result<Vec<RunActivity>, DataError>> + Send;
 
     fn alerts(&self, ctx: &Context) -> impl Future<Output = Result<Vec<Alert>, DataError>> + Send;
 
@@ -279,13 +321,15 @@ pub trait DataRepository: Send + Sync {
         &self,
         ctx: &Context,
         run: RunId,
-    ) -> impl Future<Output = Result<Vec<Job>, DataError>> + Send;
+    ) -> impl Future<Output = Result<CachedJobs, DataError>> + Send;
 
+    /// Sustituye los trabajos de una ejecución en caché; sin la ejecución no hace nada.
     fn save_jobs(
         &self,
         ctx: &Context,
         run: RunId,
         jobs: &[Job],
+        at: Timestamp,
     ) -> impl Future<Output = Result<(), DataError>> + Send;
 
     fn sync_states(
@@ -293,6 +337,7 @@ pub trait DataRepository: Send + Sync {
         ctx: &Context,
     ) -> impl Future<Output = Result<Vec<SyncState>, DataError>> + Send;
 
+    /// Sin la cuenta no hace nada.
     fn save_sync_state(
         &self,
         ctx: &Context,

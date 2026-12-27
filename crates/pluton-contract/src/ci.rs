@@ -56,12 +56,20 @@ pub struct RunDto {
     #[ts(type = "number | null")]
     pub estimated_secs: Option<u64>,
     pub long_running: bool,
+    /// Cuándo se confirmó por última vez.
+    #[ts(type = "number | null")]
+    pub updated_at: Option<i64>,
 }
 
 impl RunDto {
     /// `estimate` es el resultado de [`pluton_domain::ci::estimate_duration`].
     #[must_use]
-    pub fn new(run: Run, estimate: Option<Duration>, now: Timestamp) -> Self {
+    pub fn new(
+        run: Run,
+        estimate: Option<Duration>,
+        updated_at: Option<Timestamp>,
+        now: Timestamp,
+    ) -> Self {
         let elapsed_secs = run.elapsed(now).map(|elapsed| elapsed.as_secs());
         let long_running = run.is_running_long(now);
         Self {
@@ -79,6 +87,7 @@ impl RunDto {
             elapsed_secs,
             estimated_secs: estimate.map(|duration| duration.as_secs()),
             long_running,
+            updated_at: updated_at.map(|at| at.0),
         }
     }
 }

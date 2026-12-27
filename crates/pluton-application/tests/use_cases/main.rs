@@ -4,6 +4,7 @@ mod accounts;
 mod ci;
 mod fakes;
 mod inbox;
+mod schedule;
 mod sync;
 
 use pluton_application::GetAppInfo;
