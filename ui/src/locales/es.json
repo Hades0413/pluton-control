@@ -1,0 +1,8 @@
+{
+  "app": {
+    "title": "Plutón Control",
+    "loading": "Cargando…",
+    "version": "Versión {{version}}",
+    "error": "No se pudo obtener la versión de la aplicación."
+  }
+}

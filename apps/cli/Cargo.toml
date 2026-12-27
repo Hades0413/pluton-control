@@ -1,0 +1,24 @@
+[package]
+name = "pluton-cli"
+description = "Cliente de terminal de Plutón Control"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "pluton"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+pluton-adapters.workspace = true
+pluton-application.workspace = true
+pluton-contract.workspace = true
+serde_json.workspace = true

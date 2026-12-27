@@ -1,0 +1,28 @@
+[package]
+name = "pluton-desktop"
+description = "App de escritorio de Plutón Control"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+pluton-adapters.workspace = true
+pluton-application.workspace = true
+pluton-contract.workspace = true
+tauri.workspace = true
+tauri-plugin-single-instance.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
