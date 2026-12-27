@@ -1,5 +1,9 @@
 //! Implementaciones de los puertos del dominio.
 
+mod github;
+
+pub use github::{ClientError, GitHubClient};
+
 #[cfg(target_os = "linux")]
 mod keyring;
 

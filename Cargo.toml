@@ -19,6 +19,9 @@ pluton-domain = { path = "crates/pluton-domain" }
 anyhow = "1.0.105"
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 keyring-core = "1.1.1"
+# Solo TLS con rustls: sin HTTP/2, cookies ni descompresión. El proxy del entorno (`HTTPS_PROXY`) se respeta a
+# propósito (redes corporativas): el TLS va de extremo a extremo.
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
 # Ya la arrastra el almacén de abajo; se usa directa para ver el bloqueo sin abrir diálogos.
 secret-service = { version = "6.0.0", default-features = false, features = ["crypto-rust", "rt-default"] }
 serde = { version = "1.0.230", default-features = false, features = ["std", "derive"] }
@@ -32,6 +35,7 @@ tokio = { version = "1.55.0", default-features = false, features = ["rt", "sync"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt"] }
 ts-rs = "=12.0.1"
+wiremock = "0.6.5"
 zbus-secret-service-keyring-store = { version = "2.0.0", default-features = false, features = ["crypto-rust", "rt-default"] }
 
 [workspace.lints.rust]

@@ -228,6 +228,35 @@ fn a_failure_listing_repos_or_identifying_keeps_the_whole_cache() {
 }
 
 #[test]
+fn an_owner_name_that_now_belongs_to_another_account_is_not_synced() {
+    let world = World::synced();
+    for identity in world.remote().identities.values_mut() {
+        identity.id = AccountId(identity.id.0 + 100);
+    }
+    world.remote().calls.clear();
+    world.remote().repos.clear();
+    let accounts = world.db().accounts.clone();
+
+    let report = world.sync().unwrap();
+
+    assert_eq!(report.failures.len(), 12);
+    assert!(
+        report
+            .failures
+            .iter()
+            .all(|f| f.error == SyncError::Forbidden)
+    );
+    let calls = world.remote().calls.clone();
+    assert!(
+        calls.iter().all(|c| c.starts_with("identify:")),
+        "{calls:?}"
+    );
+    assert_eq!(world.db().repos.len(), 2);
+    assert_eq!(world.db().accounts, accounts);
+    assert!(!world.today(&world.ctx).unwrap().all_good);
+}
+
+#[test]
 fn rate_limit_and_rejected_token_stop_asking() {
     for error in [SyncError::RateLimited, SyncError::Unauthorized] {
         let world = World::synced();

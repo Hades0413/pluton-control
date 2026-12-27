@@ -143,6 +143,7 @@ pub fn job(id: u64, run: u64) -> Job {
 pub struct Remote {
     pub identities: HashMap<String, Identity>,
     pub identity_error: Option<FetchError>,
+    pub readable_error: Option<FetchError>,
     pub repos: Vec<Repo>,
     pub repos_error: Option<FetchError>,
     pub alerts: Vec<Alert>,
@@ -204,6 +205,19 @@ impl IdentityProvider for FakeGitHub {
             .ok_or(FetchError::Failed(
                 pluton_domain::sync::SyncError::Unauthorized,
             ))
+    }
+
+    async fn readable(
+        &self,
+        identity: &Identity,
+        _token: &SecretString,
+    ) -> Result<Vec<Resource>, FetchError> {
+        let mut remote = lock(&self.0);
+        remote.calls.push(format!("readable:{}", identity.owner));
+        match remote.readable_error {
+            Some(error) => Err(error),
+            None => Ok(vec![Resource::Repos, Resource::Runs]),
+        }
     }
 }
 
@@ -667,7 +681,6 @@ impl World {
                 owner_type: OwnerType::User,
                 expires_at: None,
                 access: AccessState::Granted,
-                readable: vec![Resource::Repos, Resource::Runs],
             },
         );
     }

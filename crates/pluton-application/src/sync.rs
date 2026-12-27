@@ -222,6 +222,12 @@ where
                     .await;
             }
         };
+        // El nombre ya es de otra cuenta de GitHub: sus datos no son los de esta.
+        if identity.id != account.id {
+            return self
+                .fail_account(ctx, recorder, account, SyncError::Forbidden)
+                .await;
+        }
         account.expires_at = identity.expires_at;
         set_access(self.data, ctx, &mut account, identity.access).await?;
 
