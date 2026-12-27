@@ -776,8 +776,8 @@ where
         .collect();
     if !missing.is_empty() {
         streams.note(&format!(
-            "No se ha podido comprobar la lectura de: {}. Si usas esas funciones, añade el permiso (solo lectura) al \
-             token.",
+            "No se ha podido comprobar la lectura de: {}. Puede que los repositorios consultados no usen esa función. Si \
+             luego ves «sin permiso», añade el permiso (solo lectura) al token.",
             missing.join(", ")
         ));
     }

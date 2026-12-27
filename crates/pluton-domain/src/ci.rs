@@ -98,6 +98,12 @@ impl Job {
 }
 
 impl Run {
+    /// Dependabot buscando o preparando una actualización: no comprueba el código del repositorio.
+    #[must_use]
+    pub fn is_dependency_update(&self) -> bool {
+        self.event == "dynamic" && self.actor == "dependabot[bot]"
+    }
+
     /// Tiempo en marcha, o duración total si ya terminó.
     #[must_use]
     pub fn elapsed(&self, now: Timestamp) -> Option<Duration> {
@@ -179,7 +185,8 @@ pub fn estimate_duration<'a>(
 
 /// Para cada flujo de la rama principal, su última ejecución con resultado (correcta o rota).
 ///
-/// Se ignoran las ejecuciones de PR: la rama de un *fork* puede llamarse igual que la principal.
+/// Se ignoran las ejecuciones de PR (la rama de un *fork* puede llamarse igual que la principal) y las actualizaciones
+/// de Dependabot, que no son la CI del código.
 #[must_use]
 pub fn latest_default_branch_runs<'a>(
     repo: &Repo,
@@ -195,6 +202,7 @@ pub fn latest_default_branch_runs<'a>(
             || run.repo_id != repo.id
             || run.branch != repo.default_branch
             || run.event.starts_with("pull_request")
+            || run.is_dependency_update()
         {
             continue;
         }

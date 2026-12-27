@@ -22,6 +22,12 @@ impl DeploymentState {
     pub fn is_failed(self) -> bool {
         matches!(self, Self::Failure | Self::Error)
     }
+
+    /// Dice cómo quedó el entorno. «Inactivo» también: se retiró, así que un fallo anterior ya no es lo último.
+    #[must_use]
+    pub fn is_final(self) -> bool {
+        matches!(self, Self::Success | Self::Inactive) || self.is_failed()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,14 +59,14 @@ pub fn latest_by_environment<'a>(
     latest.into_values().collect()
 }
 
-/// Entornos cuyo último despliegue con resultado (correcto o fallido) falló.
+/// Entornos cuyo último despliegue terminado falló.
 #[must_use]
 pub fn failed_deployments<'a>(
     deployments: impl IntoIterator<Item = &'a Deployment>,
 ) -> Vec<&'a Deployment> {
     let mut latest: HashMap<(RepoId, &str), &Deployment> = HashMap::new();
     for deployment in deployments {
-        if deployment.state != DeploymentState::Success && !deployment.state.is_failed() {
+        if !deployment.state.is_final() {
             continue;
         }
         let key = (deployment.repo_id, deployment.environment.as_str());

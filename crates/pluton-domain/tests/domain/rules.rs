@@ -225,6 +225,23 @@ fn default_branch_status_ignores_other_branches_repos_and_pull_requests() {
 }
 
 #[test]
+fn a_failed_dependabot_update_does_not_break_the_main_branch() {
+    let repo = repo(1, "sample");
+    let mut update = run(2, 1, Conclusion::Failure);
+    update.event = "dynamic".to_owned();
+    update.actor = "dependabot[bot]".to_owned();
+    // Un `push` suyo (al fusionar) o un flujo dinámico de otro (GitHub Pages) sí cuentan.
+    let mut push = update.clone();
+    push.event = "push".to_owned();
+    let mut pages = update.clone();
+    pages.actor = "someone".to_owned();
+
+    assert_eq!(default_branch_status(&repo, [&update]), CiStatus::NoRuns);
+    assert_eq!(default_branch_status(&repo, [&push]), CiStatus::Broken);
+    assert_eq!(default_branch_status(&repo, [&pages]), CiStatus::Broken);
+}
+
+#[test]
 fn a_pull_request_is_green_only_if_every_run_of_its_head_succeeded() {
     let mut pr = pull_request(1, 1, "abc");
     let ok = run(1, 1, Conclusion::Success);
@@ -256,7 +273,7 @@ fn a_pull_request_is_green_only_if_every_run_of_its_head_succeeded() {
 
 #[test]
 fn a_deployment_fails_only_if_the_latest_result_of_its_environment_failed() {
-    use DeploymentState::{Error, Failure, InProgress, Success};
+    use DeploymentState::{Error, Failure, InProgress, Inactive, Success};
 
     let failed = |states: &[DeploymentState]| {
         let deployments: Vec<_> = states
@@ -269,6 +286,8 @@ fn a_deployment_fails_only_if_the_latest_result_of_its_environment_failed() {
     assert_eq!(failed(&[Failure, Success]), 0);
     assert_eq!(failed(&[Success, Failure]), 1);
     assert_eq!(failed(&[Error, InProgress]), 1);
+    assert_eq!(failed(&[Failure, Inactive]), 0);
+    assert_eq!(failed(&[Inactive, Failure]), 1);
 
     let mut staging = deployment(2, 1, Success);
     staging.environment = "staging".to_owned();
