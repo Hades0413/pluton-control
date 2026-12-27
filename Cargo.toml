@@ -20,9 +20,11 @@ anyhow = "1.0.105"
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 serde = { version = "1.0.230", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
+secrecy = { version = "0.10.3", default-features = false }
 tauri = { version = "=2.13.1", default-features = false, features = ["wry", "compression", "x11"] }
 tauri-build = { version = "=2.8.1" }
 tauri-plugin-single-instance = "=2.5.5"
+thiserror = { version = "2.0.24", default-features = false }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt"] }
 ts-rs = "=12.0.1"

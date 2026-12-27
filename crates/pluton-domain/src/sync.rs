@@ -15,6 +15,18 @@ pub enum Resource {
     Deployments,
 }
 
+impl Resource {
+    /// Todas las fuentes que se esperan de cada cuenta.
+    pub const ALL: [Self; 6] = [
+        Self::Repos,
+        Self::DependabotAlerts,
+        Self::SecretAlerts,
+        Self::PullRequests,
+        Self::Runs,
+        Self::Deployments,
+    ];
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyncError {
     Network,
@@ -23,6 +35,8 @@ pub enum SyncError {
     Forbidden,
     Server,
     InvalidResponse,
+    /// No se pudo leer el token: llavero bloqueado o no disponible.
+    Keyring,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

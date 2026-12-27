@@ -13,3 +13,5 @@ workspace = true
 
 [dependencies]
 pluton-domain.workspace = true
+secrecy.workspace = true
+thiserror.workspace = true
