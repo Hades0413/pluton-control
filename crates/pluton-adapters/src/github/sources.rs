@@ -295,17 +295,27 @@ fn pull_request(repo: RepoId, raw: &dto::PullRequest) -> Result<PullRequest, Fet
     })
 }
 
+/// Dependabot numera cada actualización (`cargo in /. - Update #123`): sin el número son el mismo flujo.
+fn workflow(raw: &dto::Run) -> String {
+    let name = raw.name.as_deref().or(raw.path.as_deref());
+    let name = name.unwrap_or_default();
+    match name.rsplit_once(" - Update #") {
+        Some((flow, number))
+            if raw.event == "dynamic" && number.bytes().all(|byte| byte.is_ascii_digit()) =>
+        {
+            flow.to_owned()
+        }
+        _ => name.to_owned(),
+    }
+}
+
 fn run(repo: RepoId, raw: &dto::Run) -> Result<Run, FetchError> {
     let status = status(raw.status.as_deref(), raw.conclusion.as_deref());
     let ended = matches!(status, RunStatus::Completed(_));
     Ok(Run {
         id: RunId(raw.id),
         repo_id: repo,
-        workflow: raw
-            .name
-            .clone()
-            .or_else(|| raw.path.clone())
-            .unwrap_or_default(),
+        workflow: workflow(raw),
         branch: raw.head_branch.clone().unwrap_or_default(),
         sha: raw.head_sha.clone(),
         event: raw.event.clone(),
@@ -699,7 +709,7 @@ impl CiSource for GitHubClient {
 
 impl DeploymentSource for GitHubClient {
     /// El estado va en otra petición por despliegue: por cada entorno solo se piden los más recientes, hasta dar con
-    /// uno correcto o fallido; los que no se consultan no se entregan.
+    /// uno terminado (correcto, fallido o retirado); los que no se consultan no se entregan.
     ///
     /// Se miran los 100 más recientes y, si hay más y entre ellos no está producción, los de `production`. Si al llegar
     /// al tope queda sin resultado un entorno de producción o permanente, es un fallo: un despliegue roto no puede
@@ -772,7 +782,7 @@ impl DeploymentSource for GitHubClient {
                 .map_or(DeploymentState::Pending, |status| {
                     deployment_state(&status.state)
                 });
-            environment.resolved = state == DeploymentState::Success || state.is_failed();
+            environment.resolved = state.is_final();
             deployments.push(Deployment {
                 id: DeploymentId(raw.id),
                 repo_id: repo.id,

@@ -1226,6 +1226,42 @@ async fn readable_data_is_what_a_sample_repository_answers() {
 // --- CI ---
 
 #[tokio::test]
+async fn numbered_dependabot_updates_are_the_same_workflow() {
+    let server = MockServer::start().await;
+    let run = |id: u64, name: &str, event: &str| {
+        json!({
+            "id": id, "name": name, "head_branch": "main", "head_sha": "abc", "event": event,
+            "actor": { "login": "dependabot[bot]" }, "status": "completed", "conclusion": "success",
+            "html_url": "https://github.com/example-org/example.project/actions/runs/1"
+        })
+    };
+    serve(
+        &server,
+        &format!("{BASE}/actions/runs"),
+        ok(&json!({ "total_count": 4, "workflow_runs": [
+            run(1, "cargo in /. - Update #101", "dynamic"),
+            run(2, "cargo in /. - Update #202", "dynamic"),
+            run(3, "Docs - Update #3", "push"),
+            run(4, "Docs - Update #v3", "dynamic"),
+        ]})),
+    )
+    .await;
+
+    let runs = client(&server).runs(&repo(), &token()).await.unwrap();
+
+    let workflows: Vec<_> = runs.iter().map(|run| run.workflow.as_str()).collect();
+    assert_eq!(
+        workflows,
+        [
+            "cargo in /.",
+            "cargo in /.",
+            "Docs - Update #3",
+            "Docs - Update #v3"
+        ]
+    );
+}
+
+#[tokio::test]
 async fn reads_runs_tolerating_unknown_values() {
     let server = MockServer::start().await;
     let run = |id: u64, status: &str, conclusion: Option<&str>| {
@@ -1686,7 +1722,7 @@ async fn deployments_stop_at_the_latest_result_of_each_environment() {
         (2, "failure"),
         (6, "something-new"),
         (7, "queued"),
-        (8, "inactive"),
+        (8, "in_progress"),
     ] {
         serve_status(&server, id, state).await;
     }
@@ -1712,7 +1748,7 @@ async fn deployments_stop_at_the_latest_result_of_each_environment() {
             (3, "0123456", DeploymentState::InProgress),
             (2, "v", DeploymentState::Failure),
             (4, "v", DeploymentState::Pending),
-            (8, "v", DeploymentState::Inactive),
+            (8, "v", DeploymentState::InProgress),
             (7, "v", DeploymentState::Queued),
             (6, "v", DeploymentState::Pending),
         ]
@@ -1720,6 +1756,20 @@ async fn deployments_stop_at_the_latest_result_of_each_environment() {
     assert_eq!(
         deployments[0].url.as_str(),
         "https://github.com/example-org/example.project/deployments"
+    );
+}
+
+/// Un proyecto abandonado: GitHub deja todos sus despliegues como inactivos.
+#[tokio::test]
+async fn an_environment_with_only_retired_deployments_is_not_an_error() {
+    let server = MockServer::start().await;
+    let retired: Vec<Value> = (1..=14).map(|n| deployment(n, "production", 1)).collect();
+    serve(&server, &format!("{BASE}/deployments"), ok(&json!(retired))).await;
+    serve_other_statuses(&server, "inactive").await;
+
+    assert_eq!(
+        states(&client(&server)).await.unwrap(),
+        [(14, DeploymentState::Inactive)]
     );
 }
 
