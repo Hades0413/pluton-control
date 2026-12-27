@@ -1,0 +1,8 @@
+{
+  "app": {
+    "title": "Plutón Control",
+    "loading": "Loading…",
+    "version": "Version {{version}}",
+    "error": "Could not read the application version."
+  }
+}

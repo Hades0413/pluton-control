@@ -1,0 +1,9 @@
+packages:
+  - ui
+
+# No instalar versiones publicadas hace menos de 24 h (paquetes secuestrados).
+minimumReleaseAge: 1440
+engineStrict: true
+
+# Lista explícita de paquetes que pueden ejecutar scripts de instalación: ninguno.
+allowBuilds: {}

@@ -1,0 +1,21 @@
+{
+  "name": "pluton-control",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "packageManager": "pnpm@12.31.0",
+  "engines": { "node": ">=26", "pnpm": ">=12" },
+  "scripts": {
+    "ui:dev": "pnpm --filter pluton-ui dev",
+    "build": "pnpm --filter pluton-ui build",
+    "lint": "pnpm --filter pluton-ui lint",
+    "format": "pnpm --filter pluton-ui format",
+    "format:check": "pnpm --filter pluton-ui format:check",
+    "typecheck": "pnpm --filter pluton-ui typecheck",
+    "test": "pnpm --filter pluton-ui test",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}
