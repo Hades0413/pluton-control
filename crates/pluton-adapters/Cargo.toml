@@ -13,3 +13,15 @@ workspace = true
 
 [dependencies]
 pluton-domain.workspace = true
+
+# Llavero: Secret Service.
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring-core.workspace = true
+pluton-application.workspace = true
+secrecy.workspace = true
+secret-service.workspace = true
+tokio.workspace = true
+zbus-secret-service-keyring-store.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tokio = { workspace = true, features = ["macros"] }

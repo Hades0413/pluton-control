@@ -1,0 +1,326 @@
+//! Sincronización: exclusiones, estados de acceso, fallos y llavero.
+
+use pluton_application::ports::{FetchError, RepoResource, SecretError};
+use pluton_application::{AppError, Context, SourceFailure};
+use pluton_domain::access::{AccessState, Availability};
+use pluton_domain::id::{AccountId, RepoId};
+use pluton_domain::labels::{Label, Scope};
+use pluton_domain::repo::{AlertCounts, CiStatus};
+use pluton_domain::status::IconColor;
+use pluton_domain::sync::{Resource, SyncError};
+use pluton_domain::time::Timestamp;
+
+use crate::fakes::{World, critical, leaked, repo, success};
+
+fn account_access(world: &World, id: u64) -> Option<AccessState> {
+    world
+        .db()
+        .accounts
+        .iter()
+        .find(|account| account.id == AccountId(id))
+        .map(|account| account.access)
+}
+
+#[test]
+fn a_clean_sync_means_all_good() {
+    let world = World::synced();
+
+    let inbox = world.today(&world.ctx).unwrap();
+
+    assert_eq!(inbox.items.len(), 0);
+    assert!(inbox.all_good);
+    assert_eq!(inbox.icon, IconColor::Green);
+}
+
+#[test]
+fn an_account_that_never_synced_is_not_all_good() {
+    let world = World::new();
+    assert!(!world.today(&world.ctx).unwrap().all_good);
+
+    world.add_owner(1, "example-user");
+    world.connect("example-user").unwrap();
+
+    let inbox = world.today(&world.ctx).unwrap();
+    assert!(!inbox.all_good);
+    assert_eq!(inbox.icon, IconColor::Yellow);
+}
+
+#[test]
+fn an_excluded_repo_is_neither_queried_nor_stored() {
+    let world = World::synced();
+    world.remote().alerts = vec![critical(10, 1)];
+    world.sync().unwrap();
+    assert_eq!(world.db().alerts.len(), 1);
+    world.remote().calls.clear();
+
+    world.rules().excluded.push(Scope::Repo {
+        owner: "example-user".to_owned(),
+        name: "alpha".to_owned(),
+    });
+    assert_eq!(world.today(&world.ctx).unwrap().items.len(), 0);
+    assert_eq!(world.health(&world.ctx).unwrap().len(), 1);
+    world.sync().unwrap();
+    world.watch(None).unwrap();
+
+    assert!(!world.remote().calls.iter().any(|c| c.ends_with(":alpha")));
+    let db = world.db();
+    assert!(db.repos.iter().all(|r| r.name != "alpha"));
+    assert_eq!(db.alerts.len(), 0);
+    assert!(db.states.keys().all(|(repo, _)| repo.0 != 10));
+    drop(db);
+}
+
+#[test]
+fn an_excluded_owner_is_not_queried_and_its_cache_is_dropped() {
+    let world = World::synced();
+    world
+        .rules()
+        .excluded
+        .push(Scope::Owner("example-org".to_owned()));
+    let uses = world.keyring().uses;
+
+    world.sync().unwrap();
+
+    assert!(!world.remote().calls.iter().any(|c| c.contains("org")));
+    assert_eq!(world.keyring().uses, uses + 1);
+    assert!(world.db().repos.iter().all(|r| r.owner != "example-org"));
+    assert_eq!(world.today(&world.ctx).unwrap().sources.len(), 6);
+}
+
+#[test]
+fn with_unreadable_rules_nothing_is_queried() {
+    let world = World::synced();
+    *world.config.broken.lock().unwrap() = true;
+
+    assert!(matches!(world.sync(), Err(AppError::Config(_))));
+    assert!(matches!(world.watch(None), Err(AppError::Config(_))));
+    assert!(matches!(world.today(&world.ctx), Err(AppError::Config(_))));
+    assert_eq!(world.remote().calls.len(), 0);
+}
+
+#[test]
+fn no_permission_unavailable_and_zero_are_different() {
+    let world = World::synced();
+    world.remote().errors.insert(
+        (RepoId(10), RepoResource::SecretAlerts),
+        FetchError::NoPermission,
+    );
+    world.remote().errors.insert(
+        (RepoId(10), RepoResource::DependabotAlerts),
+        FetchError::Unavailable,
+    );
+    let report = world.sync().unwrap();
+
+    let health = world.health(&world.ctx).unwrap();
+    let alpha = &health
+        .iter()
+        .find(|o| o.repo.name == "alpha")
+        .unwrap()
+        .health;
+    let beta = &health
+        .iter()
+        .find(|o| o.repo.name == "beta")
+        .unwrap()
+        .health;
+    assert_eq!(alpha.secrets, Availability::NoPermission);
+    assert_eq!(alpha.dependabot, Availability::Unavailable);
+    assert_eq!(beta.secrets, Availability::Known(0));
+    assert_eq!(beta.dependabot, Availability::Known(AlertCounts::default()));
+    // Solo «sin permiso» cuenta como fallo.
+    assert_eq!(
+        report.failures,
+        [SourceFailure {
+            account_id: AccountId(1),
+            resource: Resource::SecretAlerts,
+            error: SyncError::Forbidden,
+        }]
+    );
+    assert!(!world.today(&world.ctx).unwrap().all_good);
+}
+
+#[test]
+fn health_counts_what_is_cached_and_shows_labels() {
+    let world = World::synced();
+    world
+        .rules()
+        .labels
+        .push((Scope::Owner("example-org".to_owned()), Label::Work));
+    world.remote().alerts = vec![critical(20, 1), leaked(20, 2), leaked(20, 3)];
+    world.remote().runs = vec![success(1, 20)];
+    world.sync().unwrap();
+
+    let health = world.health(&world.ctx).unwrap();
+
+    assert_eq!(health[0].repo.owner, "example-org");
+    assert_eq!(health[0].labels, [Label::Work]);
+    let beta = &health[0].health;
+    assert_eq!(beta.secrets, Availability::Known(2));
+    assert_eq!(beta.dependabot.map(|c| c.critical), Availability::Known(1));
+    assert_eq!(beta.open_pull_requests, Availability::Known(0));
+    assert_eq!(
+        beta.default_branch_ci,
+        Availability::Known(CiStatus::Passing)
+    );
+    assert_eq!(
+        health[1].health.default_branch_ci,
+        Availability::Known(CiStatus::NoRuns)
+    );
+}
+
+#[test]
+fn a_repo_that_never_synced_says_so() {
+    let world = World::synced();
+    let extra = repo(11, 1, "example-user", "delta");
+    world.db().repos.push(extra);
+
+    let health = world.health(&world.ctx).unwrap();
+    let delta = health.iter().find(|o| o.repo.name == "delta").unwrap();
+
+    assert_eq!(delta.health.secrets, Availability::NotSynced);
+    assert_eq!(delta.health.default_branch_ci, Availability::NotSynced);
+}
+
+#[test]
+fn a_failing_source_keeps_old_data_and_is_not_all_good() {
+    let world = World::synced();
+    world.remote().alerts = vec![critical(10, 1)];
+    world.sync().unwrap();
+    let first_ok = Timestamp(10_000_000);
+    world.advance(60);
+    world.remote().alerts.clear();
+    world.remote().errors.insert(
+        (RepoId(10), RepoResource::DependabotAlerts),
+        FetchError::Failed(SyncError::Server),
+    );
+
+    world.sync().unwrap();
+
+    assert_eq!(world.db().alerts.len(), 1);
+    let inbox = world.today(&world.ctx).unwrap();
+    assert_eq!(inbox.items.len(), 1);
+    assert!(!inbox.all_good);
+    let source = inbox
+        .sources
+        .iter()
+        .find(|s| s.account_id == AccountId(1) && s.resource == Resource::DependabotAlerts)
+        .unwrap();
+    assert_eq!(source.last_ok, Some(first_ok));
+    assert_eq!(source.last_error.unwrap().error, SyncError::Server);
+}
+
+#[test]
+fn a_failure_listing_repos_or_identifying_keeps_the_whole_cache() {
+    for fail_identity in [true, false] {
+        let world = World::synced();
+        let error = Some(FetchError::Failed(SyncError::Network));
+        if fail_identity {
+            world.remote().identity_error = error;
+        } else {
+            world.remote().repos_error = error;
+        }
+
+        let report = world.sync().unwrap();
+
+        assert_eq!(report.failures.len(), 12);
+        assert_eq!(world.db().repos.len(), 2);
+        assert!(!world.today(&world.ctx).unwrap().all_good);
+    }
+}
+
+#[test]
+fn rate_limit_and_rejected_token_stop_asking() {
+    for error in [SyncError::RateLimited, SyncError::Unauthorized] {
+        let world = World::synced();
+        world.remote().errors.insert(
+            (RepoId(10), RepoResource::DependabotAlerts),
+            FetchError::Failed(error),
+        );
+
+        let report = world.sync().unwrap();
+
+        let alpha = world
+            .remote()
+            .calls
+            .iter()
+            .filter(|c| c.ends_with(":alpha"))
+            .count();
+        assert_eq!(alpha, 1);
+        assert_eq!(report.failures.len(), 5);
+        let expected = if error == SyncError::Unauthorized {
+            AccessState::Unauthorized
+        } else {
+            AccessState::Granted
+        };
+        assert_eq!(account_access(&world, 1), Some(expected));
+        assert_eq!(account_access(&world, 2), Some(AccessState::Granted));
+    }
+}
+
+#[test]
+fn a_revoked_token_marks_the_account() {
+    let world = World::synced();
+    world.remote().identity_error = Some(FetchError::Failed(SyncError::Unauthorized));
+
+    world.sync().unwrap();
+
+    assert_eq!(account_access(&world, 1), Some(AccessState::Unauthorized));
+}
+
+#[test]
+fn a_locked_keyring_is_reported_after_a_single_attempt() {
+    let world = World::synced();
+    world.keyring().failure = Some(SecretError::Locked);
+    let uses = world.keyring().uses;
+
+    let report = world.sync().unwrap();
+
+    assert_eq!(world.keyring().uses, uses + 1);
+    assert_eq!(report.keyring, Some(SecretError::Locked));
+    assert_eq!(world.remote().calls.len(), 0);
+    for id in [1, 2] {
+        assert_eq!(account_access(&world, id), Some(AccessState::KeyringLocked));
+    }
+    assert_eq!(world.db().repos.len(), 2);
+    let inbox = world.today(&world.ctx).unwrap();
+    assert!(!inbox.all_good);
+    assert_eq!(inbox.icon, IconColor::Yellow);
+
+    world.keyring().failure = None;
+    world.sync().unwrap();
+    assert_eq!(account_access(&world, 1), Some(AccessState::Granted));
+    assert!(world.today(&world.ctx).unwrap().all_good);
+}
+
+#[test]
+fn an_unavailable_keyring_is_not_reported_as_locked() {
+    let world = World::synced();
+    world.keyring().failure = Some(SecretError::Unavailable);
+
+    let report = world.sync().unwrap();
+
+    assert_eq!(report.keyring, Some(SecretError::Unavailable));
+    assert_eq!(account_access(&world, 1), Some(AccessState::Granted));
+    assert!(!world.today(&world.ctx).unwrap().all_good);
+}
+
+#[test]
+fn a_missing_token_is_reported() {
+    let world = World::synced();
+    world.keyring().tokens.remove("example-user");
+
+    world.sync().unwrap();
+
+    assert_eq!(account_access(&world, 1), Some(AccessState::Unauthorized));
+    assert_eq!(account_access(&world, 2), Some(AccessState::Granted));
+}
+
+#[test]
+fn the_context_account_limits_everything() {
+    let mut world = World::synced();
+    world.ctx = Context::local().for_account(AccountId(2));
+
+    world.sync().unwrap();
+
+    assert!(!world.remote().calls.iter().any(|c| c.ends_with(":alpha")));
+    assert_eq!(world.today(&world.ctx).unwrap().sources.len(), 6);
+}

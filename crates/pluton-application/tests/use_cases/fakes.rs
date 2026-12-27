@@ -1,0 +1,755 @@
+//! Adaptadores falsos en memoria. Los futuros siempre están listos.
+
+#![expect(
+    clippy::unused_async_trait_impl,
+    reason = "los puertos son asíncronos y los falsos responden al instante"
+)]
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::future::Future;
+use std::pin::pin;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::task::{Context as TaskContext, Poll, Waker};
+use std::time::Duration;
+
+use pluton_application::ports::{
+    AlertSource, CiSource, Clock, ConfigError, ConfigRepository, DataError, DataRepository,
+    DeploymentSource, FetchError, Identity, IdentityProvider, PullRequestSource, RepoDataState,
+    RepoResource, RepoSource, RepoUpdate, SecretError, SecretStore,
+};
+use pluton_application::{
+    AppError, ConnectAccount, ConnectedAccount, Context, DisconnectAccount, GetRunDetail,
+    GetTodayInbox, ListRepoHealth, ReadStepLog, RepoOverview, SecretString, SyncData, SyncReport,
+    TodayInbox, WatchCi,
+};
+use pluton_domain::access::AccessState;
+use pluton_domain::account::{Account, OwnerType};
+use pluton_domain::alert::{Alert, AlertKind, AlertState, Severity};
+use pluton_domain::ci::{Conclusion, Job, Run, RunStatus, RunnerOrigin};
+use pluton_domain::deployment::Deployment;
+use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
+use pluton_domain::labels::LabelRules;
+use pluton_domain::link::GitHubUrl;
+use pluton_domain::pull_request::PullRequest;
+use pluton_domain::repo::{Repo, Visibility};
+use pluton_domain::sync::{Resource, SyncState};
+use pluton_domain::time::Timestamp;
+use secrecy::ExposeSecret;
+
+/// Valor centinela: no debe aparecer fuera del llavero.
+pub const SENTINEL: &str = "fake-token-SENTINEL";
+pub const MAX_AGE: Duration = Duration::from_hours(1);
+
+pub fn block_on<F: Future + Send>(future: F) -> F::Output {
+    let mut cx = TaskContext::from_waker(Waker::noop());
+    let mut future = pin!(future);
+    loop {
+        if let Poll::Ready(output) = future.as_mut().poll(&mut cx) {
+            return output;
+        }
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn token() -> SecretString {
+    SecretString::from(SENTINEL)
+}
+
+pub fn repo(id: u64, account: u64, owner: &str, name: &str) -> Repo {
+    Repo {
+        id: RepoId(id),
+        account_id: AccountId(account),
+        owner: owner.to_owned(),
+        name: name.to_owned(),
+        visibility: Visibility::Private,
+        default_branch: "main".to_owned(),
+        archived: false,
+        last_activity: None,
+    }
+}
+
+pub fn alert(repo: u64, number: u32, kind: AlertKind) -> Alert {
+    Alert {
+        repo_id: RepoId(repo),
+        number,
+        kind,
+        state: AlertState::Open,
+        url: GitHubUrl::token_settings(),
+        created_at: Timestamp(1),
+    }
+}
+
+pub fn critical(repo: u64, number: u32) -> Alert {
+    alert(
+        repo,
+        number,
+        AlertKind::Dependabot {
+            severity: Severity::Critical,
+            summary: "example".to_owned(),
+        },
+    )
+}
+
+pub fn leaked(repo: u64, number: u32) -> Alert {
+    alert(
+        repo,
+        number,
+        AlertKind::SecretScanning {
+            secret_type: "example".to_owned(),
+        },
+    )
+}
+
+pub fn run(id: u64, repo: u64, status: RunStatus) -> Run {
+    let start = i64::try_from(id).unwrap_or(0) * 1000;
+    Run {
+        id: RunId(id),
+        repo_id: RepoId(repo),
+        workflow: "build".to_owned(),
+        branch: "main".to_owned(),
+        sha: "abc".to_owned(),
+        event: "push".to_owned(),
+        actor: "someone".to_owned(),
+        status,
+        started_at: Some(Timestamp(start)),
+        ended_at: matches!(status, RunStatus::Completed(_)).then_some(Timestamp(start + 100)),
+        url: GitHubUrl::token_settings(),
+    }
+}
+
+pub fn success(id: u64, repo: u64) -> Run {
+    run(id, repo, RunStatus::Completed(Conclusion::Success))
+}
+
+pub fn job(id: u64, run: u64) -> Job {
+    Job {
+        id: JobId(id),
+        run_id: RunId(run),
+        name: "test".to_owned(),
+        origin: RunnerOrigin::SelfHosted,
+        runner: None,
+        status: RunStatus::InProgress,
+        started_at: None,
+        ended_at: None,
+        steps: Vec::new(),
+    }
+}
+
+/// Lo que «hay en GitHub».
+#[derive(Default)]
+pub struct Remote {
+    pub identities: HashMap<String, Identity>,
+    pub identity_error: Option<FetchError>,
+    pub repos: Vec<Repo>,
+    pub repos_error: Option<FetchError>,
+    pub alerts: Vec<Alert>,
+    pub pull_requests: Vec<PullRequest>,
+    pub runs: Vec<Run>,
+    pub deployments: Vec<Deployment>,
+    pub jobs: Vec<Job>,
+    pub errors: HashMap<(RepoId, RepoResource), FetchError>,
+    pub jobs_error: Option<FetchError>,
+    pub step_log: Option<Result<String, FetchError>>,
+    /// Peticiones hechas, sin el token.
+    pub calls: Vec<String>,
+}
+
+#[derive(Default)]
+pub struct FakeGitHub(pub Mutex<Remote>);
+
+impl FakeGitHub {
+    fn fetch<T: Clone>(
+        &self,
+        repo: &Repo,
+        resource: RepoResource,
+        token: &SecretString,
+        data: impl Fn(&Remote) -> Vec<T>,
+    ) -> Result<Vec<T>, FetchError> {
+        assert_eq!(token.expose_secret(), SENTINEL);
+        let mut remote = lock(&self.0);
+        remote.calls.push(format!("{resource:?}:{}", repo.name));
+        match remote.errors.get(&(repo.id, resource)) {
+            Some(&error) => Err(error),
+            None => Ok(data(&remote)),
+        }
+    }
+
+    fn alerts(remote: &Remote, repo: RepoId, secret: bool) -> Vec<Alert> {
+        remote
+            .alerts
+            .iter()
+            .filter(|alert| {
+                alert.repo_id == repo
+                    && matches!(alert.kind, AlertKind::SecretScanning { .. }) == secret
+            })
+            .cloned()
+            .collect()
+    }
+}
+
+impl IdentityProvider for FakeGitHub {
+    async fn identify(&self, owner: &str, _token: &SecretString) -> Result<Identity, FetchError> {
+        let mut remote = lock(&self.0);
+        remote.calls.push(format!("identify:{owner}"));
+        if let Some(error) = remote.identity_error {
+            return Err(error);
+        }
+        remote
+            .identities
+            .get(&owner.to_lowercase())
+            .cloned()
+            .ok_or(FetchError::Failed(
+                pluton_domain::sync::SyncError::Unauthorized,
+            ))
+    }
+}
+
+impl RepoSource for FakeGitHub {
+    async fn repos(
+        &self,
+        account: &Account,
+        _token: &SecretString,
+    ) -> Result<Vec<Repo>, FetchError> {
+        let mut remote = lock(&self.0);
+        remote.calls.push(format!("repos:{}", account.owner));
+        if let Some(error) = remote.repos_error {
+            return Err(error);
+        }
+        Ok(remote
+            .repos
+            .iter()
+            .filter(|repo| repo.account_id == account.id)
+            .cloned()
+            .collect())
+    }
+}
+
+impl AlertSource for FakeGitHub {
+    async fn dependabot_alerts(
+        &self,
+        repo: &Repo,
+        token: &SecretString,
+    ) -> Result<Vec<Alert>, FetchError> {
+        self.fetch(repo, RepoResource::DependabotAlerts, token, |remote| {
+            Self::alerts(remote, repo.id, false)
+        })
+    }
+
+    async fn secret_alerts(
+        &self,
+        repo: &Repo,
+        token: &SecretString,
+    ) -> Result<Vec<Alert>, FetchError> {
+        self.fetch(repo, RepoResource::SecretAlerts, token, |remote| {
+            Self::alerts(remote, repo.id, true)
+        })
+    }
+}
+
+impl PullRequestSource for FakeGitHub {
+    async fn open_pull_requests(
+        &self,
+        repo: &Repo,
+        token: &SecretString,
+    ) -> Result<Vec<PullRequest>, FetchError> {
+        self.fetch(repo, RepoResource::PullRequests, token, |remote| {
+            let mine = remote.pull_requests.iter().filter(|p| p.repo_id == repo.id);
+            mine.cloned().collect()
+        })
+    }
+}
+
+impl CiSource for FakeGitHub {
+    async fn runs(&self, repo: &Repo, token: &SecretString) -> Result<Vec<Run>, FetchError> {
+        self.fetch(repo, RepoResource::Runs, token, |remote| {
+            let mine = remote.runs.iter().filter(|run| run.repo_id == repo.id);
+            mine.cloned().collect()
+        })
+    }
+
+    async fn jobs(
+        &self,
+        repo: &Repo,
+        run: RunId,
+        _token: &SecretString,
+    ) -> Result<Vec<Job>, FetchError> {
+        let mut remote = lock(&self.0);
+        remote.calls.push(format!("jobs:{}", repo.name));
+        if let Some(error) = remote.jobs_error {
+            return Err(error);
+        }
+        Ok(remote
+            .jobs
+            .iter()
+            .filter(|job| job.run_id == run)
+            .cloned()
+            .collect())
+    }
+
+    async fn step_log(
+        &self,
+        repo: &Repo,
+        _job: JobId,
+        _step: u32,
+        _token: &SecretString,
+    ) -> Result<String, FetchError> {
+        let mut remote = lock(&self.0);
+        remote.calls.push(format!("log:{}", repo.name));
+        remote
+            .step_log
+            .clone()
+            .unwrap_or(Err(FetchError::Unavailable))
+    }
+}
+
+impl DeploymentSource for FakeGitHub {
+    async fn deployments(
+        &self,
+        repo: &Repo,
+        token: &SecretString,
+    ) -> Result<Vec<Deployment>, FetchError> {
+        self.fetch(repo, RepoResource::Deployments, token, |remote| {
+            let mine = remote.deployments.iter().filter(|d| d.repo_id == repo.id);
+            mine.cloned().collect()
+        })
+    }
+}
+
+#[derive(Default)]
+pub struct Keyring {
+    pub tokens: BTreeMap<String, SecretString>,
+    pub failure: Option<SecretError>,
+    /// Todas las operaciones intentadas.
+    pub uses: u32,
+}
+
+#[derive(Default)]
+pub struct FakeSecrets(pub Mutex<Keyring>);
+
+impl FakeSecrets {
+    fn open(&self) -> Result<MutexGuard<'_, Keyring>, SecretError> {
+        let mut keyring = lock(&self.0);
+        keyring.uses += 1;
+        match keyring.failure {
+            Some(error) => Err(error),
+            None => Ok(keyring),
+        }
+    }
+}
+
+impl SecretStore for FakeSecrets {
+    async fn token(
+        &self,
+        _ctx: &Context,
+        owner: &str,
+    ) -> Result<Option<SecretString>, SecretError> {
+        Ok(self.open()?.tokens.get(owner).cloned())
+    }
+
+    async fn set_token(
+        &self,
+        _ctx: &Context,
+        owner: &str,
+        token: &SecretString,
+    ) -> Result<(), SecretError> {
+        self.open()?.tokens.insert(owner.to_owned(), token.clone());
+        Ok(())
+    }
+
+    async fn delete_token(&self, _ctx: &Context, owner: &str) -> Result<(), SecretError> {
+        self.open()?.tokens.remove(owner);
+        Ok(())
+    }
+}
+
+/// Todo lo que se guarda. `Debug` permite revisar que no haya tokens ni registros.
+#[derive(Debug, Default)]
+pub struct Db {
+    pub accounts: Vec<Account>,
+    pub repos: Vec<Repo>,
+    pub alerts: Vec<Alert>,
+    pub pull_requests: Vec<PullRequest>,
+    pub runs: Vec<Run>,
+    pub deployments: Vec<Deployment>,
+    pub jobs: Vec<Job>,
+    pub states: HashMap<(RepoId, RepoResource), RepoDataState>,
+    pub sync: Vec<SyncState>,
+    pub fail_save_account: bool,
+}
+
+impl Db {
+    fn forget(&mut self, gone: &HashSet<RepoId>) {
+        self.repos.retain(|repo| !gone.contains(&repo.id));
+        self.alerts.retain(|a| !gone.contains(&a.repo_id));
+        self.pull_requests.retain(|p| !gone.contains(&p.repo_id));
+        let runs: HashSet<RunId> = self
+            .runs
+            .iter()
+            .filter(|run| gone.contains(&run.repo_id))
+            .map(|run| run.id)
+            .collect();
+        self.jobs.retain(|job| !runs.contains(&job.run_id));
+        self.runs.retain(|run| !gone.contains(&run.repo_id));
+        self.deployments.retain(|d| !gone.contains(&d.repo_id));
+        self.states.retain(|(repo, _), _| !gone.contains(repo));
+    }
+
+    fn clear(&mut self, repo: RepoId, resource: RepoResource) {
+        let secret = |a: &Alert| matches!(a.kind, AlertKind::SecretScanning { .. });
+        match resource {
+            RepoResource::DependabotAlerts => {
+                self.alerts.retain(|a| a.repo_id != repo || secret(a));
+            }
+            RepoResource::SecretAlerts => {
+                self.alerts.retain(|a| a.repo_id != repo || !secret(a));
+            }
+            RepoResource::PullRequests => self.pull_requests.retain(|p| p.repo_id != repo),
+            RepoResource::Runs => self.runs.retain(|run| run.repo_id != repo),
+            RepoResource::Deployments => self.deployments.retain(|d| d.repo_id != repo),
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct FakeData(pub Mutex<Db>);
+
+impl FakeData {
+    /// El cerrojo dura lo que dura `f`.
+    fn with<R>(&self, f: impl FnOnce(&mut Db) -> R) -> R {
+        f(&mut lock(&self.0))
+    }
+}
+
+impl DataRepository for FakeData {
+    async fn accounts(&self, _ctx: &Context) -> Result<Vec<Account>, DataError> {
+        Ok(lock(&self.0).accounts.clone())
+    }
+
+    async fn save_account(&self, _ctx: &Context, account: &Account) -> Result<(), DataError> {
+        self.with(|db| {
+            if db.fail_save_account {
+                return Err(DataError);
+            }
+            db.accounts.retain(|known| known.id != account.id);
+            db.accounts.push(account.clone());
+            Ok(())
+        })
+    }
+
+    async fn delete_account(&self, _ctx: &Context, account: AccountId) -> Result<(), DataError> {
+        self.with(|db| {
+            let gone = db
+                .repos
+                .iter()
+                .filter(|repo| repo.account_id == account)
+                .map(|repo| repo.id)
+                .collect();
+            db.forget(&gone);
+            db.accounts.retain(|known| known.id != account);
+            db.sync.retain(|state| state.account_id != account);
+            Ok(())
+        })
+    }
+
+    async fn repos(&self, _ctx: &Context) -> Result<Vec<Repo>, DataError> {
+        Ok(lock(&self.0).repos.clone())
+    }
+
+    async fn replace_repos(
+        &self,
+        _ctx: &Context,
+        account: AccountId,
+        repos: &[Repo],
+    ) -> Result<(), DataError> {
+        self.with(|db| {
+            let gone = db
+                .repos
+                .iter()
+                .filter(|old| {
+                    old.account_id == account && !repos.iter().any(|new| new.id == old.id)
+                })
+                .map(|repo| repo.id)
+                .collect();
+            db.forget(&gone);
+            db.repos.retain(|repo| repo.account_id != account);
+            db.repos.extend_from_slice(repos);
+            Ok(())
+        })
+    }
+
+    async fn save_repo_data(
+        &self,
+        _ctx: &Context,
+        repo: RepoId,
+        update: RepoUpdate,
+    ) -> Result<(), DataError> {
+        self.with(|db| {
+            let (resource, state) = match &update {
+                RepoUpdate::DependabotAlerts(_) => {
+                    (RepoResource::DependabotAlerts, RepoDataState::Synced)
+                }
+                RepoUpdate::SecretAlerts(_) => (RepoResource::SecretAlerts, RepoDataState::Synced),
+                RepoUpdate::PullRequests(_) => (RepoResource::PullRequests, RepoDataState::Synced),
+                RepoUpdate::Runs(_) => (RepoResource::Runs, RepoDataState::Synced),
+                RepoUpdate::Deployments(_) => (RepoResource::Deployments, RepoDataState::Synced),
+                RepoUpdate::NoPermission(resource) => (*resource, RepoDataState::NoPermission),
+                RepoUpdate::Unavailable(resource) => (*resource, RepoDataState::Unavailable),
+            };
+            db.states.insert((repo, resource), state);
+            if state != RepoDataState::NoPermission {
+                db.clear(repo, resource);
+            }
+            match update {
+                RepoUpdate::DependabotAlerts(items) | RepoUpdate::SecretAlerts(items) => {
+                    db.alerts.extend(items);
+                }
+                RepoUpdate::PullRequests(items) => db.pull_requests.extend(items),
+                RepoUpdate::Runs(items) => db.runs.extend(items),
+                RepoUpdate::Deployments(items) => db.deployments.extend(items),
+                RepoUpdate::NoPermission(_) | RepoUpdate::Unavailable(_) => {}
+            }
+            Ok(())
+        })
+    }
+
+    async fn repo_data_states(
+        &self,
+        _ctx: &Context,
+    ) -> Result<Vec<(RepoId, RepoResource, RepoDataState)>, DataError> {
+        self.with(|db| {
+            Ok(db
+                .states
+                .iter()
+                .map(|(&(repo, resource), &state)| (repo, resource, state))
+                .collect())
+        })
+    }
+
+    async fn alerts(&self, _ctx: &Context) -> Result<Vec<Alert>, DataError> {
+        Ok(lock(&self.0).alerts.clone())
+    }
+
+    async fn pull_requests(&self, _ctx: &Context) -> Result<Vec<PullRequest>, DataError> {
+        Ok(lock(&self.0).pull_requests.clone())
+    }
+
+    async fn runs(&self, _ctx: &Context) -> Result<Vec<Run>, DataError> {
+        Ok(lock(&self.0).runs.clone())
+    }
+
+    async fn deployments(&self, _ctx: &Context) -> Result<Vec<Deployment>, DataError> {
+        Ok(lock(&self.0).deployments.clone())
+    }
+
+    async fn jobs(&self, _ctx: &Context, run: RunId) -> Result<Vec<Job>, DataError> {
+        self.with(|db| {
+            Ok(db
+                .jobs
+                .iter()
+                .filter(|j| j.run_id == run)
+                .cloned()
+                .collect())
+        })
+    }
+
+    async fn save_jobs(&self, _ctx: &Context, run: RunId, jobs: &[Job]) -> Result<(), DataError> {
+        self.with(|db| {
+            db.jobs.retain(|job| job.run_id != run);
+            db.jobs.extend_from_slice(jobs);
+            Ok(())
+        })
+    }
+
+    async fn sync_states(&self, _ctx: &Context) -> Result<Vec<SyncState>, DataError> {
+        Ok(lock(&self.0).sync.clone())
+    }
+
+    async fn save_sync_state(&self, _ctx: &Context, state: SyncState) -> Result<(), DataError> {
+        self.with(|db| {
+            db.sync
+                .retain(|s| (s.account_id, s.resource) != (state.account_id, state.resource));
+            db.sync.push(state);
+            Ok(())
+        })
+    }
+}
+
+#[derive(Default)]
+pub struct FakeConfig {
+    pub rules: Mutex<LabelRules>,
+    pub broken: Mutex<bool>,
+}
+
+impl ConfigRepository for FakeConfig {
+    async fn label_rules(&self, _ctx: &Context) -> Result<LabelRules, ConfigError> {
+        if *lock(&self.broken) {
+            return Err(ConfigError);
+        }
+        Ok(lock(&self.rules).clone())
+    }
+}
+
+pub struct FakeClock(pub Mutex<i64>);
+
+impl Clock for FakeClock {
+    fn now(&self) -> Timestamp {
+        Timestamp(*lock(&self.0))
+    }
+}
+
+/// La aplicación completa montada sobre los falsos.
+pub struct World {
+    pub ctx: Context,
+    pub github: FakeGitHub,
+    pub secrets: FakeSecrets,
+    pub data: FakeData,
+    pub config: FakeConfig,
+    pub clock: FakeClock,
+}
+
+impl World {
+    pub fn new() -> Self {
+        Self {
+            ctx: Context::local(),
+            github: FakeGitHub::default(),
+            secrets: FakeSecrets::default(),
+            data: FakeData::default(),
+            config: FakeConfig::default(),
+            clock: FakeClock(Mutex::new(10_000_000)),
+        }
+    }
+
+    /// Dos cuentas conectadas y sincronizadas, con un repositorio cada una.
+    pub fn synced() -> Self {
+        let world = Self::new();
+        world.add_owner(1, "example-user");
+        world.add_owner(2, "example-org");
+        world.remote().repos = vec![
+            repo(10, 1, "example-user", "alpha"),
+            repo(20, 2, "example-org", "beta"),
+        ];
+        assert!(world.connect("example-user").is_ok());
+        assert!(world.connect("example-org").is_ok());
+        assert!(world.sync().is_ok());
+        world.remote().calls.clear();
+        world
+    }
+
+    pub fn remote(&self) -> MutexGuard<'_, Remote> {
+        lock(&self.github.0)
+    }
+
+    pub fn db(&self) -> MutexGuard<'_, Db> {
+        lock(&self.data.0)
+    }
+
+    pub fn keyring(&self) -> MutexGuard<'_, Keyring> {
+        lock(&self.secrets.0)
+    }
+
+    pub fn rules(&self) -> MutexGuard<'_, LabelRules> {
+        lock(&self.config.rules)
+    }
+
+    pub fn advance(&self, secs: i64) {
+        *lock(&self.clock.0) += secs;
+    }
+
+    pub fn add_owner(&self, id: u64, owner: &str) {
+        self.remote().identities.insert(
+            owner.to_owned(),
+            Identity {
+                id: AccountId(id),
+                owner: owner.to_owned(),
+                owner_type: OwnerType::User,
+                expires_at: None,
+                access: AccessState::Granted,
+                readable: vec![Resource::Repos, Resource::Runs],
+            },
+        );
+    }
+
+    pub fn connect(&self, owner: &str) -> Result<ConnectedAccount, AppError> {
+        let use_case = ConnectAccount {
+            identity: &self.github,
+            secrets: &self.secrets,
+            data: &self.data,
+            config: &self.config,
+        };
+        block_on(use_case.execute(&self.ctx, owner, token()))
+    }
+
+    pub fn disconnect(&self, ctx: &Context) -> Result<(), AppError> {
+        let use_case = DisconnectAccount {
+            secrets: &self.secrets,
+            data: &self.data,
+        };
+        block_on(use_case.execute(ctx))
+    }
+
+    pub fn sync(&self) -> Result<SyncReport, AppError> {
+        let use_case = SyncData {
+            identity: &self.github,
+            github: &self.github,
+            secrets: &self.secrets,
+            data: &self.data,
+            config: &self.config,
+            clock: &self.clock,
+        };
+        block_on(use_case.execute(&self.ctx))
+    }
+
+    pub fn today(&self, ctx: &Context) -> Result<TodayInbox, AppError> {
+        let use_case = GetTodayInbox {
+            data: &self.data,
+            config: &self.config,
+            clock: &self.clock,
+        };
+        block_on(use_case.execute(ctx, MAX_AGE))
+    }
+
+    pub fn health(&self, ctx: &Context) -> Result<Vec<RepoOverview>, AppError> {
+        let use_case = ListRepoHealth {
+            data: &self.data,
+            config: &self.config,
+        };
+        block_on(use_case.execute(ctx))
+    }
+
+    pub fn watch(
+        &self,
+        only: Option<&[RepoId]>,
+    ) -> Result<pluton_application::CiSnapshot, AppError> {
+        let use_case = WatchCi {
+            ci: &self.github,
+            secrets: &self.secrets,
+            data: &self.data,
+            config: &self.config,
+            clock: &self.clock,
+        };
+        block_on(use_case.execute(&self.ctx, only))
+    }
+
+    pub fn detail(&self, repo: u64, run: u64) -> Result<pluton_application::RunDetail, AppError> {
+        let use_case = GetRunDetail {
+            ci: &self.github,
+            secrets: &self.secrets,
+            data: &self.data,
+            config: &self.config,
+        };
+        block_on(use_case.execute(&self.ctx, RepoId(repo), RunId(run)))
+    }
+
+    pub fn log(&self, repo: u64) -> Result<pluton_application::StepLog, AppError> {
+        let use_case = ReadStepLog {
+            ci: &self.github,
+            secrets: &self.secrets,
+            data: &self.data,
+            config: &self.config,
+        };
+        block_on(use_case.execute(&self.ctx, RepoId(repo), JobId(1), 1))
+    }
+}

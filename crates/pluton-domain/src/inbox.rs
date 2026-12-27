@@ -1,0 +1,265 @@
+//! La bandeja «Hoy». Se calcula; no se guarda.
+
+use std::collections::HashMap;
+
+use crate::account::{Account, TokenIssue};
+use crate::alert::{Alert, AlertKind, AlertState, Severity};
+use crate::ci::{Run, RunStatus, latest_default_branch_runs};
+use crate::deployment::{Deployment, failed_deployments};
+use crate::id::{AccountId, DeploymentId, RepoId, RunId};
+use crate::labels::LabelRules;
+use crate::link::GitHubUrl;
+use crate::pull_request::PullRequest;
+use crate::repo::Repo;
+use crate::time::Timestamp;
+
+/// El orden de declaración es el orden fijo de la bandeja.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Priority {
+    LeakedSecret,
+    CriticalAlert,
+    BrokenDefaultBranch,
+    FailedDeployment,
+    HighAlert,
+    GreenPullRequest,
+    Token,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoRef {
+    pub id: RepoId,
+    pub owner: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InboxItem {
+    LeakedSecret {
+        repo: RepoRef,
+        number: u32,
+        secret_type: String,
+        url: GitHubUrl,
+        created_at: Timestamp,
+    },
+    /// Alerta de dependencias crítica o alta.
+    DependencyAlert {
+        repo: RepoRef,
+        number: u32,
+        severity: Severity,
+        summary: String,
+        url: GitHubUrl,
+        created_at: Timestamp,
+    },
+    BrokenDefaultBranch {
+        repo: RepoRef,
+        run_id: RunId,
+        workflow: String,
+        branch: String,
+        url: GitHubUrl,
+    },
+    FailedDeployment {
+        repo: RepoRef,
+        deployment_id: DeploymentId,
+        environment: String,
+        url: GitHubUrl,
+        created_at: Timestamp,
+    },
+    GreenPullRequest {
+        repo: RepoRef,
+        number: u32,
+        title: String,
+        url: GitHubUrl,
+    },
+    Token {
+        account_id: AccountId,
+        owner: String,
+        issue: TokenIssue,
+        url: GitHubUrl,
+    },
+}
+
+impl InboxItem {
+    #[must_use]
+    pub fn priority(&self) -> Priority {
+        match self {
+            Self::LeakedSecret { .. } => Priority::LeakedSecret,
+            Self::DependencyAlert {
+                severity: Severity::Critical,
+                ..
+            } => Priority::CriticalAlert,
+            Self::DependencyAlert { .. } => Priority::HighAlert,
+            Self::BrokenDefaultBranch { .. } => Priority::BrokenDefaultBranch,
+            Self::FailedDeployment { .. } => Priority::FailedDeployment,
+            Self::GreenPullRequest { .. } => Priority::GreenPullRequest,
+            Self::Token { .. } => Priority::Token,
+        }
+    }
+
+    /// Orden estable dentro de una misma prioridad: propietario, repositorio y número.
+    fn sort_key(&self) -> (Priority, &str, &str, u64) {
+        let (repo, number) = match self {
+            Self::LeakedSecret { repo, number, .. }
+            | Self::DependencyAlert { repo, number, .. }
+            | Self::GreenPullRequest { repo, number, .. } => (repo, u64::from(*number)),
+            Self::BrokenDefaultBranch { repo, run_id, .. } => (repo, run_id.0),
+            Self::FailedDeployment {
+                repo,
+                deployment_id,
+                ..
+            } => (repo, deployment_id.0),
+            Self::Token {
+                owner, account_id, ..
+            } => return (self.priority(), owner, "", account_id.0),
+        };
+        (self.priority(), &repo.owner, &repo.name, number)
+    }
+}
+
+/// Todo lo que la bandeja necesita, tal como está en la caché.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct InboxSources<'a> {
+    pub accounts: &'a [Account],
+    pub repos: &'a [Repo],
+    pub alerts: &'a [Alert],
+    pub pull_requests: &'a [PullRequest],
+    pub runs: &'a [Run],
+    pub deployments: &'a [Deployment],
+}
+
+type Repos<'a> = HashMap<RepoId, &'a Repo>;
+
+/// Construye la bandeja en su orden fijo. Lo excluido y lo de repositorios desconocidos no sale.
+#[must_use]
+pub fn today(sources: &InboxSources<'_>, rules: &LabelRules, now: Timestamp) -> Vec<InboxItem> {
+    let repos: Repos<'_> = sources
+        .repos
+        .iter()
+        .filter(|repo| !rules.is_excluded(&repo.owner, &repo.name))
+        .map(|repo| (repo.id, repo))
+        .collect();
+
+    let mut items: Vec<InboxItem> = alert_items(sources.alerts, &repos)
+        .chain(ci_and_pull_request_items(sources, &repos))
+        .chain(deployment_items(sources.deployments, &repos))
+        .chain(token_items(sources.accounts, rules, now))
+        .collect();
+    items.sort_by(|a, b| a.sort_key().cmp(&b.sort_key()));
+    items
+}
+
+fn repo_ref(repo: &Repo) -> RepoRef {
+    RepoRef {
+        id: repo.id,
+        owner: repo.owner.clone(),
+        name: repo.name.clone(),
+    }
+}
+
+fn alert_items<'a>(
+    alerts: &'a [Alert],
+    repos: &'a Repos<'a>,
+) -> impl Iterator<Item = InboxItem> + 'a {
+    alerts
+        .iter()
+        .filter(|alert| alert.state == AlertState::Open)
+        .filter_map(|alert| {
+            let repo = repos.get(&alert.repo_id)?;
+            match &alert.kind {
+                AlertKind::SecretScanning { secret_type } => Some(InboxItem::LeakedSecret {
+                    repo: repo_ref(repo),
+                    number: alert.number,
+                    secret_type: secret_type.clone(),
+                    url: alert.url.clone(),
+                    created_at: alert.created_at,
+                }),
+                AlertKind::Dependabot { severity, summary } if *severity >= Severity::High => {
+                    Some(InboxItem::DependencyAlert {
+                        repo: repo_ref(repo),
+                        number: alert.number,
+                        severity: *severity,
+                        summary: summary.clone(),
+                        url: alert.url.clone(),
+                        created_at: alert.created_at,
+                    })
+                }
+                AlertKind::Dependabot { .. } => None,
+            }
+        })
+}
+
+fn ci_and_pull_request_items(
+    sources: &InboxSources<'_>,
+    repos: &Repos<'_>,
+) -> impl Iterator<Item = InboxItem> {
+    // Se agrupan una vez para no recorrer todas las ejecuciones por cada repositorio y PR.
+    let mut runs: HashMap<RepoId, Vec<&Run>> = HashMap::new();
+    for run in sources.runs {
+        runs.entry(run.repo_id).or_default().push(run);
+    }
+    let runs_of = |id: RepoId| runs.get(&id).into_iter().flatten().copied();
+
+    let mut items = Vec::new();
+    for repo in repos.values() {
+        for run in latest_default_branch_runs(repo, runs_of(repo.id)) {
+            if matches!(run.status, RunStatus::Completed(conclusion) if conclusion.is_broken()) {
+                items.push(InboxItem::BrokenDefaultBranch {
+                    repo: repo_ref(repo),
+                    run_id: run.id,
+                    workflow: run.workflow.clone(),
+                    branch: run.branch.clone(),
+                    url: run.url.clone(),
+                });
+            }
+        }
+    }
+    for pull_request in sources.pull_requests {
+        let Some(repo) = repos.get(&pull_request.repo_id) else {
+            continue;
+        };
+        if pull_request.is_green(runs_of(repo.id)) {
+            items.push(InboxItem::GreenPullRequest {
+                repo: repo_ref(repo),
+                number: pull_request.number,
+                title: pull_request.title.clone(),
+                url: pull_request.url.clone(),
+            });
+        }
+    }
+    items.into_iter()
+}
+
+fn deployment_items<'a>(
+    deployments: &'a [Deployment],
+    repos: &'a Repos<'a>,
+) -> impl Iterator<Item = InboxItem> + 'a {
+    failed_deployments(deployments)
+        .into_iter()
+        .filter_map(|deployment| {
+            let repo = repos.get(&deployment.repo_id)?;
+            Some(InboxItem::FailedDeployment {
+                repo: repo_ref(repo),
+                deployment_id: deployment.id,
+                environment: deployment.environment.clone(),
+                url: deployment.url.clone(),
+                created_at: deployment.created_at,
+            })
+        })
+}
+
+fn token_items<'a>(
+    accounts: &'a [Account],
+    rules: &'a LabelRules,
+    now: Timestamp,
+) -> impl Iterator<Item = InboxItem> + 'a {
+    accounts
+        .iter()
+        .filter(|account| !rules.is_owner_excluded(&account.owner))
+        .filter_map(move |account| {
+            Some(InboxItem::Token {
+                account_id: account.id,
+                owner: account.owner.clone(),
+                issue: account.token_issue(now)?,
+                url: GitHubUrl::token_settings(),
+            })
+        })
+}

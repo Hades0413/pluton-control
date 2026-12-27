@@ -1,0 +1,145 @@
+use std::time::Duration;
+
+use pluton_domain::ci::{Conclusion, Job, Run, RunStatus, RunnerOrigin, Step};
+use pluton_domain::time::Timestamp;
+use serde::Serialize;
+use ts_rs::TS;
+
+mirror_enum!(ConclusionDto as "Conclusion" from Conclusion {
+    Success, Failure, Cancelled, Skipped, Neutral, TimedOut, ActionRequired, StartupFailure, Stale,
+});
+mirror_enum!(RunnerOriginDto as "RunnerOrigin" from RunnerOrigin { GitHubHosted, SelfHosted });
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "state", rename_all = "camelCase")]
+#[ts(export, rename = "RunStatus")]
+pub enum RunStatusDto {
+    Queued,
+    Waiting,
+    InProgress,
+    Completed { conclusion: ConclusionDto },
+}
+
+impl From<RunStatus> for RunStatusDto {
+    fn from(status: RunStatus) -> Self {
+        match status {
+            RunStatus::Queued => Self::Queued,
+            RunStatus::Waiting => Self::Waiting,
+            RunStatus::InProgress => Self::InProgress,
+            RunStatus::Completed(conclusion) => Self::Completed {
+                conclusion: conclusion.into(),
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "Run")]
+pub struct RunDto {
+    pub id: String,
+    pub repo_id: String,
+    pub workflow: String,
+    pub branch: String,
+    pub sha: String,
+    pub event: String,
+    pub actor: String,
+    pub status: RunStatusDto,
+    #[ts(type = "number | null")]
+    pub started_at: Option<i64>,
+    #[ts(type = "number | null")]
+    pub ended_at: Option<i64>,
+    pub url: String,
+    #[ts(type = "number | null")]
+    pub elapsed_secs: Option<u64>,
+    /// `null` sin historial.
+    #[ts(type = "number | null")]
+    pub estimated_secs: Option<u64>,
+    pub long_running: bool,
+}
+
+impl RunDto {
+    /// `estimate` es el resultado de [`pluton_domain::ci::estimate_duration`].
+    #[must_use]
+    pub fn new(run: Run, estimate: Option<Duration>, now: Timestamp) -> Self {
+        let elapsed_secs = run.elapsed(now).map(|elapsed| elapsed.as_secs());
+        let long_running = run.is_running_long(now);
+        Self {
+            id: run.id.0.to_string(),
+            repo_id: run.repo_id.0.to_string(),
+            workflow: run.workflow,
+            branch: run.branch,
+            sha: run.sha,
+            event: run.event,
+            actor: run.actor,
+            status: run.status.into(),
+            started_at: run.started_at.map(|at| at.0),
+            ended_at: run.ended_at.map(|at| at.0),
+            url: run.url.into_string(),
+            elapsed_secs,
+            estimated_secs: estimate.map(|duration| duration.as_secs()),
+            long_running,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "Step")]
+pub struct StepDto {
+    pub number: u32,
+    pub name: String,
+    pub status: RunStatusDto,
+    #[ts(type = "number | null")]
+    pub started_at: Option<i64>,
+    #[ts(type = "number | null")]
+    pub ended_at: Option<i64>,
+}
+
+impl From<Step> for StepDto {
+    fn from(step: Step) -> Self {
+        Self {
+            number: step.number,
+            name: step.name,
+            status: step.status.into(),
+            started_at: step.started_at.map(|at| at.0),
+            ended_at: step.ended_at.map(|at| at.0),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "Job")]
+pub struct JobDto {
+    pub id: String,
+    pub run_id: String,
+    pub name: String,
+    pub origin: RunnerOriginDto,
+    pub runner: Option<String>,
+    pub status: RunStatusDto,
+    #[ts(type = "number | null")]
+    pub started_at: Option<i64>,
+    #[ts(type = "number | null")]
+    pub ended_at: Option<i64>,
+    pub current_step: Option<u32>,
+    pub steps: Vec<StepDto>,
+}
+
+impl From<Job> for JobDto {
+    fn from(job: Job) -> Self {
+        let current_step = job.current_step().map(|step| step.number);
+        Self {
+            id: job.id.0.to_string(),
+            run_id: job.run_id.0.to_string(),
+            name: job.name,
+            origin: job.origin.into(),
+            runner: job.runner,
+            status: job.status.into(),
+            started_at: job.started_at.map(|at| at.0),
+            ended_at: job.ended_at.map(|at| at.0),
+            current_step,
+            steps: job.steps.into_iter().map(Into::into).collect(),
+        }
+    }
+}

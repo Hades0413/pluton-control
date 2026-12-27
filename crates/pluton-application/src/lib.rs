@@ -1,4 +1,23 @@
-//! Casos de uso: orquestan los puertos del dominio. Sin Tauri.
+//! Casos de uso: orquestan los puertos. Sin Tauri, sin red, sin disco y sin reloj del sistema.
+
+mod accounts;
+mod ci;
+mod context;
+mod error;
+pub mod ports;
+mod repos;
+mod scope;
+mod sync;
+mod today;
+
+pub use accounts::{ConnectAccount, ConnectedAccount, DisconnectAccount};
+pub use ci::{CiSnapshot, GetRunDetail, ReadStepLog, RunDetail, StepLog, WatchCi, WatchedRun};
+pub use context::{Context, ProfileId, UserId};
+pub use error::AppError;
+pub use repos::{ListRepoHealth, RepoOverview};
+pub use secrecy::SecretString;
+pub use sync::{SourceFailure, SyncData, SyncReport};
+pub use today::{GetTodayInbox, TodayInbox};
 
 use pluton_domain::{AppInfo, AppInfoSource};
 
@@ -14,26 +33,5 @@ impl<S: AppInfoSource> GetAppInfo<S> {
 
     pub fn execute(&self) -> AppInfo {
         self.source.app_info()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::GetAppInfo;
-    use pluton_domain::{AppInfo, AppInfoSource};
-
-    struct FakeSource;
-
-    impl AppInfoSource for FakeSource {
-        fn app_info(&self) -> AppInfo {
-            AppInfo::new("fake", "0.0.0")
-        }
-    }
-
-    #[test]
-    fn returns_what_the_source_reports() {
-        let use_case = GetAppInfo::new(FakeSource);
-
-        assert_eq!(use_case.execute(), AppInfo::new("fake", "0.0.0"));
     }
 }
