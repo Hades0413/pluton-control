@@ -3,7 +3,7 @@
  * lista con las flechas solo pide aquello en lo que se detiene. Una respuesta que llega tarde se queda bajo su clave y
  * nunca se pinta sobre otro elemento.
  */
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 /** Lo que hay que quedarse en un elemento para que se pida. */
 export const SETTLE_MS = 150;
@@ -23,13 +23,16 @@ function settle(signal: AbortSignal): Promise<void> {
 }
 
 export function useDetailQuery<T>(
-  kind: 'dependencyAlert' | 'secretAlert' | 'pullRequest',
+  kind: 'dependencyAlert' | 'secretAlert' | 'secretCode' | 'pullRequest',
   repoId: string,
   number: number,
   load: () => Promise<T>,
+  /** Qué parte del elemento: al cambiar se sigue viendo la anterior hasta que llega. */
+  part: readonly number[] = [],
 ) {
   return useQuery({
-    queryKey: [DETAIL_KEY, kind, repoId, number],
+    queryKey: [DETAIL_KEY, kind, repoId, number, ...part],
+    ...(part.length > 0 ? { placeholderData: keepPreviousData } : {}),
     queryFn: async ({ signal }) => {
       await settle(signal);
       return load();

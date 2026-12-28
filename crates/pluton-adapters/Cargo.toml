@@ -26,6 +26,8 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["macros"] }
 toml_edit.workspace = true
 tracing.workspace = true
+# El archivo de un secreto filtrado se borra de la memoria tras taparlo.
+zeroize.workspace = true
 
 # Llavero: Secret Service.
 [target.'cfg(target_os = "linux")'.dependencies]

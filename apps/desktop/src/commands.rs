@@ -9,7 +9,7 @@ use pluton_contract::{
     AccountsReportDto, AppInfoDto, AppStatusDto, CiReportDto, CommandErrorDto, ConnectedAccountDto,
     DataStatusDto, DependencyAlertDetailDto, ErrorCodeDto, FontsDto, PreferenceChangeDto,
     PullRequestDetailDto, RemovedAccountDto, ReposReportDto, RunUpdateDto, SecretAlertDetailDto,
-    SettingsDto, StepLogDto, TodayReportDto, UpdateStatusDto,
+    SecretCodeDto, SettingsDto, StepLogDto, TodayReportDto, UpdateStatusDto,
 };
 use pluton_domain::id::{JobId, RepoId, RunId};
 use serde::{Deserialize, Deserializer};
@@ -50,6 +50,7 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         list_fonts,
         get_dependency_alert,
         get_secret_alert,
+        get_secret_code,
         get_pull_request,
         check_update,
     ]
@@ -153,6 +154,19 @@ pub async fn get_secret_alert(
     let repo = RepoId(parse_id(&repo_id)?);
     let backend = Arc::clone(&session.running().await?.backend);
     Ok(backend.secret_alert(repo, number).await?)
+}
+
+#[tauri::command]
+pub async fn get_secret_code(
+    session: App<'_>,
+    repo_id: String,
+    number: u32,
+    location: u32,
+    expand: u32,
+) -> Answer<SecretCodeDto> {
+    let repo = RepoId(parse_id(&repo_id)?);
+    let backend = Arc::clone(&session.running().await?.backend);
+    Ok(backend.secret_code(repo, number, location, expand).await?)
 }
 
 #[tauri::command]

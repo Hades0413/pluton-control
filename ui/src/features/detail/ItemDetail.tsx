@@ -23,7 +23,8 @@ export function useItemHeading(item: InboxItem, priority: Priority | null) {
     context: [where, priority && t(`priority.${priority}`, { count: 1 })]
       .filter(Boolean)
       .join(', '),
-    link: { url: item.url, subject: `${where} ${text}` },
+    // El de un secreto va en su sección, con nombre propio, para no confundirlo con el del archivo.
+    link: item.kind === 'leakedSecret' ? null : { url: item.url, subject: `${where} ${text}` },
   };
 }
 

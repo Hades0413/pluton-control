@@ -17,6 +17,7 @@ import type { RemovedAccount } from '../bindings/RemovedAccount';
 import type { ReposReport } from '../bindings/ReposReport';
 import type { RunUpdate } from '../bindings/RunUpdate';
 import type { SecretAlertDetail } from '../bindings/SecretAlertDetail';
+import type { SecretCode } from '../bindings/SecretCode';
 import type { Settings } from '../bindings/Settings';
 import type { StepLog } from '../bindings/StepLog';
 import type { TodayReport } from '../bindings/TodayReport';
@@ -483,6 +484,10 @@ export const secretAlertSchema = contract<SecretAlertDetail>()(
       .nullable(),
     validity: z.enum(['active', 'inactive', 'unknown']).nullable(),
     publiclyLeaked: z.boolean().nullable(),
+    provider: optionalText,
+    pushProtectionBypassed: z.boolean().nullable(),
+    pushProtectionBypassedAt: time,
+    multiRepo: z.boolean().nullable(),
     createdAt: z.number(),
     updatedAt: time,
     resolvedAt: time,
@@ -579,4 +584,23 @@ export const updateStatusSchema = contract<UpdateStatus>()(
       }),
     ]),
   }),
+);
+
+export const secretCodeSchema = contract<SecretCode>()(
+  z.discriminatedUnion('state', [
+    z.object({
+      state: z.literal('shown'),
+      path: z.string(),
+      commit: z.string(),
+      title: optionalText,
+      author: optionalText,
+      committedAt: time,
+      lines: z.array(z.object({ number: z.number(), text: z.string(), flagged: z.boolean() })),
+      moreLines: z.boolean(),
+    }),
+    z.object({
+      state: z.literal('withheld'),
+      reason: z.enum(['notACommit', 'binary', 'tooLarge', 'noPermission', 'gone', 'mismatch']),
+    }),
+  ]),
 );

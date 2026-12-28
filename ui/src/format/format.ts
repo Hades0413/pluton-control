@@ -68,3 +68,10 @@ export function duration(seconds: number, locale: string): string {
   const tail = rest > 0 ? ` ${amount(rest, 'second', locale)}` : '';
   return `${amount(minutes, 'minute', locale)}${tail}`;
 }
+
+/** GitHub da la ruta del archivo como nombre de un flujo sin `name`: basta el archivo. */
+export function workflowName(name: string): string {
+  return /^\.github\/workflows\/[^/]+\.ya?ml$/.test(name)
+    ? name.slice(name.lastIndexOf('/') + 1)
+    : name;
+}

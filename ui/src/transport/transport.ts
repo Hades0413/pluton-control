@@ -14,6 +14,7 @@ import type { RemovedAccount } from '../bindings/RemovedAccount';
 import type { ReposReport } from '../bindings/ReposReport';
 import type { RunUpdate } from '../bindings/RunUpdate';
 import type { SecretAlertDetail } from '../bindings/SecretAlertDetail';
+import type { SecretCode } from '../bindings/SecretCode';
 import type { Settings } from '../bindings/Settings';
 import type { StepLog } from '../bindings/StepLog';
 import type { TodayReport } from '../bindings/TodayReport';
@@ -51,6 +52,8 @@ export interface Transport {
   /** Detalle bajo demanda; `number` es el de la alerta o el PR en su repositorio. */
   dependencyAlert(repoId: string, number: number): Promise<DependencyAlertDetail>;
   secretAlert(repoId: string, number: number): Promise<SecretAlertDetail>;
+  /** El código de una ubicación del secreto, ya tapado en Rust; `expand` pide más líneas. */
+  secretCode(repoId: string, number: number, location: number, expand: number): Promise<SecretCode>;
   pullRequest(repoId: string, number: number): Promise<PullRequestDetail>;
   /** Sin `force` pregunta como mucho una vez al día; no descarga ni instala nada. */
   checkUpdate(force: boolean): Promise<UpdateStatus>;

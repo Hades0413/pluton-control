@@ -50,7 +50,9 @@ describe('the detail panel', () => {
     expect(first!.getAttribute('aria-current')).toBe('true');
     expect(panel().textContent).toContain('1 de ');
     // Los pasos para un secreto, nunca su valor.
-    expect(await within(panel()).findByText(/no se pide a GitHub/)).toBeDefined();
+    expect(
+      await within(panel()).findByText(/la clave se tapa antes de llegar a esta ventana/),
+    ).toBeDefined();
     expect(within(panel()).getByText(/^Rota:/)).toBeDefined();
 
     press('Escape');

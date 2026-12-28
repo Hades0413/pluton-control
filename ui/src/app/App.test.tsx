@@ -38,7 +38,7 @@ describe('pages', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Hoy' })).toBeDefined();
     expect(screen.queryByRole('button', { name: /^Ver en GitHub/ })).toBeNull();
     fireEvent.click(document.querySelector<HTMLElement>('[data-row]')!);
-    fireEvent.click(screen.getByRole('button', { name: /^Ver en GitHub:/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Ver la alerta en GitHub:/ }));
 
     expect(transport.calls).toContain('openLink');
   });

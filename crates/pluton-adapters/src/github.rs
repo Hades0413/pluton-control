@@ -7,6 +7,7 @@
 mod cache;
 mod details;
 mod dto;
+mod redact;
 mod sources;
 mod time;
 mod transport;

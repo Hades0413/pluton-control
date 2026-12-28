@@ -7,6 +7,7 @@ import { RunPanel } from '../ci/RunPanel';
 import { NEW_TOKEN_URL } from '../accounts/permissions';
 import { ItemDate } from '../today/ItemDate';
 import { AlertDetail } from './AlertDetail';
+import { workflowName } from '../../format/format';
 import styles from './Detail.module.css';
 import { Facts, Section } from './parts';
 import { PullDetail } from './PullDetail';
@@ -29,7 +30,7 @@ export function ItemBody({ item }: { item: InboxItem }) {
           </p>
           <Facts
             items={[
-              [t('detail.ci.workflow'), item.workflow],
+              [t('detail.ci.workflow'), workflowName(item.workflow)],
               [t('detail.ci.branch'), item.branch],
             ]}
           />
