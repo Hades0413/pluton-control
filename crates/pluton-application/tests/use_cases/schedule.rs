@@ -363,6 +363,88 @@ async fn a_failed_repository_keeps_the_source_failing_until_it_succeeds() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_solved_failure_clears_without_waiting_for_the_resting_repositories() {
+    let rig = Rig::new(three_levels());
+    let synced_at = rig.clock.now();
+    let key = (RepoId(2), RepoResource::Deployments);
+    let failure = FetchError::Failed(SyncError::Server);
+    rig.world.remote().errors.insert(key, failure);
+    let mut scheduler = rig.scheduler();
+
+    // Falla a los 5 minutos.
+    rig.tick_for(&mut scheduler, 62, true).await;
+    assert!(!source(&rig, Resource::Deployments).last_attempt_succeeded());
+
+    // A los 10 se reintenta y responde; el repositorio parado no toca hasta la hora.
+    rig.world.remote().errors.clear();
+    rig.forget_calls();
+    rig.tick_for(&mut scheduler, 60, true).await;
+
+    assert_eq!(rig.calls("Deployments:active"), 1);
+    assert_eq!(rig.calls("Deployments:resting"), 0);
+    let recovered = source(&rig, Resource::Deployments);
+    assert!(recovered.last_attempt_succeeded(), "{recovered:?}");
+    assert_eq!(recovered.last_error, None);
+    assert_eq!(recovered.last_ok, Some(synced_at));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_network_blip_on_discovery_clears_with_the_next_discovery() {
+    let rig = Rig::new(three_levels());
+    rig.world.remote().identity_error = Some(FetchError::Failed(SyncError::Network));
+    let mut scheduler = rig.scheduler();
+    scheduler.tick(true).await;
+    assert_eq!(rig.world.failing(1).len(), 6);
+    rig.world.remote().identity_error = None;
+
+    rig.tick_for(&mut scheduler, 62, true).await;
+
+    assert_eq!(rig.world.failing(1), []);
+    // Sin pedir nada antes de su plazo.
+    assert_eq!(rig.calls("PullRequests:resting"), 0);
+    assert_eq!(rig.calls("Runs:resting"), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unsolved_failure_survives_a_restart() {
+    let rig = Rig::new(three_levels());
+    let key = (RepoId(2), RepoResource::Deployments);
+    let failure = FetchError::Failed(SyncError::Server);
+    rig.world.remote().errors.insert(key, failure);
+    rig.tick_for(&mut rig.scheduler(), 62, true).await;
+    rig.world.remote().errors.clear();
+
+    // Otra pasada, sin nada en memoria, que no toca lo que falló.
+    rig.world.sync_only(&[1], &[(1, RepoResource::Runs)]);
+    assert_eq!(rig.world.failing(1), [Resource::Deployments]);
+
+    // Otro proceso: se pone al día, pide lo fallido porque está vencido y queda resuelto.
+    let mut restarted = rig.scheduler();
+    restarted.resume().await.unwrap();
+    catch_up(&mut restarted).await;
+    assert_eq!(rig.world.failing(1), []);
+    assert_eq!(rig.calls("Deployments:resting"), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failure_is_not_lost_when_the_pass_is_cut_by_time() {
+    let rig = Rig::new(three_levels());
+    rig.clock.suspended.store(2 * HOUR, Ordering::Relaxed);
+    let failed = (RepoId(1), RepoResource::Deployments);
+    let failure = FetchError::Failed(SyncError::Server);
+    rig.world.remote().errors.insert(failed, failure);
+    // El último recurso de la pasada no llega a anotarse.
+    let hung = (RepoId(3), RepoResource::Deployments);
+    rig.world.remote().stall.insert(hung);
+    let mut scheduler = rig.scheduler();
+
+    let outcome = scheduler.tick(true).await;
+
+    assert_eq!(outcome, Some(PassOutcome::TimedOut));
+    assert_eq!(rig.world.failing(1), [Resource::Deployments]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn what_failed_is_retried_sooner_than_its_slow_pace() {
     let rig = Rig::new(three_levels());
     rig.world.remote().errors.insert(

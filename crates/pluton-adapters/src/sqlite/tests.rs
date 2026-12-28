@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use pluton_application::ports::{
-    DataRepository, RepoDataState, RepoResource, RepoUpdate, RunActivity,
+    DataRepository, RepoDataState, RepoFailure, RepoResource, RepoUpdate, RunActivity,
 };
 use pluton_application::{Context, ProfileId, UserId};
 use pluton_domain::access::AccessState;
@@ -21,9 +21,10 @@ use pluton_domain::repo::{Repo, Visibility};
 use pluton_domain::sync::{Resource, SyncError, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
 use rusqlite::Connection;
+use rusqlite_migration::Migrations;
 
 use super::codes::Code;
-use super::open::{MIGRATIONS, is_supported, with_suffix};
+use super::open::{MIGRATIONS, STEPS, is_supported, with_suffix};
 use super::queries;
 use super::{CacheError, SqliteRepository, cache_path};
 
@@ -608,7 +609,7 @@ fn the_migrations_are_valid_and_upgrade_an_empty_database() {
     let version: i64 = db
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 1);
+    assert_eq!(version, 2);
 }
 
 #[test]
@@ -751,4 +752,119 @@ fn a_damaged_database_is_not_deleted_while_someone_has_it_open() {
     assert!(recreated.was_recreated());
     // Tras recrearla el bloqueo vuelve a ser compartido.
     assert!(!SqliteRepository::open(&path).unwrap().was_recreated());
+}
+
+/// Una caché de la versión 1 con dos repositorios: a las ejecuciones les falló algo en el instante 2000, el primero se
+/// ha leído después y el segundo no; el segundo además no da permiso para los secretos.
+const VERSION_1_DATA: &str = "
+    INSERT INTO account VALUES ('local', 'default', 1, 'example-org', 'organization', NULL, 'granted');
+    INSERT INTO repo VALUES ('local', 'default', 1, 1, 'example-org', 'repo-1', 'private', 'main', 0, NULL);
+    INSERT INTO repo VALUES ('local', 'default', 2, 1, 'example-org', 'repo-2', 'private', 'main', 0, NULL);
+    INSERT INTO repo_data VALUES ('local', 'default', 1, 'runs', 'synced', 3000);
+    INSERT INTO repo_data VALUES ('local', 'default', 2, 'runs', 'synced', 1000);
+    INSERT INTO repo_data VALUES ('local', 'default', 2, 'secret_alerts', 'no_permission', NULL);
+    INSERT INTO repo_data VALUES ('local', 'default', 2, 'pull_requests', 'synced', 1000);
+    INSERT INTO sync_state VALUES ('local', 'default', 1, 'runs', 500, 'network', 2000);
+    INSERT INTO sync_state VALUES ('local', 'default', 1, 'pull_requests', 1000, NULL, NULL);
+";
+
+#[tokio::test]
+async fn a_version_1_cache_is_upgraded_without_losing_anything() {
+    let folder = Folder::new();
+    let ctx = Context::local();
+    fs::create_dir_all(folder.db().parent().unwrap()).unwrap();
+    {
+        let mut db = Connection::open(folder.db()).unwrap();
+        Migrations::from_slice(&STEPS[..1])
+            .to_latest(&mut db)
+            .unwrap();
+        db.execute_batch(VERSION_1_DATA).unwrap();
+    }
+
+    let store = SqliteRepository::open(&folder.db()).unwrap();
+
+    assert!(!store.was_recreated());
+    assert_eq!(store.accounts(&ctx).await.unwrap().len(), 1);
+    assert_eq!(store.repos(&ctx).await.unwrap().len(), 2);
+    assert_eq!(store.repo_data_states(&ctx).await.unwrap().len(), 4);
+    assert_eq!(store.sync_states(&ctx).await.unwrap().len(), 2);
+    let failure = |error, at| SyncFailure {
+        error,
+        at: Timestamp(at),
+    };
+    assert_eq!(
+        store.repo_failures(&ctx).await.unwrap(),
+        [
+            RepoFailure {
+                repo: RepoId(2),
+                resource: RepoResource::Runs,
+                failure: failure(SyncError::Network, 2000),
+            },
+            RepoFailure {
+                repo: RepoId(2),
+                resource: RepoResource::SecretAlerts,
+                failure: failure(SyncError::Forbidden, 0),
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn pending_failures_are_kept_until_the_data_is_read_or_disappears() {
+    let folder = Folder::new();
+    let ctx = Context::local();
+    let failure = SyncFailure {
+        error: SyncError::Server,
+        at: AT,
+    };
+    let keys = [
+        (RepoId(1), RepoResource::Runs),
+        (RepoId(1), RepoResource::SecretAlerts),
+        (RepoId(2), RepoResource::Runs),
+        // No está en la caché.
+        (RepoId(9), RepoResource::Runs),
+    ];
+    {
+        let store = SqliteRepository::open(&folder.db()).unwrap();
+        filled(&store, &ctx, ACCOUNT, &[1, 2]).await;
+        store
+            .save_repo_failures(&ctx, &keys, failure)
+            .await
+            .unwrap();
+    }
+    let store = SqliteRepository::open(&folder.db()).unwrap();
+    let left = async || -> Vec<(u64, RepoResource)> {
+        let failures = store.repo_failures(&ctx).await.unwrap();
+        failures.iter().map(|f| (f.repo.0, f.resource)).collect()
+    };
+    assert_eq!(left().await.len(), 3);
+
+    let denied = RepoUpdate::NoPermission(RepoResource::Runs);
+    store
+        .save_repo_data(&ctx, RepoId(1), denied, AT)
+        .await
+        .unwrap();
+    assert_eq!(left().await.len(), 3);
+    let gone = RepoUpdate::Unavailable(RepoResource::Runs);
+    store
+        .save_repo_data(&ctx, RepoId(1), gone, AT)
+        .await
+        .unwrap();
+    store
+        .save_repo_data(&ctx, RepoId(1), RepoUpdate::SecretAlerts(Vec::new()), AT)
+        .await
+        .unwrap();
+    assert_eq!(left().await, [(2, RepoResource::Runs)]);
+
+    store
+        .replace_repos(&ctx, ACCOUNT, &[repo(1, ACCOUNT)])
+        .await
+        .unwrap();
+    assert_eq!(left().await, []);
+    store
+        .save_repo_failures(&ctx, &keys[..1], failure)
+        .await
+        .unwrap();
+    store.delete_account(&ctx, ACCOUNT).await.unwrap();
+    assert_eq!(left().await, []);
 }

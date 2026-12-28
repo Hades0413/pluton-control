@@ -353,3 +353,221 @@ fn the_context_account_limits_everything() {
     assert!(!world.remote().calls.iter().any(|c| c.ends_with(":alpha")));
     assert_eq!(world.today(&world.ctx).unwrap().sources.len(), 6);
 }
+
+/// Una cuenta con dos repositorios, ya sincronizada.
+fn two_repos() -> World {
+    let world = World::new();
+    world.add_owner(1, "example-user");
+    world.remote().repos = vec![
+        repo(10, 1, "example-user", "alpha"),
+        repo(11, 1, "example-user", "gamma"),
+    ];
+    assert!(world.connect("example-user").is_ok());
+    assert!(world.sync().is_ok());
+    world.advance(60);
+    world.remote().calls.clear();
+    world
+}
+
+const PER_REPO: [Resource; 5] = [
+    Resource::DependabotAlerts,
+    Resource::SecretAlerts,
+    Resource::PullRequests,
+    Resource::Runs,
+    Resource::Deployments,
+];
+
+fn everything(repo: u64) -> [(u64, RepoResource); 5] {
+    RepoResource::ALL.map(|resource| (repo, resource))
+}
+
+#[test]
+fn a_source_fails_while_any_of_its_repositories_has_an_unsolved_failure() {
+    let world = two_repos();
+    let synced_at = Timestamp(10_000_000);
+    let failure = FetchError::Failed(SyncError::Server);
+    for id in [10, 11] {
+        world
+            .remote()
+            .errors
+            .insert((RepoId(id), RepoResource::Deployments), failure);
+    }
+    world.sync().unwrap();
+    assert_eq!(world.failing(1), [Resource::Deployments]);
+
+    world.remote().errors.clear();
+    world.advance(60);
+    // Ni el descubrimiento ni los demás datos resuelven lo que no se ha vuelto a leer.
+    world.sync_only(&[1], &[(10, RepoResource::Deployments)]);
+    world.sync_only(&[1], &[(11, RepoResource::Runs)]);
+    assert_eq!(world.failing(1), [Resource::Deployments]);
+    assert!(!world.today(&world.ctx).unwrap().all_good);
+
+    world.sync_only(&[], &[(11, RepoResource::Deployments)]);
+    assert_eq!(world.failing(1), []);
+    let inbox = world.today(&world.ctx).unwrap();
+    assert!(inbox.all_good);
+    // La fecha es la del dato más antiguo de ese recurso, no la de la última pasada.
+    let source = inbox
+        .sources
+        .iter()
+        .find(|s| s.resource == Resource::Deployments)
+        .unwrap();
+    assert_eq!(source.last_ok, Some(Timestamp(synced_at.0 + 120)));
+}
+
+#[test]
+fn a_general_failure_leaves_what_was_asked_pending_until_it_is_read() {
+    let world = two_repos();
+    world.remote().identity_error = Some(FetchError::Failed(SyncError::Network));
+    world.sync_only(&[1], &[(10, RepoResource::Runs)]);
+    assert_eq!(world.failing(1).len(), 6);
+    world.remote().identity_error = None;
+    world.advance(60);
+
+    // Vuelve la red: se borra de todo menos de lo que se quería pedir y no se intentó.
+    world.sync_only(&[1], &[]);
+    assert_eq!(world.failing(1), [Resource::Runs]);
+
+    world.sync_only(&[], &[(10, RepoResource::Runs)]);
+    assert_eq!(world.failing(1), []);
+}
+
+#[test]
+fn a_general_failure_is_cleared_by_reading_items_without_discovery() {
+    let world = two_repos();
+    world.remote().identity_error = Some(FetchError::Failed(SyncError::Network));
+    world.sync_only(&[1], &[]);
+    world.remote().identity_error = None;
+    world.advance(60);
+
+    world.sync_only(&[], &[(10, RepoResource::Runs)]);
+
+    // La lista de repositorios solo la confirma un descubrimiento.
+    assert_eq!(world.failing(1), [Resource::Repos]);
+}
+
+#[test]
+fn a_general_failure_stays_while_a_repository_has_no_data() {
+    let world = two_repos();
+    world.remote().identity_error = Some(FetchError::Failed(SyncError::Network));
+    world.sync_only(&[1], &[]);
+    world.remote().identity_error = None;
+    world
+        .remote()
+        .repos
+        .push(repo(12, 1, "example-user", "delta"));
+    world.advance(60);
+
+    world.sync_only(&[1], &[]);
+    assert_eq!(world.failing(1), PER_REPO);
+
+    world.sync_only(&[], &everything(12));
+    assert_eq!(world.failing(1), []);
+}
+
+#[test]
+fn an_interrupted_account_stays_failing_until_the_rest_is_read() {
+    let world = two_repos();
+    let limited = (RepoId(10), RepoResource::DependabotAlerts);
+    world
+        .remote()
+        .errors
+        .insert(limited, FetchError::Failed(SyncError::RateLimited));
+    world.sync().unwrap();
+    assert_eq!(world.failing(1), PER_REPO);
+    world.remote().errors.clear();
+    world.advance(60);
+
+    world.sync_only(&[1], &everything(10));
+    // `gamma` se quedó sin pedir en los cinco recursos.
+    assert_eq!(world.failing(1), PER_REPO);
+
+    world.sync_only(&[], &everything(11));
+    assert_eq!(world.failing(1), []);
+}
+
+#[test]
+fn nothing_read_means_the_account_does_not_work_yet() {
+    let world = two_repos();
+    world.remote().identity_error = Some(FetchError::Failed(SyncError::Network));
+    world.sync_only(&[1], &[]);
+    let failure = FetchError::Failed(SyncError::Network);
+    world
+        .remote()
+        .errors
+        .insert((RepoId(10), RepoResource::Runs), failure);
+    world.advance(60);
+
+    world.sync_only(&[], &[(10, RepoResource::Runs)]);
+
+    assert_eq!(world.failing(1).len(), 6);
+}
+
+#[test]
+fn a_repository_that_disappears_takes_its_failures_with_it() {
+    let world = two_repos();
+    let failure = FetchError::Failed(SyncError::Server);
+    world
+        .remote()
+        .errors
+        .insert((RepoId(11), RepoResource::Runs), failure);
+    world.sync().unwrap();
+    world.remote().repos.pop();
+    world.advance(60);
+
+    world.sync_only(&[1], &[(10, RepoResource::Runs)]);
+
+    assert_eq!(world.failing(1), []);
+    assert_eq!(world.db().failures.len(), 0);
+}
+
+#[test]
+fn no_permission_on_data_read_before_is_still_a_failure() {
+    let world = two_repos();
+    world
+        .remote()
+        .errors
+        .insert((RepoId(10), RepoResource::Runs), FetchError::NoPermission);
+    world.sync().unwrap();
+    world.advance(60);
+
+    world.sync_only(&[1], &[(11, RepoResource::Runs)]);
+
+    assert_eq!(world.failing(1), [Resource::Runs]);
+}
+
+#[test]
+fn a_clock_that_goes_back_does_not_hide_a_failure() {
+    let world = two_repos();
+    world.advance(-3600);
+    let failure = FetchError::Failed(SyncError::Server);
+    world
+        .remote()
+        .errors
+        .insert((RepoId(10), RepoResource::Runs), failure);
+
+    world.sync_only(&[], &[(10, RepoResource::Runs)]);
+
+    assert_eq!(world.failing(1), [Resource::Runs]);
+}
+
+#[test]
+fn the_failure_of_an_excluded_repository_does_not_count() {
+    let world = two_repos();
+    let failure = FetchError::Failed(SyncError::Server);
+    world
+        .remote()
+        .errors
+        .insert((RepoId(10), RepoResource::Runs), failure);
+    world.sync().unwrap();
+    world.rules().excluded.push(Scope::Repo {
+        owner: "example-user".to_owned(),
+        name: "alpha".to_owned(),
+    });
+    world.advance(60);
+
+    world.sync_only(&[], &[(11, RepoResource::Runs)]);
+
+    assert_eq!(world.failing(1), []);
+}

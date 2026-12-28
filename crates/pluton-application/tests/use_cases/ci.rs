@@ -65,6 +65,30 @@ fn a_partial_pass_does_not_hide_an_earlier_failure() {
 }
 
 #[test]
+fn watching_leaves_pending_what_it_could_not_ask() {
+    let world = World::synced();
+    world
+        .remote()
+        .repos
+        .push(crate::fakes::repo(11, 1, "example-user", "delta"));
+    world.sync().unwrap();
+    world.remote().errors.insert(
+        (RepoId(10), RepoResource::Runs),
+        FetchError::Failed(SyncError::RateLimited),
+    );
+    world.advance(10);
+    world.watch(None).unwrap();
+    world.remote().errors.clear();
+    world.advance(10);
+
+    world.watch(Some(&[RepoId(10)])).unwrap();
+    assert_eq!(runs_error(&world, 1), Some(SyncError::RateLimited));
+
+    world.watch(Some(&[RepoId(11)])).unwrap();
+    assert_eq!(runs_error(&world, 1), None);
+}
+
+#[test]
 fn watching_keeps_old_runs_when_a_source_fails() {
     let world = World::synced();
     world.remote().runs = vec![success(1, 10)];

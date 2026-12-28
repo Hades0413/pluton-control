@@ -14,7 +14,8 @@ use std::thread::{self, JoinHandle};
 
 use pluton_application::Context;
 use pluton_application::ports::{
-    CachedJobs, DataError, DataRepository, RepoDataStatus, RepoUpdate, RunActivity,
+    CachedJobs, DataError, DataRepository, RepoDataStatus, RepoFailure, RepoResource, RepoUpdate,
+    RunActivity,
 };
 use pluton_domain::account::Account;
 use pluton_domain::alert::Alert;
@@ -23,7 +24,7 @@ use pluton_domain::deployment::Deployment;
 use pluton_domain::id::{AccountId, RepoId, RunId};
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::repo::Repo;
-use pluton_domain::sync::SyncState;
+use pluton_domain::sync::{SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use tokio::sync::{mpsc, oneshot};
@@ -230,6 +231,23 @@ impl DataRepository for SqliteRepository {
 
     async fn repo_data_states(&self, ctx: &Context) -> Result<Vec<RepoDataStatus>, DataError> {
         self.read(ctx, queries::repo_data_states).await
+    }
+
+    async fn repo_failures(&self, ctx: &Context) -> Result<Vec<RepoFailure>, DataError> {
+        self.read(ctx, queries::repo_failures).await
+    }
+
+    async fn save_repo_failures(
+        &self,
+        ctx: &Context,
+        items: &[(RepoId, RepoResource)],
+        failure: SyncFailure,
+    ) -> Result<(), DataError> {
+        let items = items.to_vec();
+        self.write(ctx, move |db, owner| {
+            queries::save_repo_failures(db, owner, &items, failure)
+        })
+        .await
     }
 
     async fn run_activity(&self, ctx: &Context) -> Result<Vec<RunActivity>, DataError> {

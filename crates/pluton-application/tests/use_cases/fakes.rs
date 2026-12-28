@@ -15,13 +15,13 @@ use std::time::Duration;
 use pluton_application::ports::{
     AlertSource, CachedJobs, CiSource, Clock, ConfigError, ConfigRepository, DataError,
     DataRepository, DeploymentSource, FetchError, Identity, IdentityProvider, PullRequestSource,
-    RepoDataState, RepoDataStatus, RepoResource, RepoSource, RepoUpdate, RunActivity, SecretError,
-    SecretStore,
+    RepoDataState, RepoDataStatus, RepoFailure, RepoResource, RepoSource, RepoUpdate, RunActivity,
+    SecretError, SecretStore,
 };
 use pluton_application::{
     AppError, ConnectAccount, ConnectedAccount, Context, DisconnectAccount, GetRunDetail,
     GetTodayInbox, ListDeployments, ListRepoHealth, LogTail, ReadStepLog, RepoDeployments,
-    RepoOverview, SecretString, StepRef, SyncData, SyncReport, TodayInbox, WatchCi,
+    RepoOverview, SecretString, StepRef, SyncData, SyncReport, SyncScope, TodayInbox, WatchCi,
 };
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType};
@@ -33,7 +33,7 @@ use pluton_domain::labels::LabelRules;
 use pluton_domain::link::GitHubUrl;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::repo::{Repo, Visibility};
-use pluton_domain::sync::{Resource, SyncState};
+use pluton_domain::sync::{Resource, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
 use secrecy::ExposeSecret;
 
@@ -447,6 +447,7 @@ pub struct Db {
     pub states: HashMap<(RepoId, RepoResource), (RepoDataState, Option<Timestamp>)>,
     pub jobs_updated_at: HashMap<RunId, Timestamp>,
     pub sync: Vec<SyncState>,
+    pub failures: HashMap<(RepoId, RepoResource), SyncFailure>,
     pub fail_save_account: bool,
 }
 
@@ -465,6 +466,7 @@ impl Db {
         self.runs.retain(|run| !gone.contains(&run.repo_id));
         self.deployments.retain(|d| !gone.contains(&d.repo_id));
         self.states.retain(|(repo, _), _| !gone.contains(repo));
+        self.failures.retain(|(repo, _), _| !gone.contains(repo));
     }
 
     fn clear(&mut self, repo: RepoId, resource: RepoResource) {
@@ -594,6 +596,7 @@ impl DataRepository for FakeData {
             db.states.insert((repo, resource), (state, updated_at));
             if state != RepoDataState::NoPermission {
                 db.clear(repo, resource);
+                db.failures.remove(&(repo, resource));
             }
             match update {
                 RepoUpdate::DependabotAlerts(items) | RepoUpdate::SecretAlerts(items) => {
@@ -620,6 +623,36 @@ impl DataRepository for FakeData {
                     updated_at,
                 })
                 .collect())
+        })
+    }
+
+    async fn repo_failures(&self, _ctx: &Context) -> Result<Vec<RepoFailure>, DataError> {
+        self.with(|db| {
+            Ok(db
+                .failures
+                .iter()
+                .map(|(&(repo, resource), &failure)| RepoFailure {
+                    repo,
+                    resource,
+                    failure,
+                })
+                .collect())
+        })
+    }
+
+    async fn save_repo_failures(
+        &self,
+        _ctx: &Context,
+        items: &[(RepoId, RepoResource)],
+        failure: SyncFailure,
+    ) -> Result<(), DataError> {
+        self.with(|db| {
+            for &(repo, resource) in items {
+                if db.repos.iter().any(|known| known.id == repo) {
+                    db.failures.insert((repo, resource), failure);
+                }
+            }
+            Ok(())
         })
     }
 
@@ -835,6 +868,38 @@ impl World {
             clock: &self.clock,
         };
         block_on(use_case.execute(&self.ctx))
+    }
+
+    /// Una pasada parcial: descubrimiento de esas cuentas y esos datos.
+    pub fn sync_only(&self, discover: &[u64], items: &[(u64, RepoResource)]) {
+        let use_case = SyncData {
+            identity: &self.github,
+            github: &self.github,
+            secrets: &self.secrets,
+            data: &self.data,
+            config: &self.config,
+            clock: &self.clock,
+        };
+        let scope = SyncScope {
+            discover: discover.iter().map(|&id| AccountId(id)).collect(),
+            items: items
+                .iter()
+                .map(|&(repo, resource)| (RepoId(repo), resource))
+                .collect(),
+        };
+        assert!(block_on(use_case.execute_only(&self.ctx, &scope)).is_ok());
+    }
+
+    /// Las fuentes de una cuenta cuyo último intento no salió bien.
+    pub fn failing(&self, account: u64) -> Vec<Resource> {
+        let inbox = self.today(&self.ctx);
+        assert!(inbox.is_ok());
+        inbox
+            .map_or_else(|_| Vec::new(), |inbox| inbox.sources)
+            .iter()
+            .filter(|s| s.account_id == AccountId(account) && !s.last_attempt_succeeded())
+            .map(|s| s.resource)
+            .collect()
     }
 
     pub fn today(&self, ctx: &Context) -> Result<TodayInbox, AppError> {

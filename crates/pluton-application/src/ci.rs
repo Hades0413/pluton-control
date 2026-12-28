@@ -20,7 +20,7 @@ use crate::ports::{
     SecretError, SecretStore,
 };
 use crate::scope;
-use crate::sync::{Recorder, Source, SourceFailure, set_access, stops_account, store};
+use crate::sync::{Recorder, SourceFailure, set_access, stops_account, store};
 
 /// Actualiza las ejecuciones y devuelve las que hay en caché.
 pub struct WatchCi<'a, G, S, D, C, K> {
@@ -57,8 +57,8 @@ where
     C: ConfigRepository,
     K: Clock,
 {
-    /// Con `only` se consultan solo esos repositorios. Una pasada parcial solo marca correcta la fuente de la cuenta
-    /// si los datos de todos sus repositorios son posteriores al último fallo.
+    /// Con `only` se consultan solo esos repositorios. La fuente de la cuenta sigue con error mientras alguno de sus
+    /// repositorios tenga un fallo sin resolver.
     ///
     /// # Errors
     ///
@@ -91,8 +91,14 @@ where
                 Some(error) => Err(error),
                 None => self.secrets.token(ctx, &account.owner).await,
             };
+            // Sin token no se lee ninguno.
+            let mut unread = targets.as_slice();
             let failure = match token {
-                Ok(Some(token)) => self.refresh(ctx, &mut account, &targets, &token).await?,
+                Ok(Some(token)) => {
+                    let failure;
+                    (failure, unread) = self.refresh(ctx, &mut account, &targets, &token).await?;
+                    failure
+                }
                 Ok(None) => {
                     set_access(self.data, ctx, &mut account, AccessState::Unauthorized).await?;
                     Some(SyncError::Unauthorized)
@@ -106,12 +112,16 @@ where
                     Some(SyncError::Keyring)
                 }
             };
-            let source = Source {
-                resource: RepoResource::Runs,
-                failure,
-                asked: targets.len(),
-            };
-            recorder.finish(account.id, &owned, &[source]).await?;
+            if let Some(error) = failure {
+                let unread: Vec<_> = unread
+                    .iter()
+                    .map(|repo| (repo.id, RepoResource::Runs))
+                    .collect();
+                recorder.pending(&unread, error).await?;
+            }
+            recorder
+                .finish(account.id, &owned, RepoResource::Runs, failure)
+                .await?;
         }
 
         let updated: HashMap<RepoId, Timestamp> = self
@@ -149,15 +159,18 @@ where
         })
     }
 
-    async fn refresh(
+    /// Devuelve el fallo y los repositorios que se han quedado sin intentar por él.
+    async fn refresh<'r>(
         &self,
         ctx: &Context,
         account: &mut Account,
-        repos: &[&Repo],
+        repos: &'r [&'r Repo],
         token: &SecretString,
-    ) -> Result<Option<SyncError>, AppError> {
+    ) -> Result<(Option<SyncError>, &'r [&'r Repo]), AppError> {
         let mut failure = None;
-        for &repo in repos {
+        let mut left = repos;
+        while let [repo, rest @ ..] = left {
+            left = rest;
             let fetched = self.ci.runs(repo, token).await.map(RepoUpdate::Runs);
             let now = self.clock.now();
             if let Some(error) =
@@ -172,7 +185,7 @@ where
         if failure == Some(SyncError::Unauthorized) {
             set_access(self.data, ctx, account, AccessState::Unauthorized).await?;
         }
-        Ok(failure)
+        Ok((failure, left))
     }
 }
 
