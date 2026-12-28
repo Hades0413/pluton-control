@@ -14,6 +14,7 @@ use rusqlite_migration::{M, MigrationDefinitionError, Migrations};
 pub(super) const STEPS: &[M<'static>] = &[
     M::up(include_str!("schema.sql")),
     M::up(include_str!("repo_failures.sql")),
+    M::up(include_str!("details.sql")),
 ];
 pub(super) const MIGRATIONS: Migrations<'static> = Migrations::from_slice(STEPS);
 

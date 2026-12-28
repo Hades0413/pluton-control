@@ -33,12 +33,14 @@ mod account;
 mod app;
 mod ci;
 mod deployment;
+mod detail;
 mod inbox;
 mod pull_request;
 mod repo;
 mod report;
 mod settings;
 mod sync;
+mod update;
 pub mod views;
 
 pub use account::{AccessStateDto, AccountDto, OwnerTypeDto, TokenIssueDto};
@@ -47,6 +49,12 @@ pub use ci::{
     ConclusionDto, JobDto, RunDetailDto, RunDto, RunStatusDto, RunnerOriginDto, StepDto, StepLogDto,
 };
 pub use deployment::{DeploymentDto, DeploymentStateDto, RepoDeploymentsDto};
+pub use detail::{
+    AlertStateDto, ChangedFileDto, CommitCiDto, DependencyAlertDetailDto, DependencyScopeDto,
+    DismissedReasonDto, FileStatusDto, LocationKindDto, MergeStateDto, MergeableDto,
+    PullRequestDetailDto, PullStateDto, RelationshipDto, ResolutionDto, SecretAlertDetailDto,
+    SecretLocationDto, ValidityDto,
+};
 pub use inbox::{
     IconColorDto, InboxItemDto, PriorityCountDto, PriorityDto, RepoRefDto, SeverityDto, TodayDto,
 };
@@ -65,6 +73,7 @@ pub use settings::{
     ThemeDto,
 };
 pub use sync::{ResourceDto, SyncErrorDto, SyncFailureDto, SyncStateDto};
+pub use update::{UpdateResultDto, UpdateStatusDto};
 
 /// Identidad de la aplicación tal como la recibe la interfaz.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]

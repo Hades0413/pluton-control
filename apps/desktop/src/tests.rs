@@ -27,6 +27,7 @@ use pluton_domain::deployment::{Deployment, DeploymentState};
 use pluton_domain::id::{DeploymentId, PullRequestId, RepoId, RunId};
 use pluton_domain::link::GitHubUrl;
 use pluton_domain::pull_request::PullRequest;
+use pluton_domain::release::Release;
 use pluton_domain::time::Timestamp;
 use serde_json::{Value, json};
 use tauri::async_runtime::block_on;
@@ -148,8 +149,16 @@ fn seeded() -> (Core<Fakes>, Folder) {
             branch: "feature/example".to_owned(),
             sha: "abc".to_owned(),
             url: GitHubUrl::token_settings(),
+            created_at: None,
         }];
         remote.step_log = Some(Ok("line one\nline two\n".to_owned()));
+        remote.release = Some(Ok(Some(Release {
+            version: "9.0.0".to_owned(),
+            published_at: Some(Timestamp(9_000_000)),
+            notes: "Example notes".to_owned(),
+            notes_truncated: false,
+            url: GitHubUrl::token_settings(),
+        })));
     }
     let folder = Folder::new();
     let core = Core::<Fakes> {
@@ -310,6 +319,14 @@ fn cases() -> Vec<(&'static str, Value)> {
             json!({ "enabled": false, "hidden": false }),
         ),
         ("list_fonts", json!({})),
+        (
+            "get_dependency_alert",
+            json!({ "repoId": "10", "number": 1 }),
+        ),
+        ("get_secret_alert", json!({ "repoId": "20", "number": 2 })),
+        ("get_pull_request", json!({ "repoId": "10", "number": 3 })),
+        ("get_pull_request", json!({ "repoId": "999", "number": 3 })),
+        ("check_update", json!({ "force": false })),
         (
             "set_preference",
             json!({ "change": { "key": "fontSize", "value": 40 } }),

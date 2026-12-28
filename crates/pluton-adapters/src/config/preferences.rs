@@ -1,10 +1,11 @@
 //! `config.toml`. Tolerante: lo que no se entiende se avisa y vale el valor por defecto.
 
+use pluton_domain::account::is_owner_name;
 use pluton_domain::config::{ConfigFile, ConfigProblem, ProblemKind};
 use pluton_domain::preferences::{
-    Density, FONT_SIZES, Language, PreferenceChange, Preferences, Theme, is_font_name,
+    Density, FONT_SIZES, HiddenOwners, Language, PreferenceChange, Preferences, Theme, is_font_name,
 };
-use toml_edit::{Document, DocumentMut, Item, Value};
+use toml_edit::{Array, Document, DocumentMut, Item, Value};
 
 use super::{ConfigWriteError, LoadedPreferences, line_of};
 
@@ -17,15 +18,24 @@ pub const TEMPLATE: &str = r#"# Preferencias de Plutón Control. Lo comentado us
 # font_size = 14            # de 12 a 20
 # font_ui = ""              # familia instalada; "" es la del sistema
 # font_mono = ""
+#
+# Propietarios que no quieres ver: no salen en las vistas, los recuentos ni el icono, y dejan de sincronizarse. Se
+# conservan su cuenta, su token y lo ya descargado; al quitarlos de la lista vuelven. No es lo mismo que excluirlos en
+# labels.toml: lo excluido no se consulta ni se guarda.
+# hidden_owners = ["example-org"]
+#
+# check_updates = true      # mirar como mucho una vez al día si hay una versión nueva (sin token)
 "#;
 
-const KEYS: [&str; 6] = [
+const KEYS: [&str; 8] = [
     "theme",
     "language",
     "density",
     "font_size",
     "font_ui",
     "font_mono",
+    "hidden_owners",
+    "check_updates",
 ];
 
 const THEMES: [(&str, Theme); 4] = [
@@ -65,6 +75,18 @@ fn font(item: &Item, target: &mut Option<String>) -> Option<()> {
     Some(())
 }
 
+/// Se queda con los nombres válidos aunque haya otros que no: uno mal escrito no debe volver a mostrar al resto.
+fn hidden(item: &Item, target: &mut HiddenOwners) -> Option<()> {
+    let listed = item.as_array()?;
+    target.0 = listed
+        .iter()
+        .filter_map(toml_edit::Value::as_str)
+        .filter(|owner| is_owner_name(owner))
+        .map(str::to_owned)
+        .collect();
+    (target.0.len() == listed.len() && target.is_valid()).then_some(())
+}
+
 pub fn parse(text: &str) -> LoadedPreferences {
     let problem = |kind, offset: Option<usize>, key: Option<&str>| ConfigProblem {
         file: ConfigFile::Preferences,
@@ -97,6 +119,10 @@ pub fn parse(text: &str) -> LoadedPreferences {
                 .map(|size| preferences.font_size = size),
             "font_ui" => font(item, &mut preferences.font_ui),
             "font_mono" => font(item, &mut preferences.font_mono),
+            "hidden_owners" => hidden(item, &mut preferences.hidden_owners),
+            "check_updates" => item
+                .as_bool()
+                .map(|check| preferences.check_updates = check),
             _ => Some(()),
         };
         let kind = if !KEYS.contains(&key) {
@@ -124,6 +150,16 @@ fn entry(change: &PreferenceChange) -> (&'static str, Value) {
         PreferenceChange::FontSize(size) => ("font_size", i64::from(*size).into()),
         PreferenceChange::FontUi(name) => ("font_ui", name.as_deref().unwrap_or("").into()),
         PreferenceChange::FontMono(name) => ("font_mono", name.as_deref().unwrap_or("").into()),
+        PreferenceChange::HiddenOwners(owners) => (
+            "hidden_owners",
+            owners
+                .0
+                .iter()
+                .map(String::as_str)
+                .collect::<Array>()
+                .into(),
+        ),
+        PreferenceChange::CheckUpdates(check) => ("check_updates", (*check).into()),
     }
 }
 
@@ -156,7 +192,8 @@ pub fn apply(text: &str, changes: &[PreferenceChange]) -> Result<String, ConfigW
     Ok(document.to_string())
 }
 
-/// Solo lo que está escrito: lo comentado ya es el valor por defecto. No se quita ninguna clave, porque con ella se
+/// Devuelve la apariencia a sus valores por defecto; los propietarios ocultos y el aviso de versiones no lo son y se
+/// quedan. Solo lo que está escrito: lo comentado ya es el valor por defecto. No se quita ninguna clave, porque con ella se
 /// iría el comentario que tuviera encima.
 pub fn reset(text: &str) -> Result<String, ConfigWriteError> {
     let written = document(text)?;

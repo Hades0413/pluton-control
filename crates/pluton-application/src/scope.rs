@@ -10,7 +10,7 @@ use secrecy::SecretString;
 
 use crate::context::Context;
 use crate::error::AppError;
-use crate::ports::{DataRepository, SecretStore};
+use crate::ports::{ConfigRepository, DataRepository, SecretStore};
 
 /// Las cuentas del contexto, incluidas las de propietarios excluidos.
 pub(crate) async fn accounts<D: DataRepository>(
@@ -24,6 +24,21 @@ pub(crate) async fn accounts<D: DataRepository>(
             return Err(AppError::AccountNotFound);
         }
     }
+    Ok(accounts)
+}
+
+/// Las cuentas que se ven y se sincronizan: ni excluidas ni ocultas. Las ocultas conservan token y caché.
+pub(crate) async fn shown_accounts<D: DataRepository, C: ConfigRepository>(
+    data: &D,
+    config: &C,
+    ctx: &Context,
+    rules: &LabelRules,
+) -> Result<Vec<Account>, AppError> {
+    let hidden = config.preferences(ctx).await?.hidden_owners;
+    let mut accounts = accounts(data, ctx).await?;
+    accounts.retain(|account| {
+        !rules.is_owner_excluded(&account.owner) && !hidden.contains(&account.owner)
+    });
     Ok(accounts)
 }
 
@@ -70,14 +85,15 @@ pub(crate) async fn forget_excluded<D: DataRepository>(
 }
 
 /// Un repositorio visible y la cuenta a la que pertenece.
-pub(crate) async fn repo<D: DataRepository>(
+pub(crate) async fn repo<D: DataRepository, C: ConfigRepository>(
     data: &D,
+    config: &C,
     ctx: &Context,
-    rules: &LabelRules,
     id: RepoId,
 ) -> Result<(Repo, Account), AppError> {
-    let accounts = accounts(data, ctx).await?;
-    let repo = repos(data, ctx, &accounts, rules)
+    let rules = config.label_rules(ctx).await?;
+    let accounts = shown_accounts(data, config, ctx, &rules).await?;
+    let repo = repos(data, ctx, &accounts, &rules)
         .await?
         .into_iter()
         .find(|repo| repo.id == id)

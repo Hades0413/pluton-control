@@ -10,13 +10,17 @@ import type { CiReport } from '../bindings/CiReport';
 import type { CommandError } from '../bindings/CommandError';
 import type { ConnectedAccount } from '../bindings/ConnectedAccount';
 import type { DataStatus } from '../bindings/DataStatus';
+import type { DependencyAlertDetail } from '../bindings/DependencyAlertDetail';
 import type { Fonts } from '../bindings/Fonts';
+import type { PullRequestDetail } from '../bindings/PullRequestDetail';
 import type { RemovedAccount } from '../bindings/RemovedAccount';
 import type { ReposReport } from '../bindings/ReposReport';
 import type { RunUpdate } from '../bindings/RunUpdate';
+import type { SecretAlertDetail } from '../bindings/SecretAlertDetail';
 import type { Settings } from '../bindings/Settings';
 import type { StepLog } from '../bindings/StepLog';
 import type { TodayReport } from '../bindings/TodayReport';
+import type { UpdateStatus } from '../bindings/UpdateStatus';
 
 // La CSP no permite `eval`: que zod no intente compilar validadores.
 z.config({ jitless: true });
@@ -81,6 +85,7 @@ const dataStatus = z.object({
   updatedAt: time,
   complete: z.boolean(),
   pendingRepos: z.number(),
+  hiddenOwners: z.number(),
   sources: z.array(
     z.object({
       accountId: z.string(),
@@ -193,6 +198,8 @@ const inboxItem = z.discriminatedUnion('kind', [
     workflow: z.string(),
     branch: z.string(),
     url: z.string(),
+    brokenSince: time,
+    lastFailedAt: time,
   }),
   z.object({
     kind: z.literal('failedDeployment'),
@@ -208,6 +215,7 @@ const inboxItem = z.discriminatedUnion('kind', [
     number: z.number(),
     title: z.string(),
     url: z.string(),
+    createdAt: time,
   }),
   z.object({
     kind: z.literal('token'),
@@ -234,6 +242,7 @@ const account = z.object({
   ownerType: z.enum(['user', 'organization']),
   expiresAt: time,
   access: z.enum(['granted', 'pendingApproval', 'unauthorized', 'keyringLocked']),
+  hidden: z.boolean(),
 });
 
 export const commandErrorSchema = contract<CommandError>()(z.object({ code: errorCodeSchema }));
@@ -399,6 +408,8 @@ export const settingsSchema = contract<Settings>()(
       fontSize: z.number(),
       fontUi: z.string().nullable(),
       fontMono: z.string().nullable(),
+      hiddenOwners: z.array(z.string()),
+      checkUpdates: z.boolean(),
     }),
     systemScheme: z.enum(['light', 'dark']).nullable(),
     warnings: z.array(configProblem),
@@ -415,4 +426,157 @@ export const settingsSchema = contract<Settings>()(
 
 export const fontsSchema = contract<Fonts>()(
   z.object({ all: z.array(z.string()), monospace: z.array(z.string()) }),
+);
+
+const alertState = z.enum(['open', 'dismissed', 'fixed']);
+const optionalText = z.string().nullable();
+
+export const dependencyAlertSchema = contract<DependencyAlertDetail>()(
+  z.object({
+    repo: repoRef,
+    number: z.number(),
+    state: alertState,
+    severity,
+    package: z.string(),
+    ecosystem: z.string(),
+    manifestPath: z.string(),
+    scope: z.enum(['runtime', 'development']).nullable(),
+    relationship: z.enum(['direct', 'transitive']).nullable(),
+    vulnerableRange: optionalText,
+    patchedVersion: optionalText,
+    cveId: optionalText,
+    ghsaId: optionalText,
+    cvssScore: z.number().nullable(),
+    cvssVector: optionalText,
+    summary: z.string(),
+    description: z.string(),
+    descriptionTruncated: z.boolean(),
+    publishedAt: time,
+    updatedAt: time,
+    createdAt: z.number(),
+    fixedAt: time,
+    dismissedAt: time,
+    dismissedReason: z
+      .enum(['fixStarted', 'inaccurate', 'noBandwidth', 'notUsed', 'tolerableRisk', 'other'])
+      .nullable(),
+    url: z.string(),
+  }),
+);
+
+export const secretAlertSchema = contract<SecretAlertDetail>()(
+  z.object({
+    repo: repoRef,
+    number: z.number(),
+    secretType: z.string(),
+    state: alertState,
+    resolution: z
+      .enum([
+        'falsePositive',
+        'wontFix',
+        'revoked',
+        'usedInTests',
+        'patternEdited',
+        'patternDeleted',
+        'hiddenByConfig',
+        'other',
+      ])
+      .nullable(),
+    validity: z.enum(['active', 'inactive', 'unknown']).nullable(),
+    publiclyLeaked: z.boolean().nullable(),
+    createdAt: z.number(),
+    updatedAt: time,
+    resolvedAt: time,
+    locations: z.array(
+      z.object({
+        kind: z.enum([
+          'commit',
+          'wikiCommit',
+          'issue',
+          'discussion',
+          'pullRequest',
+          'actionsLog',
+          'other',
+        ]),
+        path: optionalText,
+        startLine: z.number().nullable(),
+        endLine: z.number().nullable(),
+        commit: optionalText,
+        url: optionalText,
+      }),
+    ),
+    moreLocations: z.boolean(),
+    url: z.string(),
+  }),
+);
+
+export const pullRequestSchema = contract<PullRequestDetail>()(
+  z.object({
+    repo: repoRef,
+    number: z.number(),
+    title: z.string(),
+    author: z.string(),
+    state: z.enum(['open', 'closed', 'merged']),
+    draft: z.boolean(),
+    baseBranch: z.string(),
+    headBranch: z.string(),
+    description: z.string(),
+    descriptionTruncated: z.boolean(),
+    additions: z.number(),
+    deletions: z.number(),
+    changedFiles: z.number(),
+    files: z.array(
+      z.object({
+        path: z.string(),
+        previousPath: optionalText,
+        status: z.enum([
+          'added',
+          'removed',
+          'modified',
+          'renamed',
+          'copied',
+          'changed',
+          'unchanged',
+        ]),
+        additions: z.number(),
+        deletions: z.number(),
+      }),
+    ),
+    moreFiles: z.boolean(),
+    ci: z.enum(['passing', 'failing', 'running', 'inconclusive', 'noRuns']),
+    mergeable: z.enum(['yes', 'no', 'unknown']),
+    mergeState: z.enum([
+      'clean',
+      'dirty',
+      'blocked',
+      'behind',
+      'unstable',
+      'draft',
+      'hasHooks',
+      'unknown',
+    ]),
+    createdAt: time,
+    updatedAt: time,
+    url: z.string(),
+  }),
+);
+
+export const updateStatusSchema = contract<UpdateStatus>()(
+  z.object({
+    currentVersion: z.string(),
+    automatic: z.boolean(),
+    checkedAt: time,
+    result: z.discriminatedUnion('state', [
+      z.object({ state: z.literal('notChecked') }),
+      z.object({ state: z.literal('noReleases') }),
+      z.object({ state: z.literal('upToDate') }),
+      z.object({
+        state: z.literal('available'),
+        version: z.string(),
+        publishedAt: time,
+        notes: z.string(),
+        notesTruncated: z.boolean(),
+        url: z.string(),
+      }),
+    ]),
+  }),
 );

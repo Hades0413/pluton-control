@@ -21,6 +21,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "reset_preferences",
             "set_autostart",
             "list_fonts",
+            "get_dependency_alert",
+            "get_secret_alert",
+            "get_pull_request",
+            "check_update",
         ]),
     ))?;
     Ok(())

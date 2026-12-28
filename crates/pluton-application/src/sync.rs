@@ -315,6 +315,7 @@ where
         wanted: Option<&SyncScope>,
     ) -> Result<SyncReport, AppError> {
         let rules = self.config.label_rules(ctx).await?;
+        let hidden = self.config.preferences(ctx).await?.hidden_owners;
         let accounts = scope::accounts(self.data, ctx).await?;
         // Sin descubrimiento se trabaja con los repositorios que ya se conocen.
         let cached = scope::forget_excluded(self.data, ctx, &accounts, &rules).await?;
@@ -337,7 +338,8 @@ where
             if !discover && asked.is_empty() {
                 continue;
             }
-            if rules.is_owner_excluded(&account.owner) {
+            // Oculto: ni token ni red; la caché se queda como está.
+            if rules.is_owner_excluded(&account.owner) || hidden.contains(&account.owner) {
                 continue;
             }
             let token = match keyring {

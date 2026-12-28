@@ -42,6 +42,7 @@ impl DataStatusDto {
             updated_at: status.updated_at().map(|at| at.0),
             complete: status.is_complete(),
             pending_repos: u32::try_from(status.pending_repos).unwrap_or(u32::MAX),
+            hidden_owners: u32::try_from(status.hidden_owners).unwrap_or(u32::MAX),
             sources: status.sources.iter().copied().map(Into::into).collect(),
         }
     }

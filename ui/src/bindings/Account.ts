@@ -2,4 +2,8 @@
 import type { AccessState } from "./AccessState";
 import type { OwnerType } from "./OwnerType";
 
-export type Account = { id: string, owner: string, ownerType: OwnerType, expiresAt: number | null, access: AccessState, };
+export type Account = { id: string, owner: string, ownerType: OwnerType, expiresAt: number | null, access: AccessState, 
+/**
+ * Oculto en las preferencias: ni se muestra ni se sincroniza.
+ */
+hidden: boolean, };

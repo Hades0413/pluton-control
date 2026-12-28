@@ -11,6 +11,9 @@ pub struct Cli {
     /// No sincronizar: solo leer la caché.
     #[arg(long, global = true)]
     pub offline: bool,
+    /// Solo lo de este propietario conectado (en `today`, `repos` y `ci`).
+    #[arg(long = "owner", global = true, value_name = "PROPIETARIO")]
+    pub only_owner: Option<String>,
     #[command(subcommand)]
     pub command: Option<Command>,
 }

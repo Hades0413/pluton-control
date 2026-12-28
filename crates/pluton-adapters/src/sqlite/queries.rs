@@ -12,6 +12,7 @@ use pluton_domain::deployment::{Deployment, DeploymentState};
 use pluton_domain::id::{AccountId, DeploymentId, JobId, PullRequestId, RepoId, RunId};
 use pluton_domain::link::GitHubUrl;
 use pluton_domain::pull_request::PullRequest;
+use pluton_domain::release::{Checked, Release, UpdateRecord};
 use pluton_domain::repo::{Repo, Visibility};
 use pluton_domain::sync::{Resource, SyncError, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
@@ -77,8 +78,8 @@ queries! {
     ALERTS = "SELECT repo_id, kind, number, severity, state, summary, url, created_at FROM alert
         WHERE user = ?1 AND profile = ?2 ORDER BY repo_id, kind, number";
     DROP_PULLS = "DELETE FROM pull_request WHERE user = ?1 AND profile = ?2 AND repo_id = ?3";
-    SAVE_PULL = "INSERT OR REPLACE INTO pull_request VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)";
-    PULLS = "SELECT repo_id, id, number, title, author, draft, branch, sha, url FROM pull_request
+    SAVE_PULL = "INSERT OR REPLACE INTO pull_request VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)";
+    PULLS = "SELECT repo_id, id, number, title, author, draft, branch, sha, url, created_at FROM pull_request
         WHERE user = ?1 AND profile = ?2 ORDER BY repo_id, id";
     DROP_GONE_RUNS = "DELETE FROM run WHERE user = ?1 AND profile = ?2 AND repo_id = ?3
         AND id NOT IN (SELECT value FROM json_each(?4))";
@@ -111,6 +112,9 @@ queries! {
     SAVE_DEPLOYMENT = "INSERT OR REPLACE INTO deployment VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)";
     DEPLOYMENTS = "SELECT repo_id, id, environment, version, state, created_at, actor, url FROM deployment
         WHERE user = ?1 AND profile = ?2 ORDER BY repo_id, id";
+    UPDATE_RECORD = "SELECT attempted_at, checked_at, version, published_at, notes, notes_truncated, url
+        FROM update_check WHERE user = ?1 AND profile = ?2";
+    SAVE_UPDATE_RECORD = "INSERT OR REPLACE INTO update_check VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)";
     SAVE_SYNC_STATE = "INSERT OR REPLACE INTO sync_state VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
     SYNC_STATES = "SELECT account_id, resource, last_ok, error, error_at FROM sync_state
         WHERE user = ?1 AND profile = ?2 ORDER BY account_id, resource";
@@ -348,6 +352,7 @@ fn save_pulls(
                 pull.branch,
                 pull.sha,
                 pull.url.as_str(),
+                secs(pull.created_at),
             ],
         )?;
     }
@@ -593,6 +598,7 @@ pub(super) fn pull_requests(
             branch: row.get(6)?,
             sha: row.get(7)?,
             url: url(row, 8)?,
+            created_at: time(row, 9)?,
         })
     })
 }
@@ -627,6 +633,64 @@ pub(super) fn repo_runs(
         REPO_RUNS,
         params![owner.user, owner.profile, id(repo.0)],
         read_run,
+    )
+}
+
+pub(super) fn update_record(
+    db: &rusqlite::Transaction<'_>,
+    owner: &Owner,
+) -> rusqlite::Result<Option<UpdateRecord>> {
+    let mut found = rows(
+        db,
+        UPDATE_RECORD,
+        params![owner.user, owner.profile],
+        |row| {
+            let checked = match time(row, 1)? {
+                Some(at) => {
+                    let latest = match row.get::<_, Option<String>>(2)? {
+                        Some(version) => Some(Release {
+                            version,
+                            published_at: time(row, 3)?,
+                            notes: row.get(4)?,
+                            notes_truncated: row.get(5)?,
+                            url: url(row, 6)?,
+                        }),
+                        None => None,
+                    };
+                    Some(Checked { at, latest })
+                }
+                None => None,
+            };
+            Ok(UpdateRecord {
+                attempted_at: Timestamp(row.get(0)?),
+                checked,
+            })
+        },
+    )?;
+    Ok(found.pop())
+}
+
+pub(super) fn save_update_record(
+    db: &Connection,
+    owner: &Owner,
+    record: &UpdateRecord,
+) -> rusqlite::Result<()> {
+    let checked = record.checked.as_ref();
+    let latest = checked.and_then(|checked| checked.latest.as_ref());
+    execute(
+        db,
+        SAVE_UPDATE_RECORD,
+        params![
+            owner.user,
+            owner.profile,
+            record.attempted_at.0,
+            secs(checked.map(|checked| checked.at)),
+            latest.map(|release| release.version.as_str()),
+            secs(latest.and_then(|release| release.published_at)),
+            latest.map(|release| release.notes.as_str()),
+            latest.map(|release| release.notes_truncated),
+            latest.map(|release| release.url.as_str()),
+        ],
     )
 }
 

@@ -25,6 +25,8 @@ pub struct DataStatus {
     pub sources: Vec<SyncState>,
     /// Repositorios visibles con algún dato que nunca se ha consultado.
     pub pending_repos: usize,
+    /// Cuentas conectadas que están ocultas y no entran en lo anterior: «todo bien» no las incluye.
+    pub hidden_owners: usize,
 }
 
 impl DataStatus {
@@ -62,6 +64,10 @@ impl<D: DataRepository, C: ConfigRepository> GetDataStatus<'_, D, C> {
         let rules = self.config.label_rules(ctx).await?;
         let mut accounts = scope::accounts(self.data, ctx).await?;
         accounts.retain(|account| !rules.is_owner_excluded(&account.owner));
+        let hidden = self.config.preferences(ctx).await?.hidden_owners;
+        let connected = accounts.len();
+        accounts.retain(|account| !hidden.contains(&account.owner));
+        let hidden_owners = connected - accounts.len();
         let repos = scope::repos(self.data, ctx, &accounts, &rules).await?;
         let states = self.data.sync_states(ctx).await?;
         let data = self.data.repo_data_states(ctx).await?;
@@ -69,6 +75,7 @@ impl<D: DataRepository, C: ConfigRepository> GetDataStatus<'_, D, C> {
             sources: expected_sources(&accounts, resources, &states),
             pending_repos: pending_repos(&repos, resources, &data),
             accounts,
+            hidden_owners,
         })
     }
 }

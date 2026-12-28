@@ -24,6 +24,10 @@
     "allow-set-preference",
     "allow-reset-preferences",
     "allow-set-autostart",
-    "allow-list-fonts"
+    "allow-list-fonts",
+    "allow-get-dependency-alert",
+    "allow-get-secret-alert",
+    "allow-get-pull-request",
+    "allow-check-update"
   ]
 }

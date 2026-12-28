@@ -7,4 +7,12 @@ export type Preferences = { theme: Theme, language: Language, density: Density, 
 /**
  * `null` es la fuente del sistema.
  */
-fontUi: string | null, fontMono: string | null, };
+fontUi: string | null, fontMono: string | null, 
+/**
+ * Propietarios ocultos.
+ */
+hiddenOwners: Array<string>, 
+/**
+ * Mirar una vez al día si hay una versión nueva.
+ */
+checkUpdates: boolean, };

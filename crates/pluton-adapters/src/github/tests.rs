@@ -5,14 +5,17 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pluton_application::ports::{
-    AlertSource, CiSource, DeploymentSource, FetchError, IdentityProvider, PullRequestSource,
-    RepoSource,
+    AlertSource, CiSource, DeploymentSource, DetailSource, FetchError, IdentityProvider,
+    PullRequestSource, ReleaseSource, RepoSource,
 };
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType};
 use pluton_domain::alert::{AlertKind, AlertState, Severity};
 use pluton_domain::ci::{Conclusion, RunStatus, RunnerOrigin};
 use pluton_domain::deployment::DeploymentState;
+use pluton_domain::detail::{
+    DependencyScope, FileStatus, LocationKind, MAX_DESCRIPTION, Relationship, Validity,
+};
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::labels::LabelRules;
 use pluton_domain::repo::{Repo, Visibility};
@@ -2099,5 +2102,189 @@ async fn the_token_and_the_signed_address_never_reach_logs_or_errors() {
     ] {
         assert!(!text.contains(SENTINEL), "token leaked");
         assert!(!text.contains("SIGNED-SENTINEL"), "signed address leaked");
+    }
+}
+
+/// Valor centinela de un secreto filtrado: no puede salir de la respuesta falsa.
+const LEAKED: &str = "leaked-secret-SENTINEL";
+
+fn secret_body() -> Value {
+    json!({
+        "number": 4, "state": "open", "secret_type": "example_token",
+        "secret_type_display_name": "Example token", "secret": LEAKED, "validity": "active",
+        "publicly_leaked": true, "created_at": NOW,
+        "html_url": "https://github.com/example-org/example.project/security/secret-scanning/4"
+    })
+}
+
+fn pull_body(mergeable: &Value) -> Value {
+    json!({
+        "number": 3, "title": "Example \u{1b}[2J change", "user": { "login": "someone" },
+        "state": "open", "draft": false, "merged": false, "body": "<img src=x>\n".repeat(3000),
+        "additions": 5, "deletions": 2, "changed_files": 2,
+        "head": { "ref": "feature", "sha": "abc" }, "base": { "ref": "main" },
+        "mergeable": mergeable, "mergeable_state": "clean", "created_at": NOW,
+        "html_url": "https://github.com/example-org/example.project/pull/3"
+    })
+}
+
+#[tokio::test]
+async fn a_secret_alert_never_asks_for_the_secret_nor_lets_it_out() {
+    let server = MockServer::start().await;
+    let route = format!("{BASE}/secret-scanning/alerts/4");
+    serve(&server, &route, ok(&secret_body())).await;
+    let locations = json!([
+        { "type": "commit", "details": {
+            "path": "config/example.env", "start_line": 2, "end_line": 2, "commit_sha": "abc",
+            "blob_url": "https://api.github.test/blob", "secret": LEAKED,
+            "html_url": "https://github.com/example-org/example.project/blob/abc/config/example.env"
+        }},
+        { "type": "issue_body", "details": { "html_url": "https://example.test/elsewhere" } }
+    ]);
+    serve(&server, &format!("{route}/locations"), ok(&locations)).await;
+
+    let detail = client(&server)
+        .secret_alert(&repo(), 4, &token())
+        .await
+        .unwrap();
+
+    assert!(!format!("{detail:?}").contains(LEAKED));
+    assert_eq!(detail.validity, Some(Validity::Active));
+    assert_eq!(detail.locations[0].kind, LocationKind::Commit);
+    assert_eq!(
+        detail.locations[0].path.as_deref(),
+        Some("config/example.env")
+    );
+    assert_eq!(detail.locations[1].kind, LocationKind::Issue);
+    // Un enlace que no es de GitHub no llega a la interfaz.
+    assert_eq!(detail.locations[1].url, None);
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 2);
+    for request in requests {
+        assert!(
+            request
+                .url
+                .query_pairs()
+                .any(|(key, value)| key == "hide_secret" && value == "true"),
+            "{}",
+            request.url
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_dependency_alert_brings_versions_score_and_plain_text() {
+    let server = MockServer::start().await;
+    let body = json!({
+        "number": 9, "state": "open", "created_at": NOW,
+        "html_url": "https://github.com/example-org/example.project/security/dependabot/9",
+        "dependency": {
+            "package": { "ecosystem": "cargo", "name": "example-crate" },
+            "manifest_path": "Cargo.lock", "scope": "runtime", "relationship": "transitive"
+        },
+        "security_advisory": {
+            "ghsa_id": "GHSA-0000-0000-0000", "cve_id": "CVE-2026-0000", "severity": "high",
+            "summary": "Example", "description": "a\u{202e}b",
+            "cvss_severities": {
+                "cvss_v3": { "score": 7.5, "vector_string": "CVSS:3.1/AV:N" },
+                "cvss_v4": { "score": 0.0, "vector_string": null }
+            }
+        },
+        "security_vulnerability": {
+            "severity": "high", "vulnerable_version_range": "< 1.2.0",
+            "first_patched_version": { "identifier": "1.2.0" }
+        }
+    });
+    serve(&server, &format!("{BASE}/dependabot/alerts/9"), ok(&body)).await;
+
+    let detail = client(&server)
+        .dependency_alert(&repo(), 9, &token())
+        .await
+        .unwrap();
+
+    assert_eq!(detail.package, "example-crate");
+    assert_eq!(detail.scope, Some(DependencyScope::Runtime));
+    assert_eq!(detail.relationship, Some(Relationship::Transitive));
+    assert_eq!(detail.vulnerable_range.as_deref(), Some("< 1.2.0"));
+    assert_eq!(detail.patched_version.as_deref(), Some("1.2.0"));
+    assert_eq!(detail.cvss_tenths, Some(75));
+    assert!(!detail.description.contains('\u{202e}'));
+}
+
+#[tokio::test]
+async fn a_fresh_detail_costs_nothing_unless_mergeability_is_unknown() {
+    for (mergeable, expected) in [(json!(true), 2), (Value::Null, 3)] {
+        let server = MockServer::start().await;
+        let route = format!("{BASE}/pulls/3");
+        let cached = |body: &Value| ok(body).insert_header("etag", "\"example\"");
+        serve(&server, &route, cached(&pull_body(&mergeable))).await;
+        let files =
+            json!([{ "filename": "a.rs", "status": "added", "additions": 5, "patch": "+x" }]);
+        serve(&server, &format!("{route}/files"), cached(&files)).await;
+        let client = client(&server);
+
+        let first = client.pull_request(&repo(), 3, &token()).await.unwrap();
+        client.pull_request(&repo(), 3, &token()).await.unwrap();
+
+        assert_eq!(server.received_requests().await.unwrap().len(), expected);
+        assert!(first.more_files);
+        assert!(first.description_truncated);
+        assert_eq!(first.description.chars().count(), MAX_DESCRIPTION);
+        assert!(!first.title.contains('\u{1b}'));
+        assert_eq!(first.files[0].status, FileStatus::Added);
+    }
+}
+
+#[tokio::test]
+async fn a_detail_that_is_gone_or_forbidden_says_which() {
+    for (status, expected) in [
+        (404, FetchError::Unavailable),
+        (410, FetchError::Unavailable),
+        (403, FetchError::NoPermission),
+    ] {
+        let server = MockServer::start().await;
+        let route = format!("{BASE}/dependabot/alerts/1");
+        let message = "Resource not accessible by personal access token";
+        serve(&server, &route, refused(status, message)).await;
+
+        let error = client(&server)
+            .dependency_alert(&repo(), 1, &token())
+            .await
+            .unwrap_err();
+
+        assert_eq!(error, expected, "{status}");
+    }
+}
+
+#[tokio::test]
+async fn the_latest_release_is_asked_without_a_token() {
+    let server = MockServer::start().await;
+    let route = "/repos/Hades0413/pluton-control/releases/latest";
+    let body = json!({
+        "tag_name": "v1.2.3", "published_at": NOW, "body": "Notes",
+        "html_url": "https://github.com/Hades0413/pluton-control/releases/tag/v1.2.3"
+    });
+    serve(&server, route, ok(&body)).await;
+
+    let release = client(&server).latest_release().await.unwrap().unwrap();
+
+    assert_eq!(release.version, "1.2.3");
+    assert_eq!(release.notes, "Notes");
+    let requests = server.received_requests().await.unwrap();
+    assert!(!requests[0].headers.contains_key("authorization"));
+}
+
+#[tokio::test]
+async fn without_releases_or_with_a_draft_there_is_nothing_to_offer() {
+    let route = "/repos/Hades0413/pluton-control/releases/latest";
+    let draft = json!({
+        "tag_name": "v1.2.3", "draft": true,
+        "html_url": "https://github.com/Hades0413/pluton-control/releases/tag/v1.2.3"
+    });
+    for response in [ResponseTemplate::new(404), ok(&draft)] {
+        let server = MockServer::start().await;
+        serve(&server, route, response).await;
+
+        assert_eq!(client(&server).latest_release().await, Ok(None));
     }
 }
