@@ -4,13 +4,11 @@ use std::io::{self, BufRead, IsTerminal, Write};
 use std::os::fd::AsFd;
 
 use pluton_application::SecretString;
+use pluton_domain::account::{MAX_TOKEN_LENGTH as MAX_TOKEN, is_token_shaped};
 use rustix::io::Errno;
 use rustix::termios::{
     LocalModes, OptionalActions, SpecialCodeIndex, Termios, tcgetattr, tcsetattr,
 };
-
-/// Los tokens de GitHub no pasan de 255 caracteres.
-const MAX_TOKEN: usize = 255;
 
 /// Por qué no hay token. Nunca lleva lo leído.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -141,12 +139,11 @@ fn collect(source: &impl AsFd, terminal: bool) -> Result<SecretString, InputErro
     if token.is_empty() {
         return Err(InputError::Empty);
     }
-    if token.len() > MAX_TOKEN || !token.iter().all(u8::is_ascii_graphic) {
-        return Err(InputError::Invalid);
-    }
     std::str::from_utf8(token)
+        .ok()
+        .filter(|token| is_token_shaped(token))
         .map(SecretString::from)
-        .map_err(|_| InputError::Invalid)
+        .ok_or(InputError::Invalid)
 }
 
 struct Buffer([u8; MAX_TOKEN + 3]);

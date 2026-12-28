@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand};
+use pluton_domain::account::looks_like_token;
 
 /// Plutón Control en la terminal. Sin orden, `pluton` equivale a `pluton today`.
 #[derive(Debug, Parser)]
@@ -40,13 +41,6 @@ pub enum AccountCommand {
         #[arg(long)]
         yes: bool,
     },
-}
-
-/// Prefijos de los tokens de GitHub.
-const TOKEN_PREFIXES: [&str; 6] = ["ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"];
-
-pub(crate) fn looks_like_token(text: &str) -> bool {
-    TOKEN_PREFIXES.iter().any(|prefix| text.contains(prefix))
 }
 
 /// Los errores de `clap` repiten lo escrito. Si ahí puede haber un token (una orden de cuentas, o algo con su forma),

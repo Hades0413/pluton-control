@@ -1,0 +1,37 @@
+/* Contenido de una fila: qué es a la izquierda, estados y acciones a la derecha. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.main {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.aside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.muted {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+}
+
+.section {
+  display: grid;
+  gap: var(--space-2);
+}

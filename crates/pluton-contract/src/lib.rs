@@ -30,6 +30,7 @@ macro_rules! mirror_enum {
 }
 
 mod account;
+mod app;
 mod ci;
 mod deployment;
 mod inbox;
@@ -37,8 +38,10 @@ mod pull_request;
 mod repo;
 mod report;
 mod sync;
+pub mod views;
 
 pub use account::{AccessStateDto, AccountDto, OwnerTypeDto, TokenIssueDto};
+pub use app::{AppStatusDto, CommandErrorDto, ErrorCodeDto, RunUpdateDto};
 pub use ci::{
     ConclusionDto, JobDto, RunDetailDto, RunDto, RunStatusDto, RunnerOriginDto, StepDto, StepLogDto,
 };

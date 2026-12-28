@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-ci"
+description = "Enables the get_ci command without any pre-configured scope."
+commands.allow = ["get_ci"]
+
+[[permission]]
+identifier = "deny-get-ci"
+description = "Denies the get_ci command without any pre-configured scope."
+commands.deny = ["get_ci"]

@@ -12,6 +12,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# Las vistas (`views.rs`) se montan con los casos de uso, una sola vez para la CLI y el escritorio.
+pluton-application.workspace = true
 pluton-domain.workspace = true
 serde.workspace = true
 ts-rs.workspace = true

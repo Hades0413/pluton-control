@@ -19,10 +19,18 @@ anyhow.workspace = true
 pluton-adapters.workspace = true
 pluton-application.workspace = true
 pluton-contract.workspace = true
+pluton-domain.workspace = true
+# El token llega como `SecretString`.
+secrecy.workspace = true
+serde.workspace = true
 tauri.workspace = true
 tauri-plugin-single-instance.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+tracing-subscriber.workspace = true
+# `test`: el runtime simulado para llamar a las órdenes como lo hace la interfaz.
+tauri = { workspace = true, features = ["test"] }

@@ -13,7 +13,7 @@ use pluton_contract::{
 use crate::text::{age, clean, span};
 
 /// Con datos más antiguos que esto ya no se dice «Todo bien»: la cadencia más lenta es de una hora.
-pub(crate) const STALE_SECS: i64 = 65 * 60;
+pub(crate) use pluton_contract::views::STALE_SECS;
 
 fn name(repo: &RepoRefDto) -> String {
     format!("{}/{}", clean(&repo.owner), clean(&repo.name))

@@ -1,6 +1,118 @@
+/** El transporte de las pruebas. Rechaza las mismas entradas que el núcleo, con los mismos códigos. */
+import type { AccountsReport } from '../bindings/AccountsReport';
 import type { AppInfo } from '../bindings/AppInfo';
-import type { Transport } from './transport';
+import type { AppStatus } from '../bindings/AppStatus';
+import type { CiReport } from '../bindings/CiReport';
+import type { ConnectedAccount } from '../bindings/ConnectedAccount';
+import type { DataStatus } from '../bindings/DataStatus';
+import type { ReposReport } from '../bindings/ReposReport';
+import type { RunUpdate } from '../bindings/RunUpdate';
+import type { StepLog } from '../bindings/StepLog';
+import type { TodayReport } from '../bindings/TodayReport';
+import { TransportError, type Transport, type TransportErrorCode } from './transport';
 
-export function createFakeTransport(info: AppInfo): Transport {
-  return { appInfo: () => Promise.resolve(info) };
+export interface FakeData {
+  appInfo: AppInfo;
+  appStatus: AppStatus;
+  today: TodayReport;
+  repos: ReposReport;
+  ci: CiReport;
+  dataStatus: DataStatus;
+  accounts: AccountsReport;
+  connected: ConnectedAccount;
+  stepLog: StepLog;
+  runUpdates: RunUpdate[];
+}
+
+export interface FakeTransport extends Transport {
+  data: FakeData;
+  /** Operaciones que fallan, con su código. */
+  failures: Partial<Record<keyof Transport, TransportErrorCode>>;
+  /** Lo pedido, sin el token. */
+  calls: string[];
+  /** Ejecuciones que se están mirando. */
+  watching: number;
+  emitDataChanged(): void;
+}
+
+export function createFakeTransport(data: FakeData): FakeTransport {
+  const listeners = new Set<() => void>();
+
+  const answer = <T>(operation: keyof Transport, value: () => T): Promise<T> => {
+    fake.calls.push(operation);
+    const failure = fake.failures[operation];
+    try {
+      if (failure) {
+        throw new TransportError(failure);
+      }
+      // Una copia, como la que llega por IPC.
+      return Promise.resolve(structuredClone(value()));
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new TransportError('unknown'));
+    }
+  };
+  const reject = (code: TransportErrorCode): never => {
+    throw new TransportError(code);
+  };
+
+  const fake: FakeTransport = {
+    data,
+    failures: {},
+    calls: [],
+    watching: 0,
+    emitDataChanged: () => listeners.forEach((listener) => listener()),
+    appInfo: () => answer('appInfo', () => fake.data.appInfo),
+    appStatus: () => answer('appStatus', () => fake.data.appStatus),
+    today: () => answer('today', () => fake.data.today),
+    repos: () => answer('repos', () => fake.data.repos),
+    ci: () => answer('ci', () => fake.data.ci),
+    dataStatus: () => answer('dataStatus', () => fake.data.dataStatus),
+    accounts: () => answer('accounts', () => fake.data.accounts),
+    connectAccount: (owner) =>
+      answer('connectAccount', () =>
+        /^[\w-]{1,39}$/.test(owner) ? fake.data.connected : reject('invalidOwner'),
+      ),
+    disconnectAccount: (accountId) =>
+      answer('disconnectAccount', () => {
+        const all = [...fake.data.accounts.accounts, fake.data.connected.account];
+        const found = all.find((account) => account.id === accountId) ?? reject('notFound');
+        return { owner: found.owner };
+      }),
+    stepLog: (step) =>
+      answer('stepLog', () =>
+        fake.data.repos.repos.some(({ repo }) => repo.id === step.repoId)
+          ? fake.data.stepLog
+          : reject('notFound'),
+      ),
+    watchRun: (_run, onUpdate) => {
+      fake.calls.push('watchRun');
+      fake.watching += 1;
+      let watching = true;
+      queueMicrotask(() => {
+        for (const update of fake.data.runUpdates) {
+          if (watching) {
+            onUpdate(update);
+          }
+        }
+      });
+      return () => {
+        fake.watching -= watching ? 1 : 0;
+        watching = false;
+      };
+    },
+    syncNow: () => answer('syncNow', () => undefined),
+    openLink: (url) =>
+      answer('openLink', () => {
+        if (!url.startsWith('https://github.com/')) {
+          reject('invalidLink');
+        }
+      }),
+    onDataChanged: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+  return fake;
 }

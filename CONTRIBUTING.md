@@ -30,6 +30,10 @@ pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build
 pnpm tauri build --no-bundle
 ```
 
+`ui/src/transport/fixtures/contract.json` son las respuestas reales de las órdenes del escritorio; lo comprueban las
+pruebas de Rust y las de la interfaz. Si cambia el contrato, se regenera con
+`UPDATE_FIXTURES=1 cargo test -p pluton-desktop`.
+
 ## Ramas
 
 - `main`: publicado. `develop`: integración.

@@ -22,8 +22,11 @@ pub(super) const COMPANIONS: [&str; 3] = ["-wal", "-shm", "-journal"];
 pub(super) const USE_LOCK: &str = ".lock";
 /// Bloqueo exclusivo mientras se abre: la creación y las migraciones van de una en una.
 pub(super) const SETUP_LOCK: &str = ".setup";
-/// Espera máxima a que otro proceso termine de abrirla.
-const SETUP_WAIT: Duration = Duration::from_secs(20);
+/// Espera máxima a que otro proceso termine de abrirla. Con el disco saturado, cada apertura tarda varios segundos.
+const SETUP_WAIT: Duration = Duration::from_mins(1);
+/// Lo mismo para una base ocupada: al abrirla (otro proceso puede estar cerrándola) y ya en uso.
+const OPEN_BUSY: Duration = Duration::from_secs(20);
+const BUSY: Duration = Duration::from_secs(5);
 const SETUP_RETRY: Duration = Duration::from_millis(20);
 
 /// Por qué no se pudo abrir. Solo lo inservible se borra: un disco lleno o un archivo ocupado, no.
@@ -161,11 +164,12 @@ fn configure(path: &Path) -> Result<Connection, OpenError> {
         | OpenFlags::SQLITE_OPEN_NO_MUTEX
         | OpenFlags::SQLITE_OPEN_NOFOLLOW;
     let mut connection = Connection::open_with_flags(path, flags)?;
+    // Antes de la primera consulta: hasta pedir la versión lee el archivo.
+    connection.busy_timeout(OPEN_BUSY)?;
     let version: String = connection.query_row("SELECT sqlite_version()", [], |row| row.get(0))?;
     if !is_supported(&version) {
         return Err(OpenError::Other);
     }
-    connection.busy_timeout(Duration::from_secs(5))?;
     connection.pragma_update(None, "journal_mode", "WAL")?;
     connection.pragma_update(None, "synchronous", "NORMAL")?;
     connection.pragma_update(None, "foreign_keys", "ON")?;
@@ -174,6 +178,7 @@ fn configure(path: &Path) -> Result<Connection, OpenError> {
         return Err(OpenError::Unusable);
     }
     MIGRATIONS.to_latest(&mut connection)?;
+    connection.busy_timeout(BUSY)?;
     connection.set_prepared_statement_cache_capacity(64);
     Ok(connection)
 }

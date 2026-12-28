@@ -1,34 +1,174 @@
 // @vitest-environment jsdom
+/**
+ * Los mismos casos en los dos lados: Rust comprueba que sus órdenes reciben estos argumentos y responden esto, y aquí se
+ * comprueba que cada transporte envía esos argumentos y entrega esas respuestas.
+ */
+import { emit } from '@tauri-apps/api/event';
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { calls, fakeData, runUpdates } from '../test/fixtures';
 import { createFakeTransport } from './fake';
+import { commandErrorSchema } from './schemas';
 import { tauriTransport } from './tauri';
 import type { Transport } from './transport';
 
-const info = { name: 'name', version: '1.2.3' };
+type Args = Record<string, string & number>;
+
+const operations: Record<string, (transport: Transport, args: Args) => Promise<unknown>> = {
+  app_info: (t) => t.appInfo(),
+  get_app_status: (t) => t.appStatus(),
+  get_today: (t) => t.today(),
+  list_repos: (t) => t.repos(),
+  get_ci: (t) => t.ci(),
+  get_data_status: (t) => t.dataStatus(),
+  list_accounts: (t) => t.accounts(),
+  read_step_log: (t, a) =>
+    t.stepLog({ repoId: a['repoId']!, runId: a['runId']!, jobId: a['jobId']!, step: a['step']! }),
+  connect_account: (t, a) => t.connectAccount(a['owner']!, a['token']!),
+  disconnect_account: (t, a) => t.disconnectAccount(a['accountId']!),
+  sync_now: (t) => t.syncNow(),
+  open_link: (t, a) => t.openLink(a['url']!),
+};
 
 afterEach(() => clearMocks());
 
-// La misma batería para cada implementación.
-describe.each<[string, () => Transport]>([
-  ['fake', () => createFakeTransport(info)],
-  [
-    'tauri',
-    () => {
-      mockIPC((command) => (command === 'app_info' ? info : null));
-      return tauriTransport;
-    },
-  ],
-])('%s transport', (_name, create) => {
-  it('returns the app info', async () => {
-    await expect(create().appInfo()).resolves.toEqual(info);
+const cases = calls.map((call) => ({
+  ...call,
+  name: `${call.command} ${'error' in call ? 'rejects' : 'answers'}`,
+}));
+
+async function check(
+  transport: Transport,
+  { command, args, response, error }: (typeof cases)[number],
+) {
+  const operation = operations[command];
+  if (!operation) {
+    throw new Error(`untested command ${command}`);
+  }
+  const result = operation(transport, args as Args);
+  if (error !== undefined) {
+    const { code } = commandErrorSchema.parse(error);
+    await expect(result).rejects.toMatchObject({ name: 'TransportError', code });
+  } else {
+    // Una orden sin respuesta llega como `null` por IPC.
+    await expect(result).resolves.toEqual(response ?? undefined);
+  }
+}
+
+describe('fake transport', () => {
+  const transport = createFakeTransport(fakeData());
+
+  it.each(cases)('$name', async (call) => {
+    await check(transport, call);
   });
 });
 
 describe('tauri transport', () => {
+  it.each(cases)('$name', async (call) => {
+    const sent: unknown[] = [];
+    mockIPC((command, args) => {
+      sent.push([command, args]);
+      if (call.error !== undefined) {
+        // Un comando de Tauri rechaza con el valor serializado, no con un `Error`.
+        // eslint-disable-next-line @typescript-eslint/only-throw-error
+        throw call.error;
+      }
+      return call.response;
+    });
+
+    await check(tauriTransport, call);
+
+    expect(sent).toEqual([[call.command, call.args]]);
+  });
+
   it('rejects a response that breaks the contract', async () => {
     mockIPC(() => ({ name: 'name' }));
 
-    await expect(tauriTransport.appInfo()).rejects.toThrow();
+    await expect(tauriTransport.appInfo()).rejects.toMatchObject({ code: 'contract' });
+  });
+
+  it('keeps nothing of a rejection without a code', async () => {
+    mockIPC(() => {
+      throw new Error('invalid args: secret-value');
+    });
+
+    await expect(tauriTransport.syncNow()).rejects.toMatchObject({
+      code: 'unknown',
+      message: 'unknown',
+    });
+  });
+
+  it('reports data changes until it is unsubscribed', async () => {
+    mockIPC(() => null, { shouldMockEvents: true });
+    const listener = vi.fn();
+
+    const unsubscribe = tauriTransport.onDataChanged(listener);
+    // Una vez al quedar suscrito.
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+    await emit('data-changed');
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
+    await new Promise((resolve) => setTimeout(resolve));
+    await emit('data-changed');
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+});
+
+interface ChannelLike {
+  id: number;
+}
+
+function deliver(channel: ChannelLike, message: unknown, index: number) {
+  const internals = (
+    window as unknown as {
+      __TAURI_INTERNALS__: { runCallback(id: number, data: unknown): void };
+    }
+  ).__TAURI_INTERNALS__;
+  internals.runCallback(channel.id, { message, index });
+}
+
+describe.each(['fake', 'tauri'])('watching a run (%s)', (kind) => {
+  it('receives the same updates and lets go', async () => {
+    const fake = createFakeTransport(fakeData());
+    let channel: ChannelLike | undefined;
+    const sent: unknown[] = [];
+    mockIPC((command, args) => {
+      const payload = args as Record<string, unknown>;
+      if (command === 'watch_run') {
+        channel = payload['onUpdate'] as ChannelLike;
+        sent.push([command, payload['repoId'], payload['runId']]);
+        return 7;
+      }
+      sent.push([command, payload['watchId']]);
+      return null;
+    });
+    const transport = kind === 'fake' ? fake : tauriTransport;
+    const received = vi.fn();
+    const failed = vi.fn();
+
+    const stop = transport.watchRun({ repoId: '10', runId: '2' }, received, failed);
+    if (kind === 'tauri') {
+      await vi.waitFor(() => expect(channel).toBeDefined());
+      runUpdates.forEach((update, index) => deliver(channel!, update, index));
+    }
+    await vi.waitFor(() => expect(received).toHaveBeenCalledTimes(runUpdates.length));
+    stop();
+
+    expect(received.mock.calls.map(([update]) => update as unknown)).toEqual(runUpdates);
+    expect(failed).not.toHaveBeenCalled();
+    if (kind === 'tauri') {
+      await vi.waitFor(() =>
+        expect(sent).toEqual([
+          ['watch_run', '10', '2'],
+          ['unwatch_run', 7],
+        ]),
+      );
+      // Lo que llegue tarde no cuenta.
+      deliver(channel!, runUpdates[0], runUpdates.length);
+      expect(received).toHaveBeenCalledTimes(runUpdates.length);
+    } else {
+      expect(fake.watching).toBe(0);
+    }
   });
 });

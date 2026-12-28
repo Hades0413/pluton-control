@@ -3,5 +3,22 @@
   "identifier": "main",
   "description": "Permisos de la ventana principal",
   "windows": ["main"],
-  "permissions": ["allow-app-info"]
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-app-info",
+    "allow-get-app-status",
+    "allow-get-today",
+    "allow-list-repos",
+    "allow-get-ci",
+    "allow-get-data-status",
+    "allow-list-accounts",
+    "allow-connect-account",
+    "allow-disconnect-account",
+    "allow-read-step-log",
+    "allow-watch-run",
+    "allow-unwatch-run",
+    "allow-sync-now",
+    "allow-open-link"
+  ]
 }

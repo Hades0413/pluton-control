@@ -1,9 +1,68 @@
 import { createContext, use } from 'react';
+import type { AccountsReport } from '../bindings/AccountsReport';
 import type { AppInfo } from '../bindings/AppInfo';
+import type { AppStatus } from '../bindings/AppStatus';
+import type { CiReport } from '../bindings/CiReport';
+import type { ConnectedAccount } from '../bindings/ConnectedAccount';
+import type { DataStatus } from '../bindings/DataStatus';
+import type { ErrorCode } from '../bindings/ErrorCode';
+import type { RemovedAccount } from '../bindings/RemovedAccount';
+import type { ReposReport } from '../bindings/ReposReport';
+import type { RunUpdate } from '../bindings/RunUpdate';
+import type { StepLog } from '../bindings/StepLog';
+import type { TodayReport } from '../bindings/TodayReport';
 
-/** Única puerta de la interfaz hacia el núcleo (ADR-0001). */
+export interface RunRef {
+  repoId: string;
+  runId: string;
+}
+
+export interface StepRef extends RunRef {
+  jobId: string;
+  step: number;
+}
+
+/** Única puerta de la interfaz hacia el núcleo (ADR-0001). Todo rechazo es un `TransportError`. */
 export interface Transport {
   appInfo(): Promise<AppInfo>;
+  appStatus(): Promise<AppStatus>;
+  today(): Promise<TodayReport>;
+  repos(): Promise<ReposReport>;
+  ci(): Promise<CiReport>;
+  dataStatus(): Promise<DataStatus>;
+  accounts(): Promise<AccountsReport>;
+  /** El token solo se entrega: quien llama no lo guarda en estado, caché ni almacenamiento. */
+  connectAccount(owner: string, token: string): Promise<ConnectedAccount>;
+  disconnectAccount(accountId: string): Promise<RemovedAccount>;
+  stepLog(step: StepRef): Promise<StepLog>;
+  /** Devuelve con qué dejar de mirar. */
+  watchRun(
+    run: RunRef,
+    onUpdate: (update: RunUpdate) => void,
+    onError: (error: TransportError) => void,
+  ): () => void;
+  syncNow(): Promise<void>;
+  openLink(url: string): Promise<void>;
+  /** Avisa sin datos: hay que volver a pedir lo que se muestre. Devuelve con qué darse de baja. */
+  onDataChanged(listener: () => void): () => void;
+}
+
+/** `contract`: la respuesta no cumple el contrato. `unknown`: un fallo sin código. */
+export type TransportErrorCode = ErrorCode | 'contract' | 'unknown';
+
+/** Solo lleva un código: nunca el texto del fallo, que podría repetir datos. */
+export class TransportError extends Error {
+  readonly code: TransportErrorCode;
+
+  constructor(code: TransportErrorCode) {
+    super(code);
+    this.name = 'TransportError';
+    this.code = code;
+  }
+}
+
+export function errorCode(error: unknown): TransportErrorCode {
+  return error instanceof TransportError ? error.code : 'unknown';
 }
 
 export const TransportContext = createContext<Transport | null>(null);
