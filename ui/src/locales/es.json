@@ -46,7 +46,7 @@
     "keyringLocked": "El llavero está bloqueado: desbloquéalo y repite.",
     "keyringUnavailable": "No hay llavero disponible: comprueba que GNOME Keyring o KeePassXC está en marcha.",
     "data": "Falló la caché local (¿disco lleno o permisos?).",
-    "config": "No se puede usar la configuración: labels.toml todavía no está soportado. Muévelo a otro sitio.",
+    "config": "No se puede usar labels.toml: corrígelo para volver a ver los datos.",
     "network": "No se pudo conectar con GitHub: revisa la red.",
     "rateLimited": "GitHub ha limitado las peticiones: espera unos minutos.",
     "unauthorized": "GitHub rechaza el token: no es válido o ha caducado.",
@@ -64,7 +64,9 @@
     "openLinkFailed": "No se pudo abrir el navegador.",
     "internal": "Error interno de la aplicación.",
     "contract": "La aplicación ha devuelto datos que la interfaz no entiende.",
-    "unknown": "Algo ha fallado."
+    "unknown": "Algo ha fallado.",
+    "configNotSaved": "No se ha guardado: config.toml tiene un error o no se puede escribir.",
+    "autostartFailed": "No se pudo cambiar el arranque automático."
   },
   "syncError": {
     "network": "Sin red",
@@ -355,5 +357,73 @@
     "create": "Crea en GitHub un token fine-grained para tu usuario u organización, con acceso a sus repositorios.",
     "permissions": "Dale estos permisos, todos de solo lectura:",
     "paste": "Pégalo aquí. Los datos llegan por tandas en unos minutos."
+  },
+  "tray": {
+    "status": {
+      "ok": "Todo en orden",
+      "attention": "Hay cosas por revisar",
+      "urgent": "Hay algo urgente",
+      "incomplete": "Datos incompletos o sin actualizar",
+      "config": "Error en la configuración",
+      "unavailable": "Estado desconocido todavía"
+    },
+    "menu": {
+      "open": "Abrir Plutón Control",
+      "quit": "Salir"
+    }
+  },
+  "preferences": {
+    "title": "Apariencia",
+    "theme": "Tema",
+    "themes": {
+      "hades": "Hades",
+      "light": "Claro",
+      "dark": "Oscuro",
+      "system": "Seguir al sistema"
+    },
+    "language": "Idioma",
+    "languages": {
+      "es": "Español",
+      "en": "English"
+    },
+    "density": "Densidad",
+    "densities": {
+      "comfortable": "Cómoda",
+      "compact": "Compacta"
+    },
+    "fontSize": "Tamaño de letra",
+    "pixels": "{{size}} px",
+    "fontUi": "Fuente de la interfaz",
+    "fontMono": "Fuente monoespaciada",
+    "systemFont": "La del sistema",
+    "missingFont": "{{name}} (no instalada)",
+    "reset": "Restablecer apariencia"
+  },
+  "startup": {
+    "title": "Arranque y ventana",
+    "autostart": "Abrir al iniciar sesión",
+    "hidden": "Al iniciar sesión, quedarse en la bandeja sin abrir la ventana",
+    "otherExecutable": "El arranque automático abre otra copia de la aplicación.",
+    "useThisOne": "Usar esta copia",
+    "unavailable": "Aquí no se puede configurar el arranque automático.",
+    "closeHides": "Al cerrar la ventana, la aplicación sigue en la bandeja. Para salir, usa «Salir» en el menú del icono.",
+    "closeQuits": "No hay bandeja del sistema: al cerrar la ventana, la aplicación se cierra."
+  },
+  "config": {
+    "title": "Archivos de configuración",
+    "about": "config.toml guarda las preferencias. labels.toml, las etiquetas y las exclusiones: contiene nombres privados. Los cambios a mano se aplican al volver a esta ventana.",
+    "folder": "Están en {{dir}}",
+    "problems": "Problemas en la configuración",
+    "line": "{{file}}, línea {{line}}",
+    "entry": "{{where}}: {{what}}.",
+    "entryKey": "{{where}}: {{what}} ({{key}}).",
+    "problem": {
+      "unreadable": "no se puede leer",
+      "disappeared": "tenía exclusiones y ha desaparecido o está vacío",
+      "syntax": "no es TOML válido",
+      "unknownKey": "clave desconocida",
+      "invalidValue": "valor no admitido"
+    },
+    "blocked": "Para no consultar ni mostrar lo que excluye labels.toml, no se enseña ningún dato hasta corregirlo."
   }
 }

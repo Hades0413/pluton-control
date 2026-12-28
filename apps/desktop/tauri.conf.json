@@ -15,6 +15,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Plutón Control",
         "width": 960,
         "height": 640,
@@ -30,6 +31,7 @@
   },
   "bundle": {
     "active": true,
+    "linux": { "deb": { "recommends": ["libayatana-appindicator3-1"] } },
     "license": "AGPL-3.0-or-later",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"]
   }

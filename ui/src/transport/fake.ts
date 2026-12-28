@@ -5,8 +5,10 @@ import type { AppStatus } from '../bindings/AppStatus';
 import type { CiReport } from '../bindings/CiReport';
 import type { ConnectedAccount } from '../bindings/ConnectedAccount';
 import type { DataStatus } from '../bindings/DataStatus';
+import type { Fonts } from '../bindings/Fonts';
 import type { ReposReport } from '../bindings/ReposReport';
 import type { RunUpdate } from '../bindings/RunUpdate';
+import type { Settings } from '../bindings/Settings';
 import type { StepLog } from '../bindings/StepLog';
 import type { TodayReport } from '../bindings/TodayReport';
 import { TransportError, type Transport, type TransportErrorCode } from './transport';
@@ -22,6 +24,8 @@ export interface FakeData {
   connected: ConnectedAccount;
   stepLog: StepLog;
   runUpdates: RunUpdate[];
+  settings: Settings;
+  fonts: Fonts;
 }
 
 export interface FakeTransport extends Transport {
@@ -107,6 +111,41 @@ export function createFakeTransport(data: FakeData): FakeTransport {
           reject('invalidLink');
         }
       }),
+    settings: () => answer('settings', () => fake.data.settings),
+    setPreference: (change) =>
+      answer('setPreference', () => {
+        if (change.key === 'fontSize' && (change.value < 12 || change.value > 20)) {
+          reject('configNotSaved');
+        }
+        fake.data.settings.preferences = {
+          ...fake.data.settings.preferences,
+          [change.key]: change.value,
+        };
+        return fake.data.settings;
+      }),
+    resetPreferences: () =>
+      answer('resetPreferences', () => {
+        fake.data.settings.preferences = {
+          theme: 'hades',
+          language: 'es',
+          density: 'comfortable',
+          fontSize: 14,
+          fontUi: null,
+          fontMono: null,
+        };
+        return fake.data.settings;
+      }),
+    setAutostart: (enabled, hidden) =>
+      answer('setAutostart', () => {
+        const mode = hidden ? 'hidden' : 'window';
+        fake.data.settings.autostart = {
+          available: true,
+          mode: enabled ? mode : 'off',
+          otherExecutable: false,
+        };
+        return fake.data.settings;
+      }),
+    fonts: () => answer('fonts', () => fake.data.fonts),
     onDataChanged: (listener) => {
       listeners.add(listener);
       return () => {

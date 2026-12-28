@@ -16,6 +16,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "unwatch_run",
             "sync_now",
             "open_link",
+            "get_settings",
+            "set_preference",
+            "reset_preferences",
+            "set_autostart",
+            "list_fonts",
         ]),
     ))?;
     Ok(())

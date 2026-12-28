@@ -9,9 +9,9 @@ use clap::Parser;
 use clap::error::ErrorKind;
 use pluton_adapters::{
     CacheError, GitHubClient, LocalConfig, SecretServiceStore, SqliteRepository, SystemClock,
-    cache_path, labels_path,
+    cache_path, config_dir,
 };
-use pluton_cli::{App, Cli, StdinInput, Streams, exit, parse_error_message, run};
+use pluton_cli::{App, Cli, StdinInput, Streams, describe, exit, parse_error_message, run};
 use tokio::signal::unix::{SignalKind, signal};
 
 fn main() -> ExitCode {
@@ -80,10 +80,11 @@ fn start(cli: &Cli, err: &mut dyn Write) -> Result<u8, &'static str> {
     let github =
         GitHubClient::new().map_err(|_| "No se pudo preparar la conexión segura (TLS).")?;
     let secrets = SecretServiceStore::new();
-    let config = LocalConfig::new(labels_path(
+    let config = LocalConfig::new(config_dir(
         directory("XDG_CONFIG_HOME").as_deref(),
         home.as_deref(),
     ));
+    report_config(&config, err);
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_io()
         .enable_time()
@@ -111,6 +112,15 @@ fn start(cli: &Cli, err: &mut dyn Write) -> Result<u8, &'static str> {
     // No se espera a una llamada al llavero que se haya quedado colgada.
     runtime.shutdown_background();
     Ok(code)
+}
+
+/// Lo que está mal en los archivos, antes de nada. Con `labels.toml` roto, la orden falla después.
+fn report_config(config: &LocalConfig, err: &mut dyn Write) {
+    let mut problems = config.load_preferences().problems;
+    problems.extend(config.load_labels().err());
+    for problem in &problems {
+        writeln!(err, "{}", describe(problem)).ok();
+    }
 }
 
 /// Acaba con Ctrl-C o SIGTERM.

@@ -693,6 +693,162 @@
       "error": {
         "code": "notFound"
       }
+    },
+    {
+      "args": {},
+      "command": "get_settings",
+      "response": {
+        "autostart": {
+          "available": true,
+          "mode": "off",
+          "otherExecutable": false
+        },
+        "configDir": "~/.config/pluton-control",
+        "labelsProblem": null,
+        "preferences": {
+          "density": "comfortable",
+          "fontMono": null,
+          "fontSize": 14,
+          "fontUi": null,
+          "language": "es",
+          "theme": "hades"
+        },
+        "systemScheme": null,
+        "trayAvailable": false,
+        "warnings": []
+      }
+    },
+    {
+      "args": {
+        "change": {
+          "key": "theme",
+          "value": "system"
+        }
+      },
+      "command": "set_preference",
+      "response": {
+        "autostart": {
+          "available": true,
+          "mode": "off",
+          "otherExecutable": false
+        },
+        "configDir": "~/.config/pluton-control",
+        "labelsProblem": null,
+        "preferences": {
+          "density": "comfortable",
+          "fontMono": null,
+          "fontSize": 14,
+          "fontUi": null,
+          "language": "es",
+          "theme": "system"
+        },
+        "systemScheme": null,
+        "trayAvailable": false,
+        "warnings": []
+      }
+    },
+    {
+      "args": {},
+      "command": "reset_preferences",
+      "response": {
+        "autostart": {
+          "available": true,
+          "mode": "off",
+          "otherExecutable": false
+        },
+        "configDir": "~/.config/pluton-control",
+        "labelsProblem": null,
+        "preferences": {
+          "density": "comfortable",
+          "fontMono": null,
+          "fontSize": 14,
+          "fontUi": null,
+          "language": "es",
+          "theme": "hades"
+        },
+        "systemScheme": null,
+        "trayAvailable": false,
+        "warnings": []
+      }
+    },
+    {
+      "args": {
+        "enabled": true,
+        "hidden": true
+      },
+      "command": "set_autostart",
+      "response": {
+        "autostart": {
+          "available": true,
+          "mode": "hidden",
+          "otherExecutable": false
+        },
+        "configDir": "~/.config/pluton-control",
+        "labelsProblem": null,
+        "preferences": {
+          "density": "comfortable",
+          "fontMono": null,
+          "fontSize": 14,
+          "fontUi": null,
+          "language": "es",
+          "theme": "hades"
+        },
+        "systemScheme": null,
+        "trayAvailable": false,
+        "warnings": []
+      }
+    },
+    {
+      "args": {
+        "enabled": false,
+        "hidden": false
+      },
+      "command": "set_autostart",
+      "response": {
+        "autostart": {
+          "available": true,
+          "mode": "off",
+          "otherExecutable": false
+        },
+        "configDir": "~/.config/pluton-control",
+        "labelsProblem": null,
+        "preferences": {
+          "density": "comfortable",
+          "fontMono": null,
+          "fontSize": 14,
+          "fontUi": null,
+          "language": "es",
+          "theme": "hades"
+        },
+        "systemScheme": null,
+        "trayAvailable": false,
+        "warnings": []
+      }
+    },
+    {
+      "args": {},
+      "command": "list_fonts",
+      "response": {
+        "all": [
+          "Example Mono",
+          "Example Sans"
+        ],
+        "monospace": [
+          "Example Mono"
+        ]
+      }
+    },
+    {
+      "args": {
+        "change": {
+          "key": "fontSize",
+          "value": 40
+        }
+      },
+      "command": "set_preference",
+      "error": {
+        "code": "configNotSaved"
+      }
     }
   ],
   "runUpdates": [

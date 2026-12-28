@@ -48,3 +48,16 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
 }
+
+.controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--column-width), 1fr));
+  gap: var(--space-3) var(--space-4);
+  max-width: calc(var(--dialog-width) * 1.5);
+}
+
+.problems {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+  color: var(--color-warning);
+}
