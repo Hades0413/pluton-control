@@ -14,6 +14,7 @@ use pluton_domain::alert::{Alert, AlertKind, AlertState, Severity};
 use pluton_domain::ci::{Conclusion, Job, Run, RunStatus, RunnerOrigin, Step};
 use pluton_domain::deployment::{Deployment, DeploymentState};
 use pluton_domain::id::{AccountId, DeploymentId, JobId, PullRequestId, RepoId, RunId};
+use pluton_domain::labels::LabelRules;
 use pluton_domain::link::GitHubUrl;
 use pluton_domain::log::LogTail;
 use pluton_domain::pull_request::PullRequest;
@@ -503,11 +504,13 @@ impl IdentityProvider for GitHubClient {
     }
 
     /// Los repositorios siempre; el resto, si algún repositorio de muestra (privados primero) responde con datos. Una
-    /// función desactivada en todas las muestras no cuenta como legible. Como mucho 3 peticiones por dato.
+    /// función desactivada en todas las muestras no cuenta como legible. Como mucho 3 peticiones por dato. Lo excluido
+    /// no entra en la muestra.
     async fn readable(
         &self,
         identity: &Identity,
         token: &SecretString,
+        rules: &LabelRules,
     ) -> Result<Vec<Resource>, FetchError> {
         let session = self.transport.session(token)?;
         let pages = self
@@ -518,6 +521,8 @@ impl IdentityProvider for GitHubClient {
             .flat_map(|page| page.iter())
             .filter_map(|raw| repo(identity.id, raw))
             .filter(|repo| repo.owner.eq_ignore_ascii_case(&identity.owner))
+            // Antes de recortar: la muestra se completa con los que sí se pueden consultar.
+            .filter(|repo| !rules.is_excluded(&repo.owner, &repo.name))
             .collect();
         samples.sort_by_key(|repo| (repo.visibility == Visibility::Public, repo.archived));
         samples.truncate(PROBE_REPOS);

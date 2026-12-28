@@ -14,6 +14,7 @@ use pluton_domain::alert::{AlertKind, AlertState, Severity};
 use pluton_domain::ci::{Conclusion, RunStatus, RunnerOrigin};
 use pluton_domain::deployment::DeploymentState;
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
+use pluton_domain::labels::LabelRules;
 use pluton_domain::repo::{Repo, Visibility};
 use pluton_domain::sync::{Resource, SyncError};
 use pluton_domain::time::Timestamp;
@@ -1177,7 +1178,10 @@ async fn readable_data_is_what_a_sample_repository_answers() {
         access: AccessState::Granted,
     };
 
-    let readable = client.readable(&identity, &token()).await.unwrap();
+    let readable = client
+        .readable(&identity, &token(), &LabelRules::default())
+        .await
+        .unwrap();
 
     assert_eq!(
         readable,
@@ -1218,7 +1222,11 @@ async fn readable_data_is_what_a_sample_repository_answers() {
     )
     .await;
     let failed = client
-        .readable(&identity, &SecretString::from("other"))
+        .readable(
+            &identity,
+            &SecretString::from("other"),
+            &LabelRules::default(),
+        )
         .await;
     assert_eq!(failed.unwrap_err(), SERVER);
 }

@@ -117,7 +117,7 @@ fn create_window(app: &AppHandle, settings: &Desktop, hidden: bool) -> anyhow::R
 }
 
 async fn follow_theme(session: Arc<Session>, settings: Arc<Desktop>) {
-    let Some(bus) = desktop_bus::session_bus().await else {
+    let Some(bus) = desktop_bus::session_bus_eventually().await else {
         return;
     };
     desktop_bus::follow_color_scheme(&bus, |scheme| {

@@ -50,7 +50,7 @@ where
         if rules.is_owner_excluded(&identity.owner) {
             return Err(AppError::OwnerExcluded);
         }
-        let readable = self.identity.readable(&identity, &token).await?;
+        let readable = self.identity.readable(&identity, &token, &rules).await?;
         let account = Account {
             id: identity.id,
             owner: identity.owner,

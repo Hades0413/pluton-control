@@ -252,16 +252,17 @@ pub(super) fn replace_repos(
     owner: &Owner,
     account: AccountId,
     repos: &[Repo],
-) -> rusqlite::Result<()> {
+) -> rusqlite::Result<bool> {
     if !exists(db, ACCOUNT_EXISTS, owner, account.0)? {
-        return Ok(());
+        return Ok(false);
     }
     let kept = json(repos.iter().map(|repo| repo.id.0));
-    execute(
-        db,
-        DROP_GONE_REPOS,
-        params![owner.user, owner.profile, id(account.0), kept],
-    )?;
+    let dropped = db.prepare_cached(DROP_GONE_REPOS)?.execute(params![
+        owner.user,
+        owner.profile,
+        id(account.0),
+        kept
+    ])?;
     for repo in repos {
         execute(
             db,
@@ -280,7 +281,7 @@ pub(super) fn replace_repos(
             ],
         )?;
     }
-    Ok(())
+    Ok(dropped > 0)
 }
 
 fn save_alerts(

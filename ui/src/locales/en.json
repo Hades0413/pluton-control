@@ -248,7 +248,7 @@
     "submit": "Connect",
     "connecting": "Connecting…",
     "connected": "Account {{owner}} connected.",
-    "missing": "Could not check read access to: {{list}}. The repositories checked may not use that feature. If you later see “no permission”, add the (read-only) permission to the token.",
+    "missing": "Could not check read access to: {{list}}. There may be no repository to check, or those checked may not use that feature. If you later see “no permission”, add the (read-only) permission to the token.",
     "owner": "Owner",
     "ownerHint": "GitHub user or organization.",
     "token": "Token",

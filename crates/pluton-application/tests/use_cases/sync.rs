@@ -571,3 +571,78 @@ fn the_failure_of_an_excluded_repository_does_not_count() {
 
     assert_eq!(world.failing(1), []);
 }
+
+/// Excluye el primer repositorio de `World::synced`, con datos y fallos suyos en la caché.
+fn excluded_later() -> World {
+    let world = World::synced();
+    world.remote().alerts = vec![critical(10, 1)];
+    world
+        .remote()
+        .errors
+        .insert((RepoId(10), RepoResource::Runs), FetchError::NoPermission);
+    assert!(world.sync().is_ok());
+    assert_ne!(world.db().failures.len(), 0);
+    world.rules().excluded.push(Scope::Repo {
+        owner: "Example-User".to_owned(),
+        name: "ALPHA".to_owned(),
+    });
+    world.remote().calls.clear();
+    world.advance(100_000);
+    world
+}
+
+/// Ni el repositorio ni nada suyo; la otra cuenta y la propia, intactas.
+fn assert_forgotten(world: &World) {
+    let db = world.db();
+    assert_eq!(
+        db.repos.iter().map(|r| r.id).collect::<Vec<_>>(),
+        [RepoId(20)]
+    );
+    assert_eq!(db.alerts.len(), 0);
+    assert!(db.states.keys().all(|&(repo, _)| repo == RepoId(20)));
+    assert!(db.failures.keys().all(|&(repo, _)| repo == RepoId(20)));
+    assert_eq!(db.accounts.len(), 2);
+}
+
+#[test]
+fn an_excluded_repo_leaves_the_cache_even_if_discovery_fails() {
+    for error in [SyncError::Unauthorized, SyncError::Network] {
+        let world = excluded_later();
+        world.remote().identity_error = Some(FetchError::Failed(error));
+
+        assert!(world.sync().is_ok());
+
+        assert_forgotten(&world);
+    }
+}
+
+#[test]
+fn an_excluded_repo_leaves_the_cache_even_with_the_keyring_locked() {
+    let world = excluded_later();
+    world.keyring().failure = Some(SecretError::Locked);
+
+    assert!(world.sync().is_ok());
+
+    assert_forgotten(&world);
+}
+
+#[test]
+fn a_partial_pass_also_forgets_what_is_excluded() {
+    let world = excluded_later();
+
+    // La pasada ni siquiera toca esa cuenta.
+    world.sync_only(&[], &[(20, RepoResource::Runs)]);
+
+    assert_forgotten(&world);
+}
+
+#[test]
+fn unreadable_rules_delete_nothing() {
+    let world = excluded_later();
+    *world.config.broken.lock().unwrap() = true;
+
+    assert!(world.sync().is_err());
+
+    assert_eq!(world.db().repos.len(), 2);
+    assert_ne!(world.db().alerts.len(), 0);
+}
