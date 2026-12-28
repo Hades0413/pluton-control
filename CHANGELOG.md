@@ -3,7 +3,7 @@
 Lo que cambia en cada versión para quien usa Plutón Control. Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/);
 versiones según [SemVer](https://semver.org/lang/es/).
 
-## [0.1.0] - sin publicar
+## [0.1.0] - 2026-12-28
 
 Primera versión, para Ubuntu 24.04 (x86-64).
 
