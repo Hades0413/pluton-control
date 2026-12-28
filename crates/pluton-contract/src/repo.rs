@@ -1,5 +1,6 @@
 use pluton_domain::access::Availability;
 use pluton_domain::labels::{Label, LabelPolicy, LabelRules};
+use pluton_domain::link::GitHubUrl;
 use pluton_domain::repo::{AlertCounts, CiStatus, Repo, RepoFreshness, RepoHealth, Visibility};
 use pluton_domain::time::Timestamp;
 use serde::Serialize;
@@ -65,6 +66,8 @@ pub struct RepoDto {
     pub last_activity: Option<i64>,
     pub labels: Vec<LabelDto>,
     pub policy: LabelPolicyDto,
+    /// Portada en GitHub.
+    pub url: Option<String>,
 }
 
 impl RepoDto {
@@ -72,7 +75,9 @@ impl RepoDto {
     #[must_use]
     pub fn new(repo: Repo, rules: &LabelRules) -> Self {
         let labels = rules.labels_for(&repo.owner, &repo.name);
+        let url = GitHubUrl::repository(&repo.owner, &repo.name).map(GitHubUrl::into_string);
         Self {
+            url,
             id: repo.id.0.to_string(),
             account_id: repo.account_id.0.to_string(),
             owner: repo.owner,

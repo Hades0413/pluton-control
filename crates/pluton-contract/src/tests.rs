@@ -132,6 +132,15 @@ fn converts_every_kind_of_inbox_item() {
 
     assert_eq!(json["allGood"], false);
     assert_eq!(json["icon"], "red");
+    assert_eq!(
+        json["priorities"],
+        json!([
+            {"priority": "leakedSecret", "count": 0}, {"priority": "criticalAlert", "count": 1},
+            {"priority": "brokenDefaultBranch", "count": 1}, {"priority": "failedDeployment", "count": 1},
+            {"priority": "highAlert", "count": 0}, {"priority": "greenPullRequest", "count": 1},
+            {"priority": "token", "count": 1}
+        ])
+    );
     assert_eq!(json["items"][0]["severity"], "critical");
     assert_eq!(json["items"][1]["runId"], BIG_TEXT);
     assert_eq!(json["items"][2]["deploymentId"], BIG_TEXT);
@@ -200,6 +209,7 @@ fn a_repo_shows_its_labels_and_what_they_imply() {
         json!({"readOnly": true, "aiExcluded": true, "writesNeedOptIn": true})
     );
     assert_eq!(json["lastActivity"], 3);
+    assert_eq!(json["url"], "https://github.com/example-org/sample");
 }
 
 #[test]
@@ -229,6 +239,8 @@ fn converts_runs_jobs_and_steps() {
     assert_eq!(json["elapsedSecs"], 2000);
     assert_eq!(json["estimatedSecs"], 30);
     assert_eq!(json["longRunning"], true);
+    // El primer segundo en que ya pasa de 20 minutos.
+    assert_eq!(json["longRunningAfter"], 1201);
 
     let job = Job {
         id: JobId(BIG),

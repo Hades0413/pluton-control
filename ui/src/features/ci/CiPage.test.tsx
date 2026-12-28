@@ -1,0 +1,179 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
+import axe from 'axe-core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderApp } from '../../test/render';
+import { REAL_SIZE, synthetic } from '../../test/synthetic';
+import { createFakeTransport } from '../../transport/fake';
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  window.location.hash = '';
+});
+
+const open = () =>
+  renderApp(
+    createFakeTransport(synthetic({ ...REAL_SIZE, now: Math.floor(Date.now() / 1000) })),
+    '#/ci',
+  );
+
+const running = () => screen.findByRole('list', { name: 'En marcha y en cola' });
+const rows = async () => within(await running()).getAllByRole('button', { name: /^Detalle:/ });
+
+describe('runs', () => {
+  it('shows running ones first with all the specification asks for', async () => {
+    open();
+
+    const list = await running();
+
+    const items = [...list.children].map((each) => each.textContent ?? '');
+    expect(items).toHaveLength(3);
+    expect(items[2]).toContain('En cola');
+    const text = items.join('\n');
+    for (const part of [
+      'example-user/',
+      'main',
+      'a1b2c3d',
+      'lanzada por example-dev',
+      'Runner propio: example-runner',
+      'Runner de GitHub: GitHub Actions 7',
+      'paso 3 de 4: Run tests',
+      'lleva ',
+      'estimado 5 min',
+      'más que lo estimado',
+      'sin historial para estimar',
+      'Más de 20 min',
+    ]) {
+      expect(text).toContain(part);
+    }
+  });
+
+  it('advances the elapsed time alone, touching nothing else, and warns at 20 minutes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const view = open();
+    const { data } = view.transport;
+    const [first] = data.ci.runs;
+    first!.run.elapsedSecs = 1199;
+    first!.run.longRunning = false;
+    first!.run.longRunningAfter = data.ci.data.generatedAt + 2;
+    const [row] = [...(await running()).children];
+    expect(row!.textContent).toContain('lleva 19 min');
+    expect(row!.textContent).not.toContain('Más de 20 min');
+    const touched: Node[] = [];
+    const observer = new MutationObserver((records) =>
+      touched.push(...records.map((record) => record.target)),
+    );
+    observer.observe(screen.getByRole('main'), {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+    });
+
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+
+    expect(row!.textContent).toContain('lleva 20 min');
+    expect(row!.textContent).toContain('Más de 20 min');
+    const timings = [...document.querySelectorAll('progress')].map((each) => each.parentElement!);
+    expect(touched.length).toBeGreaterThan(0);
+    const outside = touched.filter((node) => {
+      const element = node instanceof Element ? node : node.parentElement;
+      // La cola no tiene barra: su párrafo es el de «lleva».
+      return !element?.closest('p')?.textContent?.startsWith('lleva ');
+    });
+    expect(timings.length).toBeGreaterThan(0);
+    expect(outside).toEqual([]);
+    observer.disconnect();
+  });
+
+  it('opens the detail taking the focus, and gives it back on Escape', async () => {
+    const view = open();
+    const [toggle] = await rows();
+
+    fireEvent.click(toggle!);
+
+    const panel = screen.getByRole('group', { name: /^Detalle:/ });
+    expect(document.activeElement).toBe(panel);
+    expect(await within(panel).findByRole('region', { name: 'build and test' })).toBeDefined();
+    expect(view.transport.watching).toBe(1);
+    const { violations } = await axe.run(document.body, {
+      rules: { 'color-contrast': { enabled: false } },
+    });
+    expect(violations.map(({ id }) => id)).toEqual([]);
+
+    fireEvent.keyDown(panel, { key: 'Escape' });
+
+    expect(screen.queryByRole('group', { name: /^Detalle:/ })).toBeNull();
+    expect(document.activeElement).toBe(toggle);
+    expect(view.transport.watching).toBe(0);
+  }, 30_000);
+
+  it('watches one run at a time', async () => {
+    const view = open();
+    const [first, second] = await rows();
+
+    fireEvent.click(first!);
+    fireEvent.click(second!);
+
+    expect(screen.getAllByRole('group', { name: /^Detalle:/ })).toHaveLength(1);
+    expect(view.transport.watching).toBe(1);
+  });
+
+  it.each([
+    ['notYet', 'Todavía en marcha'],
+    ['noPermission', 'Sin permiso para leer el registro'],
+    ['unavailable', 'El registro no está disponible'],
+  ] as const)('says why there is no log: %s', async (state, message) => {
+    const view = open();
+    view.transport.data.stepLog = { state };
+    const id = view.transport.data.ci.runs[0]!.repo.id;
+    view.transport.data.repos.repos[0]!.repo.id = id;
+    fireEvent.click((await rows())[0]!);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Registro: Run tests' }));
+
+    expect(await screen.findByText(new RegExp(message))).toBeDefined();
+  });
+
+  it('says when the log is the whole job or only its end', async () => {
+    const view = open();
+    view.transport.data.stepLog = {
+      state: 'available',
+      text: 'LOG-MARK',
+      truncated: true,
+      wholeJob: true,
+    };
+    view.transport.data.repos.repos[0]!.repo.id = view.transport.data.ci.runs[0]!.repo.id;
+    fireEvent.click((await rows())[0]!);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Registro: Set up job' }));
+
+    expect(await screen.findByText('Registro del trabajo entero.')).toBeDefined();
+    expect(screen.getByText('Solo se muestra el final.')).toBeDefined();
+  });
+
+  it('lists failed workflows first and can show only those', async () => {
+    open();
+    const latest = () => screen.getByRole('list', { name: 'Última de cada flujo' });
+    await running();
+    expect(latest().children[0]!.textContent).toContain('Fallida');
+
+    fireEvent.click(screen.getByLabelText('Solo las fallidas'));
+
+    expect(latest().children).toHaveLength(5);
+  });
+
+  it('lists only the deployments there are, and counts the rest by reason', async () => {
+    open();
+
+    const list = await screen.findByRole('list', { name: 'Despliegues' });
+
+    expect(list.children).toHaveLength(9);
+    expect(list.children[0]!.textContent).toContain('production: fallido');
+    const rest = screen.getByRole('button', { name: /sin despliegues/ });
+    expect(rest.textContent).toContain('sin permiso');
+    fireEvent.click(rest);
+    expect(screen.getByText('Sin permiso', { selector: 'dt' })).toBeDefined();
+  });
+});

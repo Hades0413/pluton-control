@@ -1,0 +1,76 @@
+/**
+ * La bandeja partida para verla: el núcleo da la lista ya ordenada y cuántos hay de cada prioridad, así que aquí solo
+ * se corta y se junta lo del mismo repositorio. Ninguna regla de prioridad se decide en la interfaz.
+ */
+import type { InboxItem } from '../../bindings/InboxItem';
+import type { Priority } from '../../bindings/Priority';
+import type { PriorityCount } from '../../bindings/PriorityCount';
+import type { Tone } from '../../components/Icon';
+
+export const PRIORITY_TONES: Record<Priority, Tone> = {
+  leakedSecret: 'danger',
+  criticalAlert: 'danger',
+  brokenDefaultBranch: 'danger',
+  failedDeployment: 'danger',
+  highAlert: 'warning',
+  greenPullRequest: 'ok',
+  token: 'warning',
+};
+
+export interface Group {
+  key: string;
+  name: string;
+  items: InboxItem[];
+  /** Desde cuándo espera lo más viejo, si se sabe. */
+  oldest: number | null;
+}
+
+export interface Section {
+  priority: Priority;
+  count: number;
+  groups: Group[];
+}
+
+export function itemKey(item: InboxItem): string {
+  switch (item.kind) {
+    case 'leakedSecret':
+    case 'dependencyAlert':
+    case 'greenPullRequest':
+      return `${item.kind} ${item.repo.id} ${item.number}`;
+    case 'brokenDefaultBranch':
+      return `${item.kind} ${item.runId}`;
+    case 'failedDeployment':
+      return `${item.kind} ${item.deploymentId}`;
+    case 'token':
+      return `${item.kind} ${item.accountId}`;
+  }
+}
+
+function group(items: readonly InboxItem[]): Group[] {
+  const groups = new Map<string, Group>();
+  for (const item of items) {
+    const key = item.kind === 'token' ? `account ${item.accountId}` : item.repo.id;
+    const name = item.kind === 'token' ? item.owner : `${item.repo.owner}/${item.repo.name}`;
+    const found = groups.get(key) ?? { key, name, items: [], oldest: null };
+    found.items.push(item);
+    if ('createdAt' in item) {
+      found.oldest = Math.min(found.oldest ?? item.createdAt, item.createdAt);
+    }
+    groups.set(key, found);
+  }
+  return [...groups.values()];
+}
+
+export function sections(
+  items: readonly InboxItem[],
+  priorities: readonly PriorityCount[],
+): Section[] {
+  let start = 0;
+  return priorities.flatMap(({ priority, count }) => {
+    const slice = items.slice(start, start + count);
+    start += count;
+    return count > 0 ? [{ priority, count, groups: group(slice) }] : [];
+  });
+}
+
+export const sectionId = (priority: Priority) => `priority-${priority}`;

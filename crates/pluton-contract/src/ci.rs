@@ -60,6 +60,9 @@ pub struct RunDto {
     #[ts(type = "number | null")]
     pub estimated_secs: Option<u64>,
     pub long_running: bool,
+    /// Instante a partir del cual cuenta como larga; `null` si no está en marcha.
+    #[ts(type = "number | null")]
+    pub long_running_after: Option<i64>,
     /// Cuándo se confirmó por última vez.
     #[ts(type = "number | null")]
     pub updated_at: Option<i64>,
@@ -76,6 +79,7 @@ impl RunDto {
     ) -> Self {
         let elapsed_secs = run.elapsed(now).map(|elapsed| elapsed.as_secs());
         let long_running = run.is_running_long(now);
+        let long_running_after = run.long_running_after().map(|at| at.0);
         Self {
             id: run.id.0.to_string(),
             repo_id: run.repo_id.0.to_string(),
@@ -91,6 +95,7 @@ impl RunDto {
             elapsed_secs,
             estimated_secs: estimate.map(|duration| duration.as_secs()),
             long_running,
+            long_running_after,
             updated_at: updated_at.map(|at| at.0),
         }
     }

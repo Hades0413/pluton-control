@@ -2,8 +2,13 @@
 import type { DataStatus } from "./DataStatus";
 import type { IconColor } from "./IconColor";
 import type { InboxItem } from "./InboxItem";
+import type { PriorityCount } from "./PriorityCount";
 
 export type TodayReport = { items: Array<InboxItem>, 
+/**
+ * Recuento de `items` por prioridad, en el orden fijo de la bandeja.
+ */
+priorities: Array<PriorityCount>, 
 /**
  * Solo con la bandeja vacía y los datos completos.
  */

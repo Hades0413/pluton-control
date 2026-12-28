@@ -46,7 +46,9 @@ pub use ci::{
     ConclusionDto, JobDto, RunDetailDto, RunDto, RunStatusDto, RunnerOriginDto, StepDto, StepLogDto,
 };
 pub use deployment::{DeploymentDto, DeploymentStateDto, RepoDeploymentsDto};
-pub use inbox::{IconColorDto, InboxItemDto, RepoRefDto, SeverityDto, TodayDto};
+pub use inbox::{
+    IconColorDto, InboxItemDto, PriorityCountDto, PriorityDto, RepoRefDto, SeverityDto, TodayDto,
+};
 pub use pull_request::PullRequestDto;
 pub use repo::{
     AlertCountsDto, AvailabilityDto, CiStatusDto, LabelDto, LabelPolicyDto, RepoDto,

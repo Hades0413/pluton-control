@@ -57,10 +57,14 @@ export function duration(seconds: number, locale: string): string {
   const hours = Math.floor(total / HOUR);
   const minutes = Math.floor((total % HOUR) / MINUTE);
   const rest = total % MINUTE;
+  // Un «0» detrás no dice nada: «5 min», no «5 min 0 s».
   if (hours > 0) {
-    return `${amount(hours, 'hour', locale)} ${amount(minutes, 'minute', locale)}`;
+    const tail = minutes > 0 ? ` ${amount(minutes, 'minute', locale)}` : '';
+    return `${amount(hours, 'hour', locale)}${tail}`;
   }
-  return minutes > 0
-    ? `${amount(minutes, 'minute', locale)} ${amount(rest, 'second', locale)}`
-    : amount(rest, 'second', locale);
+  if (minutes === 0) {
+    return amount(rest, 'second', locale);
+  }
+  const tail = rest > 0 ? ` ${amount(rest, 'second', locale)}` : '';
+  return `${amount(minutes, 'minute', locale)}${tail}`;
 }

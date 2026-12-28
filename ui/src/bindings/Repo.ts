@@ -3,4 +3,8 @@ import type { Label } from "./Label";
 import type { LabelPolicy } from "./LabelPolicy";
 import type { Visibility } from "./Visibility";
 
-export type Repo = { id: string, accountId: string, owner: string, name: string, visibility: Visibility, defaultBranch: string, archived: boolean, lastActivity: number | null, labels: Array<Label>, policy: LabelPolicy, };
+export type Repo = { id: string, accountId: string, owner: string, name: string, visibility: Visibility, defaultBranch: string, archived: boolean, lastActivity: number | null, labels: Array<Label>, policy: LabelPolicy, 
+/**
+ * Portada en GitHub.
+ */
+url: string | null, };

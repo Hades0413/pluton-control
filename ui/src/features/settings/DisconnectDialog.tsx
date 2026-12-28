@@ -6,7 +6,13 @@ import { Dialog, DialogActions } from '../../components/Dialog';
 import { ErrorState } from '../../components/States';
 import { errorCode, useTransport, type TransportErrorCode } from '../../transport/transport';
 
-export function DisconnectDialog({ account, onClose }: { account: Account; onClose: () => void }) {
+export function DisconnectDialog({
+  account,
+  onClose,
+}: {
+  account: Account;
+  onClose: (removed: boolean) => void;
+}) {
   const { t } = useTranslation();
   const transport = useTransport();
   const [sending, setSending] = useState(false);
@@ -15,18 +21,24 @@ export function DisconnectDialog({ account, onClose }: { account: Account; onClo
   const confirm = () => {
     setSending(true);
     setFailure(null);
-    transport.disconnectAccount(account.id).then(onClose, (error: unknown) => {
-      setSending(false);
-      setFailure(errorCode(error));
-    });
+    transport.disconnectAccount(account.id).then(
+      () => onClose(true),
+      (error: unknown) => {
+        setSending(false);
+        setFailure(errorCode(error));
+      },
+    );
   };
 
   return (
-    <Dialog title={t('accounts.disconnectTitle', { owner: account.owner })} onClose={onClose}>
+    <Dialog
+      title={t('accounts.disconnectTitle', { owner: account.owner })}
+      onClose={() => onClose(false)}
+    >
       <p>{t('accounts.disconnectWarning')}</p>
       {failure && <ErrorState code={failure} />}
       <DialogActions>
-        <Button onClick={onClose}>{t('actions.cancel')}</Button>
+        <Button onClick={() => onClose(false)}>{t('actions.cancel')}</Button>
         <Button variant="danger" disabled={sending} onClick={confirm}>
           {t('accounts.disconnect')}
         </Button>

@@ -1,132 +1,101 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DataNotice } from '../../app/DataNotice';
 import { useCi } from '../../app/queries';
+import { useSessionState } from '../../app/session';
 import type { CiRun } from '../../bindings/CiRun';
-import type { RepoDeployments } from '../../bindings/RepoDeployments';
-import { Age } from '../../components/Age';
-import { Badge } from '../../components/Badge';
-import { Button } from '../../components/Button';
+import type { RunStatus } from '../../bindings/RunStatus';
 import { List } from '../../components/List';
-import { OpenLink } from '../../components/OpenLink';
 import { QueryView } from '../../components/QueryView';
-import { Row } from '../../components/Row';
-import styles from '../../components/Row.module.css';
-import { Available, DataNotice, Empty } from '../../components/States';
-import { duration } from '../../format/format';
-import { RunPanel } from './RunPanel';
-import { DEPLOYMENT_TONES, runLabel, runTone } from './status';
+import { Empty } from '../../components/States';
+import { Deployments } from './Deployments';
+import styles from './Run.module.css';
+import { RunRow } from './RunRow';
+import { runTone } from './status';
 
-function RunRow({ item }: { item: CiRun }) {
-  const { t, i18n } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const { run, repo, jobs } = item;
-  const name = `${repo.owner}/${repo.name} ${run.workflow}`;
-  const step = jobs
-    .flatMap((job) => job.steps.filter((each) => each.number === job.currentStep))
-    .map((each) => each.name)
-    .join(', ');
-  const times = [
-    run.elapsedSecs === null
-      ? null
-      : t('ci.elapsed', { time: duration(run.elapsedSecs, i18n.language) }),
-    run.estimatedSecs === null
-      ? null
-      : t('ci.estimated', { time: duration(run.estimatedSecs, i18n.language) }),
-  ];
+const PENDING_ORDER: Record<RunStatus['state'], number> = {
+  inProgress: 0,
+  waiting: 1,
+  queued: 2,
+  completed: 3,
+};
+
+const newest = (a: CiRun, b: CiRun) => (b.run.startedAt ?? 0) - (a.run.startedAt ?? 0);
+const broken = ({ run }: CiRun) => runTone(run.status) === 'danger';
+
+function Runs({ runs, readAt }: { runs: readonly CiRun[]; readAt: number }) {
+  const { t } = useTranslation();
+  // Un detalle abierto cada vez: el núcleo mira pocas ejecuciones a la vez.
+  const [open, setOpen] = useSessionState<string | null>('ci.open', null);
+  const [onlyBroken, setOnlyBroken] = useSessionState('ci.onlyBroken', false);
+  const pending = runs
+    .filter(({ run }) => run.status.state !== 'completed')
+    .sort(
+      (a, b) =>
+        PENDING_ORDER[a.run.status.state] - PENDING_ORDER[b.run.status.state] || newest(a, b),
+    );
+  const finished = runs.filter(({ run }) => run.status.state === 'completed');
+  const failures = finished.filter(broken).length;
+  const latest = finished
+    .filter((item) => !onlyBroken || broken(item))
+    .sort((a, b) => Number(broken(b)) - Number(broken(a)) || newest(a, b));
+
+  const row = (item: CiRun) => (
+    <RunRow
+      item={item}
+      readAt={readAt}
+      open={open === item.run.id}
+      onToggle={(next) => setOpen(next ? item.run.id : null)}
+    />
+  );
+  const key = ({ run }: CiRun) => run.id;
+
   return (
     <>
-      <Row
-        aside={
-          <>
-            {run.longRunning && <Badge tone="warning">{t('ci.longRunning')}</Badge>}
-            <Badge tone={runTone(run.status)}>{t(runLabel(run.status))}</Badge>
-            <Age at={run.startedAt} />
-            <Button
-              aria-expanded={open}
-              aria-label={t('ci.detailOf', { name })}
-              onClick={() => setOpen(!open)}
-            >
-              {t('ci.detail')}
-            </Button>
-            <OpenLink url={run.url} subject={name} />
-          </>
-        }
-      >
-        <span>
-          {run.workflow} · {repo.owner}/{repo.name}
-        </span>
-        <span className={styles['mono']}>
-          {run.branch} · {run.sha.slice(0, 7)} · {run.actor}
-        </span>
-        <span className={styles['muted']}>
-          {[step && t('ci.step', { step }), ...times].filter(Boolean).join(' · ')}
-        </span>
-      </Row>
-      {open && <RunPanel key={run.id} repoId={repo.id} runId={run.id} />}
+      <section className={styles['section']} aria-labelledby="running">
+        <h2 id="running">
+          {t('ci.running')} <span className={styles['total']}>{pending.length}</span>
+        </h2>
+        {pending.length === 0 ? (
+          <Empty>{t('ci.nothingRunning')}</Empty>
+        ) : (
+          <List id="ci.running" label={t('ci.running')} items={pending} itemKey={key}>
+            {row}
+          </List>
+        )}
+      </section>
+      <section className={styles['section']} aria-labelledby="latest">
+        <div className={styles['line']}>
+          <h2 id="latest">{t('ci.latest')}</h2>
+          <span className={styles['muted']}>{t('ci.failures', { count: failures })}</span>
+          <label className={styles['check']}>
+            <input
+              type="checkbox"
+              checked={onlyBroken}
+              onChange={(event) => setOnlyBroken(event.target.checked)}
+            />
+            {t('ci.onlyBroken')}
+          </label>
+        </div>
+        {latest.length === 0 ? (
+          <Empty>{onlyBroken ? t('ci.noFailures') : t('ci.empty')}</Empty>
+        ) : (
+          <List id="ci.latest" label={t('ci.latest')} items={latest} itemKey={key} pageSize={20}>
+            {row}
+          </List>
+        )}
+      </section>
     </>
   );
 }
 
-function DeploymentsRow({ item }: { item: RepoDeployments }) {
-  const { t } = useTranslation();
-  const name = `${item.repo.owner}/${item.repo.name}`;
-  return (
-    <Row
-      aside={
-        <>
-          <Available value={item.environments}>
-            {(environments) =>
-              environments.length === 0 ? (
-                <span className={styles['muted']}>{t('ci.noDeployments')}</span>
-              ) : (
-                environments.map((deployment) => (
-                  <span key={deployment.id} className={styles['aside']}>
-                    <Badge tone={DEPLOYMENT_TONES[deployment.state]}>
-                      {deployment.environment}: {t(`deployment.${deployment.state}`)}
-                    </Badge>
-                    <span className={styles['mono']}>{deployment.version}</span>
-                    <OpenLink url={deployment.url} subject={`${name} ${deployment.environment}`} />
-                  </span>
-                ))
-              )
-            }
-          </Available>
-          <Age at={item.updatedAt} />
-        </>
-      }
-    >
-      <span>{name}</span>
-    </Row>
-  );
-}
-
 export function CiPage() {
-  const { t } = useTranslation();
   return (
     <QueryView query={useCi()}>
       {({ runs, deployments, data }) => (
         <>
           <DataNotice data={data} />
-          <section className={styles['section']} aria-labelledby="runs">
-            <h2 id="runs">{t('ci.runs')}</h2>
-            {runs.length === 0 ? (
-              <Empty>{t('ci.empty')}</Empty>
-            ) : (
-              <List label={t('ci.runs')} items={runs} itemKey={({ run }) => run.id}>
-                {(item) => <RunRow item={item} />}
-              </List>
-            )}
-          </section>
-          <section className={styles['section']} aria-labelledby="deployments">
-            <h2 id="deployments">{t('ci.deployments')}</h2>
-            {deployments.length === 0 ? (
-              <Empty>{t('ci.noDeployments')}</Empty>
-            ) : (
-              <List label={t('ci.deployments')} items={deployments} itemKey={({ repo }) => repo.id}>
-                {(item) => <DeploymentsRow item={item} />}
-              </List>
-            )}
-          </section>
+          <Runs runs={runs} readAt={data.generatedAt} />
+          <Deployments deployments={deployments} />
         </>
       )}
     </QueryView>

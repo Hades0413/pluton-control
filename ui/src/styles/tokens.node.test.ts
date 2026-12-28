@@ -37,7 +37,16 @@ describe.each(['hades', 'light', 'dark'])('%s theme', (name) => {
   const surfaces = ['surface', 'surface-raised'];
 
   it('reaches 4.5:1 for text (WCAG AA)', () => {
-    for (const text of ['text', 'text-muted', 'accent', 'danger', 'warning', 'success', 'info']) {
+    for (const text of [
+      'text',
+      'text-strong',
+      'text-muted',
+      'accent',
+      'danger',
+      'warning',
+      'success',
+      'info',
+    ]) {
       for (const surface of surfaces) {
         expect(contrast(colour(text), colour(surface)), `${text} on ${surface}`).toBeGreaterThan(
           4.5,

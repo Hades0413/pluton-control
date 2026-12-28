@@ -39,6 +39,12 @@ impl GitHubUrl {
         Self(format!("{PREFIX}settings/personal-access-tokens"))
     }
 
+    /// Portada de un repositorio; `None` si el nombre no puede formar una dirección.
+    #[must_use]
+    pub fn repository(owner: &str, name: &str) -> Option<Self> {
+        Self::parse(&format!("{PREFIX}{owner}/{name}")).ok()
+    }
+
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
