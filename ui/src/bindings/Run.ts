@@ -7,6 +7,10 @@ export type Run = { id: string, repoId: string, workflow: string, branch: string
  */
 estimatedSecs: number | null, longRunning: boolean, 
 /**
+ * Instante a partir del cual cuenta como larga; `null` si no está en marcha.
+ */
+longRunningAfter: number | null, 
+/**
  * Cuándo se confirmó por última vez.
  */
 updatedAt: number | null, };

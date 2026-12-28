@@ -115,6 +115,15 @@ impl Run {
         Some(until.since(started_at))
     }
 
+    /// En marcha: desde cuándo cuenta como larga. Con esto quien la muestra puede avisar sin volver a preguntar.
+    #[must_use]
+    pub fn long_running_after(&self) -> Option<Timestamp> {
+        let limit = i64::try_from(LONG_RUN_WARNING.as_secs()).ok()?;
+        self.started_at
+            .filter(|_| self.status == RunStatus::InProgress)
+            .map(|at| Timestamp(at.0.saturating_add(limit + 1)))
+    }
+
     /// En marcha y por encima de 20 minutos.
     #[must_use]
     pub fn is_running_long(&self, now: Timestamp) -> bool {

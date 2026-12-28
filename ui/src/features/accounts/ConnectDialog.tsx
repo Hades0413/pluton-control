@@ -5,8 +5,12 @@ import type { Resource } from '../../bindings/Resource';
 import { Button } from '../../components/Button';
 import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field } from '../../components/Field';
+import { OpenLink } from '../../components/OpenLink';
 import { ErrorState } from '../../components/States';
 import { errorCode, useTransport, type TransportErrorCode } from '../../transport/transport';
+import styles from './Accounts.module.css';
+import { Permissions } from './Permissions';
+import { NEW_TOKEN_URL } from './permissions';
 
 const RESOURCES: Resource[] = [
   'repos',
@@ -26,6 +30,8 @@ type State =
  * El token no pasa por el estado de React, la caché de consultas ni el almacenamiento: el campo no está controlado, se
  * lee al enviar y se vacía en el mismo momento.
  */
+const focusOnMount = (button: HTMLButtonElement | null) => button?.focus();
+
 export function ConnectDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const transport = useTransport();
@@ -61,7 +67,7 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
           </p>
         )}
         <DialogActions>
-          <Button variant="primary" onClick={onClose}>
+          <Button variant="primary" ref={focusOnMount} onClick={onClose}>
             {t('actions.close')}
           </Button>
         </DialogActions>
@@ -71,11 +77,12 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog title={t('accounts.connect')} onClose={onClose}>
-      <form onSubmit={submit}>
+      <form className={styles['form']} onSubmit={submit}>
         <Field
           label={t('accounts.owner')}
           hint={t('accounts.ownerHint')}
           name="owner"
+          data-autofocus
           required
           maxLength={39}
           autoComplete="off"
@@ -90,6 +97,15 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
           autoComplete="off"
           spellCheck={false}
         />
+        <div className={styles['help']}>
+          <p>{t('accounts.permissions')}</p>
+          <Permissions />
+          <OpenLink
+            url={NEW_TOKEN_URL}
+            label={t('accounts.createToken')}
+            subject={t('accounts.token')}
+          />
+        </div>
         {state.status === 'failed' && <ErrorState code={state.code} />}
         <DialogActions>
           <Button onClick={onClose}>{t('actions.cancel')}</Button>

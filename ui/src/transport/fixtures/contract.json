@@ -128,6 +128,36 @@
             "summary": "example",
             "url": "https://github.com/settings/personal-access-tokens"
           }
+        ],
+        "priorities": [
+          {
+            "count": 1,
+            "priority": "leakedSecret"
+          },
+          {
+            "count": 1,
+            "priority": "criticalAlert"
+          },
+          {
+            "count": 0,
+            "priority": "brokenDefaultBranch"
+          },
+          {
+            "count": 0,
+            "priority": "failedDeployment"
+          },
+          {
+            "count": 0,
+            "priority": "highAlert"
+          },
+          {
+            "count": 0,
+            "priority": "greenPullRequest"
+          },
+          {
+            "count": 0,
+            "priority": "token"
+          }
         ]
       }
     },
@@ -251,6 +281,7 @@
                 "readOnly": false,
                 "writesNeedOptIn": false
               },
+              "url": "https://github.com/example-org/beta",
               "visibility": "private"
             }
           },
@@ -301,6 +332,7 @@
                 "readOnly": false,
                 "writesNeedOptIn": false
               },
+              "url": "https://github.com/example-user/alpha",
               "visibility": "private"
             }
           }
@@ -445,6 +477,7 @@
               "event": "push",
               "id": "2",
               "longRunning": false,
+              "longRunningAfter": 10001101,
               "repoId": "10",
               "sha": "abc",
               "startedAt": 9999900,
@@ -718,6 +751,7 @@
           "event": "push",
           "id": "2",
           "longRunning": false,
+          "longRunningAfter": 10001101,
           "repoId": "10",
           "sha": "abc",
           "startedAt": 9999900,

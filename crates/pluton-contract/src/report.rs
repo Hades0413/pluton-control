@@ -6,7 +6,7 @@ use ts_rs::TS;
 use crate::account::AccountDto;
 use crate::ci::{JobDto, RunDto};
 use crate::deployment::RepoDeploymentsDto;
-use crate::inbox::{InboxItemDto, RepoRefDto, TodayDto};
+use crate::inbox::{InboxItemDto, PriorityCountDto, RepoRefDto, TodayDto};
 use crate::repo::{RepoDto, RepoHealthDto};
 use crate::sync::{ResourceDto, SyncStateDto};
 
@@ -32,6 +32,8 @@ pub struct DataStatusDto {
 #[ts(export, rename = "TodayReport")]
 pub struct TodayReportDto {
     pub items: Vec<InboxItemDto>,
+    /// Recuento de `items` por prioridad, en el orden fijo de la bandeja.
+    pub priorities: Vec<PriorityCountDto>,
     /// Solo con la bandeja vacía y los datos completos.
     pub all_good: bool,
     pub icon: crate::inbox::IconColorDto,
@@ -44,6 +46,7 @@ impl TodayReportDto {
         Self {
             all_good: today.all_good && data.complete,
             items: today.items,
+            priorities: today.priorities,
             icon: today.icon,
             data,
         }

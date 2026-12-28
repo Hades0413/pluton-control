@@ -34,7 +34,7 @@ describe('pages', () => {
   it('lists what needs attention, with its link to GitHub', async () => {
     const { transport } = renderApp();
 
-    expect(await screen.findByText('Secreto filtrado')).toBeDefined();
+    expect(await screen.findByRole('heading', { name: /^Secreto filtrado/ })).toBeDefined();
     expect(screen.getByRole('heading', { level: 1, name: 'Hoy' })).toBeDefined();
     fireEvent.click(screen.getAllByRole('button', { name: /^Ver en GitHub:/ })[0]!);
 
@@ -57,7 +57,7 @@ describe('pages', () => {
   });
 
   it.each([
-    ['today', 'Secreto filtrado'],
+    ['today', 'Actualizado'],
     ['repos', 'example-org/beta'],
     ['ci', 'production: correcto'],
     ['settings', 'Con acceso'],
@@ -88,7 +88,7 @@ describe('pages', () => {
 
   it('asks again when the core says the data changed, without polling', async () => {
     const { transport } = renderApp();
-    await screen.findByText('Secreto filtrado');
+    await screen.findByRole('heading', { name: /^Secreto filtrado/ });
     const reads = () => transport.calls.filter((call) => call === 'today').length;
     const before = reads();
 
@@ -96,7 +96,7 @@ describe('pages', () => {
     transport.data.today.allGood = true;
     act(() => transport.emitDataChanged());
 
-    expect(await screen.findByText('Todo al día.')).toBeDefined();
+    expect(await screen.findByText('Todo bien.')).toBeDefined();
     expect(reads()).toBe(before + 1);
   });
 });
@@ -130,7 +130,7 @@ describe('states', () => {
 
     renderApp(transport);
 
-    await screen.findByText('Secreto filtrado');
+    await screen.findByRole('heading', { name: /^Secreto filtrado/ });
     expect(screen.queryByText('Datos antiguos')).toBeNull();
   });
 
@@ -140,7 +140,8 @@ describe('states', () => {
 
     renderApp(transport, '#/repos');
 
-    expect(await screen.findByText('Sin permiso')).toBeDefined();
+    const list = await screen.findByRole('list', { name: 'Repos' });
+    expect(within(list).getByText('Sin permiso')).toBeDefined();
   });
 
   it('shows the error of a failed query and retries', async () => {
@@ -180,9 +181,9 @@ describe('states', () => {
     renderApp(transport, '#/repos');
 
     const list = await screen.findByRole('list', { name: 'Repos' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(50);
+    fireEvent.click(screen.getByRole('button', { name: /^Mostrar 50 más/ }));
     expect(within(list).getAllByRole('listitem')).toHaveLength(100);
-    fireEvent.click(screen.getByRole('button', { name: 'Mostrar 50 más' }));
-    expect(within(list).getAllByRole('listitem')).toHaveLength(150);
   });
 });
 

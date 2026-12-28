@@ -123,6 +123,7 @@ const run = z.object({
   elapsedSecs: time,
   estimatedSecs: time,
   longRunning: z.boolean(),
+  longRunningAfter: time,
   updatedAt: time,
 });
 
@@ -213,6 +214,16 @@ const inboxItem = z.discriminatedUnion('kind', [
   }),
 ]);
 
+const priority = z.enum([
+  'leakedSecret',
+  'criticalAlert',
+  'brokenDefaultBranch',
+  'failedDeployment',
+  'highAlert',
+  'greenPullRequest',
+  'token',
+]);
+
 const account = z.object({
   id: z.string(),
   owner: z.string(),
@@ -236,6 +247,7 @@ export const dataStatusSchema = contract<DataStatus>()(dataStatus);
 export const todayReportSchema = contract<TodayReport>()(
   z.object({
     items: z.array(inboxItem),
+    priorities: z.array(z.object({ priority, count: z.number() })),
     allGood: z.boolean(),
     icon: z.enum(['red', 'yellow', 'green']),
     data: dataStatus,
@@ -261,6 +273,7 @@ export const reposReportSchema = contract<ReposReport>()(
             aiExcluded: z.boolean(),
             writesNeedOptIn: z.boolean(),
           }),
+          url: z.string().nullable(),
         }),
         health: z.object({
           repoId: z.string(),

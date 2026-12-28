@@ -18,10 +18,14 @@ export function Dialog({
     const dialog = ref.current;
     const opener = document.activeElement;
     dialog?.showModal();
+    dialog?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
     return () => {
       dialog?.close();
-      if (opener instanceof HTMLElement) {
+      // Si quien lo abrió ya no está (la guía de primer uso, una cuenta borrada), el foco no se pierde.
+      if (opener instanceof HTMLElement && opener.isConnected) {
         opener.focus();
+      } else {
+        document.querySelector('h1')?.focus();
       }
     };
   }, []);

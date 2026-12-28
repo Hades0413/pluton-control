@@ -1,0 +1,50 @@
+.section,
+.source {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.name {
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.table {
+  width: 100%;
+  max-width: calc(var(--dialog-width) * 1.5);
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.table caption {
+  padding-bottom: var(--space-1);
+  color: var(--color-text-strong);
+  font-weight: 600;
+  text-align: start;
+}
+
+.table th,
+.table td {
+  padding: var(--space-1) var(--space-2) var(--space-1) 0;
+  border-bottom: var(--border-width) solid var(--color-border);
+  font-weight: 400;
+  text-align: start;
+}
+
+.table thead th {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}

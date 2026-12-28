@@ -25,6 +25,19 @@ pub enum Priority {
     Token,
 }
 
+impl Priority {
+    /// Todas, en el orden fijo de la bandeja.
+    pub const ALL: [Self; 7] = [
+        Self::LeakedSecret,
+        Self::CriticalAlert,
+        Self::BrokenDefaultBranch,
+        Self::FailedDeployment,
+        Self::HighAlert,
+        Self::GreenPullRequest,
+        Self::Token,
+    ];
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoRef {
     pub id: RepoId,

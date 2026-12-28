@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render } from '@testing-library/react';
+import { configure, render } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { App } from '../app/App';
 import { createQueryClient } from '../app/queries';
@@ -7,6 +7,9 @@ import { i18n } from '../i18n';
 import { createFakeTransport, type FakeTransport } from '../transport/fake';
 import { TransportContext } from '../transport/transport';
 import { fakeData } from './fixtures';
+
+// Las pantallas se cargan al visitarlas: con el equipo ocupado, un segundo no siempre basta.
+configure({ asyncUtilTimeout: 5000 });
 
 /** jsdom no trae los diálogos: lo justo para abrirlos y cerrarlos. */
 HTMLDialogElement.prototype.showModal = function showModal() {

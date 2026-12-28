@@ -1,0 +1,134 @@
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--field-width), 100%), 1fr));
+  align-items: end;
+  gap: var(--space-2) var(--space-3);
+}
+
+.filters > * {
+  min-width: 0;
+}
+
+.search {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.input {
+  min-height: var(--target-size);
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+}
+
+.filters > .result {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.table {
+  container-type: inline-size;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.head {
+  display: none;
+}
+
+.repo {
+  display: grid;
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+
+.meta {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.cell {
+  font-variant-numeric: tabular-nums;
+}
+
+.cellName {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-weight: 400;
+}
+
+.none {
+  color: var(--color-text-muted);
+}
+
+.critical {
+  color: var(--color-danger);
+  font-weight: 700;
+}
+
+.high {
+  color: var(--color-warning);
+  font-weight: 700;
+}
+
+.medium,
+.low {
+  color: var(--color-text);
+}
+
+.end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* En ancho, columnas fijas; en estrecho cada dato lleva su nombre y se ajusta solo. */
+@container (min-width: 66rem) {
+  .row,
+  .head {
+    display: grid;
+    grid-template-columns:
+      minmax(0, 1fr) repeat(4, minmax(0, var(--col-count))) minmax(0, var(--col-secrets))
+      minmax(0, var(--col-secrets)) minmax(0, var(--col-state)) minmax(0, var(--col-end));
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .head {
+    padding: 0 var(--space-3) var(--space-1);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-small);
+  }
+
+  .alerts {
+    grid-column: span 4;
+  }
+
+  .cellName {
+    position: absolute;
+    width: var(--border-width);
+    height: var(--border-width);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

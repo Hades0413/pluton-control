@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ErrorState, Loading } from '../components/States';
 import { TodayPage } from '../features/today/TodayPage';
@@ -7,6 +7,7 @@ import styles from './App.module.css';
 import { ErrorBoundary } from './ErrorBoundary';
 import { useAppStatus, useDataSync } from './queries';
 import { href, ROUTES, useRoute, type Route } from './router';
+import { SessionContext, type SessionStore } from './session';
 
 // «Hoy» es la primera pantalla; las demás se cargan al visitarlas.
 const ReposPage = lazy(async () => ({
@@ -28,6 +29,8 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
   const { t } = useTranslation();
   const route = useRoute();
   const main = useRef<HTMLElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const [session] = useState<SessionStore>(() => new Map());
   const previous = useRef(route);
   const title = t(`nav.${route}`);
 
@@ -39,6 +42,7 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
   useEffect(() => {
     if (previous.current !== route) {
       previous.current = route;
+      scroll.current?.scrollTo?.(0, 0);
       main.current?.querySelector('h1')?.focus();
     }
   }, [route]);
@@ -66,13 +70,22 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
           </ul>
         </nav>
       </header>
-      <main ref={main} className={styles['main']} tabIndex={-1}>
-        {cacheRecreated && <p role="status">{t('app.cacheRecreated')}</p>}
-        <h1 tabIndex={-1}>{title}</h1>
-        <ErrorBoundary key={route}>
-          <Suspense fallback={<Loading />}>{PAGES[route]()}</Suspense>
-        </ErrorBoundary>
-      </main>
+      <div ref={scroll} className={styles['scroll']}>
+        <main ref={main} className={styles['main']} tabIndex={-1}>
+          {cacheRecreated && (
+            <div className={styles['notice']} role="status">
+              <p>{t('app.cacheRecreated')}</p>
+              <a href={href('settings')}>{t('accounts.goToSettings')}</a>
+            </div>
+          )}
+          <h1 tabIndex={-1}>{title}</h1>
+          <SessionContext value={session}>
+            <ErrorBoundary key={route}>
+              <Suspense fallback={<Loading />}>{PAGES[route]()}</Suspense>
+            </ErrorBoundary>
+          </SessionContext>
+        </main>
+      </div>
     </div>
   );
 }
@@ -88,6 +101,7 @@ export function App() {
       <main className={styles['main']}>
         <h1>{t('app.startup')}</h1>
         <ErrorState code={failure} />
+        <p>{t('app.startupHelp')}</p>
       </main>
     );
   }
