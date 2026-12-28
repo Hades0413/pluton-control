@@ -6,7 +6,7 @@ use ts_rs::TS;
 use crate::account::AccountDto;
 use crate::ci::{JobDto, RunDto};
 use crate::deployment::RepoDeploymentsDto;
-use crate::inbox::{InboxItemDto, PriorityCountDto, RepoRefDto, TodayDto};
+use crate::inbox::{IconColorDto, InboxItemDto, PriorityCountDto, RepoRefDto, TodayDto};
 use crate::repo::{RepoDto, RepoHealthDto};
 use crate::sync::{ResourceDto, SyncStateDto};
 
@@ -36,18 +36,23 @@ pub struct TodayReportDto {
     pub priorities: Vec<PriorityCountDto>,
     /// Solo con la bandeja vacía y los datos completos.
     pub all_good: bool,
-    pub icon: crate::inbox::IconColorDto,
+    pub icon: IconColorDto,
     pub data: DataStatusDto,
 }
 
 impl TodayReportDto {
     #[must_use]
     pub fn new(today: TodayDto, data: DataStatusDto) -> Self {
+        // Con datos incompletos no hay verde, ni en la interfaz ni en la bandeja.
+        let icon = match today.icon {
+            IconColorDto::Green if !data.complete => IconColorDto::Yellow,
+            icon => icon,
+        };
         Self {
             all_good: today.all_good && data.complete,
             items: today.items,
             priorities: today.priorities,
-            icon: today.icon,
+            icon,
             data,
         }
     }
@@ -105,4 +110,34 @@ pub struct ConnectedAccountDto {
 #[ts(export, rename = "RemovedAccount")]
 pub struct RemovedAccountDto {
     pub owner: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DataStatusDto, TodayReportDto};
+    use crate::inbox::{IconColorDto, TodayDto};
+
+    #[test]
+    fn incomplete_data_is_never_green() {
+        let report = |complete, icon| {
+            let today = TodayDto {
+                items: vec![],
+                priorities: vec![],
+                all_good: true,
+                icon,
+            };
+            let data = DataStatusDto {
+                generated_at: 0,
+                updated_at: Some(0),
+                complete,
+                pending_repos: u32::from(!complete),
+                sources: vec![],
+            };
+            TodayReportDto::new(today, data).icon
+        };
+
+        assert_eq!(report(true, IconColorDto::Green), IconColorDto::Green);
+        assert_eq!(report(false, IconColorDto::Green), IconColorDto::Yellow);
+        assert_eq!(report(false, IconColorDto::Red), IconColorDto::Red);
+    }
 }

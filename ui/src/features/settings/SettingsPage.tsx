@@ -15,6 +15,7 @@ import { errorCode, useTransport, type TransportErrorCode } from '../../transpor
 import { ConnectDialog } from '../accounts/ConnectDialog';
 import { NEW_TOKEN_URL } from '../accounts/permissions';
 import { DisconnectDialog } from './DisconnectDialog';
+import { Preferences } from './Preferences';
 import styles from './Settings.module.css';
 import { Sources } from './Sources';
 
@@ -126,7 +127,7 @@ export function SettingsPage() {
           </Button>
         </div>
       </section>
-      {/* Aquí entre cuentas y datos irán las preferencias de apariencia y arranque. */}
+      <Preferences />
       <section className={styles['section']} aria-labelledby="sync">
         <h2 id="sync">{t('sync.title')}</h2>
         <QueryView query={status}>

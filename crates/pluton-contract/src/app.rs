@@ -38,6 +38,9 @@ pub enum ErrorCodeDto {
     InvalidId,
     InvalidLink,
     OpenLinkFailed,
+    /// El cambio de una preferencia no se ha podido guardar.
+    ConfigNotSaved,
+    AutostartFailed,
     Internal,
 }
 

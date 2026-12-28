@@ -17,7 +17,10 @@ export function QueryView<T>({
         <ErrorState code={errorCode(query.error)} onRetry={() => void query.refetch()} />
       )}
       {query.isPending && <Loading />}
-      {query.data !== undefined && children(query.data)}
+      {/* Con la configuración rota no se enseña lo anterior: podría incluir lo que se acaba de excluir. */}
+      {query.data !== undefined &&
+        !(query.isError && errorCode(query.error) === 'config') &&
+        children(query.data)}
     </>
   );
 }

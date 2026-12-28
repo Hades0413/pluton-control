@@ -133,8 +133,7 @@ fn describe(error: AppError) -> (&'static str, u8) {
             exit::FAILURE,
         ),
         AppError::Config(_) => (
-            "No se puede usar la configuración: labels.toml todavía no está soportado y, para no consultar lo que \
-             excluye, no se sigue mientras exista. Muévelo a otro sitio.",
+            "No se puede usar labels.toml y, para no consultar ni mostrar lo que excluye, no se sigue hasta corregirlo.",
             exit::FAILURE,
         ),
         AppError::OwnerExcluded => (
@@ -638,8 +637,8 @@ where
         .collect();
     if !missing.is_empty() {
         streams.note(&format!(
-            "No se ha podido comprobar la lectura de: {}. Puede que los repositorios consultados no usen esa función. Si \
-             luego ves «sin permiso», añade el permiso (solo lectura) al token.",
+            "No se ha podido comprobar la lectura de: {}. Puede que no haya repositorios que consultar o que no usen \
+             esa función. Si luego ves «sin permiso», añade el permiso (solo lectura) al token.",
             missing.join(", ")
         ));
     }

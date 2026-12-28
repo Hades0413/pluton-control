@@ -10,9 +10,11 @@ import type { CiReport } from '../bindings/CiReport';
 import type { CommandError } from '../bindings/CommandError';
 import type { ConnectedAccount } from '../bindings/ConnectedAccount';
 import type { DataStatus } from '../bindings/DataStatus';
+import type { Fonts } from '../bindings/Fonts';
 import type { RemovedAccount } from '../bindings/RemovedAccount';
 import type { ReposReport } from '../bindings/ReposReport';
 import type { RunUpdate } from '../bindings/RunUpdate';
+import type { Settings } from '../bindings/Settings';
 import type { StepLog } from '../bindings/StepLog';
 import type { TodayReport } from '../bindings/TodayReport';
 
@@ -50,6 +52,8 @@ export const errorCodeSchema = z.enum([
   'invalidId',
   'invalidLink',
   'openLinkFailed',
+  'configNotSaved',
+  'autostartFailed',
   'internal',
 ]);
 
@@ -377,4 +381,38 @@ export const runUpdateSchema = contract<RunUpdate>()(
     }),
     z.object({ kind: z.literal('failed'), error: errorCodeSchema, finished: z.boolean() }),
   ]),
+);
+
+const configProblem = z.object({
+  file: z.enum(['preferences', 'labels']),
+  kind: z.enum(['unreadable', 'disappeared', 'syntax', 'unknownKey', 'invalidValue']),
+  line: z.number().nullable(),
+  key: z.string().nullable(),
+});
+
+export const settingsSchema = contract<Settings>()(
+  z.object({
+    preferences: z.object({
+      theme: z.enum(['hades', 'light', 'dark', 'system']),
+      language: z.enum(['es', 'en']),
+      density: z.enum(['comfortable', 'compact']),
+      fontSize: z.number(),
+      fontUi: z.string().nullable(),
+      fontMono: z.string().nullable(),
+    }),
+    systemScheme: z.enum(['light', 'dark']).nullable(),
+    warnings: z.array(configProblem),
+    labelsProblem: configProblem.nullable(),
+    autostart: z.object({
+      available: z.boolean(),
+      mode: z.enum(['off', 'window', 'hidden']),
+      otherExecutable: z.boolean(),
+    }),
+    trayAvailable: z.boolean(),
+    configDir: z.string().nullable(),
+  }),
+);
+
+export const fontsSchema = contract<Fonts>()(
+  z.object({ all: z.array(z.string()), monospace: z.array(z.string()) }),
 );

@@ -1,6 +1,7 @@
 /** Datos del núcleo en TanStack Query. No se sondea: el núcleo avisa y se vuelve a pedir lo que se muestre. */
 import { QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
+import type { Settings } from '../bindings/Settings';
 import { useTransport, type Transport } from '../transport/transport';
 
 const CORE = 'core';
@@ -44,3 +45,16 @@ export const useRepos = () => useCore('repos', (transport) => transport.repos())
 export const useCi = () => useCore('ci', (transport) => transport.ci());
 export const useAccounts = () => useCore('accounts', (transport) => transport.accounts());
 export const useDataStatus = () => useCore('dataStatus', (transport) => transport.dataStatus());
+export const useSettings = () => useCore('settings', (transport) => transport.settings());
+
+/** Aplica en el acto los ajustes que devuelve un cambio. */
+export function useStoreSettings(): (settings: Settings) => void {
+  const client = useQueryClient();
+  return (settings) => client.setQueryData([CORE, 'settings'], settings);
+}
+
+/** Las fuentes instaladas no cambian con los datos. */
+export function useFonts() {
+  const transport = useTransport();
+  return useQuery({ queryKey: ['fonts'], queryFn: () => transport.fonts() });
+}

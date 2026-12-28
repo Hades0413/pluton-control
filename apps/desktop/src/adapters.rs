@@ -4,12 +4,13 @@ use std::env;
 use std::path::PathBuf;
 
 use pluton_adapters::{
-    CacheError, GitHubClient, LocalConfig, SecretServiceStore, SqliteRepository, SystemClock,
-    cache_path, labels_path,
+    Autostart, CacheError, GitHubClient, LocalConfig, SecretServiceStore, SqliteRepository,
+    SystemClock, cache_path, config_dir, installed_fonts,
 };
 use pluton_contract::ErrorCodeDto;
 
 use crate::backend::{Core, Ports};
+use crate::settings::Desktop;
 
 pub struct System;
 
@@ -21,12 +22,12 @@ impl Ports for System {
     type Clock = SystemClock;
 }
 
-fn directory(variable: &str) -> Option<PathBuf> {
+pub fn directory(variable: &str) -> Option<PathBuf> {
     env::var_os(variable).map(PathBuf::from)
 }
 
 /// Bloquea (disco y certificados): se llama desde un hilo propio.
-pub fn open() -> Result<Core<System>, ErrorCodeDto> {
+pub fn open(config: LocalConfig) -> Result<Core<System>, ErrorCodeDto> {
     let home = directory("HOME");
     let path = cache_path(directory("XDG_DATA_HOME").as_deref(), home.as_deref())
         .ok_or(ErrorCodeDto::CacheUnavailable)?;
@@ -43,10 +44,21 @@ pub fn open() -> Result<Core<System>, ErrorCodeDto> {
         github,
         secrets: SecretServiceStore::new(),
         data,
-        config: LocalConfig::new(labels_path(
-            directory("XDG_CONFIG_HOME").as_deref(),
-            home.as_deref(),
-        )),
+        config,
         clock: SystemClock,
     })
+}
+
+/// Los ajustes, con las rutas reales del usuario.
+pub fn desktop() -> Desktop {
+    let home = directory("HOME");
+    let config_home = directory("XDG_CONFIG_HOME");
+    // En un AppImage lo que hay que abrir es el paquete, no el ejecutable desempaquetado.
+    let executable = directory("APPIMAGE").or_else(|| env::current_exe().ok());
+    Desktop::new(
+        LocalConfig::new(config_dir(config_home.as_deref(), home.as_deref())),
+        Autostart::new(config_home.as_deref(), home.as_deref(), executable),
+        home,
+        installed_fonts,
+    )
 }

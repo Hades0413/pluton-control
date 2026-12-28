@@ -1,0 +1,165 @@
+# Publicación: una etiqueta vX.Y.Z sobre un commit de main crea una release en BORRADOR con el .deb, su SHA-256 y una
+# atestación de procedencia. Publicarla es siempre un paso manual.
+# Sin cachés: nada que haya escrito otra ejecución entra en el paquete.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+# Cada trabajo pide solo lo suyo.
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  comprobar:
+    name: Etiqueta, main y CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # consultar el resultado de la CI de ese commit
+    steps:
+      - name: Obtener el código (historial completo)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: El commit etiquetado está en main
+        run: |
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" refs/remotes/origin/main; then
+            echo '::error::El commit de la etiqueta no está en main'
+            exit 1
+          fi
+
+      - name: Toolchain de rust-toolchain.toml
+        run: rustup toolchain install
+
+      - name: La etiqueta coincide con los manifiestos y el CHANGELOG
+        run: packaging/check-version.sh "${GITHUB_REF_NAME}"
+
+      - name: La CI de main pasó en ese commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&event=push&branch=main&status=success" --jq '.total_count')"
+          if [ "${passed}" -lt 1 ]; then
+            echo '::error::No hay una CI correcta de main para este commit: espera a que termine y relanza'
+            exit 1
+          fi
+
+  compilar:
+    name: Compilar el .deb
+    needs: comprobar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # Aquí se ejecuta código de las dependencias: solo lectura y sin identidad OIDC.
+    permissions:
+      contents: read
+    steps:
+      - name: Obtener el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Dependencias del sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev desktop-file-utils
+
+      - name: Instalar pnpm (versión de packageManager)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Instalar Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - name: Toolchain de rust-toolchain.toml
+        run: rustup toolchain install
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Compilar y empaquetar
+        run: packaging/build-deb.sh
+
+      - name: Comprobar el paquete
+        run: packaging/check-deb.sh target/deb/*.deb
+
+      - name: SHA-256 y notas
+        env:
+          VERSION_TAG: ${{ github.ref_name }}
+        run: |
+          mkdir dist
+          cp target/deb/*.deb dist/
+          (cd dist && sha256sum -- *.deb > SHA256SUMS)
+          # La sección de esta versión en el CHANGELOG.
+          awk -v version="${VERSION_TAG#v}" '
+            index($0, "## [") == 1 { found = index($0, "## [" version "]") == 1; next }
+            found' CHANGELOG.md > notes.md
+
+      - name: Guardar el paquete
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            dist/
+            notes.md
+          if-no-files-found: error
+          overwrite: true # al relanzar todos los trabajos
+          retention-days: 7
+
+  atestar:
+    name: Atestación de procedencia
+    needs: compilar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write # firma con la identidad de este flujo
+      attestations: write
+    steps:
+      - name: Recoger el paquete
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+
+      - name: Atestar
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*.deb
+
+  borrador:
+    name: Release en borrador
+    needs: atestar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # crear el borrador; no se obtiene el código ni se ejecuta nada de él
+    steps:
+      - name: Recoger el paquete
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+
+      - name: Crear el borrador
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION_TAG: ${{ github.ref_name }}
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS)
+          if gh release view "${VERSION_TAG}" >/dev/null 2>&1; then
+            echo '::error::Ya existe una release para esta etiqueta: revísala y bórrala antes de relanzar'
+            exit 1
+          fi
+          gh release create "${VERSION_TAG}" --draft --verify-tag --title "Plutón Control ${VERSION_TAG#v}" \
+            --notes-file notes.md dist/*.deb dist/SHA256SUMS
