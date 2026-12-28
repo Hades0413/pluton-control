@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use pluton_application::ports::{
-    DataRepository, RepoDataState, RepoFailure, RepoResource, RepoUpdate, RunActivity,
+    DataRepository, RepoDataState, RepoFailure, RepoResource, RepoUpdate, RunActivity, UpdateStore,
 };
 use pluton_application::{Context, ProfileId, UserId};
 use pluton_domain::access::AccessState;
@@ -17,6 +17,7 @@ use pluton_domain::deployment::{Deployment, DeploymentState};
 use pluton_domain::id::{AccountId, DeploymentId, JobId, PullRequestId, RepoId, RunId};
 use pluton_domain::link::GitHubUrl;
 use pluton_domain::pull_request::PullRequest;
+use pluton_domain::release::{Checked, Release, UpdateRecord};
 use pluton_domain::repo::{Repo, Visibility};
 use pluton_domain::sync::{Resource, SyncError, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
@@ -121,6 +122,7 @@ fn pull(repo: u64) -> PullRequest {
         branch: "feature/x".to_owned(),
         sha: "abc".to_owned(),
         url: link(),
+        created_at: Some(Timestamp(4)),
     }
 }
 
@@ -609,7 +611,38 @@ fn the_migrations_are_valid_and_upgrade_an_empty_database() {
     let version: i64 = db
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 2);
+    assert_eq!(version, 3);
+}
+
+#[tokio::test]
+async fn the_update_record_and_the_date_of_a_pull_request_survive_reopening() {
+    let folder = Folder::new();
+    let ctx = Context::local();
+    let asked = UpdateRecord {
+        attempted_at: Timestamp(5),
+        checked: None,
+    };
+    let answered = |latest| UpdateRecord {
+        attempted_at: Timestamp(9),
+        checked: Some(Checked {
+            at: Timestamp(8),
+            latest,
+        }),
+    };
+    let release = Release {
+        version: "1.2.3".to_owned(),
+        published_at: Some(Timestamp(7)),
+        notes: "Example notes".to_owned(),
+        notes_truncated: true,
+        url: link(),
+    };
+    let store = SqliteRepository::open(&folder.db()).unwrap();
+    assert_eq!(store.update_record(&ctx).await.unwrap(), None);
+    for record in [asked, answered(None), answered(Some(release))] {
+        store.save_update_record(&ctx, &record).await.unwrap();
+        let reopened = SqliteRepository::open(&folder.db()).unwrap();
+        assert_eq!(reopened.update_record(&ctx).await.unwrap(), Some(record));
+    }
 }
 
 #[test]

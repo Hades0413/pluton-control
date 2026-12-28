@@ -35,6 +35,9 @@ pub(crate) fn today(report: &TodayReportDto) -> String {
     }
     let stale = data.updated_at.is_some_and(|at| now - at > STALE_SECS);
     out.push_str(match (report.items.is_empty(), data.complete) {
+        (true, true) if report.all_good && !stale && data.hidden_owners > 0 => {
+            "Todo bien en los propietarios que ves (hay ocultos).\n"
+        }
         (true, true) if report.all_good && !stale => "Todo bien.\n",
         (true, true) => "Nada en la bandeja según datos antiguos.\n",
         (true, false) => "Nada en la bandeja, pero faltan datos: no se puede dar por bueno.\n",
@@ -42,6 +45,15 @@ pub(crate) fn today(report: &TodayReportDto) -> String {
         (false, true) => "",
     });
     out
+}
+
+/// Desde cuándo está rota; si no se sabe, al menos cuándo falló por última vez, dicho como tal.
+fn broken_for(since: Option<i64>, last: Option<i64>, now: i64) -> String {
+    match (since, last) {
+        (Some(at), _) => format!(" · rota desde {}", age(now, Some(at))),
+        (None, Some(at)) => format!(" · último fallo {}", age(now, Some(at))),
+        (None, None) => String::new(),
+    }
 }
 
 fn item_lines(out: &mut String, item: &InboxItemDto, now: i64) {
@@ -79,10 +91,18 @@ fn item_lines(out: &mut String, item: &InboxItemDto, now: i64) {
             workflow,
             branch,
             url,
+            broken_since,
+            last_failed_at,
             ..
         } => (
             "CI rota",
-            format!("{} {} ({})", name(repo), clean(workflow), clean(branch)),
+            format!(
+                "{} {} ({}){}",
+                name(repo),
+                clean(workflow),
+                clean(branch),
+                broken_for(*broken_since, *last_failed_at, now)
+            ),
             url,
         ),
         InboxItemDto::FailedDeployment {
@@ -106,9 +126,18 @@ fn item_lines(out: &mut String, item: &InboxItemDto, now: i64) {
             number,
             title,
             url,
+            created_at,
         } => (
             "PR en verde",
-            format!("{} #{number} {}", name(repo), clean(title)),
+            format!(
+                "{} #{number} {}{}",
+                name(repo),
+                clean(title),
+                created_at.map_or_else(String::new, |at| format!(
+                    " · abierto {}",
+                    age(now, Some(at))
+                ))
+            ),
             url,
         ),
         InboxItemDto::Token {
@@ -408,7 +437,11 @@ fn account_line(account: &AccountDto, now: i64) -> String {
     let expires = account
         .expires_at
         .map_or_else(String::new, |at| format!(" · {}", expiry(at, now)));
-    format!("{} · {kind} · {access}{expires}", clean(&account.owner))
+    let hidden = if account.hidden { " · oculto" } else { "" };
+    format!(
+        "{} · {kind} · {access}{expires}{hidden}",
+        clean(&account.owner)
+    )
 }
 
 pub(crate) fn accounts(accounts: &[AccountDto], now: i64) -> String {

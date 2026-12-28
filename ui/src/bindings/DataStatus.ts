@@ -16,4 +16,8 @@ complete: boolean,
 /**
  * Repositorios con datos que nunca se han consultado.
  */
-pendingRepos: number, sources: Array<SyncState>, };
+pendingRepos: number, 
+/**
+ * Propietarios conectados que están ocultos: lo que se ve y «todo bien» no los incluyen.
+ */
+hiddenOwners: number, sources: Array<SyncState>, };

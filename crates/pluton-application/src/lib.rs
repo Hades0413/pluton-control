@@ -5,6 +5,7 @@ mod accounts;
 mod ci;
 mod context;
 mod deployments;
+mod details;
 mod error;
 mod live;
 mod pause;
@@ -15,11 +16,13 @@ mod scope;
 mod status;
 mod sync;
 mod today;
+mod updates;
 
 pub use accounts::{ConnectAccount, ConnectedAccount, DisconnectAccount, ListAccounts};
 pub use ci::{CiSnapshot, GetRunDetail, ReadStepLog, RunDetail, StepRef, WatchCi, WatchedRun};
 pub use context::{Context, ProfileId, UserId};
 pub use deployments::{ListDeployments, RepoDeployments};
+pub use details::GetDetail;
 pub use error::AppError;
 pub use live::{LiveRun, LiveRuns};
 pub use pluton_domain::log::{LogTail, StepLog};
@@ -31,6 +34,7 @@ pub use secrecy::SecretString;
 pub use status::{DataStatus, GetDataStatus};
 pub use sync::{SourceFailure, SyncData, SyncReport, SyncScope};
 pub use today::{GetTodayInbox, TodayInbox};
+pub use updates::{CheckForUpdate, UpdateStatus};
 
 use pluton_domain::{AppInfo, AppInfoSource};
 

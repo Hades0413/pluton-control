@@ -34,7 +34,7 @@ function theme(name: string): (colour: string) => string {
 
 describe.each(['hades', 'light', 'dark'])('%s theme', (name) => {
   const colour = theme(name);
-  const surfaces = ['surface', 'surface-raised'];
+  const surfaces = ['surface', 'surface-raised', 'hover', 'selected'];
 
   it('reaches 4.5:1 for text (WCAG AA)', () => {
     for (const text of [

@@ -24,6 +24,8 @@ pub struct DataStatusDto {
     pub complete: bool,
     /// Repositorios con datos que nunca se han consultado.
     pub pending_repos: u32,
+    /// Propietarios conectados que están ocultos: lo que se ve y «todo bien» no los incluyen.
+    pub hidden_owners: u32,
     pub sources: Vec<SyncStateDto>,
 }
 
@@ -131,6 +133,7 @@ mod tests {
                 updated_at: Some(0),
                 complete,
                 pending_repos: u32::from(!complete),
+                hidden_owners: 0,
                 sources: vec![],
             };
             TodayReportDto::new(today, data).icon

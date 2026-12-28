@@ -280,6 +280,7 @@ fn failed_deployments_and_green_pull_requests_are_shown_in_order() {
             branch: "feature".to_owned(),
             sha: "abc".to_owned(),
             url: GitHubUrl::token_settings(),
+            created_at: None,
         }];
         remote.runs = vec![success(1, 20)];
     }

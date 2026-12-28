@@ -1,0 +1,42 @@
+import { lazy, Suspense, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { InboxItem } from '../../bindings/InboxItem';
+import type { Priority } from '../../bindings/Priority';
+import { Loading } from '../../components/States';
+import { itemOwner, useItemText } from '../today/sections';
+import type { ItemBody } from './ItemBody';
+
+// Va en su propio trozo, que se pide nada más cargar «Hoy»: así el primer detalle no espera. `lazy` por sí solo
+// enseñaría la espera al menos 300 ms aunque el trozo ya estuviera.
+let body: typeof ItemBody | null = null;
+const load = async () => (body ??= (await import('./ItemBody')).ItemBody);
+void load();
+const LazyBody = lazy(async () => ({ default: await load() }));
+
+/** Título y contexto de un elemento, para el marco del panel. */
+export function useItemHeading(item: InboxItem, priority: Priority | null) {
+  const { t } = useTranslation();
+  const text = useItemText(item);
+  const where = item.kind === 'token' ? item.owner : `${itemOwner(item)}/${item.repo.name}`;
+  return {
+    title: text,
+    context: [where, priority && t(`priority.${priority}`, { count: 1 })]
+      .filter(Boolean)
+      .join(', '),
+    link: { url: item.url, subject: `${where} ${text}` },
+  };
+}
+
+export function ItemDetail({ item }: { item: InboxItem }) {
+  // Fijo mientras el panel esté montado: cambiar de uno a otro volvería a montar el contenido.
+  const [Ready] = useState(() => body);
+  // La clave evita que un elemento herede el estado del anterior (registros abiertos, fallos).
+  const key = `${item.kind} ${item.url}`;
+  return Ready ? (
+    <Ready key={key} item={item} />
+  ) : (
+    <Suspense fallback={<Loading />}>
+      <LazyBody key={key} item={item} />
+    </Suspense>
+  );
+}

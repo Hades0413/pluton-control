@@ -10,6 +10,7 @@ use pluton_domain::inbox::{InboxItem, RepoRef};
 use pluton_domain::labels::{Label, LabelRules, Scope};
 use pluton_domain::link::GitHubUrl;
 use pluton_domain::log::{LogTail, StepLog};
+use pluton_domain::preferences::HiddenOwners;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::repo::{AlertCounts, CiStatus, Repo, RepoFreshness, RepoHealth, Visibility};
 use pluton_domain::sync::{Resource, SyncError, SyncFailure, SyncState};
@@ -49,18 +50,20 @@ fn serializes_with_the_field_names_the_ui_expects() {
 
 #[test]
 fn an_account_has_no_room_for_a_token_and_keeps_big_ids_exact() {
-    let dto = AccountDto::from(Account {
+    let account = Account {
         id: AccountId(BIG),
         owner: "example-org".to_owned(),
         owner_type: OwnerType::Organization,
         expires_at: Some(Timestamp(5)),
         access: AccessState::PendingApproval,
-    });
+    };
+    let hidden = HiddenOwners(vec!["Example-Org".to_owned()]);
+    let dto = AccountDto::new(account, &hidden);
 
     assert_eq!(
         to_json(&dto),
         json!({"id": BIG_TEXT, "owner": "example-org", "ownerType": "organization",
-               "expiresAt": 5, "access": "pendingApproval"})
+               "expiresAt": 5, "access": "pendingApproval", "hidden": true})
     );
 }
 
@@ -99,6 +102,8 @@ fn converts_every_kind_of_inbox_item() {
             workflow: "build".to_owned(),
             branch: "main".to_owned(),
             url: url(),
+            broken_since: Some(Timestamp(1)),
+            last_failed_at: Some(Timestamp(2)),
         },
         InboxItem::FailedDeployment {
             repo: repo_ref(),
@@ -112,6 +117,7 @@ fn converts_every_kind_of_inbox_item() {
             number: 3,
             title: "sample".to_owned(),
             url: url(),
+            created_at: None,
         },
         InboxItem::Token {
             account_id: AccountId(BIG),
@@ -282,6 +288,7 @@ fn converts_pull_requests_deployments_and_sync_state() {
         branch: "feature/sample".to_owned(),
         sha: "abc".to_owned(),
         url: url(),
+        created_at: None,
     };
     let json = to_json(&PullRequestDto::new(pull_request, true));
     assert_eq!(json["id"], BIG_TEXT);

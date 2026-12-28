@@ -1,11 +1,14 @@
 import { useTranslation } from 'react-i18next';
-import { useSessionState } from '../../app/session';
+import { useSession, useSessionState } from '../../app/session';
+import type { Deployment } from '../../bindings/Deployment';
 import type { RepoDeployments } from '../../bindings/RepoDeployments';
 import { Age } from '../../components/Age';
 import { Badge } from '../../components/Badge';
 import { DisclosureButton } from '../../components/Disclosure';
+import type { Selection } from '../detail/selection';
 import { List } from '../../components/List';
-import { OpenLink } from '../../components/OpenLink';
+import { showIndex } from '../../components/pages';
+import { RowButton } from '../../components/RowButton';
 import { Empty } from '../../components/States';
 import styles from './Run.module.css';
 import { DEPLOYMENT_TONES } from './status';
@@ -26,27 +29,39 @@ const failed = ({ environments }: RepoDeployments) =>
   environments.state === 'known' &&
   environments.value.some(({ state }) => DEPLOYMENT_TONES[state] === 'danger');
 
-function Environments({ item }: { item: RepoDeployments }) {
+export const deploymentKey = (id: string) => `dep:${id}`;
+
+function Environments({ item, selection }: { item: RepoDeployments; selection: Selection }) {
   const { t } = useTranslation();
   const name = fullName(item);
   return (
     <div className={styles['deployment']}>
-      <p className={styles['line']}>
+      <p className={`${styles['line']} ${styles['repoLine']}`}>
         <span className={styles['title']}>{name}</span>
         <Age at={item.updatedAt} />
       </p>
       <ul className={styles['where']}>
         {item.environments.state === 'known' &&
           item.environments.value.map((deployment) => (
-            <li key={deployment.id} className={styles['line']}>
-              <Badge tone={DEPLOYMENT_TONES[deployment.state]}>
-                {deployment.environment}: {t(`deployment.${deployment.state}`)}
-              </Badge>
+            <li
+              key={deployment.id}
+              className={`${styles['line']} ${styles['environment']}`}
+              data-clickable=""
+              data-selected={selection.selected === deploymentKey(deployment.id) ? '' : undefined}
+            >
+              <RowButton
+                rowKey={deploymentKey(deployment.id)}
+                selected={selection.selected === deploymentKey(deployment.id)}
+                onOpen={() => selection.open(deploymentKey(deployment.id))}
+              >
+                <Badge tone={DEPLOYMENT_TONES[deployment.state]}>
+                  {deployment.environment}: {t(`deployment.${deployment.state}`)}
+                </Badge>
+              </RowButton>
               <span className={styles['mono']}>{deployment.version}</span>
               <span className={styles['muted']}>
                 {deployment.actor}, <Age at={deployment.createdAt} />
               </span>
-              <OpenLink url={deployment.url} subject={`${name} ${deployment.environment}`} />
             </li>
           ))}
       </ul>
@@ -54,12 +69,49 @@ function Environments({ item }: { item: RepoDeployments }) {
   );
 }
 
-export function Deployments({ deployments }: { deployments: readonly RepoDeployments[] }) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useSessionState('ci.withoutDeployments', false);
-  const deployed = deployments
+/** Los repositorios con despliegues, con los fallidos delante. */
+export function deployedRepos(deployments: readonly RepoDeployments[]): RepoDeployments[] {
+  return deployments
     .filter((item) => reason(item) === null)
     .sort((a, b) => Number(failed(b)) - Number(failed(a)));
+}
+
+export function environmentsOf(item: RepoDeployments): Deployment[] {
+  return item.environments.state === 'known' ? item.environments.value : [];
+}
+
+/** El orden de los despliegues en pantalla y cómo llevar la lista a uno. */
+export function useDeploymentRows(deployments: readonly RepoDeployments[]) {
+  const session = useSession();
+  const rows = deployedRepos(deployments).flatMap((item, index) =>
+    environmentsOf(item).map((deployment) => ({
+      key: deploymentKey(deployment.id),
+      deployment,
+      name: fullName(item),
+      index,
+    })),
+  );
+  return {
+    rows,
+    reveal: (key: string) => {
+      const found = rows.find((row) => row.key === key);
+      if (found) {
+        showIndex(session, 'deployments', found.index);
+      }
+    },
+  };
+}
+
+export function Deployments({
+  deployments,
+  selection,
+}: {
+  deployments: readonly RepoDeployments[];
+  selection: Selection;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useSessionState('ci.withoutDeployments', false);
+  const deployed = deployedRepos(deployments);
   const rest = REASONS.map((each) => ({
     reason: each,
     repos: deployments.filter((item) => reason(item) === each).map(fullName),
@@ -76,9 +128,8 @@ export function Deployments({ deployments }: { deployments: readonly RepoDeploym
           label={t('ci.deployments')}
           items={deployed}
           itemKey={({ repo }) => repo.id}
-          pageSize={20}
         >
-          {(item) => <Environments item={item} />}
+          {(item) => <Environments item={item} selection={selection} />}
         </List>
       )}
       {rest.length > 0 && (

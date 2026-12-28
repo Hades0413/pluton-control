@@ -51,7 +51,7 @@
 
 .controls {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(var(--column-width), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--column-width), 100%), 1fr));
   gap: var(--space-3) var(--space-4);
   max-width: calc(var(--dialog-width) * 1.5);
 }

@@ -2,11 +2,14 @@
 
 mod accounts;
 mod ci;
+mod details;
 mod fakes;
 mod inbox;
 mod live;
+mod owners;
 mod schedule;
 mod sync;
+mod updates;
 
 use pluton_application::GetAppInfo;
 use pluton_domain::{AppInfo, AppInfoSource};

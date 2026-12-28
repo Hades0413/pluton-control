@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it } from 'vitest';
+import type { Preferences } from '../bindings/Preferences';
 import { applyAppearance, resolveTheme } from './theme';
 
 afterEach(() => {
@@ -15,14 +16,16 @@ it('follows the system only when asked to', () => {
 
 it('applies the preferences to the document', () => {
   const root = document.documentElement;
-  const preferences = {
+  const preferences: Preferences = {
     theme: 'light',
     language: 'en',
     density: 'compact',
     fontSize: 16,
     fontUi: 'Example "Sans"',
     fontMono: null,
-  } as const;
+    hiddenOwners: [],
+    checkUpdates: true,
+  };
 
   applyAppearance(preferences, null);
 

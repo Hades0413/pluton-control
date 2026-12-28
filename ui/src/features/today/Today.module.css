@@ -98,11 +98,6 @@
   gap: var(--space-2);
 }
 
-/* El tono de la sección es solo del título: las filas van en el color normal. */
-.section > :not(.heading) {
-  color: var(--color-text);
-}
-
 .heading {
   display: flex;
   flex-wrap: wrap;
@@ -136,8 +131,18 @@
 }
 
 .items {
-  padding-inline-start: var(--space-4);
+  margin-inline-start: var(--space-4);
   border-inline-start: var(--border-width) solid var(--color-border);
+}
+
+/* El canto de la lista lleva el tono de su prioridad. */
+.spine {
+  border-inline-start: var(--spine-width) solid currentColor;
+  border-radius: var(--radius);
+}
+
+.spine > * {
+  color: var(--color-text);
 }
 
 @container (min-width: 46rem) {

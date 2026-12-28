@@ -1,5 +1,6 @@
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType, TokenIssue};
+use pluton_domain::preferences::HiddenOwners;
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -18,11 +19,15 @@ pub struct AccountDto {
     #[ts(type = "number | null")]
     pub expires_at: Option<i64>,
     pub access: AccessStateDto,
+    /// Oculto en las preferencias: ni se muestra ni se sincroniza.
+    pub hidden: bool,
 }
 
-impl From<Account> for AccountDto {
-    fn from(account: Account) -> Self {
+impl AccountDto {
+    #[must_use]
+    pub fn new(account: Account, hidden: &HiddenOwners) -> Self {
         Self {
+            hidden: hidden.contains(&account.owner),
             id: account.id.0.to_string(),
             owner: account.owner,
             owner_type: account.owner_type.into(),

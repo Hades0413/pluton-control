@@ -10,10 +10,13 @@ use pluton_domain::account::{Account, OwnerType};
 use pluton_domain::alert::Alert;
 use pluton_domain::ci::{Job, Run};
 use pluton_domain::deployment::Deployment;
+use pluton_domain::detail::{DependencyAlertDetail, PullRequestDetail, SecretAlertDetail};
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::labels::LabelRules;
 use pluton_domain::log::LogTail;
+use pluton_domain::preferences::Preferences;
 use pluton_domain::pull_request::PullRequest;
+use pluton_domain::release::{Release, UpdateRecord};
 use pluton_domain::repo::Repo;
 use pluton_domain::sync::{Resource, SyncError, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
@@ -148,6 +151,52 @@ pub trait DeploymentSource: Send + Sync {
         repo: &Repo,
         token: &SecretString,
     ) -> impl Future<Output = Result<Vec<Deployment>, FetchError>> + Send;
+}
+
+/// El detalle de un elemento, bajo demanda. El adaptador puede contestar con lo que pidió hace un momento. «No
+/// disponible» es que ya no existe.
+pub trait DetailSource: Send + Sync {
+    fn dependency_alert(
+        &self,
+        repo: &Repo,
+        number: u32,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<DependencyAlertDetail, FetchError>> + Send;
+
+    /// El adaptador nunca debe pedir ni devolver el valor del secreto ni el contenido de los archivos.
+    fn secret_alert(
+        &self,
+        repo: &Repo,
+        number: u32,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<SecretAlertDetail, FetchError>> + Send;
+
+    fn pull_request(
+        &self,
+        repo: &Repo,
+        number: u32,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<PullRequestDetail, FetchError>> + Send;
+}
+
+/// La última versión publicada de la aplicación, sin ningún token.
+pub trait ReleaseSource: Send + Sync {
+    /// `None` si no hay ninguna publicada. Borradores y preliminares no cuentan.
+    fn latest_release(&self) -> impl Future<Output = Result<Option<Release>, FetchError>> + Send;
+}
+
+/// Lo que se sabe de las versiones publicadas.
+pub trait UpdateStore: Send + Sync {
+    fn update_record(
+        &self,
+        ctx: &Context,
+    ) -> impl Future<Output = Result<Option<UpdateRecord>, DataError>> + Send;
+
+    fn save_update_record(
+        &self,
+        ctx: &Context,
+        record: &UpdateRecord,
+    ) -> impl Future<Output = Result<(), DataError>> + Send;
 }
 
 /// Llavero del sistema. Cada token se identifica por su propietario.
@@ -386,12 +435,18 @@ pub trait DataRepository: Send + Sync {
     ) -> impl Future<Output = Result<(), DataError>> + Send;
 }
 
-/// Configuración del usuario. Por ahora solo `labels.toml`; el resto se define en T10.
+/// Configuración del usuario: `labels.toml` y `config.toml`.
 pub trait ConfigRepository: Send + Sync {
     fn label_rules(
         &self,
         ctx: &Context,
     ) -> impl Future<Output = Result<LabelRules, ConfigError>> + Send;
+
+    /// Lo que no se entiende vale por defecto, así que un archivo roto no oculta a nadie.
+    fn preferences(
+        &self,
+        ctx: &Context,
+    ) -> impl Future<Output = Result<Preferences, ConfigError>> + Send;
 }
 
 /// La hora actual.

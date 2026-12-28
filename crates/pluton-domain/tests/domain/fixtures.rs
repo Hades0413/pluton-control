@@ -90,6 +90,7 @@ pub fn pull_request(number: u32, repo_id: u64, sha: &str) -> PullRequest {
         branch: "feature/sample".to_owned(),
         sha: sha.to_owned(),
         url: url(),
+        created_at: None,
     }
 }
 

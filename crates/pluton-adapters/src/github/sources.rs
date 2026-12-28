@@ -56,24 +56,24 @@ fn is_owner(owner: &str) -> bool {
     is_name(owner, 39) && !owner.contains('.')
 }
 
-fn timestamp(text: &str) -> Result<Timestamp, FetchError> {
+pub(super) fn timestamp(text: &str) -> Result<Timestamp, FetchError> {
     time::parse(text).ok_or_else(invalid)
 }
 
-fn optional_timestamp(text: Option<&str>) -> Option<Timestamp> {
+pub(super) fn optional_timestamp(text: Option<&str>) -> Option<Timestamp> {
     text.and_then(time::parse)
 }
 
-fn link(url: &str) -> Result<GitHubUrl, FetchError> {
+pub(super) fn link(url: &str) -> Result<GitHubUrl, FetchError> {
     GitHubUrl::parse(url).map_err(|_| invalid())
 }
 
-fn login(user: Option<&dto::Login>) -> String {
+pub(super) fn login(user: Option<&dto::Login>) -> String {
     user.map_or_default(|user| user.login.clone())
 }
 
 /// Ante una gravedad desconocida, mejor avisar de más.
-fn severity(text: Option<&str>) -> Severity {
+pub(super) fn severity(text: Option<&str>) -> Severity {
     match text {
         Some("low") => Severity::Low,
         Some("medium" | "moderate") => Severity::Medium,
@@ -82,7 +82,7 @@ fn severity(text: Option<&str>) -> Severity {
     }
 }
 
-fn alert_state(text: Option<&str>) -> AlertState {
+pub(super) fn alert_state(text: Option<&str>) -> AlertState {
     match text {
         Some("dismissed" | "auto_dismissed") => AlertState::Dismissed,
         Some("fixed" | "resolved") => AlertState::Fixed,
@@ -293,6 +293,7 @@ fn pull_request(repo: RepoId, raw: &dto::PullRequest) -> Result<PullRequest, Fet
         branch: raw.head.branch.clone(),
         sha: raw.head.sha.clone(),
         url: link(&raw.html_url)?,
+        created_at: optional_timestamp(raw.created_at.as_deref()),
     })
 }
 
@@ -370,7 +371,7 @@ fn version(reference: &str) -> String {
 
 impl GitHubClient {
     /// `/repos/{owner}/{name}/…`, solo con nombres válidos.
-    fn repo_url(
+    pub(super) fn repo_url(
         &self,
         repo: &Repo,
         rest: &[&str],
@@ -645,7 +646,7 @@ impl CiSource for GitHubClient {
             session.expire(&url);
         }
         let branch = session
-            .fetch_single::<dto::Runs>(url, BRANCH_MAX_AGE, has_unfinished)
+            .fetch_single::<dto::Runs>(url, Target::Query, BRANCH_MAX_AGE, has_unfinished)
             .await?;
         let known: HashSet<RunId> = runs.iter().map(|run| run.id).collect();
         for raw in &branch.data.workflow_runs {

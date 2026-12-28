@@ -127,6 +127,8 @@ export function synthetic(shape: Shape): FakeData {
       workflow: 'ci',
       branch: 'main',
       url: url(`${repo.owner}/${repo.name}/actions/runs/${5000 + i}`),
+      brokenSince: now - 3600 * (i + 1),
+      lastFailedAt: now - 600,
     });
   }
   for (let i = 0; i < shape.deployments; i += 1) {
@@ -150,6 +152,7 @@ export function synthetic(shape: Shape): FakeData {
       number: 100 + i,
       title: `Bump example-package from 1.${i}.0 to 1.${i + 1}.0`,
       url: url(`${repo.owner}/${repo.name}/pull/${100 + i}`),
+      createdAt: now - 3600 * (i + 2),
     });
   }
   items.push({
@@ -173,6 +176,7 @@ export function synthetic(shape: Shape): FakeData {
     updatedAt: now - 120,
     complete: true,
     pendingRepos: 0,
+    hiddenOwners: 0,
     sources: data.today.data.sources.map((source) => ({ ...source, lastOk: now - 120 })),
   };
   data.today = {
@@ -367,6 +371,7 @@ export function synthetic(shape: Shape): FakeData {
         ownerType: 'user',
         expiresAt: now + 5 * DAY,
         access: 'granted',
+        hidden: false,
       },
       {
         id: '2',
@@ -374,6 +379,7 @@ export function synthetic(shape: Shape): FakeData {
         ownerType: 'organization',
         expiresAt: now + 80 * DAY,
         access: 'granted',
+        hidden: false,
       },
     ],
   };

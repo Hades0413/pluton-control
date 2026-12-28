@@ -1,11 +1,8 @@
 import { useRef, type ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
-import { useSessionState } from '../app/session';
-import { Button } from './Button';
+import { flushSync } from 'react-dom';
+import { Pager } from './Pager';
+import { PAGE_SIZES, usePage } from './pages';
 import styles from './List.module.css';
-
-/** Filas de sobra para una pantalla; el resto se pide. */
-export const PAGE_SIZE = 50;
 
 /** Lista densa y paginada: no dibuja de golpe cientos de filas. */
 export function List<T>({
@@ -13,46 +10,45 @@ export function List<T>({
   label,
   items,
   itemKey,
-  pageSize = PAGE_SIZE,
   bare = false,
   children,
 }: {
-  /** Con qué se recuerda cuánto se ha desplegado. */
+  /** Con qué se recuerda la página. */
   id: string;
   label: string;
   items: readonly T[];
   itemKey: (item: T) => string;
-  pageSize?: number;
   /** Sin marco: va dentro de otra cosa. */
   bare?: boolean;
   children: (item: T) => ReactNode;
 }) {
-  const { t } = useTranslation();
-  const [shown, setShown] = useSessionState(`list.${id}`, pageSize);
+  const { page, size, setPage, setSize } = usePage(id, items.length);
   const list = useRef<HTMLUListElement>(null);
+  const first = page * size;
   return (
     <>
       <ul ref={list} className={styles[bare ? 'bare' : 'list']} aria-label={label}>
-        {items.slice(0, shown).map((item) => (
+        {items.slice(first, first + size).map((item) => (
           <li key={itemKey(item)} className={styles['row']} tabIndex={-1}>
             {children(item)}
           </li>
         ))}
       </ul>
-      {items.length > shown && (
-        <Button
-          onClick={() => {
-            // El botón puede desaparecer: el foco pasa a la primera fila nueva.
-            const next = shown + pageSize;
-            setShown(next);
-            requestAnimationFrame(() =>
-              list.current?.querySelectorAll<HTMLElement>(':scope > li')[shown]?.focus(),
-            );
+      {items.length > PAGE_SIZES[0] && (
+        <Pager
+          label={label}
+          total={items.length}
+          page={page}
+          size={size}
+          onSize={setSize}
+          onPage={(next) => {
+            flushSync(() => setPage(next));
+            // La página nueva se ve desde su principio y el foco va a su primera fila.
+            const row = list.current?.querySelector<HTMLElement>(':scope > li');
+            row?.scrollIntoView?.({ block: 'start' });
+            (row?.querySelector<HTMLElement>('button') ?? row)?.focus({ preventScroll: true });
           }}
-        >
-          {t('list.more', { count: Math.min(pageSize, items.length - shown) })}
-          {` (${t('list.hidden', { count: items.length - shown })})`}
-        </Button>
+        />
       )}
     </>
   );

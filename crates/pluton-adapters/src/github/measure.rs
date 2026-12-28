@@ -32,6 +32,7 @@ use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType};
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::labels::LabelRules;
+use pluton_domain::preferences::Preferences;
 use pluton_domain::time::Timestamp;
 use secrecy::SecretString;
 use serde_json::{Value, json};
@@ -274,6 +275,10 @@ struct NoLabels;
 impl ConfigRepository for NoLabels {
     async fn label_rules(&self, _: &Context) -> Result<LabelRules, ConfigError> {
         Ok(LabelRules::default())
+    }
+
+    async fn preferences(&self, _: &Context) -> Result<Preferences, ConfigError> {
+        Ok(Preferences::default())
     }
 }
 

@@ -70,3 +70,17 @@ input {
     animation: none !important;
   }
 }
+
+/* Filas que abren un detalle. */
+[data-clickable] {
+  position: relative;
+}
+
+[data-clickable]:hover {
+  background: var(--color-hover);
+}
+
+[data-clickable][data-selected] {
+  background: var(--color-selected);
+  box-shadow: inset var(--spine-width) 0 0 var(--color-accent);
+}
