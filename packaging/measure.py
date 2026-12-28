@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Mide la aplicación compilada: arranque con caché sintética y sin red, CPU en reposo y memoria (PSS).
+"""Mide la aplicación compilada: arranque con caché sintética y sin red, CPU en reposo y memoria (PSS) con la ventana
+visible, minimizada y oculta en la bandeja, y con `--idle`, qué hilos despiertan en reposo.
 
-Todo ocurre aparte de la sesión: HOME y XDG temporales, sin D-Bus, sin red (proxy a un puerto cerrado) y en un
-servidor X virtual, así que no aparece nada en pantalla ni se toca el llavero ni los datos de la persona.
+Todo ocurre aparte de la sesión: HOME y XDG temporales, un D-Bus privado sin servicios y con una bandeja falsa, sin red
+(proxy a un puerto cerrado) y en un servidor X virtual: no aparece nada en pantalla ni se toca el llavero, la bandeja,
+la configuración ni los datos de la persona. Con `--no-tray` no hay D-Bus ni bandeja.
 
-Requiere Xvfb y openbox (`sudo apt install xvfb openbox`, o las variables XVFB, OPENBOX, OPENBOX_CONFIG) y libX11.
+Requiere Xvfb y openbox (`sudo apt install xvfb openbox`, o las variables XVFB, OPENBOX, OPENBOX_CONFIG), libX11,
+dbus-daemon y, para la bandeja falsa, `python3-gi` en el Python del sistema.
 
-Uso: python3 -I packaging/measure.py --app RUTA/pluton-control --cli RUTA/pluton [--screenshot captura.png]
+Uso: python3 -I packaging/measure.py --app RUTA/pluton-control --cli RUTA/pluton [--idle 10] [--screenshot c.png]
 """
 
 import argparse
@@ -15,6 +18,7 @@ import json
 import mmap
 import os
 import shutil
+import signal
 import sqlite3
 import statistics
 import struct
@@ -31,6 +35,116 @@ FIRST_SCREEN_LIMIT = 2.0
 # Píxeles distintos que se toleran al decidir que el contenido ya está (0,5 % de la pantalla).
 SAME = WIDTH * HEIGHT // 200
 TICKS = os.sysconf("SC_CLK_TCK")
+
+
+# Bandeja falsa (StatusNotifierWatcher): se ejecuta con el Python del sistema, que trae `gi`. Escribe «ready» cuando
+# está y «registered» cuando la aplicación pone su icono.
+FAKE_TRAY = """
+import sys
+from gi.repository import Gio, GLib
+FLAGS = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
+bus = Gio.DBusConnection.new_for_address_sync(sys.argv[1], FLAGS, None, None)
+XML = '<node><interface name="org.kde.StatusNotifierWatcher">' \
+    '<method name="RegisterStatusNotifierItem"><arg type="s" direction="in"/></method>' \
+    '<method name="RegisterStatusNotifierHost"><arg type="s" direction="in"/></method>' \
+    '<property name="IsStatusNotifierHostRegistered" type="b" access="read"/>' \
+    '<property name="ProtocolVersion" type="i" access="read"/>' \
+    '<property name="RegisteredStatusNotifierItems" type="as" access="read"/></interface></node>'
+VALUES = {"IsStatusNotifierHostRegistered": GLib.Variant("b", True), "ProtocolVersion": GLib.Variant("i", 0),
+          "RegisteredStatusNotifierItems": GLib.Variant("as", [])}
+def call(connection, sender, path, interface, method, parameters, invocation):
+    if method == "RegisterStatusNotifierItem":
+        print("registered", flush=True)
+    invocation.return_value(None)
+def get(connection, sender, path, interface, name):
+    return VALUES[name]
+bus.register_object("/StatusNotifierWatcher", Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], call, get, None)
+bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
+              GLib.Variant("(su)", ("org.kde.StatusNotifierWatcher", 0)), None, 0, -1, None)
+print("ready", flush=True)
+GLib.MainLoop().run()
+"""
+
+# Sin carpetas de servicios: nada se arranca por D-Bus (ni el llavero).
+BUS_CONFIG = """<busconfig><type>session</type><listen>unix:dir={folder}</listen><auth>EXTERNAL</auth>
+<policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/>
+</policy></busconfig>
+"""
+
+
+def private_tray(root: Path, env: dict, processes: list) -> Path:
+    """Arranca un D-Bus privado con la bandeja falsa y apunta `env` a él. Devuelve el registro de la bandeja."""
+    (root / "bus.conf").write_text(BUS_CONFIG.format(folder=root))
+    bus = subprocess.Popen(
+        ["dbus-daemon", f"--config-file={root}/bus.conf", "--nofork", "--print-address"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    processes.append(bus)
+    env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
+    log = root / "tray.log"
+    with log.open("w") as output:
+        processes.append(subprocess.Popen(
+            ["/usr/bin/python3", "-I", "-c", FAKE_TRAY, env["DBUS_SESSION_BUS_ADDRESS"]],
+            stdout=output, stderr=subprocess.STDOUT))
+    for _ in range(100):
+        if "ready" in log.read_text():
+            return log
+        time.sleep(0.05)
+    raise RuntimeError(f"no arrancó la bandeja falsa: {log.read_text()}")
+
+
+def threads(root: int) -> dict:
+    """Por hilo: veces que ha cedido la CPU por esperar (cada una acaba en un despertar) y CPU usada."""
+    found = {}
+    for pid in tree(root):
+        try:
+            process = Path(f"/proc/{pid}/comm").read_text().strip()
+            for tid in os.listdir(f"/proc/{pid}/task"):
+                task = Path(f"/proc/{pid}/task/{tid}")
+                status = dict(line.split(":", 1) for line in (task / "status").read_text().splitlines() if ":" in line)
+                fields = (task / "stat").read_text().rsplit(")", 1)[1].split()
+                found[(process, (task / "comm").read_text().strip(), int(tid))] = (
+                    int(status["voluntary_ctxt_switches"]), (int(fields[11]) + int(fields[12])) / TICKS)
+        except OSError:
+            continue
+    return found
+
+
+def wakeups(root: int, minutes: float) -> dict:
+    """Despertares y CPU por minuto, agrupados por proceso y nombre de hilo."""
+    total = {}
+    before = threads(root)
+    started = time.monotonic()
+    while time.monotonic() - started < minutes * 60:
+        # Se muestrea a menudo para no perder los hilos que duran poco.
+        time.sleep(5)
+        after = threads(root)
+        for (process, name, tid), (switches, cpu) in after.items():
+            old = before.get((process, name, tid), (0, 0.0))
+            entry = total.setdefault(f"{process}/{name}", [0, 0.0])
+            entry[0] += switches - old[0]
+            entry[1] += cpu - old[1]
+        before = after
+    spent = (time.monotonic() - started) / 60
+    rows = {
+        name: {"wakeups_per_min": round(switches / spent, 1), "cpu_ms_per_min": round(1000 * cpu / spent, 1)}
+        for name, (switches, cpu) in sorted(total.items(), key=lambda item: -item[1][0])
+        if switches
+    }
+    return {
+        "minutes": round(spent, 1),
+        "wakeups_per_min": round(sum(row["wakeups_per_min"] for row in rows.values()), 1),
+        "cpu_ms_per_min": round(sum(row["cpu_ms_per_min"] for row in rows.values()), 1),
+        "threads": rows,
+    }
+
+
+def viewable_windows(env: dict) -> int:
+    """Ventanas de la aplicación que se ven en el servidor virtual."""
+    count = 0
+    for line in x_output(env, "xwininfo", "-root", "-tree").splitlines():
+        if '"Plutón Control"' in line:
+            count += "IsViewable" in x_output(env, "xwininfo", "-id", line.split()[0])
+    return count
 
 
 def environment(root: Path) -> dict:
@@ -255,8 +369,12 @@ def main() -> int:
     parser.add_argument("--runs", type=int, default=3, help="arranques a medir")
     parser.add_argument("--window", type=float, default=20, help="segundos de cada muestra de CPU")
     parser.add_argument("--repos", type=int, default=200)
+    parser.add_argument("--no-tray", action="store_true", help="sin D-Bus ni bandeja (no mide la oculta)")
+    parser.add_argument("--idle", type=float, default=0, help="minutos observando despertares con la ventana oculta (sin bandeja, minimizada)")
     parser.add_argument("--screenshot", type=Path, help="guarda la primera pantalla para comprobar que es la buena")
     args = parser.parse_args()
+    # Si se corta la medición, se paran igualmente los procesos propios y se borra lo temporal.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
 
     xvfb = os.environ.get("XVFB") or shutil.which("Xvfb")
     openbox = os.environ.get("OPENBOX") or shutil.which("openbox")
@@ -272,6 +390,7 @@ def main() -> int:
         (root / "screen").mkdir()
         read, write = os.pipe()
         servers = []
+        cpu, pss, idle = {}, {}, None
         try:
             servers.append(subprocess.Popen(
                 [xvfb, "-displayfd", str(write), "-screen", "0", f"{WIDTH}x{HEIGHT}x24", "-nolisten", "tcp",
@@ -280,13 +399,19 @@ def main() -> int:
             os.close(write)
             with os.fdopen(read) as pipe:
                 env["DISPLAY"] = f":{pipe.readline().strip()}"
+            # El gestor de ventanas puede venir de fuera del sistema y necesitar sus bibliotecas.
+            extra = {name: os.environ[name] for name in ("LD_LIBRARY_PATH", "XDG_DATA_DIRS") if name in os.environ}
             servers.append(subprocess.Popen(
                 [openbox, "--sm-disable", "--config-file", openbox_config],
-                # El gestor de ventanas puede venir de fuera del sistema y necesitar sus bibliotecas.
-                env=env | {name: os.environ[name] for name in ("LD_LIBRARY_PATH", "XDG_DATA_DIRS") if name in os.environ}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+                env=env | extra, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            tray = None if args.no_tray else private_tray(root, env, servers)
             time.sleep(1)
             screen = Screen(root / "screen" / "Xvfb_screen0")
             app = str(Path(args.app).resolve())
+
+            def sample(state: str, process: subprocess.Popen) -> None:
+                cpu[state] = round(cpu_percent(process.pid, args.window), 2)
+                pss[state] = memory(process.pid)
 
             painted, settled = [], []
             for run in range(args.runs):
@@ -300,16 +425,35 @@ def main() -> int:
                         screen.save(args.screenshot)
                     window = window_of(env, process.pid)
                     wm_class = x_output(env, "xprop", "-id", hex(window), "WM_CLASS").strip()
-                    time.sleep(5)
-                    visible_cpu = cpu_percent(process.pid, args.window)
-                    visible_memory = memory(process.pid)
+                    registered = tray is not None and "registered" in tray.read_text()
+                    # Pasados los 10 s que la aplicación espera a la bandeja.
+                    time.sleep(8)
+                    sample("visible", process)
                     iconify(env["DISPLAY"], window)
                     time.sleep(5)
-                    state = x_output(env, "xprop", "-id", hex(window), "WM_STATE")
-                    if "Iconic" not in state:
+                    if "Iconic" not in x_output(env, "xprop", "-id", hex(window), "WM_STATE"):
                         raise RuntimeError("la ventana no se ha minimizado")
-                    hidden_cpu = cpu_percent(process.pid, args.window)
-                    hidden_memory = memory(process.pid)
+                    sample("minimized", process)
+                    if args.idle and tray is None:
+                        idle = wakeups(process.pid, args.idle)
+                finally:
+                    stop(process)
+
+            if tray is not None:
+                if not registered:
+                    raise RuntimeError("la aplicación no puso su icono en la bandeja")
+                tray.write_text("")
+                process = subprocess.Popen(
+                    [app, "--hidden"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                try:
+                    time.sleep(15)
+                    if "registered" not in tray.read_text() or viewable_windows(env) != 0:
+                        raise RuntimeError("con --hidden no quedó oculta en la bandeja")
+                    sample("tray", process)
+                    if args.idle:
+                        idle = wakeups(process.pid, args.idle)
+                    if viewable_windows(env) != 0:
+                        raise RuntimeError("la ventana apareció durante la medición")
                 finally:
                     stop(process)
         finally:
@@ -330,12 +474,11 @@ def main() -> int:
         "first_screen_s": [round(value, 2) for value in settled],
         "first_screen_median_s": round(median, 2),
         "first_screen_limit_s": FIRST_SCREEN_LIMIT,
-        "cpu_percent_of_one_core": {"visible": round(visible_cpu, 2), "hidden": round(hidden_cpu, 2)},
-        "pss_mib": {"visible": visible_memory, "hidden": hidden_memory},
-        "pss_total_mib": {
-            "visible": round(sum(visible_memory.values()), 1),
-            "hidden": round(sum(hidden_memory.values()), 1),
-        },
+        "tray": not args.no_tray,
+        "cpu_percent_of_one_core": cpu,
+        "pss_mib": pss,
+        "pss_total_mib": {state: round(sum(usage.values()), 1) for state, usage in pss.items()},
+        "idle_hidden": idle and {"state": "tray" if not args.no_tray else "minimized", **idle},
         "wm_class": wm_class,
         "folders_written": written,
     }, indent=2, ensure_ascii=False))

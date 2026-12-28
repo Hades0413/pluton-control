@@ -3,7 +3,8 @@
 A desktop command center that answers one question: *how is everything going?* Repository health, security alerts
 and CI/CD across your GitHub accounts, in one prioritized inbox. Linux first (Tauri v2, Rust, React).
 
-**Status:** early development; version 0.1.0 is not published yet. Ubuntu 24.04, x86-64. The user guide is
+**Status:** early development. Published versions are in [Releases](https://github.com/Hades0413/pluton-control/releases).
+Ubuntu 24.04, x86-64. The user guide is
 [in Spanish](#guía-en-español).
 
 - Read-only: it only sends `GET` requests to GitHub.
@@ -82,13 +83,14 @@ cuentas de GitHub en una sola bandeja priorizada. Solo lee. Cambios de cada vers
 
 ### Instalar
 
-Todavía no hay ninguna versión publicada. Cuando la haya, descarga el `.deb` y `SHA256SUMS` de
-[Releases](https://github.com/Hades0413/pluton-control/releases) en una misma carpeta y compruébalos:
+Descarga el `.deb` y `SHA256SUMS` de la última versión de
+[Releases](https://github.com/Hades0413/pluton-control/releases) en una misma carpeta y compruébalos. En estas órdenes,
+cambia `0.1.0` por la versión que hayas descargado:
 
 ```sh
 sha256sum --check SHA256SUMS
-gh attestation verify pluton-control_*_amd64.deb --repo Hades0413/pluton-control \
-  --signer-workflow Hades0413/pluton-control/.github/workflows/release.yml
+gh attestation verify pluton-control_0.1.0_amd64.deb --repo Hades0413/pluton-control \
+  --signer-workflow Hades0413/pluton-control/.github/workflows/release.yml --source-ref refs/tags/v0.1.0
 ```
 
 El primer comando detecta una descarga dañada. El segundo (con [GitHub CLI](https://cli.github.com) y la sesión
@@ -96,7 +98,7 @@ iniciada) comprueba que el paquete lo compiló el flujo de publicación de este 
 instales.
 
 ```sh
-sudo apt install ./pluton-control_*_amd64.deb
+sudo apt install ./pluton-control_0.1.0_amd64.deb
 ```
 
 Instala la aplicación «Plutón Control» y la orden `pluton`. Las licencias y los avisos de copyright del código de
@@ -126,7 +128,9 @@ quítala con `cargo uninstall pluton-cli`.
 | Preferencias, etiquetas y exclusiones | `~/.config/pluton-control/` |
 | Datos del motor web (WebKitGTK) | `~/.local/share/io.github.hades0413.plutoncontrol/` |
 
-No hay telemetría. La única conexión de red es a GitHub, y solo con peticiones de lectura.
+No hay telemetría. La aplicación solo se conecta a GitHub, con peticiones de lectura. Los
+registros de un trabajo los sirve GitHub desde su almacenamiento, en otro servidor, que nunca recibe el token. Si tienes
+un proxy configurado en el entorno, se usa.
 
 ### Desinstalar
 
@@ -145,11 +149,13 @@ rm -rf ~/.local/share/pluton-control ~/.config/pluton-control \
   ~/.local/share/io.github.hades0413.plutoncontrol
 ```
 
-Un token borrado aquí sigue siendo válido en GitHub: revócalo allí si ya no lo vas a usar.
+Si borras los datos sin haber desconectado antes, los tokens siguen en el llavero: bórralos con «Contraseñas y claves»,
+buscando `pluton-control`. Un token borrado aquí sigue siendo válido en GitHub: revócalo allí si ya no lo vas a usar.
 
 ### Límites conocidos
 
 - Solo lee: no fusiona, relanza ni cambia nada.
+- Un propietario excluido sigue apareciendo en la lista de cuentas, para poder desconectarlo; sus repositorios no.
 - Con un error en `labels.toml` no se consulta ni se enseña nada hasta corregirlo: es a propósito, para no saltarse una
   exclusión. La aplicación indica la línea.
 - El icono de bandeja necesita una extensión de AppIndicator (Ubuntu la trae activada). Sin ella, cerrar la ventana

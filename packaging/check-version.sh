@@ -32,4 +32,7 @@ found="$(jq -r '.version // empty' apps/desktop/tauri.conf.json)"
 grep -Eq "^## \[${version//./\\.}\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md ||
   fail "CHANGELOG.md no tiene la sección «## [${version}] - AAAA-MM-DD»"
 
+grep -qF "pluton-control_${version}_amd64.deb" README.md ||
+  fail "Las órdenes de instalación de README.md no son de la versión ${version}"
+
 echo "Versión ${version} coherente"
