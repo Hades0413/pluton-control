@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Plutón Control
+Comment={{comment}}
+Exec={{exec}}
+Icon={{icon}}
+StartupWMClass={{exec}}
+Categories={{categories}}
+Keywords=GitHub;CI;repositorios;alertas;
+Terminal=false

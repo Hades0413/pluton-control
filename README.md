@@ -3,7 +3,8 @@
 A desktop command center that answers one question: *how is everything going?* Repository health, security alerts
 and CI/CD across your GitHub accounts, in one prioritized inbox. Linux first (Tauri v2, Rust, React).
 
-**Status:** early development, nothing to install yet.
+**Status:** early development; version 0.1.0 is not published yet. Ubuntu 24.04, x86-64. The user guide is
+[in Spanish](#guía-en-español).
 
 - Read-only: it only sends `GET` requests to GitHub.
 - Tokens are stored only in the system keyring.
@@ -11,8 +12,8 @@ and CI/CD across your GitHub accounts, in one prioritized inbox. Linux first (Ta
 
 ## Command line
 
-`pluton` runs the same use cases in a terminal (Linux). The interface is in Spanish. Build it from source with
-`cargo install --path apps/cli --locked`.
+`pluton` runs the same use cases in a terminal (Linux). The interface is in Spanish. It ships in the same `.deb` as
+the app; to build only the CLI from source use `cargo install --path apps/cli --locked`.
 
 ```sh
 pluton account add example-user   # asks for the token without echoing it (or reads it from stdin)
@@ -53,11 +54,96 @@ sign off every commit with `git commit -s`. See [CONTRIBUTING.md](CONTRIBUTING.m
 
 [AGPL-3.0-or-later](LICENSE). Copyright (C) 2026 Hades0413.
 
-## En español
+## Guía en español
 
 Centro de mando de escritorio que responde a «¿cómo va?»: salud de los repos, alertas de seguridad y CI/CD de tus
-cuentas de GitHub en una sola bandeja priorizada. Está en desarrollo temprano: todavía no hay nada que instalar.
+cuentas de GitHub en una sola bandeja priorizada. Solo lee. Cambios de cada versión: [CHANGELOG.md](CHANGELOG.md).
 
-La CLI (`pluton today`, `repos`, `ci`, `account add|list|remove`, con `--json` y `--offline`) se compila desde el
-código. Pide un token *fine-grained* por propietario, solo de lectura (permisos arriba), que se escribe sin eco o llega
-por la entrada estándar; nunca como argumento ni variable de entorno.
+### Requisitos
+
+- Ubuntu 24.04 (x86-64). Otras distribuciones y versiones no se han probado.
+- Un llavero compatible con *Secret Service* (GNOME Keyring viene con Ubuntu) y desbloqueado.
+- Un token *fine-grained* de GitHub de solo lectura por cada usuario u organización.
+
+### Instalar
+
+Todavía no hay ninguna versión publicada. Cuando la haya, descarga el `.deb` y `SHA256SUMS` de
+[Releases](https://github.com/Hades0413/pluton-control/releases) en una misma carpeta y compruébalos:
+
+```sh
+sha256sum --check SHA256SUMS
+gh attestation verify pluton-control_*_amd64.deb --repo Hades0413/pluton-control \
+  --signer-workflow Hades0413/pluton-control/.github/workflows/release.yml
+```
+
+El primer comando detecta una descarga dañada. El segundo (con [GitHub CLI](https://cli.github.com) y la sesión
+iniciada) comprueba que el paquete lo compiló el flujo de publicación de este repositorio. Si alguno falla, no lo
+instales.
+
+```sh
+sudo apt install ./pluton-control_*_amd64.deb
+```
+
+Instala la aplicación «Plutón Control» y la orden `pluton`.
+
+### Actualizar
+
+No hay actualización automática. Cierra la aplicación, descarga la versión nueva, compruébala e instálala con el mismo
+`sudo apt install`. La aplicación y `pluton` se actualizan juntas: comparten la caché, y una `pluton` antigua
+(por ejemplo, instalada antes con `cargo install`) la recrea y se pierden las cuentas conectadas. Si la tienes,
+quítala con `cargo uninstall pluton-cli`.
+
+### Conectar la primera cuenta
+
+1. En GitHub, *Settings → Developer settings → Fine-grained tokens*: elige el propietario, sus repositorios y, solo de
+   **lectura**, Metadata, Actions, Contents, Pull requests, Deployments, Dependabot alerts y Secret scanning alerts.
+   Sin Administration. En una organización puede que un administrador tenga que aprobarlo.
+2. En la aplicación, **Ajustes → Conectar cuenta**: escribe el propietario y pega el token. También vale
+   `pluton account add <propietario>`, que lo pide sin mostrarlo.
+
+### Qué datos guarda y dónde
+
+| Qué | Dónde |
+|---|---|
+| Tokens | Solo en el llavero del sistema (servicio `pluton-control`) |
+| Caché de repositorios, alertas, PR y CI (incluye nombres de repos privados) | `~/.local/share/pluton-control/` (solo tu usuario) |
+| Configuración | `~/.config/pluton-control/` |
+| Datos del motor web (WebKitGTK) | `~/.local/share/io.github.hades0413.plutoncontrol/` |
+
+No hay telemetría. La única conexión de red es a GitHub, y solo con peticiones de lectura.
+
+### Desinstalar
+
+Si quieres borrar también los tokens, antes desconecta cada cuenta (**Ajustes → Desconectar** o
+`pluton account remove <propietario>`): así se borran del llavero. Después:
+
+```sh
+sudo apt remove pluton-control
+```
+
+Desinstalar no toca tus datos. Para borrarlos:
+
+```sh
+rm -rf ~/.local/share/pluton-control ~/.config/pluton-control \
+  ~/.local/share/io.github.hades0413.plutoncontrol
+```
+
+Un token borrado aquí sigue siendo válido en GitHub: revócalo allí si ya no lo vas a usar.
+
+### Límites conocidos
+
+- Solo lee: no fusiona, relanza ni cambia nada.
+- `labels.toml` (etiquetas y exclusiones) todavía no se admite: mientras exista, no se consulta nada.
+- El registro de un paso en marcha no está disponible en GitHub hasta que el paso termina.
+- Con funciones de seguridad desactivadas en un repositorio, sus alertas aparecen como «no disponible».
+
+### Compilar el paquete
+
+Con los requisitos de [CONTRIBUTING.md](CONTRIBUTING.md):
+
+```sh
+pnpm install --frozen-lockfile
+packaging/build-deb.sh                        # deja el .deb en target/deb/
+packaging/check-deb.sh target/deb/*.deb       # contenido, permisos, dependencias y .desktop
+packaging/test-install.sh target/deb/*.deb    # instala y desinstala en un contenedor desechable
+```
