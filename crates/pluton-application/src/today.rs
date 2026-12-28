@@ -34,8 +34,7 @@ impl<D: DataRepository, C: ConfigRepository, K: Clock> GetTodayInbox<'_, D, C, K
     /// Si fallan la configuración o la caché, o la cuenta del contexto no existe.
     pub async fn execute(&self, ctx: &Context, max_age: Duration) -> Result<TodayInbox, AppError> {
         let rules = self.config.label_rules(ctx).await?;
-        let mut accounts = scope::accounts(self.data, ctx).await?;
-        accounts.retain(|account| !rules.is_owner_excluded(&account.owner));
+        let accounts = scope::shown_accounts(self.data, self.config, ctx, &rules).await?;
         let repos = scope::repos(self.data, ctx, &accounts, &rules).await?;
         let alerts = self.data.alerts(ctx).await?;
         let pull_requests = self.data.pull_requests(ctx).await?;

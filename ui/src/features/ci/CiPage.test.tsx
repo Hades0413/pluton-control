@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp } from '../../test/render';
 import { REAL_SIZE, synthetic } from '../../test/synthetic';
 import { createFakeTransport } from '../../transport/fake';
+import { SETTLE_MS } from '../detail/remote';
 
 afterEach(() => {
   cleanup();
@@ -19,7 +20,7 @@ const open = () =>
   );
 
 const running = () => screen.findByRole('list', { name: 'En marcha y en cola' });
-const rows = async () => within(await running()).getAllByRole('button', { name: /^Detalle:/ });
+const rows = async () => within(await running()).getAllByRole('button');
 
 describe('runs', () => {
   it('shows running ones first with all the specification asks for', async () => {
@@ -91,10 +92,11 @@ describe('runs', () => {
   it('opens the detail taking the focus, and gives it back on Escape', async () => {
     const view = open();
     const [toggle] = await rows();
+    const first = view.transport.data.ci.runs[0]!.run.workflow;
 
     fireEvent.click(toggle!);
 
-    const panel = screen.getByRole('group', { name: /^Detalle:/ });
+    const panel = screen.getByRole('complementary', { name: first });
     expect(document.activeElement).toBe(panel);
     expect(await within(panel).findByRole('region', { name: 'build and test' })).toBeDefined();
     expect(view.transport.watching).toBe(1);
@@ -105,7 +107,7 @@ describe('runs', () => {
 
     fireEvent.keyDown(panel, { key: 'Escape' });
 
-    expect(screen.queryByRole('group', { name: /^Detalle:/ })).toBeNull();
+    expect(screen.queryByRole('complementary')).toBeNull();
     expect(document.activeElement).toBe(toggle);
     expect(view.transport.watching).toBe(0);
   }, 30_000);
@@ -117,8 +119,26 @@ describe('runs', () => {
     fireEvent.click(first!);
     fireEvent.click(second!);
 
-    expect(screen.getAllByRole('group', { name: /^Detalle:/ })).toHaveLength(1);
-    expect(view.transport.watching).toBe(1);
+    expect(screen.getAllByRole('complementary')).toHaveLength(1);
+    await waitFor(() => expect(view.transport.watching).toBe(1));
+    // La primera, por la que solo se pasó, no se llegó a mirar.
+    expect(view.transport.calls.filter((call) => call === 'watchRun')).toHaveLength(1);
+  });
+
+  it('does not start watching a run that is only passed by', async () => {
+    const view = open();
+    const [first, second] = await rows();
+    const watched = () => view.transport.calls.filter((call) => call === 'watchRun').length;
+    vi.useFakeTimers();
+
+    fireEvent.click(first!);
+    await act(() => vi.advanceTimersByTimeAsync(SETTLE_MS - 1));
+    expect(watched()).toBe(0);
+    fireEvent.click(second!);
+    await act(() => vi.advanceTimersByTimeAsync(SETTLE_MS));
+    vi.useRealTimers();
+
+    expect(watched()).toBe(1);
   });
 
   it.each([

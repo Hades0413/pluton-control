@@ -5,15 +5,19 @@ import type { AppStatus } from '../bindings/AppStatus';
 import type { CiReport } from '../bindings/CiReport';
 import type { ConnectedAccount } from '../bindings/ConnectedAccount';
 import type { DataStatus } from '../bindings/DataStatus';
+import type { DependencyAlertDetail } from '../bindings/DependencyAlertDetail';
 import type { ErrorCode } from '../bindings/ErrorCode';
 import type { Fonts } from '../bindings/Fonts';
 import type { PreferenceChange } from '../bindings/PreferenceChange';
+import type { PullRequestDetail } from '../bindings/PullRequestDetail';
 import type { RemovedAccount } from '../bindings/RemovedAccount';
 import type { ReposReport } from '../bindings/ReposReport';
 import type { RunUpdate } from '../bindings/RunUpdate';
+import type { SecretAlertDetail } from '../bindings/SecretAlertDetail';
 import type { Settings } from '../bindings/Settings';
 import type { StepLog } from '../bindings/StepLog';
 import type { TodayReport } from '../bindings/TodayReport';
+import type { UpdateStatus } from '../bindings/UpdateStatus';
 
 export interface RunRef {
   repoId: string;
@@ -44,6 +48,12 @@ export interface Transport {
     onUpdate: (update: RunUpdate) => void,
     onError: (error: TransportError) => void,
   ): () => void;
+  /** Detalle bajo demanda; `number` es el de la alerta o el PR en su repositorio. */
+  dependencyAlert(repoId: string, number: number): Promise<DependencyAlertDetail>;
+  secretAlert(repoId: string, number: number): Promise<SecretAlertDetail>;
+  pullRequest(repoId: string, number: number): Promise<PullRequestDetail>;
+  /** Sin `force` pregunta como mucho una vez al día; no descarga ni instala nada. */
+  checkUpdate(force: boolean): Promise<UpdateStatus>;
   syncNow(): Promise<void>;
   openLink(url: string): Promise<void>;
   settings(): Promise<Settings>;

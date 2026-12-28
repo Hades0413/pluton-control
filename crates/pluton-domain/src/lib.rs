@@ -8,6 +8,7 @@ pub mod alert;
 pub mod ci;
 pub mod config;
 pub mod deployment;
+pub mod detail;
 pub mod id;
 pub mod inbox;
 pub mod labels;
@@ -15,9 +16,11 @@ pub mod link;
 pub mod log;
 pub mod preferences;
 pub mod pull_request;
+pub mod release;
 pub mod repo;
 pub mod status;
 pub mod sync;
+pub mod text;
 pub mod time;
 
 /// Identidad de la aplicación en ejecución.

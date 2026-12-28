@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use crate::account::{Account, TokenIssue};
 use crate::alert::{Alert, AlertKind, AlertState, Severity};
-use crate::ci::{Run, RunStatus, latest_default_branch_runs};
+use crate::ci::{Run, RunStatus, broken_since, latest_default_branch_runs};
 use crate::deployment::{Deployment, failed_deployments};
 use crate::id::{AccountId, DeploymentId, RepoId, RunId};
 use crate::labels::LabelRules;
@@ -69,6 +69,10 @@ pub enum InboxItem {
         workflow: String,
         branch: String,
         url: GitHubUrl,
+        /// Primera ejecución fallida de la racha actual; `None` si no se sabe dónde empezó.
+        broken_since: Option<Timestamp>,
+        /// Inicio de la última ejecución fallida, la que se enlaza.
+        last_failed_at: Option<Timestamp>,
     },
     FailedDeployment {
         repo: RepoRef,
@@ -82,6 +86,8 @@ pub enum InboxItem {
         number: u32,
         title: String,
         url: GitHubUrl,
+        /// Cuándo se abrió el PR.
+        created_at: Option<Timestamp>,
     },
     Token {
         account_id: AccountId,
@@ -221,6 +227,8 @@ fn ci_and_pull_request_items(
                     workflow: run.workflow.clone(),
                     branch: run.branch.clone(),
                     url: run.url.clone(),
+                    broken_since: broken_since(repo, runs_of(repo.id), &run.workflow),
+                    last_failed_at: run.started_at,
                 });
             }
         }
@@ -235,6 +243,7 @@ fn ci_and_pull_request_items(
                 number: pull_request.number,
                 title: pull_request.title.clone(),
                 url: pull_request.url.clone(),
+                created_at: pull_request.created_at,
             });
         }
     }

@@ -15,7 +15,7 @@ use std::thread::{self, JoinHandle};
 use pluton_application::Context;
 use pluton_application::ports::{
     CachedJobs, DataError, DataRepository, RepoDataStatus, RepoFailure, RepoResource, RepoUpdate,
-    RunActivity,
+    RunActivity, UpdateStore,
 };
 use pluton_domain::account::Account;
 use pluton_domain::alert::Alert;
@@ -23,6 +23,7 @@ use pluton_domain::ci::{Job, Run};
 use pluton_domain::deployment::Deployment;
 use pluton_domain::id::{AccountId, RepoId, RunId};
 use pluton_domain::pull_request::PullRequest;
+use pluton_domain::release::UpdateRecord;
 use pluton_domain::repo::Repo;
 use pluton_domain::sync::{SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
@@ -186,6 +187,24 @@ impl Drop for SqliteRepository {
         {
             tracing::warn!("the local cache thread ended badly");
         }
+    }
+}
+
+impl UpdateStore for SqliteRepository {
+    async fn update_record(&self, ctx: &Context) -> Result<Option<UpdateRecord>, DataError> {
+        self.read(ctx, queries::update_record).await
+    }
+
+    async fn save_update_record(
+        &self,
+        ctx: &Context,
+        record: &UpdateRecord,
+    ) -> Result<(), DataError> {
+        let record = record.clone();
+        self.write(ctx, move |db, owner| {
+            queries::save_update_record(db, owner, &record)
+        })
+        .await
     }
 }
 

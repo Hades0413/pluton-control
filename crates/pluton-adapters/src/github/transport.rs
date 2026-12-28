@@ -116,7 +116,8 @@ pub(super) struct Transport {
 pub(super) struct Session<'a> {
     transport: &'a Transport,
     fingerprint: u64,
-    authorization: HeaderValue,
+    /// `None` en lo que se pide sin identificarse.
+    authorization: Option<HeaderValue>,
 }
 
 /// Los candados solo protegen datos sustituibles: un envenenamiento no impide seguir.
@@ -178,8 +179,17 @@ impl Transport {
         Ok(Session {
             transport: self,
             fingerprint: self.hasher.hash_one(token.expose_secret()),
-            authorization,
+            authorization: Some(authorization),
         })
+    }
+
+    /// Sin token: solo para lo público de la propia aplicación. Tiene sus propios límites.
+    pub(super) fn anonymous(&self) -> Session<'_> {
+        Session {
+            transport: self,
+            fingerprint: self.hasher.hash_one(""),
+            authorization: None,
+        }
     }
 
     /// La única petición que existe en el cliente.
@@ -326,9 +336,11 @@ impl Session<'_> {
     async fn send(&self, url: Url, etag: Option<&HeaderValue>) -> Result<Response, FetchError> {
         self.check_limit()?;
         let mut request = Transport::get(&self.transport.api, url)
-            .header(AUTHORIZATION, self.authorization.clone())
             .header(ACCEPT, "application/vnd.github+json")
             .header(API_VERSION.0, API_VERSION.1);
+        if let Some(authorization) = &self.authorization {
+            request = request.header(AUTHORIZATION, authorization.clone());
+        }
         if let Some(etag) = etag {
             request = request.header(IF_NONE_MATCH, etag.clone());
         }
@@ -375,7 +387,9 @@ impl Session<'_> {
             StatusCode::FORBIDDEN | StatusCode::NOT_FOUND if feature_off => FetchError::Unavailable,
             // Sin el texto no se sabe qué rechazo es.
             StatusCode::FORBIDDEN => body.err().unwrap_or(FetchError::NoPermission),
-            StatusCode::NOT_FOUND if target == Target::Lookup => FetchError::Unavailable,
+            StatusCode::NOT_FOUND | StatusCode::GONE if target == Target::Lookup => {
+                FetchError::Unavailable
+            }
             StatusCode::NOT_FOUND
             | StatusCode::GONE
             | StatusCode::UNAVAILABLE_FOR_LEGAL_REASONS => FetchError::NoPermission,
@@ -398,11 +412,12 @@ impl Session<'_> {
     pub(super) async fn fetch_single<T: Payload>(
         &self,
         url: Url,
+        target: Target,
         max_age: Duration,
         changing: fn(&T) -> bool,
     ) -> Result<Page<T>, FetchError> {
         let single = Single { max_age, changing };
-        self.answer(url, Target::Query, Some(single)).await
+        self.answer(url, target, Some(single)).await
     }
 
     /// La próxima [`Self::fetch_single`] de esta dirección preguntará, sea cual sea su plazo.
@@ -675,8 +690,10 @@ mod tests {
             .session(&SecretString::from("example-token"))
             .unwrap();
 
-        assert!(session.authorization.is_sensitive());
-        assert_eq!(format!("{:?}", session.authorization), "Sensitive");
+        let authorization = session.authorization.unwrap();
+        assert!(authorization.is_sensitive());
+        assert_eq!(format!("{authorization:?}"), "Sensitive");
+        assert!(transport.anonymous().authorization.is_none());
         assert!(
             transport
                 .session(&SecretString::from("two\nlines"))

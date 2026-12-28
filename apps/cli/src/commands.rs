@@ -232,7 +232,17 @@ where
     K: Clock,
     F: Future<Output = ()>,
 {
-    let ctx = Context::local();
+    let mut ctx = Context::local();
+    if let Some(wanted) = &cli.only_owner {
+        match runtime.block_on(only(app, wanted, &ctx)) {
+            Ok(Ok(found)) => ctx = found,
+            Ok(Err(message)) => {
+                streams.note(message);
+                return exit::FAILURE;
+            }
+            Err(error) => return streams.fail(error),
+        }
+    }
     let mut keyring = None;
     if !cli.offline {
         let work = async {
@@ -255,6 +265,30 @@ where
     }
     let shown = runtime.block_on(show(app, cli.json, view, keyring, &ctx, streams));
     shown.unwrap_or_else(|error| streams.fail(error))
+}
+
+/// El contexto limitado a un propietario, o por qué no se puede. No se repite lo escrito.
+async fn only<G, S, D: DataRepository, C: ConfigRepository, K>(
+    app: &App<'_, G, S, D, C, K>,
+    owner: &str,
+    ctx: &Context,
+) -> Result<Result<Context, &'static str>, AppError> {
+    let accounts = (ListAccounts { data: app.data }).execute(ctx).await?;
+    let Some(account) = accounts
+        .into_iter()
+        .find(|account| account.owner.eq_ignore_ascii_case(owner))
+    else {
+        return Ok(Err(
+            "No hay ninguna cuenta con ese propietario. Mira: pluton account list",
+        ));
+    };
+    let preferences = app.config.preferences(ctx).await?;
+    if preferences.hidden_owners.contains(&account.owner) {
+        return Ok(Err(
+            "Ese propietario está oculto (hidden_owners en config.toml): quítalo de la lista para verlo.",
+        ));
+    }
+    Ok(Ok(ctx.clone().for_account(account.id)))
 }
 
 /// Pide lo vencido, pasada a pasada. Los fallos de las fuentes quedan en la caché y se avisan después.
@@ -418,7 +452,12 @@ where
             status.pending_repos
         ));
     }
-    if status.accounts.is_empty() {
+    if status.hidden_owners > 0 {
+        streams.note(&format!(
+            "Propietarios ocultos, que no entran en lo que ves: {}.",
+            status.hidden_owners
+        ));
+    } else if status.accounts.is_empty() {
         streams.note("No hay cuentas conectadas. Añade una con: pluton account add <propietario>");
     }
 
@@ -540,7 +579,7 @@ fn warnings(
     found
 }
 
-async fn list<G, S, D: DataRepository, C, K: Clock>(
+async fn list<G, S, D: DataRepository, C: ConfigRepository, K: Clock>(
     app: &App<'_, G, S, D, C, K>,
     json: bool,
     ctx: &Context,
@@ -553,8 +592,15 @@ async fn list<G, S, D: DataRepository, C, K: Clock>(
     if accounts.is_empty() {
         streams.note("No hay cuentas conectadas. Añade una con: pluton account add <propietario>");
     }
+    let hidden = match app.config.preferences(ctx).await {
+        Ok(preferences) => preferences.hidden_owners,
+        Err(error) => return streams.fail(error.into()),
+    };
     let report = AccountsReportDto {
-        accounts: accounts.into_iter().map(AccountDto::from).collect(),
+        accounts: accounts
+            .into_iter()
+            .map(|account| AccountDto::new(account, &hidden))
+            .collect(),
     };
     let now = app.clock.now().0;
     streams.report(
@@ -645,8 +691,12 @@ where
     for warning in warnings(std::slice::from_ref(&connected.account), &[], None, now) {
         streams.note(&warning);
     }
+    let hidden = match runtime.block_on(app.config.preferences(&ctx)) {
+        Ok(preferences) => preferences.hidden_owners,
+        Err(error) => return streams.fail(error.into()),
+    };
     let report = ConnectedAccountDto {
-        account: connected.account.into(),
+        account: AccountDto::new(connected.account, &hidden),
         readable: connected.readable.into_iter().map(Into::into).collect(),
     };
     streams.report(

@@ -77,12 +77,6 @@
     "invalidResponse": "Invalid response",
     "keyring": "Keyring not accessible"
   },
-  "list": {
-    "more_one": "Show {{count}} more",
-    "more_other": "Show {{count}} more",
-    "hidden_one": "{{count}} not shown",
-    "hidden_other": "{{count}} not shown"
-  },
   "link": {
     "open": "Open on GitHub",
     "of": "{{action}}: {{subject}}"
@@ -124,7 +118,14 @@
       "greenPullRequest_other": "{{count}} pull requests",
       "token_one": "{{count}} warning",
       "token_other": "{{count}} warnings"
-    }
+    },
+    "elsewhere_one": "There is {{count}} more under other owners.",
+    "elsewhere_other": "There are {{count}} more under other owners.",
+    "nothingHere": "Nothing pending in what you are viewing.",
+    "allGoodShown": "All good in what is shown.",
+    "brokenFor": "broken since",
+    "lastFailed": "last failure",
+    "opened": "opened"
   },
   "repos": {
     "empty": "No repositories yet.",
@@ -169,9 +170,6 @@
     "onlyBroken": "Only failed",
     "failures_one": "{{count}} failed",
     "failures_other": "{{count}} failed",
-    "detail": "Details",
-    "detailOf": "Details: {{name}}",
-    "closeDetail": "Close details",
     "log": "Log",
     "logOf": "Log: {{name}}",
     "wholeJob": "Log of the whole job.",
@@ -317,7 +315,6 @@
   },
   "filters": {
     "search": "Search",
-    "owner": "Owner",
     "label": "Label",
     "severity": "Severity",
     "visibility": "Visibility",
@@ -344,7 +341,10 @@
       "attention": "Most urgent first",
       "name": "Name",
       "activity": "Recent activity"
-    }
+    },
+    "more": "Filters",
+    "moreActive_one": "Filters ({{count}} set)",
+    "moreActive_other": "Filters ({{count}} set)"
   },
   "accessAdvice": {
     "pendingApproval": "An organization administrator has to approve the token; meanwhile only public data is visible.",
@@ -425,5 +425,213 @@
       "invalidValue": "value not allowed"
     },
     "blocked": "So that nothing excluded by labels.toml is requested or shown, no data appears until it is fixed."
+  },
+  "owner": {
+    "label": "Showing",
+    "all": "All owners",
+    "only": "Showing only {{owner}}.",
+    "showAll": "Show all",
+    "hide": "Hide {{owner}}",
+    "hidden_one": "{{count}} hidden owner: not shown or queried.",
+    "hidden_other": "{{count}} hidden owners: not shown or queried.",
+    "allHidden": "All owners are hidden. Show one again in Settings.",
+    "hiddenBadge": "Hidden",
+    "hideHelp": "Hiding an owner stops showing and querying it; its account and token are kept. To delete them, use “Disconnect”."
+  },
+  "pager": {
+    "of": "Pages of {{list}}",
+    "previous": "Previous",
+    "next": "Next",
+    "range": "{{from}}–{{to}} of {{total}}",
+    "size": "Per page"
+  },
+  "detail": {
+    "position": "{{at}} of {{total}}",
+    "previous": "Previous item",
+    "next": "Next item",
+    "close": "Close detail",
+    "hint": "Choose a row to see its details here. While open, ↑ and ↓ move between items and Esc closes it.",
+    "gone": "It no longer exists or is no longer listed: it may have been resolved.",
+    "goneTitle": "No longer here",
+    "unknown": "Not given",
+    "todo": "What to do",
+    "description": "Description",
+    "detected": "Detected",
+    "alert": {
+      "severity": {
+        "critical": "Critical severity",
+        "high": "High severity",
+        "medium": "Medium severity",
+        "low": "Low severity"
+      },
+      "update": "Update {{name}} to version {{version}} or later in {{manifest}}.",
+      "noPatch": "There is no fixed version of {{name}} yet: consider replacing it, removing it or limiting how it is used.",
+      "package": "Package",
+      "affected": "Affected versions",
+      "patched": "Fixed in",
+      "none": "None yet",
+      "manifest": "Manifest",
+      "cve": "CVE / GHSA",
+      "cvss": "CVSS",
+      "transitiveAdvice": "It is transitive: update the direct dependency that pulls it in, or pin the fixed version.",
+      "relationship": {
+        "direct": "Direct dependency",
+        "transitive": "Transitive dependency"
+      },
+      "scope": {
+        "runtime": "Used in production",
+        "development": "Development only"
+      },
+      "dismissed": {
+        "fixStarted": "fix started",
+        "inaccurate": "inaccurate",
+        "noBandwidth": "no bandwidth",
+        "notUsed": "vulnerable code is not used",
+        "tolerableRisk": "tolerable risk",
+        "other": "other reason"
+      }
+    },
+    "secret": {
+      "locations": "Where it is",
+      "noLocations": "No location is given.",
+      "commit": "commit {{sha}}",
+      "more": "There are more locations on GitHub.",
+      "hidden": "The secret value is not requested from GitHub and never reaches this window. You do not need to see it to revoke it.",
+      "step": {
+        "rotate": "Rotate: create a new credential and put it wherever the old one is used.",
+        "revoke": "Revoke the old one in the service that issued it. Removing it from the code is not enough: it stays in history.",
+        "review": "Review that service’s access records since it was exposed.",
+        "close": "Close the alert on GitHub, marking it as revoked."
+      },
+      "validity": {
+        "active": "Active: it still works. Revoke it now.",
+        "inactive": "GitHub reports it as inactive",
+        "unknown": "Unknown whether it still works: treat it as active"
+      },
+      "leaked": "Publicly leaked",
+      "notLeaked": "GitHub does not flag it as publicly leaked",
+      "resolution": {
+        "falsePositive": "false positive",
+        "wontFix": "won't fix",
+        "revoked": "revoked",
+        "usedInTests": "used in tests",
+        "patternEdited": "pattern edited",
+        "patternDeleted": "pattern deleted",
+        "hiddenByConfig": "hidden by configuration",
+        "other": "other reason"
+      },
+      "kind": {
+        "commit": "Commit",
+        "wikiCommit": "Wiki commit",
+        "issue": "Issue",
+        "discussion": "Discussion",
+        "pullRequest": "Pull request",
+        "actionsLog": "Actions log",
+        "other": "Other place"
+      }
+    },
+    "pull": {
+      "author": "Author",
+      "branches": "Branches",
+      "changes": "Changes",
+      "changed": "Changed files",
+      "noDescription": "No description.",
+      "files_one": "{{count}} file",
+      "files_other": "{{count}} files",
+      "readOnly": "It is merged on GitHub: this app only reads.",
+      "merge": "Can it be merged?",
+      "verdict": {
+        "merged": "Already merged",
+        "closed": "Closed",
+        "draft": "Not yet",
+        "conflicts": "No",
+        "blocked": "Not yet",
+        "behind": "Not yet",
+        "unstable": "Yes, with warnings",
+        "clean": "Yes",
+        "unknown": "Unknown"
+      },
+      "why": {
+        "merged": "Nothing left to do.",
+        "closed": "It was closed without merging.",
+        "draft": "It is a draft: it has to be marked as ready.",
+        "conflicts": "It has conflicts with {{base}}.",
+        "blocked": "The rules of {{base}} block it: required reviews or checks.",
+        "behind": "The branch is behind {{base}}: it has to be updated.",
+        "unstable": "There are no conflicts, but some check is not passing.",
+        "clean": "GitHub sees nothing in the way.",
+        "unknown": "GitHub has not worked it out yet; open it again in a moment."
+      },
+      "ci": "CI of the last commit",
+      "ciState": {
+        "passing": "Passing",
+        "failing": "Failing",
+        "running": "Running",
+        "inconclusive": "No clear result (cancelled or skipped)",
+        "noRuns": "No runs"
+      },
+      "onlyActions": "GitHub Actions runs only; other checks are not included.",
+      "fileStatus": {
+        "added": "added",
+        "removed": "removed",
+        "modified": "modified",
+        "renamed": "renamed",
+        "copied": "copied",
+        "changed": "changed",
+        "unchanged": "unchanged"
+      },
+      "moreFiles": "There are more files on GitHub."
+    },
+    "ci": {
+      "workflow": "Workflow",
+      "branch": "Branch",
+      "commit": "Commit",
+      "started": "Started"
+    },
+    "deployment": {
+      "environment": "Environment",
+      "failed": "Failed",
+      "advice": "Check the deployment log on GitHub and run it again, or roll back to the previous version.",
+      "version": "Version",
+      "actor": "Started by",
+      "when": "When"
+    },
+    "token": {
+      "pendingApproval": "Ask an organization administrator to approve the token. Until then only public data is visible.",
+      "expiring": "Create a new read-only token and connect the account again in Settings."
+    },
+    "repo": {
+      "back": "Back to the repository",
+      "branch": "Default branch",
+      "activity": "Last activity",
+      "pending": "Pending in “Today”",
+      "nothing": "Nothing from this repository in “Today”."
+    },
+    "label": "Details",
+    "notFound": "It no longer exists or your token cannot see it.",
+    "forbidden": "A permission is missing: add read-only “{{permission}}” to the token on GitHub.",
+    "truncated": "The description is cut short: the full text is on GitHub.",
+    "state": {
+      "dismissed": "Already dismissed on GitHub",
+      "fixed": "Already resolved on GitHub"
+    }
+  },
+  "update": {
+    "title": "Version",
+    "available": "A new version is available: {{version}}.",
+    "notes": "What is new",
+    "truncated": "The notes are cut short: the full text is on the release page.",
+    "open": "Open the release",
+    "dismiss": "Dismiss",
+    "daily": "Check once a day for a new version",
+    "about": "GitHub is asked without a token (it sees your IP address). Nothing is downloaded or installed.",
+    "check": "Check for updates",
+    "checking": "Checking…",
+    "checkedAt": "Checked",
+    "result": {
+      "notChecked": "Not checked yet.",
+      "noReleases": "No version has been published yet.",
+      "upToDate": "You have the latest version."
+    }
   }
 }

@@ -2,8 +2,8 @@
 
 use pluton_domain::config::{ConfigFile, ConfigProblem, ProblemKind};
 use pluton_domain::preferences::{
-    AutostartMode, AutostartState, ColorScheme, Density, Language, PreferenceChange, Preferences,
-    Theme,
+    AutostartMode, AutostartState, ColorScheme, Density, HiddenOwners, Language, PreferenceChange,
+    Preferences, Theme,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -62,6 +62,10 @@ pub struct PreferencesDto {
     /// `null` es la fuente del sistema.
     pub font_ui: Option<String>,
     pub font_mono: Option<String>,
+    /// Propietarios ocultos.
+    pub hidden_owners: Vec<String>,
+    /// Mirar una vez al día si hay una versión nueva.
+    pub check_updates: bool,
 }
 
 impl From<Preferences> for PreferencesDto {
@@ -73,6 +77,8 @@ impl From<Preferences> for PreferencesDto {
             font_size: preferences.font_size,
             font_ui: preferences.font_ui,
             font_mono: preferences.font_mono,
+            hidden_owners: preferences.hidden_owners.0,
+            check_updates: preferences.check_updates,
         }
     }
 }
@@ -88,6 +94,9 @@ pub enum PreferenceChangeDto {
     FontSize(u8),
     FontUi(Option<String>),
     FontMono(Option<String>),
+    /// La lista entera: sustituye a la anterior.
+    HiddenOwners(Vec<String>),
+    CheckUpdates(bool),
 }
 
 impl From<PreferenceChangeDto> for PreferenceChange {
@@ -99,6 +108,8 @@ impl From<PreferenceChangeDto> for PreferenceChange {
             PreferenceChangeDto::FontSize(size) => Self::FontSize(size),
             PreferenceChangeDto::FontUi(name) => Self::FontUi(name),
             PreferenceChangeDto::FontMono(name) => Self::FontMono(name),
+            PreferenceChangeDto::HiddenOwners(owners) => Self::HiddenOwners(HiddenOwners(owners)),
+            PreferenceChangeDto::CheckUpdates(check) => Self::CheckUpdates(check),
         }
     }
 }

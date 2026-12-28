@@ -5,12 +5,16 @@ import type { AppStatus } from '../bindings/AppStatus';
 import type { CiReport } from '../bindings/CiReport';
 import type { ConnectedAccount } from '../bindings/ConnectedAccount';
 import type { DataStatus } from '../bindings/DataStatus';
+import type { DependencyAlertDetail } from '../bindings/DependencyAlertDetail';
 import type { Fonts } from '../bindings/Fonts';
+import type { PullRequestDetail } from '../bindings/PullRequestDetail';
 import type { ReposReport } from '../bindings/ReposReport';
 import type { RunUpdate } from '../bindings/RunUpdate';
+import type { SecretAlertDetail } from '../bindings/SecretAlertDetail';
 import type { Settings } from '../bindings/Settings';
 import type { StepLog } from '../bindings/StepLog';
 import type { TodayReport } from '../bindings/TodayReport';
+import type { UpdateStatus } from '../bindings/UpdateStatus';
 import { TransportError, type Transport, type TransportErrorCode } from './transport';
 
 export interface FakeData {
@@ -26,6 +30,11 @@ export interface FakeData {
   runUpdates: RunUpdate[];
   settings: Settings;
   fonts: Fonts;
+  /** Sin dato, el detalle «ya no existe». */
+  dependencyAlert?: DependencyAlertDetail;
+  secretAlert?: SecretAlertDetail;
+  pullRequest?: PullRequestDetail;
+  updateStatus?: UpdateStatus;
 }
 
 export interface FakeTransport extends Transport {
@@ -58,6 +67,12 @@ export function createFakeTransport(data: FakeData): FakeTransport {
   const reject = (code: TransportErrorCode): never => {
     throw new TransportError(code);
   };
+
+  /** Como el núcleo: solo de un repositorio conocido. */
+  const detail = <T>(repoId: string, value: T | undefined): T =>
+    value !== undefined && fake.data.repos.repos.some(({ repo }) => repo.id === repoId)
+      ? value
+      : reject('notFound');
 
   const fake: FakeTransport = {
     data,
@@ -104,6 +119,20 @@ export function createFakeTransport(data: FakeData): FakeTransport {
         watching = false;
       };
     },
+    dependencyAlert: (repoId) =>
+      answer('dependencyAlert', () => detail(repoId, fake.data.dependencyAlert)),
+    secretAlert: (repoId) => answer('secretAlert', () => detail(repoId, fake.data.secretAlert)),
+    pullRequest: (repoId) => answer('pullRequest', () => detail(repoId, fake.data.pullRequest)),
+    checkUpdate: () =>
+      answer('checkUpdate', () => {
+        const none: UpdateStatus = {
+          currentVersion: fake.data.appInfo.version,
+          automatic: fake.data.settings.preferences.checkUpdates,
+          checkedAt: null,
+          result: { state: 'notChecked' },
+        };
+        return fake.data.updateStatus ?? none;
+      }),
     syncNow: () => answer('syncNow', () => undefined),
     openLink: (url) =>
       answer('openLink', () => {
@@ -121,6 +150,15 @@ export function createFakeTransport(data: FakeData): FakeTransport {
           ...fake.data.settings.preferences,
           [change.key]: change.value,
         };
+        if (change.key === 'hiddenOwners') {
+          const hidden = change.value.map((owner) => owner.toLowerCase());
+          fake.data.accounts.accounts = fake.data.accounts.accounts.map((account) => ({
+            ...account,
+            hidden: hidden.includes(account.owner.toLowerCase()),
+          }));
+        }
+        // El núcleo avisa tras cualquier cambio de preferencias.
+        queueMicrotask(() => fake.emitDataChanged());
         return fake.data.settings;
       }),
     resetPreferences: () =>
@@ -132,6 +170,9 @@ export function createFakeTransport(data: FakeData): FakeTransport {
           fontSize: 14,
           fontUi: null,
           fontMono: null,
+          // Restaurar no vuelve a enseñar lo oculto ni cambia la comprobación de versiones.
+          hiddenOwners: fake.data.settings.preferences.hiddenOwners,
+          checkUpdates: fake.data.settings.preferences.checkUpdates,
         };
         return fake.data.settings;
       }),

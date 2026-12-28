@@ -30,6 +30,8 @@ private = { ignore = true }
 multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
+# En blocking 1.7.0 los hilos ociosos no terminan y despiertan cada 500 ms (la aplicación oculta no descansa).
+deny = [{ crate = "blocking@1.7.0", reason = "sus hilos ociosos despiertan cada 500 ms" }]
 
 [sources]
 unknown-registry = "deny"

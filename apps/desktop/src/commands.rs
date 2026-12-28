@@ -7,8 +7,9 @@ use pluton_adapters::BuildInfo;
 use pluton_application::{GetAppInfo, SecretString, StepRef};
 use pluton_contract::{
     AccountsReportDto, AppInfoDto, AppStatusDto, CiReportDto, CommandErrorDto, ConnectedAccountDto,
-    DataStatusDto, ErrorCodeDto, FontsDto, PreferenceChangeDto, RemovedAccountDto, ReposReportDto,
-    RunUpdateDto, SettingsDto, StepLogDto, TodayReportDto,
+    DataStatusDto, DependencyAlertDetailDto, ErrorCodeDto, FontsDto, PreferenceChangeDto,
+    PullRequestDetailDto, RemovedAccountDto, ReposReportDto, RunUpdateDto, SecretAlertDetailDto,
+    SettingsDto, StepLogDto, TodayReportDto, UpdateStatusDto,
 };
 use pluton_domain::id::{JobId, RepoId, RunId};
 use serde::{Deserialize, Deserializer};
@@ -47,6 +48,10 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         reset_preferences,
         set_autostart,
         list_fonts,
+        get_dependency_alert,
+        get_secret_alert,
+        get_pull_request,
+        check_update,
     ]
 }
 
@@ -126,6 +131,45 @@ pub async fn read_step_log(
         step,
     };
     Ok(session.running().await?.backend.step_log(step).await?)
+}
+
+#[tauri::command]
+pub async fn get_dependency_alert(
+    session: App<'_>,
+    repo_id: String,
+    number: u32,
+) -> Answer<DependencyAlertDetailDto> {
+    let repo = RepoId(parse_id(&repo_id)?);
+    let backend = Arc::clone(&session.running().await?.backend);
+    Ok(backend.dependency_alert(repo, number).await?)
+}
+
+#[tauri::command]
+pub async fn get_secret_alert(
+    session: App<'_>,
+    repo_id: String,
+    number: u32,
+) -> Answer<SecretAlertDetailDto> {
+    let repo = RepoId(parse_id(&repo_id)?);
+    let backend = Arc::clone(&session.running().await?.backend);
+    Ok(backend.secret_alert(repo, number).await?)
+}
+
+#[tauri::command]
+pub async fn get_pull_request(
+    session: App<'_>,
+    repo_id: String,
+    number: u32,
+) -> Answer<PullRequestDetailDto> {
+    let repo = RepoId(parse_id(&repo_id)?);
+    let backend = Arc::clone(&session.running().await?.backend);
+    Ok(backend.pull_request(repo, number).await?)
+}
+
+/// Con `force` lo pide la persona; sin él se pregunta como mucho una vez al día.
+#[tauri::command]
+pub async fn check_update(session: App<'_>, force: bool) -> Answer<UpdateStatusDto> {
+    Ok(session.running().await?.backend.check_update(force).await?)
 }
 
 #[tauri::command]

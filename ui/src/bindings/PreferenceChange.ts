@@ -6,4 +6,4 @@ import type { Theme } from "./Theme";
 /**
  * Un cambio desde Ajustes. Quien lo recibe comprueba los límites.
  */
-export type PreferenceChange = { "key": "theme", "value": Theme } | { "key": "language", "value": Language } | { "key": "density", "value": Density } | { "key": "fontSize", "value": number } | { "key": "fontUi", "value": string | null } | { "key": "fontMono", "value": string | null };
+export type PreferenceChange = { "key": "theme", "value": Theme } | { "key": "language", "value": Language } | { "key": "density", "value": Density } | { "key": "fontSize", "value": number } | { "key": "fontUi", "value": string | null } | { "key": "fontMono", "value": string | null } | { "key": "hiddenOwners", "value": Array<string> } | { "key": "checkUpdates", "value": boolean };

@@ -133,6 +133,9 @@ describe('a broken labels file', () => {
     transport.failures = { repos: 'config' };
     transport.emitDataChanged();
 
-    await waitFor(() => expect(screen.queryByText(/example-org/)).toBeNull());
+    // En la cabecera siguen los nombres de las cuentas conectadas; del contenido no queda nada.
+    await waitFor(() =>
+      expect(within(screen.getByRole('main')).queryByText(/example-org/)).toBeNull(),
+    );
   });
 });

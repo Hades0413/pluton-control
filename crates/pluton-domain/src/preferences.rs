@@ -2,10 +2,33 @@
 
 use std::ops::RangeInclusive;
 
+use crate::account::is_owner_name;
+
 /// Tamaños de letra admitidos, en píxeles.
 pub const FONT_SIZES: RangeInclusive<u8> = 12..=20;
 pub const DEFAULT_FONT_SIZE: u8 = 14;
 const MAX_FONT_NAME: usize = 100;
+const MAX_HIDDEN_OWNERS: usize = 100;
+
+/// Propietarios que la persona no quiere ver ni sincronizar. A diferencia de las exclusiones de `labels.toml`, sus
+/// cuentas, tokens y caché se conservan.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct HiddenOwners(pub Vec<String>);
+
+impl HiddenOwners {
+    /// GitHub no distingue mayúsculas en los propietarios.
+    #[must_use]
+    pub fn contains(&self, owner: &str) -> bool {
+        self.0
+            .iter()
+            .any(|hidden| hidden.eq_ignore_ascii_case(owner))
+    }
+
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        self.0.len() <= MAX_HIDDEN_OWNERS && self.0.iter().all(|owner| is_owner_name(owner))
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Theme {
@@ -46,6 +69,9 @@ pub struct Preferences {
     pub font_size: u8,
     pub font_ui: Option<String>,
     pub font_mono: Option<String>,
+    pub hidden_owners: HiddenOwners,
+    /// Mirar una vez al día si hay una versión nueva.
+    pub check_updates: bool,
 }
 
 impl Default for Preferences {
@@ -57,6 +83,8 @@ impl Default for Preferences {
             font_size: DEFAULT_FONT_SIZE,
             font_ui: None,
             font_mono: None,
+            hidden_owners: HiddenOwners::default(),
+            check_updates: true,
         }
     }
 }
@@ -70,6 +98,8 @@ pub enum PreferenceChange {
     FontSize(u8),
     FontUi(Option<String>),
     FontMono(Option<String>),
+    HiddenOwners(HiddenOwners),
+    CheckUpdates(bool),
 }
 
 impl PreferenceChange {
@@ -79,7 +109,8 @@ impl PreferenceChange {
         match self {
             Self::FontSize(size) => FONT_SIZES.contains(size),
             Self::FontUi(name) | Self::FontMono(name) => name.as_deref().is_none_or(is_font_name),
-            Self::Theme(_) | Self::Language(_) | Self::Density(_) => true,
+            Self::HiddenOwners(owners) => owners.is_valid(),
+            Self::Theme(_) | Self::Language(_) | Self::Density(_) | Self::CheckUpdates(_) => true,
         }
     }
 }

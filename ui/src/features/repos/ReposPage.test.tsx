@@ -52,7 +52,7 @@ describe('repositories', () => {
   it('keeps the filters when moving between screens, and clears them', async () => {
     open();
     fireEvent.change(await screen.findByLabelText('Buscar'), { target: { value: 'atlas' } });
-    fireEvent.change(screen.getByLabelText('Propietario'), { target: { value: 'example-org' } });
+    fireEvent.change(screen.getByLabelText('Etiqueta'), { target: { value: 'work' } });
     const result = () => screen.getByText(/de 113 repositorios/).textContent;
     const filtered = result();
     expect(filtered).not.toBe('113 de 113 repositorios');
@@ -68,11 +68,12 @@ describe('repositories', () => {
     expect(localStorage.length + sessionStorage.length).toBe(0);
   });
 
-  it('opens the repository on GitHub', async () => {
+  it('opens the repository on GitHub from its detail', async () => {
     const view = open();
     const list = await screen.findByRole('list', { name: 'Repos' });
 
-    fireEvent.click(within(list).getAllByRole('button', { name: /^Ver en GitHub: example/ })[0]!);
+    fireEvent.click(within(list).getAllByRole('button', { name: /^example/ })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: /^Ver en GitHub: example/ }));
 
     expect(view.transport.calls).toContain('openLink');
   });

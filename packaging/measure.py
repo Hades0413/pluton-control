@@ -199,7 +199,7 @@ def synthetic_cache(cli: str, env: dict, repos: int) -> None:
             insert("alert", repo, "dependabot", 1, severity, "open", "Sample advisory", f"{url}/security/1", now)
         if repo % 4 == 0:
             insert("pull_request", repo, repo, 1, "Sample change", "example-user", 0, "feature/sample",
-                   "0" * 40, f"{url}/pull/1")
+                   "0" * 40, f"{url}/pull/1", now - repo * 600)
         for index in range(5):
             run = repo * 10 + index
             status = "failure" if index == 0 and repo % 11 == 0 else "success"

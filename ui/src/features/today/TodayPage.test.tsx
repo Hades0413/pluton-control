@@ -81,9 +81,10 @@ describe('today with an account of real size', () => {
       within(screen.getByRole('region', { name: /^Alertas altas/ })).getAllByText(
         /denial of service/,
       ).length;
-    expect(shown()).toBe(20);
-    fireEvent.click(screen.getByRole('button', { name: /^Mostrar 20 más/ }));
-    expect(shown()).toBe(40);
+    expect(shown()).toBe(25);
+    // Las altas se amontonan: el primer repositorio tiene más de una página.
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(screen.getByText(/^26–\d+ de \d+$/)).toBeDefined();
 
     go('#/repos');
     await screen.findByRole('list', { name: 'Repos' });
@@ -91,7 +92,7 @@ describe('today with an account of real size', () => {
 
     await summary();
     expect(groups()[0]!.getAttribute('aria-expanded')).toBe('true');
-    expect(shown()).toBe(40);
+    expect(screen.getByText(/^26–\d+ de \d+$/)).toBeDefined();
     expect(localStorage.length + sessionStorage.length).toBe(0);
   });
 

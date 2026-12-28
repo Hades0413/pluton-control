@@ -209,6 +209,13 @@ impl ConfigRepository for LocalConfig {
         // Una lectura local y pequeña. El detalle lo da `load_labels` a quien lo tenga que enseñar.
         std::future::ready(self.load_labels().map_err(|_| ConfigError))
     }
+
+    fn preferences(
+        &self,
+        _ctx: &Context,
+    ) -> impl Future<Output = Result<Preferences, ConfigError>> + Send {
+        std::future::ready(Ok(self.load_preferences().preferences))
+    }
 }
 
 /// `None` si no existe. Un enlace roto, algo que no sea un archivo o uno enorme son un error.

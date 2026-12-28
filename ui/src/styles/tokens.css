@@ -23,8 +23,12 @@
   /* Objetivo mínimo de puntero: 24 px (WCAG 2.2), también con la letra a 12 px. */
   --target-size: max(1.75rem, 24px);
   --icon-size: 0.875rem;
-  --content-width: 76rem;
+  --content-width: 100rem;
+  --header-field-width: 14rem;
   --dialog-width: 30rem;
+  --panel-min: 24rem;
+  --panel-max: 46rem;
+  --measure: 75ch;
   --column-width: 16rem;
   --rail-width: 15rem;
   --count-width: 3.5ch;
@@ -34,7 +38,7 @@
   --col-count: 3.5rem;
   --col-secrets: 6.5rem;
   --col-state: 8rem;
-  --col-end: 15rem;
+  --col-end: 7rem;
   --log-height: 20rem;
 }
 
@@ -57,6 +61,8 @@
 
   --color-surface: #12151e;
   --color-surface-raised: #181b28;
+  --color-hover: #1f2335;
+  --color-selected: #232840;
   --color-border: #2a2f42;
   --color-border-strong: #6b7391;
   --color-text: #c3c7d1;
@@ -75,6 +81,8 @@
 
   --color-surface: #f4f5f8;
   --color-surface-raised: #ffffff;
+  --color-hover: #eef0f6;
+  --color-selected: #e5e8f3;
   --color-border: #d6d8e0;
   --color-border-strong: #737889;
   --color-text: #262a36;
@@ -93,6 +101,8 @@
 
   --color-surface: #16171a;
   --color-surface-raised: #1f2024;
+  --color-hover: #27292e;
+  --color-selected: #2c2f36;
   --color-border: #34363d;
   --color-border-strong: #747983;
   --color-text: #d8dadf;

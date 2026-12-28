@@ -5,11 +5,12 @@ use std::time::Duration;
 
 use crate::fixtures::{deployment, pull_request, repo, run};
 use pluton_domain::ci::{
-    Conclusion, Job, LONG_RUN_WARNING, Run, RunStatus, RunnerOrigin, Step, default_branch_status,
-    estimate_duration, estimate_durations,
+    Conclusion, Job, LONG_RUN_WARNING, Run, RunStatus, RunnerOrigin, Step, broken_since,
+    default_branch_status, estimate_duration, estimate_durations,
 };
 use pluton_domain::deployment::{DeploymentState, failed_deployments, latest_by_environment};
 use pluton_domain::id::{JobId, RepoId, RunId};
+use pluton_domain::pull_request::{CommitCi, commit_ci};
 use pluton_domain::repo::CiStatus;
 use pluton_domain::time::Timestamp;
 
@@ -293,4 +294,38 @@ fn a_deployment_fails_only_if_the_latest_result_of_its_environment_failed() {
     staging.environment = "staging".to_owned();
     let both = [staging, deployment(1, 1, Failure)];
     assert_eq!(failed_deployments(&both).len(), 1);
+}
+
+#[test]
+fn a_broken_branch_is_dated_by_the_first_failure_of_the_streak_only_if_known() {
+    let repo = repo(1, "sample");
+    let started = |id: i64| Some(Timestamp(id * 1000));
+    let streak = [
+        run(1, 1, Conclusion::Success),
+        run(2, 1, Conclusion::Failure),
+        run(3, 1, Conclusion::Cancelled),
+        run(4, 1, Conclusion::Failure),
+    ];
+
+    assert_eq!(broken_since(&repo, &streak, "build"), started(2));
+    // Sin un éxito anterior en la caché no se sabe cuándo empezó.
+    assert_eq!(broken_since(&repo, &streak[1..], "build"), None);
+}
+
+#[test]
+fn the_ci_of_a_commit_lets_a_failure_win_over_what_is_still_running() {
+    let ci = |runs: &[Run]| commit_ci(RepoId(1), "abc", runs);
+    let ok = run(1, 1, Conclusion::Success);
+    let skipped = run(2, 1, Conclusion::Skipped);
+    let failed = run(3, 1, Conclusion::Failure);
+    let running = Run {
+        status: RunStatus::InProgress,
+        ..run(4, 1, Conclusion::Success)
+    };
+
+    assert_eq!(ci(&[]), CommitCi::NoRuns);
+    assert_eq!(ci(std::slice::from_ref(&ok)), CommitCi::Passing);
+    assert_eq!(ci(&[ok.clone(), skipped.clone()]), CommitCi::Inconclusive);
+    assert_eq!(ci(&[skipped, running.clone()]), CommitCi::Running);
+    assert_eq!(ci(&[running, failed, ok]), CommitCi::Failing);
 }

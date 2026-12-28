@@ -14,9 +14,9 @@ use std::time::Duration;
 
 use pluton_application::ports::{
     AlertSource, CachedJobs, CiSource, Clock, ConfigError, ConfigRepository, DataError,
-    DataRepository, DeploymentSource, FetchError, Identity, IdentityProvider, PullRequestSource,
-    RepoDataState, RepoDataStatus, RepoFailure, RepoResource, RepoSource, RepoUpdate, RunActivity,
-    SecretError, SecretStore,
+    DataRepository, DeploymentSource, DetailSource, FetchError, Identity, IdentityProvider,
+    PullRequestSource, ReleaseSource, RepoDataState, RepoDataStatus, RepoFailure, RepoResource,
+    RepoSource, RepoUpdate, RunActivity, SecretError, SecretStore, UpdateStore,
 };
 use pluton_application::{
     AppError, ConnectAccount, ConnectedAccount, Context, DisconnectAccount, GetRunDetail,
@@ -28,10 +28,15 @@ use pluton_domain::account::{Account, OwnerType};
 use pluton_domain::alert::{Alert, AlertKind, AlertState, Severity};
 use pluton_domain::ci::{Conclusion, Job, Run, RunStatus, RunnerOrigin};
 use pluton_domain::deployment::Deployment;
+use pluton_domain::detail::{
+    DependencyAlertDetail, MergeState, Mergeable, PullRequestDetail, PullState, SecretAlertDetail,
+};
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::labels::LabelRules;
 use pluton_domain::link::GitHubUrl;
+use pluton_domain::preferences::Preferences;
 use pluton_domain::pull_request::PullRequest;
+use pluton_domain::release::{Release, UpdateRecord};
 use pluton_domain::repo::{Repo, Visibility};
 use pluton_domain::sync::{Resource, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
@@ -51,7 +56,7 @@ pub fn block_on<F: Future + Send>(future: F) -> F::Output {
     }
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -164,6 +169,10 @@ pub struct Remote {
     pub stall: HashSet<(RepoId, RepoResource)>,
     /// Peticiones hechas, sin el token.
     pub calls: Vec<String>,
+    /// La última versión publicada, o el fallo al preguntarla.
+    pub release: Option<Result<Option<Release>, FetchError>>,
+    /// Con esto, pedir un detalle falla así.
+    pub detail_error: Option<FetchError>,
 }
 
 #[derive(Default)]
@@ -388,6 +397,126 @@ impl DeploymentSource for FakeGitHub {
     }
 }
 
+impl FakeGitHub {
+    fn detail<T>(&self, call: String, token: &SecretString, data: T) -> Result<T, FetchError> {
+        assert_eq!(token.expose_secret(), SENTINEL);
+        let mut remote = lock(&self.0);
+        remote.calls.push(call);
+        remote.detail_error.map_or(Ok(data), Err)
+    }
+}
+
+impl DetailSource for FakeGitHub {
+    async fn dependency_alert(
+        &self,
+        repo: &Repo,
+        number: u32,
+        token: &SecretString,
+    ) -> Result<DependencyAlertDetail, FetchError> {
+        let call = format!("dependency_alert:{}#{number}", repo.name);
+        self.detail(call, token, dependency_detail(number))
+    }
+
+    async fn secret_alert(
+        &self,
+        repo: &Repo,
+        number: u32,
+        token: &SecretString,
+    ) -> Result<SecretAlertDetail, FetchError> {
+        let call = format!("secret_alert:{}#{number}", repo.name);
+        self.detail(call, token, secret_detail(number))
+    }
+
+    async fn pull_request(
+        &self,
+        repo: &Repo,
+        number: u32,
+        token: &SecretString,
+    ) -> Result<PullRequestDetail, FetchError> {
+        let call = format!("pull_request:{}#{number}", repo.name);
+        self.detail(call, token, pull_detail(number))
+    }
+}
+
+impl ReleaseSource for FakeGitHub {
+    async fn latest_release(&self) -> Result<Option<Release>, FetchError> {
+        let mut remote = lock(&self.0);
+        remote.calls.push("latest_release".to_owned());
+        remote.release.clone().unwrap_or(Ok(None))
+    }
+}
+
+pub fn dependency_detail(number: u32) -> DependencyAlertDetail {
+    DependencyAlertDetail {
+        number,
+        state: AlertState::Open,
+        severity: Severity::Critical,
+        package: "example".to_owned(),
+        ecosystem: "cargo".to_owned(),
+        manifest_path: "Cargo.lock".to_owned(),
+        scope: None,
+        relationship: None,
+        vulnerable_range: None,
+        patched_version: None,
+        cve_id: None,
+        ghsa_id: None,
+        cvss_tenths: None,
+        cvss_vector: None,
+        summary: "example".to_owned(),
+        description: String::new(),
+        description_truncated: false,
+        published_at: None,
+        updated_at: None,
+        created_at: Timestamp(1),
+        fixed_at: None,
+        dismissed_at: None,
+        dismissed_reason: None,
+        url: GitHubUrl::token_settings(),
+    }
+}
+
+pub fn secret_detail(number: u32) -> SecretAlertDetail {
+    SecretAlertDetail {
+        number,
+        secret_type: "example".to_owned(),
+        state: AlertState::Open,
+        resolution: None,
+        validity: None,
+        publicly_leaked: None,
+        created_at: Timestamp(1),
+        updated_at: None,
+        resolved_at: None,
+        locations: Vec::new(),
+        more_locations: false,
+        url: GitHubUrl::token_settings(),
+    }
+}
+
+pub fn pull_detail(number: u32) -> PullRequestDetail {
+    PullRequestDetail {
+        number,
+        title: "example".to_owned(),
+        author: "someone".to_owned(),
+        state: PullState::Open,
+        draft: false,
+        base_branch: "main".to_owned(),
+        head_branch: "feature".to_owned(),
+        head_sha: "abc".to_owned(),
+        description: String::new(),
+        description_truncated: false,
+        additions: 1,
+        deletions: 0,
+        changed_files: 1,
+        files: Vec::new(),
+        more_files: false,
+        mergeable: Mergeable::Yes,
+        merge_state: MergeState::Clean,
+        created_at: None,
+        updated_at: None,
+        url: GitHubUrl::token_settings(),
+    }
+}
+
 #[derive(Default)]
 pub struct Keyring {
     pub tokens: BTreeMap<String, SecretString>,
@@ -450,6 +579,7 @@ pub struct Db {
     pub sync: Vec<SyncState>,
     pub failures: HashMap<(RepoId, RepoResource), SyncFailure>,
     pub fail_save_account: bool,
+    pub update: Option<UpdateRecord>,
 }
 
 impl Db {
@@ -493,6 +623,21 @@ impl FakeData {
     /// El cerrojo dura lo que dura `f`.
     fn with<R>(&self, f: impl FnOnce(&mut Db) -> R) -> R {
         f(&mut lock(&self.0))
+    }
+}
+
+impl UpdateStore for FakeData {
+    async fn update_record(&self, _ctx: &Context) -> Result<Option<UpdateRecord>, DataError> {
+        Ok(lock(&self.0).update.clone())
+    }
+
+    async fn save_update_record(
+        &self,
+        _ctx: &Context,
+        record: &UpdateRecord,
+    ) -> Result<(), DataError> {
+        lock(&self.0).update = Some(record.clone());
+        Ok(())
     }
 }
 
@@ -751,6 +896,7 @@ impl DataRepository for FakeData {
 pub struct FakeConfig {
     pub rules: Mutex<LabelRules>,
     pub broken: Mutex<bool>,
+    pub preferences: Mutex<Preferences>,
 }
 
 impl ConfigRepository for FakeConfig {
@@ -759,6 +905,10 @@ impl ConfigRepository for FakeConfig {
             return Err(ConfigError);
         }
         Ok(lock(&self.rules).clone())
+    }
+
+    async fn preferences(&self, _ctx: &Context) -> Result<Preferences, ConfigError> {
+        Ok(lock(&self.preferences).clone())
     }
 }
 
@@ -822,6 +972,13 @@ impl World {
 
     pub fn rules(&self) -> MutexGuard<'_, LabelRules> {
         lock(&self.config.rules)
+    }
+
+    pub fn hide(&self, owner: &str) {
+        lock(&self.config.preferences)
+            .hidden_owners
+            .0
+            .push(owner.to_owned());
     }
 
     pub fn advance(&self, secs: i64) {

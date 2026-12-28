@@ -13,7 +13,18 @@ Primera versión, para Ubuntu 24.04 (x86-64).
   principal, despliegues fallidos, alertas altas, PR en verde y tokens a punto de caducar.
 - Revisar la salud de cada repositorio (alertas de Dependabot y de secretos, PR abiertos, CI) y filtrar la lista.
 - Seguir las ejecuciones de GitHub Actions, sus trabajos, pasos y registros, y los despliegues.
+- Abrir el detalle de cada elemento sin salir de la aplicación: la versión que arregla una alerta y si la dependencia
+  es directa o transitiva; si un secreto sigue activo, si está expuesto y dónde (su valor no se pide nunca); si un PR
+  se puede fusionar y por qué no, su CI de Actions y sus archivos. Con el teclado: flechas para recorrer, Esc para
+  cerrar.
+- Saber desde cuándo está rota la rama principal (o cuándo falló por última vez, si no se sabe) y cuánto lleva abierto
+  un PR.
+- Recorrer las listas largas por páginas de 25, 50 o 100.
 - Conectar varias cuentas u organizaciones, cada una con su token de solo lectura, guardado en el llavero del sistema.
+- Ver un solo propietario desde la cabecera, u ocultar los que no quieras: dejan de verse y de consultarse, y conservan
+  cuenta y token.
+- Enterarte de que hay una versión nueva, con sus novedades y el enlace a la publicación. Se pregunta a GitHub sin
+  token, como mucho una vez al día, y se puede apagar.
 - Abrir sin red: se muestran los últimos datos guardados, con su antigüedad.
 - Tener un icono en la bandeja del sistema con el estado general, y arrancar con la sesión si lo activas.
 - Elegir tema (hades, claro, oscuro o el del sistema), letra, densidad e idioma.
@@ -23,4 +34,6 @@ Primera versión, para Ubuntu 24.04 (x86-64).
 ### Límites
 
 - Solo lee: no puede fusionar, relanzar ni cambiar nada en GitHub.
-- Sin actualizaciones automáticas: se actualiza instalando el paquete nuevo.
+- Sin actualizaciones automáticas: solo se avisa; se actualiza instalando el paquete nuevo.
+- El estado de CI de un PR sale solo de GitHub Actions; otras comprobaciones no cuentan.
+- Las descripciones largas y las listas de archivos o de ubicaciones pueden ir recortadas: se indica.
