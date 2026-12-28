@@ -1,0 +1,46 @@
+/** Datos del núcleo en TanStack Query. No se sondea: el núcleo avisa y se vuelve a pedir lo que se muestre. */
+import { QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { useTransport, type Transport } from '../transport/transport';
+
+const CORE = 'core';
+
+export function createQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: Infinity,
+        // IPC local: ni reintentar arregla un fallo ni depende de que haya red.
+        retry: false,
+        networkMode: 'always',
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+      },
+    },
+  });
+}
+
+export function useDataSync(): void {
+  const transport = useTransport();
+  const client = useQueryClient();
+  useEffect(
+    () =>
+      transport.onDataChanged(() => {
+        void client.invalidateQueries({ queryKey: [CORE] });
+      }),
+    [transport, client],
+  );
+}
+
+function useCore<T>(name: string, load: (transport: Transport) => Promise<T>) {
+  const transport = useTransport();
+  return useQuery({ queryKey: [CORE, name], queryFn: () => load(transport) });
+}
+
+export const useAppStatus = () => useCore('status', (transport) => transport.appStatus());
+export const useAppInfo = () => useCore('info', (transport) => transport.appInfo());
+export const useToday = () => useCore('today', (transport) => transport.today());
+export const useRepos = () => useCore('repos', (transport) => transport.repos());
+export const useCi = () => useCore('ci', (transport) => transport.ci());
+export const useAccounts = () => useCore('accounts', (transport) => transport.accounts());
+export const useDataStatus = () => useCore('dataStatus', (transport) => transport.dataStatus());

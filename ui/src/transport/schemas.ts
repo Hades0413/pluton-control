@@ -1,0 +1,380 @@
+/**
+ * Validación en el borde. Cada esquema tiene que coincidir en los dos sentidos con su tipo generado desde Rust: si el
+ * DTO cambia, `tsc` falla aquí.
+ */
+import { z } from 'zod';
+import type { AccountsReport } from '../bindings/AccountsReport';
+import type { AppInfo } from '../bindings/AppInfo';
+import type { AppStatus } from '../bindings/AppStatus';
+import type { CiReport } from '../bindings/CiReport';
+import type { CommandError } from '../bindings/CommandError';
+import type { ConnectedAccount } from '../bindings/ConnectedAccount';
+import type { DataStatus } from '../bindings/DataStatus';
+import type { RemovedAccount } from '../bindings/RemovedAccount';
+import type { ReposReport } from '../bindings/ReposReport';
+import type { RunUpdate } from '../bindings/RunUpdate';
+import type { StepLog } from '../bindings/StepLog';
+import type { TodayReport } from '../bindings/TodayReport';
+
+// La CSP no permite `eval`: que zod no intente compilar validadores.
+z.config({ jitless: true });
+
+type Exact<T, U> = [T] extends [U] ? ([U] extends [T] ? unknown : never) : never;
+
+function contract<T>() {
+  return <S extends z.ZodType<T>>(schema: S & Exact<T, z.output<S>>): z.ZodType<T> => schema;
+}
+
+const time = z.number().nullable();
+
+export const errorCodeSchema = z.enum([
+  'cacheUnavailable',
+  'cacheInUse',
+  'startupFailed',
+  'keyringLocked',
+  'keyringUnavailable',
+  'data',
+  'config',
+  'network',
+  'rateLimited',
+  'unauthorized',
+  'forbidden',
+  'server',
+  'invalidResponse',
+  'sourceUnavailable',
+  'notFound',
+  'ownerExcluded',
+  'missingToken',
+  'invalidOwner',
+  'invalidToken',
+  'invalidId',
+  'invalidLink',
+  'openLinkFailed',
+  'internal',
+]);
+
+const resource = z.enum([
+  'repos',
+  'dependabotAlerts',
+  'secretAlerts',
+  'pullRequests',
+  'runs',
+  'deployments',
+]);
+
+const syncError = z.enum([
+  'network',
+  'rateLimited',
+  'unauthorized',
+  'forbidden',
+  'server',
+  'invalidResponse',
+  'keyring',
+]);
+
+const dataStatus = z.object({
+  generatedAt: z.number(),
+  updatedAt: time,
+  complete: z.boolean(),
+  pendingRepos: z.number(),
+  sources: z.array(
+    z.object({
+      accountId: z.string(),
+      resource,
+      lastOk: time,
+      lastError: z.object({ error: syncError, at: z.number() }).nullable(),
+    }),
+  ),
+});
+
+const repoRef = z.object({ id: z.string(), owner: z.string(), name: z.string() });
+
+const conclusion = z.enum([
+  'success',
+  'failure',
+  'cancelled',
+  'skipped',
+  'neutral',
+  'timedOut',
+  'actionRequired',
+  'startupFailure',
+  'stale',
+]);
+
+const runStatus = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('queued') }),
+  z.object({ state: z.literal('waiting') }),
+  z.object({ state: z.literal('inProgress') }),
+  z.object({ state: z.literal('completed'), conclusion }),
+]);
+
+const run = z.object({
+  id: z.string(),
+  repoId: z.string(),
+  workflow: z.string(),
+  branch: z.string(),
+  sha: z.string(),
+  event: z.string(),
+  actor: z.string(),
+  status: runStatus,
+  startedAt: time,
+  endedAt: time,
+  url: z.string(),
+  elapsedSecs: time,
+  estimatedSecs: time,
+  longRunning: z.boolean(),
+  longRunningAfter: time,
+  updatedAt: time,
+});
+
+const job = z.object({
+  id: z.string(),
+  runId: z.string(),
+  name: z.string(),
+  origin: z.enum(['gitHubHosted', 'selfHosted']),
+  runner: z.string().nullable(),
+  status: runStatus,
+  startedAt: time,
+  endedAt: time,
+  currentStep: z.number().nullable(),
+  steps: z.array(
+    z.object({
+      number: z.number(),
+      name: z.string(),
+      status: runStatus,
+      startedAt: time,
+      endedAt: time,
+    }),
+  ),
+});
+
+function availability<T extends z.ZodType>(value: T) {
+  return z.discriminatedUnion('state', [
+    z.object({ state: z.literal('known'), value }),
+    z.object({ state: z.literal('noPermission') }),
+    z.object({ state: z.literal('unavailable') }),
+    z.object({ state: z.literal('notSynced') }),
+  ]);
+}
+
+const tokenIssue = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('pendingApproval') }),
+  z.object({ kind: z.literal('expiring'), expiresAt: z.number() }),
+]);
+
+const severity = z.enum(['low', 'medium', 'high', 'critical']);
+
+const inboxItem = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('leakedSecret'),
+    repo: repoRef,
+    number: z.number(),
+    secretType: z.string(),
+    url: z.string(),
+    createdAt: z.number(),
+  }),
+  z.object({
+    kind: z.literal('dependencyAlert'),
+    repo: repoRef,
+    number: z.number(),
+    severity,
+    summary: z.string(),
+    url: z.string(),
+    createdAt: z.number(),
+  }),
+  z.object({
+    kind: z.literal('brokenDefaultBranch'),
+    repo: repoRef,
+    runId: z.string(),
+    workflow: z.string(),
+    branch: z.string(),
+    url: z.string(),
+  }),
+  z.object({
+    kind: z.literal('failedDeployment'),
+    repo: repoRef,
+    deploymentId: z.string(),
+    environment: z.string(),
+    url: z.string(),
+    createdAt: z.number(),
+  }),
+  z.object({
+    kind: z.literal('greenPullRequest'),
+    repo: repoRef,
+    number: z.number(),
+    title: z.string(),
+    url: z.string(),
+  }),
+  z.object({
+    kind: z.literal('token'),
+    accountId: z.string(),
+    owner: z.string(),
+    issue: tokenIssue,
+    url: z.string(),
+  }),
+]);
+
+const priority = z.enum([
+  'leakedSecret',
+  'criticalAlert',
+  'brokenDefaultBranch',
+  'failedDeployment',
+  'highAlert',
+  'greenPullRequest',
+  'token',
+]);
+
+const account = z.object({
+  id: z.string(),
+  owner: z.string(),
+  ownerType: z.enum(['user', 'organization']),
+  expiresAt: time,
+  access: z.enum(['granted', 'pendingApproval', 'unauthorized', 'keyringLocked']),
+});
+
+export const commandErrorSchema = contract<CommandError>()(z.object({ code: errorCodeSchema }));
+
+export const appInfoSchema = contract<AppInfo>()(
+  z.object({ name: z.string(), version: z.string() }),
+);
+
+export const appStatusSchema = contract<AppStatus>()(
+  z.object({ startupError: errorCodeSchema.nullable(), cacheRecreated: z.boolean() }),
+);
+
+export const dataStatusSchema = contract<DataStatus>()(dataStatus);
+
+export const todayReportSchema = contract<TodayReport>()(
+  z.object({
+    items: z.array(inboxItem),
+    priorities: z.array(z.object({ priority, count: z.number() })),
+    allGood: z.boolean(),
+    icon: z.enum(['red', 'yellow', 'green']),
+    data: dataStatus,
+  }),
+);
+
+export const reposReportSchema = contract<ReposReport>()(
+  z.object({
+    repos: z.array(
+      z.object({
+        repo: z.object({
+          id: z.string(),
+          accountId: z.string(),
+          owner: z.string(),
+          name: z.string(),
+          visibility: z.enum(['public', 'private', 'internal']),
+          defaultBranch: z.string(),
+          archived: z.boolean(),
+          lastActivity: time,
+          labels: z.array(z.enum(['work', 'client'])),
+          policy: z.object({
+            readOnly: z.boolean(),
+            aiExcluded: z.boolean(),
+            writesNeedOptIn: z.boolean(),
+          }),
+          url: z.string().nullable(),
+        }),
+        health: z.object({
+          repoId: z.string(),
+          dependabot: availability(
+            z.object({
+              low: z.number(),
+              medium: z.number(),
+              high: z.number(),
+              critical: z.number(),
+            }),
+          ),
+          secrets: availability(z.number()),
+          openPullRequests: availability(z.number()),
+          defaultBranchCi: availability(z.enum(['passing', 'broken', 'noRuns'])),
+          updated: z.object({
+            repo: time,
+            dependabot: time,
+            secrets: time,
+            pullRequests: time,
+            runs: time,
+            deployments: time,
+          }),
+        }),
+      }),
+    ),
+    data: dataStatus,
+  }),
+);
+
+export const ciReportSchema = contract<CiReport>()(
+  z.object({
+    runs: z.array(z.object({ repo: repoRef, run, jobs: z.array(job), jobsUpdatedAt: time })),
+    deployments: z.array(
+      z.object({
+        repo: repoRef,
+        environments: availability(
+          z.array(
+            z.object({
+              id: z.string(),
+              repoId: z.string(),
+              environment: z.string(),
+              version: z.string(),
+              state: z.enum([
+                'pending',
+                'queued',
+                'inProgress',
+                'success',
+                'failure',
+                'error',
+                'inactive',
+              ]),
+              createdAt: z.number(),
+              actor: z.string(),
+              url: z.string(),
+            }),
+          ),
+        ),
+        updatedAt: time,
+      }),
+    ),
+    data: dataStatus,
+  }),
+);
+
+export const accountsReportSchema = contract<AccountsReport>()(
+  z.object({ accounts: z.array(account) }),
+);
+
+export const connectedAccountSchema = contract<ConnectedAccount>()(
+  z.object({ account, readable: z.array(resource) }),
+);
+
+export const removedAccountSchema = contract<RemovedAccount>()(z.object({ owner: z.string() }));
+
+export const stepLogSchema = contract<StepLog>()(
+  z.discriminatedUnion('state', [
+    z.object({
+      state: z.literal('available'),
+      text: z.string(),
+      truncated: z.boolean(),
+      wholeJob: z.boolean(),
+    }),
+    z.object({ state: z.literal('notYet') }),
+    z.object({ state: z.literal('noPermission') }),
+    z.object({ state: z.literal('unavailable') }),
+  ]),
+);
+
+export const runUpdateSchema = contract<RunUpdate>()(
+  z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('detail'),
+      detail: z.object({
+        repo: repoRef,
+        run,
+        jobs: z.array(job),
+        jobsUpdatedAt: time,
+        error: syncError.nullable(),
+        finished: z.boolean(),
+      }),
+    }),
+    z.object({ kind: z.literal('failed'), error: errorCodeSchema, finished: z.boolean() }),
+  ]),
+);

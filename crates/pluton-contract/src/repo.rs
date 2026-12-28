@@ -1,6 +1,8 @@
 use pluton_domain::access::Availability;
 use pluton_domain::labels::{Label, LabelPolicy, LabelRules};
-use pluton_domain::repo::{AlertCounts, CiStatus, Repo, RepoHealth, Visibility};
+use pluton_domain::link::GitHubUrl;
+use pluton_domain::repo::{AlertCounts, CiStatus, Repo, RepoFreshness, RepoHealth, Visibility};
+use pluton_domain::time::Timestamp;
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -64,6 +66,8 @@ pub struct RepoDto {
     pub last_activity: Option<i64>,
     pub labels: Vec<LabelDto>,
     pub policy: LabelPolicyDto,
+    /// Portada en GitHub.
+    pub url: Option<String>,
 }
 
 impl RepoDto {
@@ -71,7 +75,9 @@ impl RepoDto {
     #[must_use]
     pub fn new(repo: Repo, rules: &LabelRules) -> Self {
         let labels = rules.labels_for(&repo.owner, &repo.name);
+        let url = GitHubUrl::repository(&repo.owner, &repo.name).map(GitHubUrl::into_string);
         Self {
+            url,
             id: repo.id.0.to_string(),
             account_id: repo.account_id.0.to_string(),
             owner: repo.owner,
@@ -115,6 +121,40 @@ pub struct RepoHealthDto {
     pub secrets: AvailabilityDto<u32>,
     pub open_pull_requests: AvailabilityDto<u32>,
     pub default_branch_ci: AvailabilityDto<CiStatusDto>,
+    pub updated: RepoFreshnessDto,
+}
+
+/// Antigüedad de cada dato: cuándo se confirmó por última vez, o `null` si nunca.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "RepoFreshness")]
+pub struct RepoFreshnessDto {
+    #[ts(type = "number | null")]
+    pub repo: Option<i64>,
+    #[ts(type = "number | null")]
+    pub dependabot: Option<i64>,
+    #[ts(type = "number | null")]
+    pub secrets: Option<i64>,
+    #[ts(type = "number | null")]
+    pub pull_requests: Option<i64>,
+    #[ts(type = "number | null")]
+    pub runs: Option<i64>,
+    #[ts(type = "number | null")]
+    pub deployments: Option<i64>,
+}
+
+impl From<RepoFreshness> for RepoFreshnessDto {
+    fn from(updated: RepoFreshness) -> Self {
+        let secs = |at: Option<Timestamp>| at.map(|at| at.0);
+        Self {
+            repo: secs(updated.repo),
+            dependabot: secs(updated.dependabot),
+            secrets: secs(updated.secrets),
+            pull_requests: secs(updated.pull_requests),
+            runs: secs(updated.runs),
+            deployments: secs(updated.deployments),
+        }
+    }
 }
 
 impl From<RepoHealth> for RepoHealthDto {
@@ -125,6 +165,7 @@ impl From<RepoHealth> for RepoHealthDto {
             secrets: health.secrets.into(),
             open_pull_requests: health.open_pull_requests.into(),
             default_branch_ci: health.default_branch_ci.into(),
+            updated: health.updated.into(),
         }
     }
 }

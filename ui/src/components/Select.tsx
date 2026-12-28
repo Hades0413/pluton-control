@@ -1,0 +1,40 @@
+import { useId } from 'react';
+import styles from './Field.module.css';
+
+/** Lista desplegable nativa: teclado y lector de pantalla sin nada que reimplementar. */
+export function Select<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly (readonly [T, string])[];
+  onChange: (value: T) => void;
+}) {
+  const id = useId();
+  return (
+    <div className={styles['field']}>
+      <label htmlFor={id}>{label}</label>
+      <select
+        id={id}
+        className={styles['input']}
+        value={value}
+        onChange={(event) => {
+          // Solo se admite lo que está en la lista.
+          const chosen = options.find(([option]) => option === event.target.value);
+          if (chosen) {
+            onChange(chosen[0]);
+          }
+        }}
+      >
+        {options.map(([option, text]) => (
+          <option key={option} value={option}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}

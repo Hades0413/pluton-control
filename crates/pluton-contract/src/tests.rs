@@ -9,8 +9,9 @@ use pluton_domain::id::{AccountId, DeploymentId, JobId, PullRequestId, RepoId, R
 use pluton_domain::inbox::{InboxItem, RepoRef};
 use pluton_domain::labels::{Label, LabelRules, Scope};
 use pluton_domain::link::GitHubUrl;
+use pluton_domain::log::{LogTail, StepLog};
 use pluton_domain::pull_request::PullRequest;
-use pluton_domain::repo::{AlertCounts, CiStatus, Repo, RepoHealth, Visibility};
+use pluton_domain::repo::{AlertCounts, CiStatus, Repo, RepoFreshness, RepoHealth, Visibility};
 use pluton_domain::sync::{Resource, SyncError, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
 use serde_json::{Value, json};
@@ -131,6 +132,15 @@ fn converts_every_kind_of_inbox_item() {
 
     assert_eq!(json["allGood"], false);
     assert_eq!(json["icon"], "red");
+    assert_eq!(
+        json["priorities"],
+        json!([
+            {"priority": "leakedSecret", "count": 0}, {"priority": "criticalAlert", "count": 1},
+            {"priority": "brokenDefaultBranch", "count": 1}, {"priority": "failedDeployment", "count": 1},
+            {"priority": "highAlert", "count": 0}, {"priority": "greenPullRequest", "count": 1},
+            {"priority": "token", "count": 1}
+        ])
+    );
     assert_eq!(json["items"][0]["severity"], "critical");
     assert_eq!(json["items"][1]["runId"], BIG_TEXT);
     assert_eq!(json["items"][2]["deploymentId"], BIG_TEXT);
@@ -154,6 +164,12 @@ fn keeps_unknown_apart_from_zero() {
         secrets: Availability::NoPermission,
         open_pull_requests: Availability::Unavailable,
         default_branch_ci: Availability::<CiStatus>::NotSynced,
+        updated: RepoFreshness {
+            repo: Some(Timestamp(1)),
+            dependabot: Some(Timestamp(2)),
+            runs: Some(Timestamp(3)),
+            ..RepoFreshness::default()
+        },
     });
 
     assert_eq!(
@@ -162,7 +178,9 @@ fn keeps_unknown_apart_from_zero() {
                "dependabot": {"state": "known", "value": {"low": 0, "medium": 0, "high": 0, "critical": 0}},
                "secrets": {"state": "noPermission"},
                "openPullRequests": {"state": "unavailable"},
-               "defaultBranchCi": {"state": "notSynced"}})
+               "defaultBranchCi": {"state": "notSynced"},
+               "updated": {"repo": 1, "dependabot": 2, "secrets": null, "pullRequests": null, "runs": 3,
+                           "deployments": null}})
     );
 }
 
@@ -191,6 +209,7 @@ fn a_repo_shows_its_labels_and_what_they_imply() {
         json!({"readOnly": true, "aiExcluded": true, "writesNeedOptIn": true})
     );
     assert_eq!(json["lastActivity"], 3);
+    assert_eq!(json["url"], "https://github.com/example-org/sample");
 }
 
 #[test]
@@ -211,13 +230,17 @@ fn converts_runs_jobs_and_steps() {
     let json = to_json(&RunDto::new(
         run,
         Some(Duration::from_secs(30)),
+        Some(Timestamp(1999)),
         Timestamp(2000),
     ));
+    assert_eq!(json["updatedAt"], 1999);
     assert_eq!(json["id"], BIG_TEXT);
     assert_eq!(json["status"], json!({"state": "inProgress"}));
     assert_eq!(json["elapsedSecs"], 2000);
     assert_eq!(json["estimatedSecs"], 30);
     assert_eq!(json["longRunning"], true);
+    // El primer segundo en que ya pasa de 20 minutos.
+    assert_eq!(json["longRunningAfter"], 1201);
 
     let job = Job {
         id: JobId(BIG),
@@ -292,4 +315,54 @@ fn converts_pull_requests_deployments_and_sync_state() {
         json!({"accountId": BIG_TEXT, "resource": "secretAlerts", "lastOk": null,
                "lastError": {"error": "rateLimited", "at": 8}})
     );
+}
+
+#[test]
+fn a_step_log_says_how_complete_it_is_and_hides_itself_when_debugged() {
+    let log = StepLogDto::from(StepLog::Available {
+        log: LogTail {
+            text: "log-SENTINEL".to_owned(),
+            truncated: true,
+        },
+        whole_job: false,
+    });
+
+    assert!(!format!("{log:?}").contains("SENTINEL"));
+    assert_eq!(
+        to_json(&log),
+        json!({ "state": "available", "text": "log-SENTINEL", "truncated": true, "wholeJob": false })
+    );
+    assert_eq!(
+        to_json(&StepLogDto::from(StepLog::NotYet)),
+        json!({ "state": "notYet" })
+    );
+}
+
+#[test]
+fn deployments_keep_unknown_apart_from_none() {
+    let dto = |environments| {
+        to_json(&RepoDeploymentsDto::new(
+            repo_ref().into(),
+            environments,
+            Some(Timestamp(5)),
+        ))
+    };
+
+    assert_eq!(
+        dto(Availability::Known(Vec::new()))["environments"]["value"],
+        json!([])
+    );
+    assert_eq!(
+        dto(Availability::NoPermission)["environments"]["state"],
+        "noPermission"
+    );
+    assert_eq!(
+        dto(Availability::Unavailable)["environments"]["state"],
+        "unavailable"
+    );
+    assert_eq!(
+        dto(Availability::NotSynced)["environments"]["state"],
+        "notSynced"
+    );
+    assert_eq!(dto(Availability::NotSynced)["updatedAt"], 5);
 }

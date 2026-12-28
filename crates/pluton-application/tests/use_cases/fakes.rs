@@ -13,14 +13,15 @@ use std::task::{Context as TaskContext, Poll, Waker};
 use std::time::Duration;
 
 use pluton_application::ports::{
-    AlertSource, CiSource, Clock, ConfigError, ConfigRepository, DataError, DataRepository,
-    DeploymentSource, FetchError, Identity, IdentityProvider, PullRequestSource, RepoDataState,
-    RepoResource, RepoSource, RepoUpdate, SecretError, SecretStore,
+    AlertSource, CachedJobs, CiSource, Clock, ConfigError, ConfigRepository, DataError,
+    DataRepository, DeploymentSource, FetchError, Identity, IdentityProvider, PullRequestSource,
+    RepoDataState, RepoDataStatus, RepoFailure, RepoResource, RepoSource, RepoUpdate, RunActivity,
+    SecretError, SecretStore,
 };
 use pluton_application::{
     AppError, ConnectAccount, ConnectedAccount, Context, DisconnectAccount, GetRunDetail,
-    GetTodayInbox, ListRepoHealth, ReadStepLog, RepoOverview, SecretString, SyncData, SyncReport,
-    TodayInbox, WatchCi,
+    GetTodayInbox, ListDeployments, ListRepoHealth, LogTail, ReadStepLog, RepoDeployments,
+    RepoOverview, SecretString, StepRef, SyncData, SyncReport, SyncScope, TodayInbox, WatchCi,
 };
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType};
@@ -32,7 +33,7 @@ use pluton_domain::labels::LabelRules;
 use pluton_domain::link::GitHubUrl;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::repo::{Repo, Visibility};
-use pluton_domain::sync::{Resource, SyncState};
+use pluton_domain::sync::{Resource, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
 use secrecy::ExposeSecret;
 
@@ -143,6 +144,7 @@ pub fn job(id: u64, run: u64) -> Job {
 pub struct Remote {
     pub identities: HashMap<String, Identity>,
     pub identity_error: Option<FetchError>,
+    pub readable_error: Option<FetchError>,
     pub repos: Vec<Repo>,
     pub repos_error: Option<FetchError>,
     pub alerts: Vec<Alert>,
@@ -151,8 +153,15 @@ pub struct Remote {
     pub deployments: Vec<Deployment>,
     pub jobs: Vec<Job>,
     pub errors: HashMap<(RepoId, RepoResource), FetchError>,
+    /// La lista de repositorios no responde nunca.
+    pub hang: bool,
     pub jobs_error: Option<FetchError>,
+    /// Los trabajos no responden nunca.
+    pub hang_jobs: bool,
     pub step_log: Option<Result<String, FetchError>>,
+    pub job_log: Option<Result<String, FetchError>>,
+    /// Datos cuya **siguiente** petición no responde.
+    pub stall: HashSet<(RepoId, RepoResource)>,
     /// Peticiones hechas, sin el token.
     pub calls: Vec<String>,
 }
@@ -161,6 +170,14 @@ pub struct Remote {
 pub struct FakeGitHub(pub Mutex<Remote>);
 
 impl FakeGitHub {
+    /// Se queda sin responder, una sola vez, si la prueba lo pidió.
+    async fn stall(&self, repo: &Repo, resource: RepoResource) {
+        let stalled = lock(&self.0).stall.remove(&(repo.id, resource));
+        if stalled {
+            std::future::pending::<()>().await;
+        }
+    }
+
     fn fetch<T: Clone>(
         &self,
         repo: &Repo,
@@ -205,6 +222,19 @@ impl IdentityProvider for FakeGitHub {
                 pluton_domain::sync::SyncError::Unauthorized,
             ))
     }
+
+    async fn readable(
+        &self,
+        identity: &Identity,
+        _token: &SecretString,
+    ) -> Result<Vec<Resource>, FetchError> {
+        let mut remote = lock(&self.0);
+        remote.calls.push(format!("readable:{}", identity.owner));
+        match remote.readable_error {
+            Some(error) => Err(error),
+            None => Ok(vec![Resource::Repos, Resource::Runs]),
+        }
+    }
 }
 
 impl RepoSource for FakeGitHub {
@@ -213,6 +243,10 @@ impl RepoSource for FakeGitHub {
         account: &Account,
         _token: &SecretString,
     ) -> Result<Vec<Repo>, FetchError> {
+        let hang = lock(&self.0).hang;
+        if hang {
+            std::future::pending::<()>().await;
+        }
         let mut remote = lock(&self.0);
         remote.calls.push(format!("repos:{}", account.owner));
         if let Some(error) = remote.repos_error {
@@ -233,6 +267,7 @@ impl AlertSource for FakeGitHub {
         repo: &Repo,
         token: &SecretString,
     ) -> Result<Vec<Alert>, FetchError> {
+        self.stall(repo, RepoResource::DependabotAlerts).await;
         self.fetch(repo, RepoResource::DependabotAlerts, token, |remote| {
             Self::alerts(remote, repo.id, false)
         })
@@ -243,6 +278,7 @@ impl AlertSource for FakeGitHub {
         repo: &Repo,
         token: &SecretString,
     ) -> Result<Vec<Alert>, FetchError> {
+        self.stall(repo, RepoResource::SecretAlerts).await;
         self.fetch(repo, RepoResource::SecretAlerts, token, |remote| {
             Self::alerts(remote, repo.id, true)
         })
@@ -255,6 +291,7 @@ impl PullRequestSource for FakeGitHub {
         repo: &Repo,
         token: &SecretString,
     ) -> Result<Vec<PullRequest>, FetchError> {
+        self.stall(repo, RepoResource::PullRequests).await;
         self.fetch(repo, RepoResource::PullRequests, token, |remote| {
             let mine = remote.pull_requests.iter().filter(|p| p.repo_id == repo.id);
             mine.cloned().collect()
@@ -262,8 +299,16 @@ impl PullRequestSource for FakeGitHub {
     }
 }
 
+fn tail_of(text: String) -> LogTail {
+    LogTail {
+        text,
+        truncated: false,
+    }
+}
+
 impl CiSource for FakeGitHub {
     async fn runs(&self, repo: &Repo, token: &SecretString) -> Result<Vec<Run>, FetchError> {
+        self.stall(repo, RepoResource::Runs).await;
         self.fetch(repo, RepoResource::Runs, token, |remote| {
             let mine = remote.runs.iter().filter(|run| run.repo_id == repo.id);
             mine.cloned().collect()
@@ -276,8 +321,15 @@ impl CiSource for FakeGitHub {
         run: RunId,
         _token: &SecretString,
     ) -> Result<Vec<Job>, FetchError> {
-        let mut remote = lock(&self.0);
-        remote.calls.push(format!("jobs:{}", repo.name));
+        let hang = {
+            let mut remote = lock(&self.0);
+            remote.calls.push(format!("jobs:{}", repo.name));
+            remote.hang_jobs
+        };
+        if hang {
+            std::future::pending::<()>().await;
+        }
+        let remote = lock(&self.0);
         if let Some(error) = remote.jobs_error {
             return Err(error);
         }
@@ -295,13 +347,29 @@ impl CiSource for FakeGitHub {
         _job: JobId,
         _step: u32,
         _token: &SecretString,
-    ) -> Result<String, FetchError> {
+    ) -> Result<LogTail, FetchError> {
         let mut remote = lock(&self.0);
         remote.calls.push(format!("log:{}", repo.name));
         remote
             .step_log
             .clone()
             .unwrap_or(Err(FetchError::Unavailable))
+            .map(tail_of)
+    }
+
+    async fn job_log(
+        &self,
+        repo: &Repo,
+        _job: JobId,
+        _token: &SecretString,
+    ) -> Result<LogTail, FetchError> {
+        let mut remote = lock(&self.0);
+        remote.calls.push(format!("job_log:{}", repo.name));
+        remote
+            .job_log
+            .clone()
+            .unwrap_or(Err(FetchError::Unavailable))
+            .map(tail_of)
     }
 }
 
@@ -311,6 +379,7 @@ impl DeploymentSource for FakeGitHub {
         repo: &Repo,
         token: &SecretString,
     ) -> Result<Vec<Deployment>, FetchError> {
+        self.stall(repo, RepoResource::Deployments).await;
         self.fetch(repo, RepoResource::Deployments, token, |remote| {
             let mine = remote.deployments.iter().filter(|d| d.repo_id == repo.id);
             mine.cloned().collect()
@@ -375,8 +444,10 @@ pub struct Db {
     pub runs: Vec<Run>,
     pub deployments: Vec<Deployment>,
     pub jobs: Vec<Job>,
-    pub states: HashMap<(RepoId, RepoResource), RepoDataState>,
+    pub states: HashMap<(RepoId, RepoResource), (RepoDataState, Option<Timestamp>)>,
+    pub jobs_updated_at: HashMap<RunId, Timestamp>,
     pub sync: Vec<SyncState>,
+    pub failures: HashMap<(RepoId, RepoResource), SyncFailure>,
     pub fail_save_account: bool,
 }
 
@@ -395,6 +466,7 @@ impl Db {
         self.runs.retain(|run| !gone.contains(&run.repo_id));
         self.deployments.retain(|d| !gone.contains(&d.repo_id));
         self.states.retain(|(repo, _), _| !gone.contains(repo));
+        self.failures.retain(|(repo, _), _| !gone.contains(repo));
     }
 
     fn clear(&mut self, repo: RepoId, resource: RepoResource) {
@@ -439,6 +511,15 @@ impl DataRepository for FakeData {
         })
     }
 
+    async fn update_account(&self, _ctx: &Context, account: &Account) -> Result<(), DataError> {
+        self.with(|db| {
+            if let Some(known) = db.accounts.iter_mut().find(|known| known.id == account.id) {
+                *known = account.clone();
+            }
+            Ok(())
+        })
+    }
+
     async fn delete_account(&self, _ctx: &Context, account: AccountId) -> Result<(), DataError> {
         self.with(|db| {
             let gone = db
@@ -465,6 +546,9 @@ impl DataRepository for FakeData {
         repos: &[Repo],
     ) -> Result<(), DataError> {
         self.with(|db| {
+            if !db.accounts.iter().any(|known| known.id == account) {
+                return Ok(());
+            }
             let gone = db
                 .repos
                 .iter()
@@ -485,8 +569,12 @@ impl DataRepository for FakeData {
         _ctx: &Context,
         repo: RepoId,
         update: RepoUpdate,
+        at: Timestamp,
     ) -> Result<(), DataError> {
         self.with(|db| {
+            if !db.repos.iter().any(|known| known.id == repo) {
+                return Ok(());
+            }
             let (resource, state) = match &update {
                 RepoUpdate::DependabotAlerts(_) => {
                     (RepoResource::DependabotAlerts, RepoDataState::Synced)
@@ -498,9 +586,17 @@ impl DataRepository for FakeData {
                 RepoUpdate::NoPermission(resource) => (*resource, RepoDataState::NoPermission),
                 RepoUpdate::Unavailable(resource) => (*resource, RepoDataState::Unavailable),
             };
-            db.states.insert((repo, resource), state);
+            let updated_at = if state == RepoDataState::NoPermission {
+                db.states
+                    .get(&(repo, resource))
+                    .and_then(|&(_, updated_at)| updated_at)
+            } else {
+                Some(at)
+            };
+            db.states.insert((repo, resource), (state, updated_at));
             if state != RepoDataState::NoPermission {
                 db.clear(repo, resource);
+                db.failures.remove(&(repo, resource));
             }
             match update {
                 RepoUpdate::DependabotAlerts(items) | RepoUpdate::SecretAlerts(items) => {
@@ -515,16 +611,64 @@ impl DataRepository for FakeData {
         })
     }
 
-    async fn repo_data_states(
-        &self,
-        _ctx: &Context,
-    ) -> Result<Vec<(RepoId, RepoResource, RepoDataState)>, DataError> {
+    async fn repo_data_states(&self, _ctx: &Context) -> Result<Vec<RepoDataStatus>, DataError> {
         self.with(|db| {
             Ok(db
                 .states
                 .iter()
-                .map(|(&(repo, resource), &state)| (repo, resource, state))
+                .map(|(&(repo, resource), &(state, updated_at))| RepoDataStatus {
+                    repo,
+                    resource,
+                    state,
+                    updated_at,
+                })
                 .collect())
+        })
+    }
+
+    async fn repo_failures(&self, _ctx: &Context) -> Result<Vec<RepoFailure>, DataError> {
+        self.with(|db| {
+            Ok(db
+                .failures
+                .iter()
+                .map(|(&(repo, resource), &failure)| RepoFailure {
+                    repo,
+                    resource,
+                    failure,
+                })
+                .collect())
+        })
+    }
+
+    async fn save_repo_failures(
+        &self,
+        _ctx: &Context,
+        items: &[(RepoId, RepoResource)],
+        failure: SyncFailure,
+    ) -> Result<(), DataError> {
+        self.with(|db| {
+            for &(repo, resource) in items {
+                if db.repos.iter().any(|known| known.id == repo) {
+                    db.failures.insert((repo, resource), failure);
+                }
+            }
+            Ok(())
+        })
+    }
+
+    async fn run_activity(&self, _ctx: &Context) -> Result<Vec<RunActivity>, DataError> {
+        self.with(|db| {
+            let mut activity: BTreeMap<RepoId, RunActivity> = BTreeMap::new();
+            for run in &db.runs {
+                let entry = activity.entry(run.repo_id).or_insert(RunActivity {
+                    repo: run.repo_id,
+                    running: false,
+                    latest_start: None,
+                });
+                entry.running |= matches!(run.status, RunStatus::Queued | RunStatus::InProgress);
+                entry.latest_start = entry.latest_start.max(run.started_at);
+            }
+            Ok(activity.into_values().collect())
         })
     }
 
@@ -540,23 +684,45 @@ impl DataRepository for FakeData {
         Ok(lock(&self.0).runs.clone())
     }
 
+    async fn repo_runs(&self, _ctx: &Context, repo: RepoId) -> Result<Vec<Run>, DataError> {
+        let runs = &lock(&self.0).runs;
+        Ok(runs
+            .iter()
+            .filter(|run| run.repo_id == repo)
+            .cloned()
+            .collect())
+    }
+
     async fn deployments(&self, _ctx: &Context) -> Result<Vec<Deployment>, DataError> {
         Ok(lock(&self.0).deployments.clone())
     }
 
-    async fn jobs(&self, _ctx: &Context, run: RunId) -> Result<Vec<Job>, DataError> {
+    async fn jobs(&self, _ctx: &Context, run: RunId) -> Result<CachedJobs, DataError> {
         self.with(|db| {
-            Ok(db
-                .jobs
-                .iter()
-                .filter(|j| j.run_id == run)
-                .cloned()
-                .collect())
+            Ok(CachedJobs {
+                jobs: db
+                    .jobs
+                    .iter()
+                    .filter(|j| j.run_id == run)
+                    .cloned()
+                    .collect(),
+                updated_at: db.jobs_updated_at.get(&run).copied(),
+            })
         })
     }
 
-    async fn save_jobs(&self, _ctx: &Context, run: RunId, jobs: &[Job]) -> Result<(), DataError> {
+    async fn save_jobs(
+        &self,
+        _ctx: &Context,
+        run: RunId,
+        jobs: &[Job],
+        at: Timestamp,
+    ) -> Result<(), DataError> {
         self.with(|db| {
+            if !db.runs.iter().any(|known| known.id == run) {
+                return Ok(());
+            }
+            db.jobs_updated_at.insert(run, at);
             db.jobs.retain(|job| job.run_id != run);
             db.jobs.extend_from_slice(jobs);
             Ok(())
@@ -569,6 +735,9 @@ impl DataRepository for FakeData {
 
     async fn save_sync_state(&self, _ctx: &Context, state: SyncState) -> Result<(), DataError> {
         self.with(|db| {
+            if !db.accounts.iter().any(|known| known.id == state.account_id) {
+                return Ok(());
+            }
             db.sync
                 .retain(|s| (s.account_id, s.resource) != (state.account_id, state.resource));
             db.sync.push(state);
@@ -667,7 +836,6 @@ impl World {
                 owner_type: OwnerType::User,
                 expires_at: None,
                 access: AccessState::Granted,
-                readable: vec![Resource::Repos, Resource::Runs],
             },
         );
     }
@@ -702,6 +870,38 @@ impl World {
         block_on(use_case.execute(&self.ctx))
     }
 
+    /// Una pasada parcial: descubrimiento de esas cuentas y esos datos.
+    pub fn sync_only(&self, discover: &[u64], items: &[(u64, RepoResource)]) {
+        let use_case = SyncData {
+            identity: &self.github,
+            github: &self.github,
+            secrets: &self.secrets,
+            data: &self.data,
+            config: &self.config,
+            clock: &self.clock,
+        };
+        let scope = SyncScope {
+            discover: discover.iter().map(|&id| AccountId(id)).collect(),
+            items: items
+                .iter()
+                .map(|&(repo, resource)| (RepoId(repo), resource))
+                .collect(),
+        };
+        assert!(block_on(use_case.execute_only(&self.ctx, &scope)).is_ok());
+    }
+
+    /// Las fuentes de una cuenta cuyo último intento no salió bien.
+    pub fn failing(&self, account: u64) -> Vec<Resource> {
+        let inbox = self.today(&self.ctx);
+        assert!(inbox.is_ok());
+        inbox
+            .map_or_else(|_| Vec::new(), |inbox| inbox.sources)
+            .iter()
+            .filter(|s| s.account_id == AccountId(account) && !s.last_attempt_succeeded())
+            .map(|s| s.resource)
+            .collect()
+    }
+
     pub fn today(&self, ctx: &Context) -> Result<TodayInbox, AppError> {
         let use_case = GetTodayInbox {
             data: &self.data,
@@ -713,6 +913,14 @@ impl World {
 
     pub fn health(&self, ctx: &Context) -> Result<Vec<RepoOverview>, AppError> {
         let use_case = ListRepoHealth {
+            data: &self.data,
+            config: &self.config,
+        };
+        block_on(use_case.execute(ctx))
+    }
+
+    pub fn deployments(&self, ctx: &Context) -> Result<Vec<RepoDeployments>, AppError> {
+        let use_case = ListDeployments {
             data: &self.data,
             config: &self.config,
         };
@@ -739,10 +947,12 @@ impl World {
             secrets: &self.secrets,
             data: &self.data,
             config: &self.config,
+            clock: &self.clock,
         };
         block_on(use_case.execute(&self.ctx, RepoId(repo), RunId(run)))
     }
 
+    /// El registro del paso 1 del trabajo 7 de la ejecución 1.
     pub fn log(&self, repo: u64) -> Result<pluton_application::StepLog, AppError> {
         let use_case = ReadStepLog {
             ci: &self.github,
@@ -750,6 +960,12 @@ impl World {
             data: &self.data,
             config: &self.config,
         };
-        block_on(use_case.execute(&self.ctx, RepoId(repo), JobId(1), 1))
+        let wanted = StepRef {
+            repo: RepoId(repo),
+            run: RunId(1),
+            job: JobId(7),
+            step: 1,
+        };
+        block_on(use_case.execute(&self.ctx, wanted))
     }
 }

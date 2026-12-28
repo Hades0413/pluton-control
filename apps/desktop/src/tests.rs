@@ -1,0 +1,613 @@
+//! Las órdenes como las llama la interfaz, sobre los falsos de la aplicación y una caché real en una carpeta temporal:
+//! sin red y sin llavero. Todos los datos son ficticios.
+
+#[path = "../../../crates/pluton-application/tests/use_cases/fakes.rs"]
+#[expect(dead_code, reason = "los falsos se comparten con los casos de uso")]
+mod fakes;
+
+use std::fmt::Write as _;
+use std::fs;
+use std::io;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
+
+use fakes::{
+    FakeClock, FakeConfig, FakeGitHub, FakeSecrets, SENTINEL, World, critical, job, leaked, repo,
+    run, success,
+};
+use pluton_adapters::SqliteRepository;
+use pluton_application::{
+    Context, GetRunDetail, LiveRuns, RefreshRequests, SecretString, SyncData,
+};
+use pluton_contract::{ErrorCodeDto, RunUpdateDto};
+use pluton_domain::ci::{Conclusion, RunStatus, Step};
+use pluton_domain::deployment::{Deployment, DeploymentState};
+use pluton_domain::id::{DeploymentId, PullRequestId, RepoId, RunId};
+use pluton_domain::link::GitHubUrl;
+use pluton_domain::pull_request::PullRequest;
+use pluton_domain::time::Timestamp;
+use serde_json::{Value, json};
+use tauri::async_runtime::block_on;
+use tauri::ipc::{CallbackFn, InvokeBody};
+use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context};
+use tauri::webview::InvokeRequest;
+use tauri::{WebviewWindow, WebviewWindowBuilder};
+
+use crate::backend::{Core, Ports, code, run_update};
+use crate::commands;
+use crate::session::{MAX_WATCHES, Session, parse_id};
+
+/// Respuestas que también comprueban las pruebas de la interfaz. Se regeneran con `UPDATE_FIXTURES=1 cargo test`.
+const FIXTURES: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../ui/src/transport/fixtures/contract.json"
+);
+
+struct Fakes;
+
+impl Ports for Fakes {
+    type GitHub = FakeGitHub;
+    type Secrets = FakeSecrets;
+    type Data = SqliteRepository;
+    type Config = FakeConfig;
+    type Clock = FakeClock;
+}
+
+static OPENED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn record_link(url: &str) -> io::Result<()> {
+    OPENED
+        .lock()
+        .map_err(|_| io::ErrorKind::Other)?
+        .push(url.to_owned());
+    Ok(())
+}
+
+fn browser_fails(_url: &str) -> io::Result<()> {
+    Err(io::ErrorKind::NotFound.into())
+}
+
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new() -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let name = format!(
+            "pluton-desktop-test-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        );
+        Self(std::env::temp_dir().join(name))
+    }
+
+    fn database(&self) -> PathBuf {
+        self.0.join("cache.db")
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+fn step(number: u32, name: &str, running: bool) -> Step {
+    Step {
+        number,
+        name: name.to_owned(),
+        status: if running {
+            RunStatus::InProgress
+        } else {
+            RunStatus::Completed(Conclusion::Success)
+        },
+        started_at: Some(Timestamp(9_999_900)),
+        ended_at: (!running).then_some(Timestamp(9_999_950)),
+    }
+}
+
+/// Dos cuentas ficticias con datos de cada clase, ya en la caché.
+fn seeded() -> (Core<Fakes>, Folder) {
+    let world = World::new();
+    world.add_owner(1, "example-user");
+    world.add_owner(2, "example-org");
+    world.add_owner(3, "example-new");
+    {
+        let mut remote = world.remote();
+        remote.repos = vec![
+            repo(10, 1, "example-user", "alpha"),
+            repo(20, 2, "example-org", "beta"),
+        ];
+        remote.alerts = vec![critical(10, 1), leaked(20, 2)];
+        let mut running = run(2, 10, RunStatus::InProgress);
+        running.started_at = Some(Timestamp(9_999_900));
+        remote.runs = vec![running, success(1, 10)];
+        let mut running = job(7, 2);
+        running.runner = Some("example-runner".to_owned());
+        running.steps = vec![step(1, "Set up", false), step(2, "Test", true)];
+        remote.jobs = vec![running];
+        remote.deployments = vec![Deployment {
+            id: DeploymentId(5),
+            repo_id: RepoId(20),
+            environment: "production".to_owned(),
+            version: "v1".to_owned(),
+            state: DeploymentState::Success,
+            created_at: Timestamp(9_000_000),
+            actor: "someone".to_owned(),
+            url: GitHubUrl::token_settings(),
+        }];
+        remote.pull_requests = vec![PullRequest {
+            id: PullRequestId(4),
+            repo_id: RepoId(10),
+            number: 3,
+            title: "Example change".to_owned(),
+            author: "someone".to_owned(),
+            draft: false,
+            branch: "feature/example".to_owned(),
+            sha: "abc".to_owned(),
+            url: GitHubUrl::token_settings(),
+        }];
+        remote.step_log = Some(Ok("line one\nline two\n".to_owned()));
+    }
+    let folder = Folder::new();
+    let core = Core::<Fakes> {
+        data: SqliteRepository::open(&folder.database()).unwrap(),
+        github: world.github,
+        secrets: world.secrets,
+        config: world.config,
+        clock: world.clock,
+        cache_recreated: false,
+    };
+    block_on(async {
+        use crate::backend::Backend;
+        for owner in ["example-user", "example-org"] {
+            core.connect(owner, SecretString::from(SENTINEL))
+                .await
+                .unwrap();
+        }
+        let ctx = Context::local();
+        SyncData {
+            identity: &core.github,
+            github: &core.github,
+            secrets: &core.secrets,
+            data: &core.data,
+            config: &core.config,
+            clock: &core.clock,
+        }
+        .execute(&ctx)
+        .await
+        .unwrap();
+        GetRunDetail {
+            ci: &core.github,
+            secrets: &core.secrets,
+            data: &core.data,
+            config: &core.config,
+            clock: &core.clock,
+        }
+        .execute(&ctx, RepoId(10), RunId(2))
+        .await
+        .unwrap();
+    });
+    (core, folder)
+}
+
+struct App {
+    session: Arc<Session>,
+    core: Arc<Core<Fakes>>,
+    window: WebviewWindow<MockRuntime>,
+    // Vive lo que la ventana.
+    _running: tauri::App<MockRuntime>,
+    folder: Folder,
+}
+
+/// La aplicación sin planificador: nada cambia solo entre una orden y la siguiente.
+fn app() -> App {
+    let (core, folder) = seeded();
+    let core = Arc::new(core);
+    let session = Arc::new(Session::new(record_link));
+    let backend = Arc::<Core<Fakes>>::clone(&core);
+    session.serve(backend, LiveRuns::default(), RefreshRequests::default());
+    let app = mock_builder()
+        .manage(Arc::clone(&session))
+        .invoke_handler(commands::handler())
+        .build(mock_context(tauri::test::noop_assets()))
+        .unwrap();
+    let window = WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default())
+        .build()
+        .unwrap();
+    App {
+        session,
+        core,
+        window,
+        _running: app,
+        folder,
+    }
+}
+
+impl App {
+    fn call(&self, command: &str, args: &Value) -> Result<Value, Value> {
+        let request = InvokeRequest {
+            cmd: command.to_owned(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: "tauri://localhost".parse().unwrap(),
+            body: InvokeBody::Json(args.clone()),
+            headers: tauri::http::HeaderMap::default(),
+            invoke_key: INVOKE_KEY.to_owned(),
+        };
+        get_ipc_response(&self.window, request).map(|body| body.deserialize().unwrap())
+    }
+
+    fn code(&self, command: &str, args: &Value) -> Value {
+        self.call(command, args).unwrap_err()["code"].clone()
+    }
+}
+
+/// Las órdenes con éxito y con error, en el orden en que se ejecutan.
+fn cases() -> Vec<(&'static str, Value)> {
+    let step = json!({ "repoId": "10", "runId": "2", "jobId": "7", "step": 1 });
+    vec![
+        ("app_info", json!({})),
+        ("get_app_status", json!({})),
+        ("get_today", json!({})),
+        ("list_repos", json!({})),
+        ("get_ci", json!({})),
+        ("get_data_status", json!({})),
+        ("list_accounts", json!({})),
+        ("read_step_log", step),
+        (
+            "connect_account",
+            json!({ "owner": "example-new", "token": "example-token" }),
+        ),
+        ("disconnect_account", json!({ "accountId": "3" })),
+        ("sync_now", json!({})),
+        (
+            "open_link",
+            json!({ "url": "https://github.com/example-user/alpha" }),
+        ),
+        (
+            "connect_account",
+            json!({ "owner": "not an owner", "token": "example-token" }),
+        ),
+        ("disconnect_account", json!({ "accountId": "999" })),
+        ("open_link", json!({ "url": "https://example.test/" })),
+        (
+            "read_step_log",
+            json!({ "repoId": "999", "runId": "2", "jobId": "7", "step": 1 }),
+        ),
+    ]
+}
+
+/// Los dos tipos de novedad de una ejecución, que viajan por un `Channel`.
+fn run_updates(app: &App) -> Vec<Value> {
+    let detail = block_on(
+        GetRunDetail {
+            ci: &app.core.github,
+            secrets: &app.core.secrets,
+            data: &app.core.data,
+            config: &app.core.config,
+            clock: &app.core.clock,
+        }
+        .execute(&Context::local(), RepoId(10), RunId(2)),
+    )
+    .unwrap();
+    let now = Timestamp(10_000_000);
+    [
+        run_update(Ok(detail), false, now),
+        run_update(Err(pluton_application::AppError::NotFound), true, now),
+    ]
+    .iter()
+    .map(|update| serde_json::to_value(update).unwrap())
+    .collect()
+}
+
+#[test]
+fn answers_match_the_fixtures_shared_with_the_interface() {
+    let app = app();
+    let updates = run_updates(&app);
+    let calls: Vec<Value> = cases()
+        .into_iter()
+        .map(|(command, args)| {
+            // El falso de GitHub solo admite el centinela como token.
+            let mut sent = args.clone();
+            if sent.get("token").is_some() {
+                sent["token"] = json!(SENTINEL);
+            }
+            match app.call(command, &sent) {
+                Ok(response) => {
+                    json!({ "command": command, "args": args, "response": response })
+                }
+                Err(error) => json!({ "command": command, "args": args, "error": error }),
+            }
+        })
+        .collect();
+    let actual = json!({ "calls": calls, "runUpdates": updates });
+
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        let text = serde_json::to_string_pretty(&actual).unwrap() + "\n";
+        fs::write(FIXTURES, text).unwrap();
+    }
+    let expected: Value = serde_json::from_str(&fs::read_to_string(FIXTURES).unwrap()).unwrap();
+    assert_eq!(
+        actual, expected,
+        "regenera con UPDATE_FIXTURES=1 cargo test -p pluton-desktop"
+    );
+    assert!(
+        OPENED
+            .lock()
+            .unwrap()
+            .contains(&"https://github.com/example-user/alpha".to_owned())
+    );
+}
+
+/// Todos los archivos de la caché, byte a byte.
+fn on_disk(folder: &Folder) -> Vec<u8> {
+    fs::read_dir(&folder.0)
+        .unwrap()
+        .flat_map(|entry| fs::read(entry.unwrap().path()).unwrap())
+        .collect()
+}
+
+#[test]
+fn the_token_never_comes_back() {
+    let app = app();
+    let mut seen = String::new();
+    for (command, mut args) in cases() {
+        if args.get("token").is_some() {
+            args["token"] = json!(format!("  {SENTINEL}\n"));
+        }
+        let answer = app.call(command, &args);
+        write!(seen, "{answer:?}").unwrap();
+    }
+    // Ni siquiera cuando Tauri rechaza el argumento por su tipo, ni cuando GitHub falla.
+    // Un número sí saldría en el mensaje de serde si no se tapara.
+    let number = 987_654_321_012_u64;
+    let args = json!({ "owner": "example-new", "token": number });
+    let error = app.call("connect_account", &args).unwrap_err().to_string();
+    assert!(!error.contains(&number.to_string()), "{error}");
+    for token in [json!({ "value": SENTINEL }), json!([SENTINEL])] {
+        let args = json!({ "owner": "example-new", "token": token });
+        let error = app.call("connect_account", &args).unwrap_err();
+        seen.push_str(&error.to_string());
+    }
+    for owner in [SENTINEL, "unknown-owner"] {
+        let args = json!({ "owner": owner, "token": SENTINEL });
+        let error = app.call("connect_account", &args).unwrap_err();
+        seen.push_str(&error.to_string());
+    }
+
+    assert!(!seen.contains(SENTINEL), "{seen}");
+    let disk = on_disk(&app.folder);
+    assert!(
+        !disk
+            .windows(SENTINEL.len())
+            .any(|w| w == SENTINEL.as_bytes())
+    );
+}
+
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl io::Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn connecting_logs_nothing_about_the_token() {
+    let app = app();
+    let log = Log::default();
+    let writer = log.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::TRACE)
+        .with_writer(move || writer.clone())
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+
+    runtime.block_on(async {
+        for owner in ["example-new", "unknown-owner"] {
+            let token = SecretString::from(SENTINEL);
+            app.session.connect(owner, token).await.ok();
+        }
+        tracing::info!("marker");
+    });
+
+    let log = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    assert!(log.contains("marker"));
+    assert!(!log.contains(SENTINEL), "{log}");
+}
+
+#[test]
+fn every_input_is_validated() {
+    let app = app();
+    let calls = app.core.github.0.lock().unwrap().calls.len();
+
+    for id in ["", "+1", "-1", "1 ", "abc", "99999999999999999999"] {
+        assert_eq!(parse_id(id), Err(ErrorCodeDto::InvalidId), "{id}");
+        let args = json!({ "accountId": id });
+        assert_eq!(app.code("disconnect_account", &args), "invalidId");
+    }
+    assert_eq!(parse_id("18446744073709551615"), Ok(u64::MAX));
+
+    for owner in ["", "a/b", "..", "ghp_example"] {
+        let args = json!({ "owner": owner, "token": SENTINEL });
+        assert_eq!(app.code("connect_account", &args), "invalidOwner");
+    }
+    for token in ["", "two words", &"a".repeat(256)] {
+        let args = json!({ "owner": "example-new", "token": token });
+        assert_eq!(app.code("connect_account", &args), "invalidToken");
+    }
+    // Nada de lo anterior llegó a GitHub.
+    assert_eq!(app.core.github.0.lock().unwrap().calls.len(), calls);
+}
+
+#[test]
+fn only_github_links_reach_the_browser() {
+    let session = Session::new(record_link);
+    let long = format!("https://github.com/{}", "a".repeat(3000));
+    for url in [
+        "http://github.com/x",
+        "https://github.com.example.test/x",
+        "https://user@github.com/x",
+        "file:///etc/hostname",
+        "--help",
+        "https://github.com/a b",
+        &long,
+    ] {
+        assert_eq!(session.open_link(url), Err(ErrorCodeDto::InvalidLink));
+        assert!(!OPENED.lock().unwrap().iter().any(|opened| opened == url));
+    }
+    let session = Session::new(browser_fails);
+    assert_eq!(
+        session.open_link("https://github.com/x"),
+        Err(ErrorCodeDto::OpenLinkFailed)
+    );
+}
+
+#[test]
+fn a_cache_that_cannot_be_opened_is_reported_instead_of_closing() {
+    let session = Arc::new(Session::new(record_link));
+
+    session.start::<Fakes>(|| Err(ErrorCodeDto::CacheInUse));
+
+    block_on(async {
+        let status = session.app_status().await;
+        assert_eq!(status.startup_error, Some(ErrorCodeDto::CacheInUse));
+        assert_eq!(session.sync_now().await, Err(ErrorCodeDto::CacheInUse));
+        session.shutdown().await;
+    });
+}
+
+fn eventually(mut done: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !done() {
+        if Instant::now() > deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    true
+}
+
+#[test]
+fn one_scheduler_runs_in_the_background_and_stops_cleanly() {
+    let (core, folder) = seeded();
+    let session = Arc::new(Session::new(record_link));
+    let changes = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&changes);
+    session.on_change(move || {
+        counter.fetch_add(1, Ordering::Relaxed);
+    });
+
+    session.start(move || Ok(core));
+
+    // Al quedar listo, y tras la primera pasada.
+    assert!(eventually(|| changes.load(Ordering::Relaxed) >= 1));
+    let (sender, updates) = mpsc::channel();
+    let id =
+        block_on(session.watch_run("10", "2", move |update| sender.send(update).is_ok())).unwrap();
+    let update = updates.recv_timeout(Duration::from_secs(5)).unwrap();
+    let RunUpdateDto::Detail { detail } = update else {
+        panic!("sin detalle");
+    };
+    assert_eq!(detail.jobs.len(), 1);
+    assert_eq!(session.watch_count(), 1);
+    session.unwatch_run(id);
+    assert_eq!(session.watch_count(), 0);
+    assert!(session.set_visible(false));
+
+    assert!(folder.0.join("cache.db-wal").exists());
+    block_on(session.shutdown());
+
+    // Sin planificador ni núcleo: la caché se ha cerrado y ya no se admite nada.
+    assert!(eventually(|| !folder.0.join("cache.db-wal").exists()));
+    assert!(!session.set_visible(true));
+    assert!(block_on(session.running()).is_err());
+}
+
+#[test]
+fn watched_runs_are_bounded_and_released() {
+    let app = app();
+    block_on(async {
+        let mut ids = Vec::new();
+        for _ in 0..=MAX_WATCHES {
+            ids.push(app.session.watch_run("10", "2", |_| true).await.unwrap());
+        }
+        assert_eq!(app.session.watch_count(), MAX_WATCHES);
+        app.session.unwatch_run(ids[0]);
+        assert_eq!(app.session.watch_count(), MAX_WATCHES);
+        app.session.clear_watches();
+        assert_eq!(app.session.watch_count(), 0);
+    });
+}
+
+#[test]
+fn keyring_failures_have_their_own_code() {
+    use pluton_application::AppError;
+    use pluton_application::ports::SecretError;
+
+    assert_eq!(
+        code(AppError::Secret(SecretError::Locked)),
+        ErrorCodeDto::KeyringLocked
+    );
+    assert_eq!(
+        code(AppError::Secret(SecretError::Unavailable)),
+        ErrorCodeDto::KeyringUnavailable
+    );
+}
+
+fn parse(text: &str) -> Value {
+    serde_json::from_str(text).unwrap()
+}
+
+/// Los nombres entre comillas o separados por comas dentro del primer corchete tras `marker`.
+fn listed(source: &str, marker: &str) -> Vec<String> {
+    let start = source.find(marker).unwrap() + marker.len();
+    let length = source[start..].find(']').unwrap();
+    source[start..start + length]
+        .split(',')
+        .map(|name| name.trim().trim_matches('"').to_owned())
+        .filter(|name| !name.is_empty())
+        .collect()
+}
+
+#[test]
+fn every_command_is_declared_listed_and_permitted() {
+    let handled = listed(include_str!("commands.rs"), "generate_handler![");
+    let declared = listed(include_str!("../build.rs"), "commands(&[");
+    let capability = parse(include_str!("../capabilities/main.json"));
+    let mut expected = vec![
+        json!("core:event:allow-listen"),
+        json!("core:event:allow-unlisten"),
+    ];
+    expected.extend(
+        handled
+            .iter()
+            .map(|name| json!(format!("allow-{}", name.replace('_', "-")))),
+    );
+
+    assert_eq!(handled, declared);
+    assert_eq!(capability["windows"], json!(["main"]));
+    assert_eq!(capability["permissions"], Value::Array(expected));
+}
+
+#[test]
+fn the_webview_stays_locked_down() {
+    let config = parse(include_str!("../tauri.conf.json"));
+    let csp = config["app"]["security"]["csp"].as_str().unwrap();
+
+    assert_eq!(config["app"]["withGlobalTauri"], json!(false));
+    assert!(csp.starts_with("default-src 'self';"));
+    assert!(!csp.contains("unsafe-"));
+}

@@ -1,9 +1,13 @@
 use std::time::Duration;
 
 use pluton_domain::ci::{Conclusion, Job, Run, RunStatus, RunnerOrigin, Step};
+use pluton_domain::log::StepLog;
 use pluton_domain::time::Timestamp;
 use serde::Serialize;
 use ts_rs::TS;
+
+use crate::inbox::RepoRefDto;
+use crate::sync::SyncErrorDto;
 
 mirror_enum!(ConclusionDto as "Conclusion" from Conclusion {
     Success, Failure, Cancelled, Skipped, Neutral, TimedOut, ActionRequired, StartupFailure, Stale,
@@ -56,14 +60,26 @@ pub struct RunDto {
     #[ts(type = "number | null")]
     pub estimated_secs: Option<u64>,
     pub long_running: bool,
+    /// Instante a partir del cual cuenta como larga; `null` si no está en marcha.
+    #[ts(type = "number | null")]
+    pub long_running_after: Option<i64>,
+    /// Cuándo se confirmó por última vez.
+    #[ts(type = "number | null")]
+    pub updated_at: Option<i64>,
 }
 
 impl RunDto {
     /// `estimate` es el resultado de [`pluton_domain::ci::estimate_duration`].
     #[must_use]
-    pub fn new(run: Run, estimate: Option<Duration>, now: Timestamp) -> Self {
+    pub fn new(
+        run: Run,
+        estimate: Option<Duration>,
+        updated_at: Option<Timestamp>,
+        now: Timestamp,
+    ) -> Self {
         let elapsed_secs = run.elapsed(now).map(|elapsed| elapsed.as_secs());
         let long_running = run.is_running_long(now);
+        let long_running_after = run.long_running_after().map(|at| at.0);
         Self {
             id: run.id.0.to_string(),
             repo_id: run.repo_id.0.to_string(),
@@ -79,6 +95,8 @@ impl RunDto {
             elapsed_secs,
             estimated_secs: estimate.map(|duration| duration.as_secs()),
             long_running,
+            long_running_after,
+            updated_at: updated_at.map(|at| at.0),
         }
     }
 }
@@ -141,5 +159,71 @@ impl From<Job> for JobDto {
             current_step,
             steps: job.steps.into_iter().map(Into::into).collect(),
         }
+    }
+}
+
+/// Una ejecución con sus trabajos y pasos, como la recibe quien la está mirando.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "RunDetail")]
+pub struct RunDetailDto {
+    pub repo: RepoRefDto,
+    pub run: RunDto,
+    pub jobs: Vec<JobDto>,
+    /// Cuándo se leyeron los trabajos; `null` si nunca.
+    #[ts(type = "number | null")]
+    pub jobs_updated_at: Option<i64>,
+    /// Por qué no se han podido actualizar: `jobs` es lo que había en caché.
+    pub error: Option<SyncErrorDto>,
+    /// No habrá más actualizaciones.
+    pub finished: bool,
+}
+
+/// Registro de un paso, ya sin secuencias de terminal. Se muestra como texto, nunca como HTML, y no se guarda.
+#[derive(Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(
+    tag = "state",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export, rename = "StepLog")]
+pub enum StepLogDto {
+    Available {
+        text: String,
+        /// Se muestra solo el final.
+        truncated: bool,
+        /// Es el registro del trabajo entero, no solo del paso.
+        whole_job: bool,
+    },
+    /// El paso o el trabajo siguen en marcha.
+    NotYet,
+    NoPermission,
+    Unavailable,
+}
+
+impl From<StepLog> for StepLogDto {
+    fn from(log: StepLog) -> Self {
+        match log {
+            StepLog::Available { log, whole_job } => Self::Available {
+                text: log.text,
+                truncated: log.truncated,
+                whole_job,
+            },
+            StepLog::NotYet => Self::NotYet,
+            StepLog::NoPermission => Self::NoPermission,
+            StepLog::Unavailable => Self::Unavailable,
+        }
+    }
+}
+
+/// El contenido de un registro puede ser sensible: no se imprime al depurar.
+impl std::fmt::Debug for StepLogDto {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Available { .. } => "Available(..)",
+            Self::NotYet => "NotYet",
+            Self::NoPermission => "NoPermission",
+            Self::Unavailable => "Unavailable",
+        })
     }
 }

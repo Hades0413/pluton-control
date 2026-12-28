@@ -1,13 +1,16 @@
 //! CI en vivo: ejecuciones, trabajos y registro de un paso. Una pasada cada vez; el sondeo es de T5.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use pluton_domain::access::AccessState;
 use pluton_domain::account::Account;
-use pluton_domain::ci::{Job, Run, estimate_duration};
+use pluton_domain::ci::{Job, Run, RunStatus, estimate_duration, estimate_durations};
 use pluton_domain::id::{JobId, RepoId, RunId};
+use pluton_domain::log::{LogTail, StepLog, sanitize};
 use pluton_domain::repo::Repo;
-use pluton_domain::sync::{Resource, SyncError};
+use pluton_domain::sync::SyncError;
+use pluton_domain::time::Timestamp;
 use secrecy::SecretString;
 
 use crate::context::Context;
@@ -34,6 +37,8 @@ pub struct WatchedRun {
     pub run: Run,
     /// `None` sin historial.
     pub estimate: Option<Duration>,
+    /// Última vez que se confirmaron las ejecuciones de su repositorio.
+    pub updated_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,8 +57,8 @@ where
     C: ConfigRepository,
     K: Clock,
 {
-    /// Con `only` se consultan solo esos repositorios (sondeo adaptativo). Una pasada parcial anota fallos, pero no
-    /// marca como correcta la fuente de la cuenta.
+    /// Con `only` se consultan solo esos repositorios. La fuente de la cuenta sigue con error mientras alguno de sus
+    /// repositorios tenga un fallo sin resolver.
     ///
     /// # Errors
     ///
@@ -70,21 +75,30 @@ where
         let mut keyring = None;
 
         for mut account in accounts {
-            let owned = repos.iter().filter(|repo| repo.account_id == account.id);
+            let owned: Vec<&Repo> = repos
+                .iter()
+                .filter(|repo| repo.account_id == account.id)
+                .collect();
             let targets: Vec<&Repo> = owned
-                .clone()
+                .iter()
+                .copied()
                 .filter(|repo| only.is_none_or(|ids| ids.contains(&repo.id)))
                 .collect();
             if targets.is_empty() {
                 continue;
             }
-            let complete = targets.len() == owned.count();
             let token = match keyring {
                 Some(error) => Err(error),
                 None => self.secrets.token(ctx, &account.owner).await,
             };
+            // Sin token no se lee ninguno.
+            let mut unread = targets.as_slice();
             let failure = match token {
-                Ok(Some(token)) => self.refresh(ctx, &mut account, &targets, &token).await?,
+                Ok(Some(token)) => {
+                    let failure;
+                    (failure, unread) = self.refresh(ctx, &mut account, &targets, &token).await?;
+                    failure
+                }
                 Ok(None) => {
                     set_access(self.data, ctx, &mut account, AccessState::Unauthorized).await?;
                     Some(SyncError::Unauthorized)
@@ -98,20 +112,41 @@ where
                     Some(SyncError::Keyring)
                 }
             };
-            if failure.is_some() || complete {
-                recorder.record(account.id, Resource::Runs, failure).await?;
+            if let Some(error) = failure {
+                let unread: Vec<_> = unread
+                    .iter()
+                    .map(|repo| (repo.id, RepoResource::Runs))
+                    .collect();
+                recorder.pending(&unread, error).await?;
             }
+            recorder
+                .finish(account.id, &owned, RepoResource::Runs, failure)
+                .await?;
         }
 
+        let updated: HashMap<RepoId, Timestamp> = self
+            .data
+            .repo_data_states(ctx)
+            .await?
+            .into_iter()
+            .filter(|status| status.resource == RepoResource::Runs)
+            .filter_map(|status| Some((status.repo, status.updated_at?)))
+            .collect();
         let cached = self.data.runs(ctx).await?;
+        // Una sola pasada por el historial: calcularlo ejecución a ejecución crecería con su cuadrado.
+        let estimates = estimate_durations(&cached);
+        let visible: HashMap<RepoId, &Repo> = repos.iter().map(|repo| (repo.id, repo)).collect();
         let mut runs: Vec<WatchedRun> = cached
             .iter()
             .filter_map(|run| {
-                let repo = repos.iter().find(|repo| repo.id == run.repo_id)?;
+                let repo = *visible.get(&run.repo_id)?;
                 Some(WatchedRun {
                     repo: repo.clone(),
                     run: run.clone(),
-                    estimate: estimate_duration(&cached, run.repo_id, &run.workflow),
+                    estimate: estimates
+                        .get(&(run.repo_id, run.workflow.as_str()))
+                        .copied(),
+                    updated_at: updated.get(&run.repo_id).copied(),
                 })
             })
             .collect();
@@ -124,17 +159,23 @@ where
         })
     }
 
-    async fn refresh(
+    /// Devuelve el fallo y los repositorios que se han quedado sin intentar por él.
+    async fn refresh<'r>(
         &self,
         ctx: &Context,
         account: &mut Account,
-        repos: &[&Repo],
+        repos: &'r [&'r Repo],
         token: &SecretString,
-    ) -> Result<Option<SyncError>, AppError> {
+    ) -> Result<(Option<SyncError>, &'r [&'r Repo]), AppError> {
         let mut failure = None;
-        for &repo in repos {
+        let mut left = repos;
+        while let [repo, rest @ ..] = left {
+            left = rest;
             let fetched = self.ci.runs(repo, token).await.map(RepoUpdate::Runs);
-            if let Some(error) = store(self.data, ctx, repo, RepoResource::Runs, fetched).await? {
+            let now = self.clock.now();
+            if let Some(error) =
+                store(self.data, ctx, repo, RepoResource::Runs, fetched, now).await?
+            {
                 failure = Some(error);
                 if stops_account(error) {
                     break;
@@ -144,16 +185,17 @@ where
         if failure == Some(SyncError::Unauthorized) {
             set_access(self.data, ctx, account, AccessState::Unauthorized).await?;
         }
-        Ok(failure)
+        Ok((failure, left))
     }
 }
 
 /// Trabajos y pasos de una ejecución.
-pub struct GetRunDetail<'a, G, S, D, C> {
+pub struct GetRunDetail<'a, G, S, D, C, K> {
     pub ci: &'a G,
     pub secrets: &'a S,
     pub data: &'a D,
     pub config: &'a C,
+    pub clock: &'a K,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -162,16 +204,49 @@ pub struct RunDetail {
     pub run: Run,
     pub estimate: Option<Duration>,
     pub jobs: Vec<Job>,
+    pub jobs_updated_at: Option<Timestamp>,
     /// Si no se pudieron actualizar, `jobs` es lo que había en caché.
     pub refresh_error: Option<AppError>,
 }
 
-impl<G, S, D, C> GetRunDetail<'_, G, S, D, C>
+/// Una ejecución que se puede ver, con lo que hace falta para pedir sus trabajos.
+#[derive(Debug, Clone)]
+pub(crate) struct Loaded {
+    repo: Repo,
+    pub(crate) account: Account,
+    pub(crate) run: Run,
+    estimate: Option<Duration>,
+}
+
+impl Loaded {
+    pub(crate) fn has_ended(&self) -> bool {
+        matches!(self.run.status, RunStatus::Completed(_))
+    }
+
+    fn detail(
+        self,
+        jobs: Vec<Job>,
+        jobs_updated_at: Option<Timestamp>,
+        refresh_error: Option<AppError>,
+    ) -> RunDetail {
+        RunDetail {
+            repo: self.repo,
+            run: self.run,
+            estimate: self.estimate,
+            jobs,
+            jobs_updated_at,
+            refresh_error,
+        }
+    }
+}
+
+impl<G, S, D, C, K> GetRunDetail<'_, G, S, D, C, K>
 where
     G: CiSource,
     S: SecretStore,
     D: DataRepository,
     C: ConfigRepository,
+    K: Clock,
 {
     /// # Errors
     ///
@@ -182,38 +257,67 @@ where
         repo: RepoId,
         run: RunId,
     ) -> Result<RunDetail, AppError> {
+        let loaded = self.load(ctx, repo, run).await?;
+        self.refresh(ctx, loaded).await
+    }
+
+    /// Solo caché: ni red ni llavero.
+    pub(crate) async fn load(
+        &self,
+        ctx: &Context,
+        repo: RepoId,
+        run: RunId,
+    ) -> Result<Loaded, AppError> {
         let rules = self.config.label_rules(ctx).await?;
         let (repo, account) = scope::repo(self.data, ctx, &rules, repo).await?;
-        let cached = self.data.runs(ctx).await?;
-        let run = cached
+        let history = self.data.repo_runs(ctx, repo.id).await?;
+        let run = history
             .iter()
-            .find(|cached| cached.id == run && cached.repo_id == repo.id)
+            .find(|cached| cached.id == run)
             .ok_or(AppError::NotFound)?
             .clone();
-        let estimate = estimate_duration(&cached, repo.id, &run.workflow);
+        let estimate = estimate_duration(&history, repo.id, &run.workflow);
+        Ok(Loaded {
+            repo,
+            account,
+            run,
+            estimate,
+        })
+    }
 
-        let fetched = match scope::token(self.secrets, ctx, &account).await {
+    /// Pide los trabajos; si no se puede, entrega los de la caché con el motivo.
+    pub(crate) async fn refresh(
+        &self,
+        ctx: &Context,
+        loaded: Loaded,
+    ) -> Result<RunDetail, AppError> {
+        let fetched = match scope::token(self.secrets, ctx, &loaded.account).await {
             Ok(token) => self
                 .ci
-                .jobs(&repo, run.id, &token)
+                .jobs(&loaded.repo, loaded.run.id, &token)
                 .await
                 .map_err(AppError::from),
             Err(error) => Err(error),
         };
-        let (jobs, refresh_error) = match fetched {
+        match fetched {
             Ok(jobs) => {
-                self.data.save_jobs(ctx, run.id, &jobs).await?;
-                (jobs, None)
+                let now = self.clock.now();
+                self.data.save_jobs(ctx, loaded.run.id, &jobs, now).await?;
+                Ok(loaded.detail(jobs, Some(now), None))
             }
-            Err(error) => (self.data.jobs(ctx, run.id).await?, Some(error)),
-        };
-        Ok(RunDetail {
-            repo,
-            run,
-            estimate,
-            jobs,
-            refresh_error,
-        })
+            Err(error) => self.cached(ctx, loaded, error).await,
+        }
+    }
+
+    /// Los trabajos de la caché, con el motivo por el que no se han actualizado.
+    pub(crate) async fn cached(
+        &self,
+        ctx: &Context,
+        loaded: Loaded,
+        reason: AppError,
+    ) -> Result<RunDetail, AppError> {
+        let cached = self.data.jobs(ctx, loaded.run.id).await?;
+        Ok(loaded.detail(cached.jobs, cached.updated_at, Some(reason)))
     }
 }
 
@@ -225,22 +329,23 @@ pub struct ReadStepLog<'a, G, S, D, C> {
     pub config: &'a C,
 }
 
-#[derive(Clone, PartialEq, Eq)]
-pub enum StepLog {
-    Available(String),
-    NoPermission,
-    /// GitHub no lo ofrece: queda «Ver en GitHub».
-    Unavailable,
+/// Dónde está un paso dentro de una ejecución.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StepRef {
+    pub repo: RepoId,
+    pub run: RunId,
+    pub job: JobId,
+    pub step: u32,
 }
 
-/// El contenido de un registro puede ser sensible: no se imprime al depurar.
-impl std::fmt::Debug for StepLog {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Available(_) => "Available(..)",
-            Self::NoPermission => "NoPermission",
-            Self::Unavailable => "Unavailable",
-        })
+/// El texto ya limpio de secuencias de terminal y controles: ninguna vista recibe el original.
+fn clean_log(log: &LogTail, whole_job: bool) -> StepLog {
+    StepLog::Available {
+        log: LogTail {
+            text: sanitize(&log.text),
+            truncated: log.truncated,
+        },
+        whole_job,
     }
 }
 
@@ -251,23 +356,43 @@ where
     D: DataRepository,
     C: ConfigRepository,
 {
+    /// Si GitHub no tiene el registro del paso, depende de cómo va su trabajo según la caché: en marcha es «todavía
+    /// no»; terminado, se entrega el del trabajo entero.
+    ///
     /// # Errors
     ///
     /// Si el repositorio no es visible, no hay token o falla la petición.
-    pub async fn execute(
-        &self,
-        ctx: &Context,
-        repo: RepoId,
-        job: JobId,
-        step: u32,
-    ) -> Result<StepLog, AppError> {
+    pub async fn execute(&self, ctx: &Context, wanted: StepRef) -> Result<StepLog, AppError> {
         let rules = self.config.label_rules(ctx).await?;
-        let (repo, account) = scope::repo(self.data, ctx, &rules, repo).await?;
+        let (repo, account) = scope::repo(self.data, ctx, &rules, wanted.repo).await?;
         let token = scope::token(self.secrets, ctx, &account).await?;
-        match self.ci.step_log(&repo, job, step, &token).await {
-            Ok(log) => Ok(StepLog::Available(log)),
-            Err(FetchError::NoPermission) => Ok(StepLog::NoPermission),
+        let answer = self
+            .ci
+            .step_log(&repo, wanted.job, wanted.step, &token)
+            .await;
+        match answer {
+            Ok(log) => return Ok(clean_log(&log, false)),
+            Err(FetchError::Unavailable) => {}
+            Err(FetchError::NoPermission) => return Ok(StepLog::NoPermission),
+            Err(error) => return Err(error.into()),
+        }
+
+        // La ejecución tiene que ser de este repositorio.
+        let runs = self.data.repo_runs(ctx, repo.id).await?;
+        if !runs.iter().any(|run| run.id == wanted.run) {
+            return Ok(StepLog::Unavailable);
+        }
+        let cached = self.data.jobs(ctx, wanted.run).await?;
+        let Some(job) = cached.jobs.iter().find(|job| job.id == wanted.job) else {
+            return Ok(StepLog::Unavailable);
+        };
+        if !matches!(job.status, RunStatus::Completed(_)) {
+            return Ok(StepLog::NotYet);
+        }
+        match self.ci.job_log(&repo, wanted.job, &token).await {
+            Ok(log) => Ok(clean_log(&log, true)),
             Err(FetchError::Unavailable) => Ok(StepLog::Unavailable),
+            Err(FetchError::NoPermission) => Ok(StepLog::NoPermission),
             Err(error) => Err(error.into()),
         }
     }

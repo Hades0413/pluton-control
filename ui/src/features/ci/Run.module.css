@@ -1,0 +1,141 @@
+.section,
+.run,
+.facts,
+.deployment {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+
+.section {
+  gap: var(--space-2);
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.facts {
+  flex: 1 1 var(--dialog-width);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.actions,
+.line,
+.check,
+.timing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.check {
+  min-height: var(--target-size);
+  margin-inline-start: auto;
+}
+
+.title {
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+
+.total,
+.figures {
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+}
+
+.where,
+.steps {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.progress {
+  width: var(--column-width);
+  max-width: 100%;
+  height: var(--bar-height);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--color-border);
+  appearance: none;
+}
+
+.progress::-webkit-progress-bar {
+  border-radius: var(--radius);
+  background: var(--color-border);
+}
+
+.progress::-webkit-progress-value {
+  border-radius: var(--radius);
+  background: var(--color-info);
+}
+
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.job {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  padding-left: var(--space-3);
+  border-left: var(--border-width) solid var(--color-border-strong);
+}
+
+.log {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.text {
+  max-height: var(--log-height);
+  margin: 0;
+  padding: var(--space-2);
+  overflow: auto;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+}
+
+.without {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+
+.without dt {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.without dd {
+  margin: 0 0 var(--space-2);
+}

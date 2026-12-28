@@ -13,8 +13,11 @@
 ```sh
 pnpm install --frozen-lockfile
 pnpm tauri dev                  # aplicación de escritorio
-cargo run -p pluton-cli -- --json
+cargo run -p pluton-cli -- today --offline --json
 ```
+
+`pluton` usa la caché y el llavero reales del usuario. Para probarlo aislado, apunta `HOME` y `XDG_DATA_HOME` a un
+directorio temporal y usa `--offline`; las pruebas lo hacen así y nunca tocan el llavero.
 
 Antes de abrir un PR:
 
@@ -26,6 +29,10 @@ cargo deny --locked check
 pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build
 pnpm tauri build --no-bundle
 ```
+
+`ui/src/transport/fixtures/contract.json` son las respuestas reales de las órdenes del escritorio; lo comprueban las
+pruebas de Rust y las de la interfaz. Si cambia el contrato, se regenera con
+`UPDATE_FIXTURES=1 cargo test -p pluton-desktop`.
 
 ## Ramas
 

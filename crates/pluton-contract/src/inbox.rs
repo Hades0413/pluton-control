@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use pluton_domain::alert::Severity;
-use pluton_domain::inbox::{InboxItem, RepoRef};
+use pluton_domain::inbox::{InboxItem, Priority, RepoRef};
+use pluton_domain::repo::Repo;
 use pluton_domain::status::{IconColor, all_good, icon_color};
 use pluton_domain::sync::SyncState;
 use pluton_domain::time::Timestamp;
@@ -12,6 +13,18 @@ use crate::account::TokenIssueDto;
 
 mirror_enum!(SeverityDto as "Severity" from Severity { Low, Medium, High, Critical });
 mirror_enum!(IconColorDto as "IconColor" from IconColor { Red, Yellow, Green });
+
+mirror_enum!(PriorityDto as "Priority" from Priority {
+    LeakedSecret, CriticalAlert, BrokenDefaultBranch, FailedDeployment, HighAlert, GreenPullRequest, Token,
+});
+
+/// Cuántos elementos hay de una prioridad.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export, rename = "PriorityCount")]
+pub struct PriorityCountDto {
+    pub priority: PriorityDto,
+    pub count: u32,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export, rename = "RepoRef")]
@@ -27,6 +40,16 @@ impl From<RepoRef> for RepoRefDto {
             id: repo.id.0.to_string(),
             owner: repo.owner,
             name: repo.name,
+        }
+    }
+}
+
+impl From<&Repo> for RepoRefDto {
+    fn from(repo: &Repo) -> Self {
+        Self {
+            id: repo.id.0.to_string(),
+            owner: repo.owner.clone(),
+            name: repo.name.clone(),
         }
     }
 }
@@ -174,6 +197,9 @@ impl From<InboxItem> for InboxItemDto {
 #[ts(export, rename = "Today")]
 pub struct TodayDto {
     pub items: Vec<InboxItemDto>,
+    /// Todas las prioridades en su orden fijo, también las que no tienen nada. `items` va en ese mismo orden, así
+    /// que cada prioridad ocupa un tramo seguido.
+    pub priorities: Vec<PriorityCountDto>,
     pub all_good: bool,
     pub icon: IconColorDto,
 }
@@ -187,7 +213,18 @@ impl TodayDto {
         now: Timestamp,
         max_age: Duration,
     ) -> Self {
+        let priorities = Priority::ALL
+            .into_iter()
+            .map(|priority| {
+                let found = items.iter().filter(|item| item.priority() == priority);
+                PriorityCountDto {
+                    priority: priority.into(),
+                    count: u32::try_from(found.count()).unwrap_or(u32::MAX),
+                }
+            })
+            .collect();
         Self {
+            priorities,
             all_good: all_good(&items, sources),
             icon: icon_color(&items, sources, now, max_age).into(),
             items: items.into_iter().map(Into::into).collect(),

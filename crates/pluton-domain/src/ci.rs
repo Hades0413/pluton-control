@@ -98,6 +98,12 @@ impl Job {
 }
 
 impl Run {
+    /// Dependabot buscando o preparando una actualización: no comprueba el código del repositorio.
+    #[must_use]
+    pub fn is_dependency_update(&self) -> bool {
+        self.event == "dynamic" && self.actor == "dependabot[bot]"
+    }
+
     /// Tiempo en marcha, o duración total si ya terminó.
     #[must_use]
     pub fn elapsed(&self, now: Timestamp) -> Option<Duration> {
@@ -107,6 +113,15 @@ impl Run {
             _ => now,
         };
         Some(until.since(started_at))
+    }
+
+    /// En marcha: desde cuándo cuenta como larga. Con esto quien la muestra puede avisar sin volver a preguntar.
+    #[must_use]
+    pub fn long_running_after(&self) -> Option<Timestamp> {
+        let limit = i64::try_from(LONG_RUN_WARNING.as_secs()).ok()?;
+        self.started_at
+            .filter(|_| self.status == RunStatus::InProgress)
+            .map(|at| Timestamp(at.0.saturating_add(limit + 1)))
     }
 
     /// En marcha y por encima de 20 minutos.
@@ -119,29 +134,43 @@ impl Run {
     }
 }
 
-/// Mediana de las últimas 10 ejecuciones correctas del mismo flujo. Sin historial no hay estimación.
-#[must_use]
-pub fn estimate_duration<'a>(
-    history: impl IntoIterator<Item = &'a Run>,
-    repo_id: RepoId,
-    workflow: &str,
-) -> Option<Duration> {
-    let mut samples: Vec<(Timestamp, Duration)> = history
-        .into_iter()
-        .filter(|run| {
-            run.repo_id == repo_id
-                && run.workflow == workflow
-                && run.status == RunStatus::Completed(Conclusion::Success)
-        })
-        .filter_map(|run| {
-            let (started_at, ended_at) = (run.started_at?, run.ended_at?);
-            Some((started_at, ended_at.since(started_at)))
-        })
-        .collect();
-    samples.sort_unstable_by(|a, b| b.cmp(a));
-    samples.truncate(ESTIMATE_SAMPLE);
-    samples.sort_unstable_by_key(|&(_, duration)| duration);
+/// Las últimas ejecuciones correctas de un flujo: de la más reciente a la más antigua, nunca más de
+/// [`ESTIMATE_SAMPLE`].
+type Samples = Vec<(Timestamp, Duration)>;
 
+/// Mediana de las últimas 10 ejecuciones correctas de cada flujo. Sin historial no hay estimación.
+///
+/// Una sola pasada sobre el historial: el coste crece en proporción a él.
+#[must_use]
+pub fn estimate_durations<'a>(
+    history: impl IntoIterator<Item = &'a Run>,
+) -> HashMap<(RepoId, &'a str), Duration> {
+    let mut samples: HashMap<(RepoId, &str), Samples> = HashMap::new();
+    for run in history {
+        if run.status != RunStatus::Completed(Conclusion::Success) {
+            continue;
+        }
+        let (Some(started_at), Some(ended_at)) = (run.started_at, run.ended_at) else {
+            continue;
+        };
+        let sample = (started_at, ended_at.since(started_at));
+        let kept = samples
+            .entry((run.repo_id, run.workflow.as_str()))
+            .or_insert_with(|| Vec::with_capacity(ESTIMATE_SAMPLE + 1));
+        let at = kept.partition_point(|&newer| newer > sample);
+        if at < ESTIMATE_SAMPLE {
+            kept.insert(at, sample);
+            kept.truncate(ESTIMATE_SAMPLE);
+        }
+    }
+    samples
+        .into_iter()
+        .filter_map(|(flow, kept)| Some((flow, median(kept)?)))
+        .collect()
+}
+
+fn median(mut samples: Samples) -> Option<Duration> {
+    samples.sort_unstable_by_key(|&(_, duration)| duration);
     let upper = samples.get(samples.len() / 2)?.1;
     if samples.len() % 2 == 1 {
         return Some(upper);
@@ -150,9 +179,23 @@ pub fn estimate_duration<'a>(
     Some((lower + upper) / 2)
 }
 
+/// La estimación de un solo flujo: ver [`estimate_durations`].
+#[must_use]
+pub fn estimate_duration<'a>(
+    history: impl IntoIterator<Item = &'a Run>,
+    repo_id: RepoId,
+    workflow: &str,
+) -> Option<Duration> {
+    let flow = history
+        .into_iter()
+        .filter(|run| run.repo_id == repo_id && run.workflow == workflow);
+    estimate_durations(flow).remove(&(repo_id, workflow))
+}
+
 /// Para cada flujo de la rama principal, su última ejecución con resultado (correcta o rota).
 ///
-/// Se ignoran las ejecuciones de PR: la rama de un *fork* puede llamarse igual que la principal.
+/// Se ignoran las ejecuciones de PR (la rama de un *fork* puede llamarse igual que la principal) y las actualizaciones
+/// de Dependabot, que no son la CI del código.
 #[must_use]
 pub fn latest_default_branch_runs<'a>(
     repo: &Repo,
@@ -168,6 +211,7 @@ pub fn latest_default_branch_runs<'a>(
             || run.repo_id != repo.id
             || run.branch != repo.default_branch
             || run.event.starts_with("pull_request")
+            || run.is_dependency_update()
         {
             continue;
         }

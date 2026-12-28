@@ -1,0 +1,246 @@
+//! Lo que se lee de GitHub: solo los campos que se usan. Los campos nuevos se ignoran y los valores de enumeración
+//! llegan como texto para que uno desconocido no rompa la respuesta.
+
+use serde::Deserialize;
+
+use super::transport::Payload;
+
+/// Memoria que un valor retiene en el montón, para acotar la caché por lo que ocupa de verdad.
+pub(super) trait Retained {
+    fn heap(&self) -> usize;
+}
+
+impl Retained for String {
+    fn heap(&self) -> usize {
+        self.capacity()
+    }
+}
+
+impl<T: Retained> Retained for Option<T> {
+    fn heap(&self) -> usize {
+        self.as_ref().map_or(0, Retained::heap)
+    }
+}
+
+impl<T: Retained> Retained for Vec<T> {
+    fn heap(&self) -> usize {
+        self.capacity() * size_of::<T>() + self.iter().map(Retained::heap).sum::<usize>()
+    }
+}
+
+/// Los campos se desestructuran sin `..`: uno nuevo que no se cuente no compila.
+macro_rules! retained {
+    ($($type:ty { $($field:ident),+ })+) => {
+        $(impl Retained for $type {
+            fn heap(&self) -> usize {
+                let Self { $($field),+ } = self;
+                0 $(+ $field.heap())+
+            }
+        })+
+    };
+}
+
+macro_rules! inline_only {
+    ($($type:ty),+) => {
+        $(impl Retained for $type {
+            fn heap(&self) -> usize {
+                0
+            }
+        })+
+    };
+}
+
+inline_only!(bool, u32, u64, usize, serde::de::IgnoredAny);
+
+retained! {
+    User { id, login, kind }
+    Login { login }
+    Repo { id, name, owner, private, visibility, default_branch, archived, pushed_at }
+    DependabotAlert { number, state, security_advisory, security_vulnerability, html_url, created_at }
+    Advisory { summary, severity }
+    Vulnerability { severity }
+    SecretAlert { number, state, secret_type, secret_type_display_name, html_url, created_at }
+    PullRequest { id, number, title, user, draft, head, html_url }
+    Head { branch, sha }
+    Runs { workflow_runs }
+    Run {
+        id, name, path, head_branch, head_sha, event, actor, status, conclusion, started_at, created_at,
+        updated_at, html_url
+    }
+    Jobs { total_count, jobs }
+    Job {
+        id, run_id, name, status, conclusion, started_at, completed_at, runner_name, runner_group_name, labels,
+        steps
+    }
+    Step { number, name, status, conclusion, started_at, completed_at }
+    Deployment { id, environment, production_environment, transient_environment, reference, creator, created_at }
+    DeploymentStatus { state }
+}
+
+#[derive(Deserialize)]
+pub(super) struct User {
+    pub(super) id: u64,
+    pub(super) login: String,
+    #[serde(rename = "type", default)]
+    pub(super) kind: String,
+}
+
+impl Payload for User {}
+
+#[derive(Deserialize)]
+pub(super) struct Login {
+    pub(super) login: String,
+}
+
+impl Payload for Login {}
+
+#[derive(Deserialize)]
+pub(super) struct Repo {
+    pub(super) id: u64,
+    pub(super) name: String,
+    pub(super) owner: Login,
+    #[serde(default)]
+    pub(super) private: bool,
+    pub(super) visibility: Option<String>,
+    pub(super) default_branch: Option<String>,
+    #[serde(default)]
+    pub(super) archived: bool,
+    pub(super) pushed_at: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct DependabotAlert {
+    pub(super) number: u32,
+    pub(super) state: Option<String>,
+    pub(super) security_advisory: Option<Advisory>,
+    pub(super) security_vulnerability: Option<Vulnerability>,
+    pub(super) html_url: String,
+    pub(super) created_at: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Advisory {
+    pub(super) summary: Option<String>,
+    pub(super) severity: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Vulnerability {
+    pub(super) severity: Option<String>,
+}
+
+/// No tiene el campo `secret`: aunque GitHub lo enviara, se descarta al leer.
+#[derive(Deserialize)]
+pub(super) struct SecretAlert {
+    pub(super) number: u32,
+    pub(super) state: Option<String>,
+    pub(super) secret_type: Option<String>,
+    pub(super) secret_type_display_name: Option<String>,
+    pub(super) html_url: String,
+    pub(super) created_at: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct PullRequest {
+    pub(super) id: u64,
+    pub(super) number: u32,
+    pub(super) title: String,
+    pub(super) user: Option<Login>,
+    #[serde(default)]
+    pub(super) draft: bool,
+    pub(super) head: Head,
+    pub(super) html_url: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Head {
+    #[serde(rename = "ref")]
+    pub(super) branch: String,
+    pub(super) sha: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Runs {
+    pub(super) workflow_runs: Vec<Run>,
+}
+
+impl Payload for Runs {
+    fn items(&self) -> usize {
+        self.workflow_runs.len()
+    }
+}
+
+#[derive(Deserialize)]
+pub(super) struct Run {
+    pub(super) id: u64,
+    pub(super) name: Option<String>,
+    pub(super) path: Option<String>,
+    pub(super) head_branch: Option<String>,
+    pub(super) head_sha: String,
+    pub(super) event: String,
+    pub(super) actor: Option<Login>,
+    pub(super) status: Option<String>,
+    pub(super) conclusion: Option<String>,
+    #[serde(rename = "run_started_at")]
+    pub(super) started_at: Option<String>,
+    pub(super) created_at: Option<String>,
+    pub(super) updated_at: Option<String>,
+    pub(super) html_url: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Jobs {
+    #[serde(default)]
+    pub(super) total_count: usize,
+    pub(super) jobs: Vec<Job>,
+}
+
+impl Payload for Jobs {
+    fn items(&self) -> usize {
+        self.jobs.len()
+    }
+}
+
+#[derive(Deserialize)]
+pub(super) struct Job {
+    pub(super) id: u64,
+    pub(super) run_id: u64,
+    pub(super) name: String,
+    pub(super) status: Option<String>,
+    pub(super) conclusion: Option<String>,
+    pub(super) started_at: Option<String>,
+    pub(super) completed_at: Option<String>,
+    pub(super) runner_name: Option<String>,
+    pub(super) runner_group_name: Option<String>,
+    #[serde(default)]
+    pub(super) labels: Vec<String>,
+    #[serde(default)]
+    pub(super) steps: Vec<Step>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Step {
+    pub(super) number: u32,
+    pub(super) name: String,
+    pub(super) status: Option<String>,
+    pub(super) conclusion: Option<String>,
+    pub(super) started_at: Option<String>,
+    pub(super) completed_at: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Deployment {
+    pub(super) id: u64,
+    pub(super) environment: String,
+    pub(super) production_environment: Option<bool>,
+    pub(super) transient_environment: Option<bool>,
+    #[serde(rename = "ref")]
+    pub(super) reference: String,
+    pub(super) creator: Option<Login>,
+    pub(super) created_at: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct DeploymentStatus {
+    pub(super) state: String,
+}

@@ -50,6 +50,7 @@ where
         if rules.is_owner_excluded(&identity.owner) {
             return Err(AppError::OwnerExcluded);
         }
+        let readable = self.identity.readable(&identity, &token).await?;
         let account = Account {
             id: identity.id,
             owner: identity.owner,
@@ -72,10 +73,7 @@ where
             }
             return Err(error.into());
         }
-        Ok(ConnectedAccount {
-            account,
-            readable: identity.readable,
-        })
+        Ok(ConnectedAccount { account, readable })
     }
 }
 
@@ -100,5 +98,21 @@ impl<S: SecretStore, D: DataRepository> DisconnectAccount<'_, S, D> {
             self.data.delete_account(ctx, account.id).await?;
         }
         Ok(())
+    }
+}
+
+/// Las cuentas conectadas, ordenadas por propietario. Solo lee la caché: ni red ni llavero.
+pub struct ListAccounts<'a, D> {
+    pub data: &'a D,
+}
+
+impl<D: DataRepository> ListAccounts<'_, D> {
+    /// # Errors
+    ///
+    /// Si falla la caché o la cuenta del contexto no existe.
+    pub async fn execute(&self, ctx: &Context) -> Result<Vec<Account>, AppError> {
+        let mut accounts = scope::accounts(self.data, ctx).await?;
+        accounts.sort_by_key(|account| account.owner.to_ascii_lowercase());
+        Ok(accounts)
     }
 }

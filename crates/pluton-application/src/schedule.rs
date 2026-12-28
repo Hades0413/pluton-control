@@ -1,0 +1,564 @@
+//! Planificador: decide qué datos tocan y los pide con [`SyncData`], una pasada cada vez.
+//!
+//! Los plazos se miden con el [`Clock`] de la aplicación (hora real), no con el reloj monótono: en Linux este no
+//! avanza con el equipo suspendido y, al volver, los datos parecerían recientes. El temporizador de Tokio solo marca
+//! cuándo mirar. No crea tareas ni necesita un `runtime` concreto: quien lo usa ejecuta [`Scheduler::run`] en la suya.
+
+use std::collections::{HashMap, HashSet};
+use std::pin::pin;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use pluton_domain::id::{AccountId, RepoId};
+use pluton_domain::sync::{Resource, SyncError};
+use pluton_domain::time::{Timestamp, days};
+use tokio::sync::{Notify, watch};
+
+use crate::context::Context;
+use crate::error::AppError;
+use crate::live::{LiveRuns, Sampler};
+use crate::pause::{Pauses, lock};
+use crate::ports::{
+    AlertSource, CiSource, Clock, ConfigRepository, DataRepository, DeploymentSource,
+    IdentityProvider, PullRequestSource, RepoResource, RepoSource, SecretStore,
+};
+use crate::scope;
+use crate::sync::{SyncData, SyncReport, SyncScope};
+
+/// Cada cuánto se mira qué toca, con la ventana visible y oculta.
+const TICK: Duration = Duration::from_secs(5);
+const HIDDEN_TICK: Duration = Duration::from_secs(15);
+/// Datos pedidos como mucho en una pasada: con [`TICK`], no más de 360 por minuto aun al arrancar o al volver de una
+/// suspensión, cuando todo ha vencido a la vez. Un dato puede necesitar varias peticiones y GitHub admite 900 por minuto.
+const MAX_PER_PASS: usize = 30;
+const PASS_TIMEOUT: Duration = Duration::from_mins(2);
+/// Lo que falló se reintenta como mucho a este plazo, aunque su cadencia sea más lenta: así una caída de red no deja
+/// datos viejos una hora después de recuperarse.
+const RETRY: Duration = Duration::from_mins(5);
+/// Token, propietario y lista de repositorios.
+const DISCOVERY: Duration = Duration::from_mins(5);
+/// Con actividad en este plazo, un repositorio es activo.
+const ACTIVE: Duration = days(7);
+/// Entre dos «sincronizar ahora» que se atienden: pulsar muchas veces no multiplica las peticiones.
+const MIN_FORCE: Duration = Duration::from_secs(30);
+
+/// «Sincronizar ahora». Se obtiene de [`Scheduler::refresh_requests`].
+#[derive(Debug, Clone, Default)]
+pub struct RefreshRequests(Arc<Notify>);
+
+impl RefreshRequests {
+    /// El planificador en marcha vuelve a consultarlo todo, por tandas. No levanta las pausas por límite de
+    /// peticiones y se ignora si la anterior es muy reciente.
+    pub fn request(&self) {
+        self.0.notify_one();
+    }
+}
+
+/// Cuánto se mueve un repositorio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Activity {
+    /// Con alguna ejecución en cola o en marcha.
+    Running,
+    /// Con actividad en los últimos 7 días.
+    Active,
+    Resting,
+}
+
+/// Plazo entre dos consultas de un dato. Los despliegues van con las alertas y los PR. Con la ventana oculta se frena
+/// el sondeo de lo que está en marcha; el resto ya es lento.
+#[must_use]
+pub fn period(activity: Activity, resource: RepoResource, visible: bool) -> Duration {
+    match (resource, activity) {
+        (RepoResource::Runs, Activity::Running) if visible => Duration::from_secs(10),
+        (RepoResource::Runs, Activity::Running) => Duration::from_mins(1),
+        (RepoResource::Runs, Activity::Active) => Duration::from_mins(2),
+        (RepoResource::Runs, Activity::Resting) => Duration::from_mins(15),
+        (_, Activity::Running | Activity::Active) => Duration::from_mins(5),
+        (_, Activity::Resting) => Duration::from_hours(1),
+    }
+}
+
+/// Sin fecha, o con una posterior a ahora (reloj atrasado), toca ya.
+fn is_due(last: Option<Timestamp>, now: Timestamp, period: Duration) -> bool {
+    last.is_none_or(|last| now < last || now.since(last) >= period)
+}
+
+/// Cómo acabó una pasada.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PassOutcome {
+    Done(SyncReport),
+    Failed(AppError),
+    TimedOut,
+}
+
+/// Lo que publica el planificador tras cada pasada con trabajo. Quien lo mira vuelve a leer la caché.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SchedulerStatus {
+    pub passes: u64,
+    pub last: Option<PassOutcome>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Attempt {
+    at: Timestamp,
+    failed: bool,
+}
+
+#[derive(Debug, Default)]
+struct Plan {
+    scope: SyncScope,
+    /// La cuenta de cada repositorio del plan.
+    accounts: HashMap<RepoId, AccountId>,
+    /// Datos vencidos que no caben en esta pasada.
+    remaining: usize,
+}
+
+/// Una pasada de [`Scheduler::refresh_step`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefreshStep {
+    pub outcome: PassOutcome,
+    /// Datos de repositorios pedidos en esta pasada.
+    pub requested: usize,
+    /// Datos vencidos que quedan para las siguientes. No cuenta lo que aún no se ha descubierto.
+    pub remaining: usize,
+}
+
+/// El único muestreador: se crea uno por contexto. Las ejecuciones que se estén mirando ([`Self::live_runs`]) se
+/// actualizan dentro de la misma tarea y con las mismas pausas.
+pub struct Scheduler<'a, I, G, S, D, C, K> {
+    sync: SyncData<'a, I, G, S, D, C, K>,
+    ctx: Context,
+    /// Último intento de cada dato. Los aciertos ya quedan en la caché; esto evita repetir enseguida lo que falla.
+    attempts: HashMap<(RepoId, RepoResource), Attempt>,
+    discovered: HashMap<AccountId, Timestamp>,
+    /// Compartidas con el detalle en vivo.
+    pauses: Arc<Mutex<Pauses>>,
+    live: LiveRuns,
+    requests: RefreshRequests,
+    /// Lo confirmado antes de este momento toca ya.
+    forced: Option<Timestamp>,
+    /// Puesta al día de una sola vez: cada dato se pide como mucho una vez.
+    once: bool,
+    /// Cuentas en las que no tiene sentido seguir durante la puesta al día.
+    stopped: HashSet<AccountId>,
+}
+
+impl<'a, I, G, S, D, C, K> Scheduler<'a, I, G, S, D, C, K>
+where
+    I: IdentityProvider,
+    G: RepoSource + AlertSource + PullRequestSource + CiSource + DeploymentSource,
+    S: SecretStore,
+    D: DataRepository,
+    C: ConfigRepository,
+    K: Clock,
+{
+    #[must_use]
+    pub fn new(sync: SyncData<'a, I, G, S, D, C, K>, ctx: Context) -> Self {
+        Self {
+            sync,
+            ctx,
+            attempts: HashMap::new(),
+            discovered: HashMap::new(),
+            pauses: Arc::default(),
+            live: LiveRuns::default(),
+            requests: RefreshRequests::default(),
+            forced: None,
+            once: false,
+            stopped: HashSet::new(),
+        }
+    }
+
+    /// Con esto se piden las ejecuciones que se quieren ver en vivo; solo se actualizan mientras corre [`Self::run`].
+    #[must_use]
+    pub fn live_runs(&self) -> LiveRuns {
+        self.live.clone()
+    }
+
+    /// Con esto se pide un «sincronizar ahora»; solo se atiende mientras corre [`Self::run`].
+    #[must_use]
+    pub fn refresh_requests(&self) -> RefreshRequests {
+        self.requests.clone()
+    }
+
+    /// Sondea hasta que se suelte el emisor de `visible`, que cancela también la pasada en curso y el detalle en vivo.
+    pub async fn run(self, visible: watch::Receiver<bool>, status: watch::Sender<SchedulerStatus>) {
+        let sampler = Sampler {
+            ci: self.sync.github,
+            secrets: self.sync.secrets,
+            data: self.sync.data,
+            config: self.sync.config,
+            clock: self.sync.clock,
+            ctx: self.ctx.clone(),
+            pauses: Arc::clone(&self.pauses),
+        };
+        let live = self.live.clone();
+        let watching = visible.clone();
+        tokio::select! {
+            () = sampler.run(live, watching) => {}
+            () = self.schedule(visible, status) => {}
+        }
+    }
+
+    /// La siguiente espera empieza al acabar la pasada: nunca se solapan ni se recuperan las perdidas.
+    async fn schedule(
+        mut self,
+        mut visible: watch::Receiver<bool>,
+        status: watch::Sender<SchedulerStatus>,
+    ) {
+        let mut shown = *visible.borrow_and_update();
+        let requests = self.requests.clone();
+        loop {
+            let outcome = {
+                let mut pass = pin!(self.tick(shown));
+                loop {
+                    tokio::select! {
+                        outcome = &mut pass => break outcome,
+                        changed = visible.changed() => if changed.is_err() {
+                            return;
+                        },
+                    }
+                }
+            };
+            if let Some(outcome) = outcome {
+                status.send_modify(|status| {
+                    status.passes += 1;
+                    status.last = Some(outcome);
+                });
+            }
+            let wait = if shown { TICK } else { HIDDEN_TICK };
+            tokio::select! {
+                () = tokio::time::sleep(wait) => {}
+                () = requests.0.notified() => self.force(),
+                changed = visible.changed() => if changed.is_err() {
+                    return;
+                },
+            }
+            let now_shown = *visible.borrow_and_update();
+            if now_shown && !shown {
+                lock(&self.pauses).release_keyring();
+            }
+            shown = now_shown;
+        }
+    }
+
+    fn force(&mut self) {
+        let now = self.sync.clock.now();
+        if !is_due(self.forced, now, MIN_FORCE) {
+            return;
+        }
+        self.forced = Some(now);
+        self.attempts.clear();
+        self.discovered.clear();
+        lock(&self.pauses).release_keyring();
+    }
+
+    /// Una pasada con lo que toca ahora; `None` si no toca nada.
+    pub async fn tick(&mut self, visible: bool) -> Option<PassOutcome> {
+        self.pass(visible).await.map(|(_, outcome)| outcome)
+    }
+
+    /// Da por hecha la lista de repositorios que la caché dice que se pidió bien, para que un proceso recién
+    /// arrancado no vuelva a descubrirla antes de tiempo.
+    ///
+    /// # Errors
+    ///
+    /// Si falla la caché.
+    pub async fn resume(&mut self) -> Result<(), AppError> {
+        for state in self.sync.data.sync_states(&self.ctx).await? {
+            if state.resource == Resource::Repos
+                && state.last_attempt_succeeded()
+                && let Some(last_ok) = state.last_ok
+            {
+                self.discovered.insert(state.account_id, last_ok);
+            }
+        }
+        Ok(())
+    }
+
+    /// Para quien se pone al día y termina (la CLI): se llama hasta que devuelva `None`. A diferencia de [`Self::tick`],
+    /// cada dato se pide como mucho una vez, salvo que una pasada se corte por tiempo habiendo avanzado, y se deja de
+    /// insistir en una cuenta sin token válido, limitada o sin red.
+    pub async fn refresh_step(&mut self) -> Option<RefreshStep> {
+        self.once = true;
+        let started = self.sync.clock.now();
+        let (plan, mut outcome) = self.pass(true).await?;
+        if let Err(error) = self.conclude(&plan, &outcome, started).await {
+            outcome = PassOutcome::Failed(error);
+        }
+        Some(RefreshStep {
+            outcome,
+            requested: plan.scope.items.len(),
+            remaining: plan.remaining,
+        })
+    }
+
+    async fn pass(&mut self, visible: bool) -> Option<(Plan, PassOutcome)> {
+        let now = self.sync.clock.now();
+        if lock(&self.pauses).keyring(now).is_some() {
+            return None;
+        }
+        let plan = match self.plan(now, visible).await {
+            Ok(plan) => plan,
+            Err(error) => return Some((Plan::default(), PassOutcome::Failed(error))),
+        };
+        if plan.scope.discover.is_empty() && plan.scope.items.is_empty() {
+            return None;
+        }
+        let pass = self.sync.execute_only(&self.ctx, &plan.scope);
+        let outcome = match tokio::time::timeout(PASS_TIMEOUT, pass).await {
+            Ok(Ok(report)) => PassOutcome::Done(report),
+            Ok(Err(error)) => PassOutcome::Failed(error),
+            Err(_) => PassOutcome::TimedOut,
+        };
+        self.settle(&plan, &outcome);
+        Some((plan, outcome))
+    }
+
+    /// Decide, tras una pasada de la puesta al día, en qué cuentas seguir y qué reintentar.
+    async fn conclude(
+        &mut self,
+        plan: &Plan,
+        outcome: &PassOutcome,
+        started: Timestamp,
+    ) -> Result<(), AppError> {
+        let fresh: HashSet<(RepoId, RepoResource)> = self
+            .sync
+            .data
+            .repo_data_states(&self.ctx)
+            .await?
+            .into_iter()
+            .filter(|status| status.updated_at.is_some_and(|at| at >= started))
+            .map(|status| (status.repo, status.resource))
+            .collect();
+        let mut progressed: HashSet<AccountId> = plan
+            .scope
+            .items
+            .iter()
+            .filter(|key| fresh.contains(key))
+            .filter_map(|(repo, _)| plan.accounts.get(repo).copied())
+            .collect();
+        progressed.extend(
+            self.sync
+                .data
+                .sync_states(&self.ctx)
+                .await?
+                .into_iter()
+                .filter(|state| {
+                    state.resource == Resource::Repos
+                        && plan.scope.discover.contains(&state.account_id)
+                        && state.last_ok.is_some_and(|at| at >= started)
+                })
+                .map(|state| state.account_id),
+        );
+
+        match outcome {
+            PassOutcome::Done(report) => {
+                for failure in &report.failures {
+                    let stops = match failure.error {
+                        SyncError::Unauthorized | SyncError::RateLimited => true,
+                        SyncError::Network | SyncError::Server => {
+                            !progressed.contains(&failure.account_id)
+                        }
+                        SyncError::Forbidden | SyncError::InvalidResponse | SyncError::Keyring => {
+                            false
+                        }
+                    };
+                    if stops {
+                        self.stopped.insert(failure.account_id);
+                    }
+                }
+            }
+            PassOutcome::TimedOut => {
+                for &account in plan.accounts.values().chain(&plan.scope.discover) {
+                    if !progressed.contains(&account) {
+                        self.stopped.insert(account);
+                    }
+                }
+                // Lo que no llegó a pedirse vuelve a tocar.
+                for key in &plan.scope.items {
+                    if !fresh.contains(key) {
+                        self.attempts.remove(key);
+                    }
+                }
+            }
+            PassOutcome::Failed(_) => {}
+        }
+        Ok(())
+    }
+
+    /// Anota lo intentado y ajusta las pausas.
+    fn settle(&mut self, plan: &Plan, outcome: &PassOutcome) {
+        let now = self.sync.clock.now();
+        let mut limited = HashSet::new();
+        let mut failed = HashSet::new();
+        let mut keyring = None;
+        if let PassOutcome::Done(report) = outcome {
+            keyring = report.keyring;
+            failed.extend(
+                report
+                    .failures
+                    .iter()
+                    .map(|failure| (failure.account_id, failure.resource)),
+            );
+            limited.extend(
+                report
+                    .failures
+                    .iter()
+                    .filter(|failure| failure.error == SyncError::RateLimited)
+                    .map(|failure| failure.account_id),
+            );
+        }
+        {
+            let mut pauses = lock(&self.pauses);
+            if let PassOutcome::Done(_) = outcome {
+                match keyring {
+                    Some(error) => pauses.keyring_failed(error, now),
+                    None => pauses.keyring_worked(now),
+                }
+            }
+            let involved = plan.accounts.values().chain(&plan.scope.discover);
+            for &account in involved.collect::<HashSet<_>>() {
+                if limited.contains(&account) {
+                    pauses.limit(account, now);
+                } else {
+                    pauses.account_worked(account, now);
+                }
+            }
+        }
+        // Con el llavero fallando no se pidió nada: se reintenta al acabar su pausa. Lo de una cuenta limitada, igual.
+        if keyring.is_some() {
+            return;
+        }
+        for &(repo, resource) in &plan.scope.items {
+            if let Some(&account) = plan.accounts.get(&repo)
+                && !limited.contains(&account)
+            {
+                let failed = matches!(outcome, PassOutcome::TimedOut | PassOutcome::Failed(_))
+                    || failed.contains(&(account, resource.into()));
+                self.attempts
+                    .insert((repo, resource), Attempt { at: now, failed });
+            }
+        }
+        for &account in &plan.scope.discover {
+            if !limited.contains(&account) {
+                self.discovered.insert(account, now);
+            }
+        }
+    }
+
+    async fn plan(&self, now: Timestamp, visible: bool) -> Result<Plan, AppError> {
+        let data = self.sync.data;
+        let rules = self.sync.config.label_rules(&self.ctx).await?;
+        let mut accounts = scope::accounts(data, &self.ctx).await?;
+        {
+            let pauses = lock(&self.pauses);
+            accounts.retain(|account| {
+                !self.stopped.contains(&account.id) && !pauses.is_limited(account.id, now)
+            });
+        }
+        let repos = scope::repos(data, &self.ctx, &accounts, &rules).await?;
+        let activity: HashMap<RepoId, _> = data
+            .run_activity(&self.ctx)
+            .await?
+            .into_iter()
+            .map(|activity| (activity.repo, activity))
+            .collect();
+        let updated: HashMap<(RepoId, RepoResource), Timestamp> = data
+            .repo_data_states(&self.ctx)
+            .await?
+            .into_iter()
+            .filter_map(|status| Some(((status.repo, status.resource), status.updated_at?)))
+            .collect();
+
+        let mut plan = Plan::default();
+        plan.scope.discover = accounts
+            .iter()
+            .filter(|account| is_due(self.discovered.get(&account.id).copied(), now, DISCOVERY))
+            .map(|account| account.id)
+            .collect();
+
+        // Primero lo que está en marcha, luego las ejecuciones y después lo más antiguo.
+        let mut due = Vec::new();
+        for repo in &repos {
+            let runs = activity.get(&repo.id);
+            let recent = repo
+                .last_activity
+                .max(runs.and_then(|runs| runs.latest_start))
+                .is_some_and(|at| now.since(at) <= ACTIVE);
+            let level = if runs.is_some_and(|runs| runs.running) {
+                Activity::Running
+            } else if recent {
+                Activity::Active
+            } else {
+                Activity::Resting
+            };
+            for resource in RepoResource::ALL {
+                let key = (repo.id, resource);
+                let period = period(level, resource, visible);
+                let last = updated.get(&key).copied();
+                let allowed = self.attempts.get(&key).is_none_or(|attempt| {
+                    if self.once {
+                        return false;
+                    }
+                    let wait = if attempt.failed {
+                        period.min(RETRY)
+                    } else {
+                        period
+                    };
+                    is_due(Some(attempt.at), now, wait)
+                });
+                let forced = self
+                    .forced
+                    .is_some_and(|at| last.is_none_or(|last| last < at));
+                if allowed && (forced || is_due(last, now, period)) {
+                    let is_runs = resource == RepoResource::Runs;
+                    let order = (!(is_runs && level == Activity::Running), !is_runs, last);
+                    due.push((order, key, repo.account_id));
+                }
+            }
+        }
+        due.sort_unstable_by_key(|&(order, (repo, _), _)| (order, repo));
+        plan.remaining = due.len().saturating_sub(MAX_PER_PASS);
+        for (_, key, account) in due.into_iter().take(MAX_PER_PASS) {
+            plan.scope.items.insert(key);
+            plan.accounts.insert(key.0, account);
+        }
+        Ok(plan)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Activity, is_due, period};
+    use crate::ports::RepoResource;
+    use pluton_domain::time::Timestamp;
+    use std::time::Duration;
+
+    #[test]
+    fn follows_the_cadences_of_the_specification() {
+        let secs = |activity, resource, visible| period(activity, resource, visible).as_secs();
+        let runs = RepoResource::Runs;
+        let pulls = RepoResource::PullRequests;
+
+        assert_eq!(secs(Activity::Running, runs, true), 10);
+        assert_eq!(secs(Activity::Running, runs, false), 60);
+        assert_eq!(secs(Activity::Active, runs, true), 120);
+        assert_eq!(secs(Activity::Resting, runs, false), 900);
+        assert_eq!(secs(Activity::Running, pulls, true), 300);
+        assert_eq!(
+            secs(Activity::Active, RepoResource::SecretAlerts, true),
+            300
+        );
+        assert_eq!(secs(Activity::Resting, pulls, true), 3600);
+    }
+
+    #[test]
+    fn a_clock_that_goes_back_does_not_freeze_the_polling() {
+        let period = Duration::from_secs(10);
+
+        assert!(is_due(None, Timestamp(100), period));
+        assert!(!is_due(Some(Timestamp(91)), Timestamp(100), period));
+        assert!(is_due(Some(Timestamp(90)), Timestamp(100), period));
+        assert!(is_due(Some(Timestamp(5000)), Timestamp(100), period));
+    }
+}

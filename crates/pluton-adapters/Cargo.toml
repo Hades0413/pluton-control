@@ -12,16 +12,29 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+pluton-application.workspace = true
 pluton-domain.workspace = true
+# GitHub REST.
+reqwest.workspace = true
+# Caché SQLite.
+rusqlite.workspace = true
+rusqlite_migration.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
 
 # Llavero: Secret Service.
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring-core.workspace = true
-pluton-application.workspace = true
-secrecy.workspace = true
 secret-service.workspace = true
-tokio.workspace = true
 zbus-secret-service-keyring-store.workspace = true
 
-[target.'cfg(target_os = "linux")'.dev-dependencies]
-tokio = { workspace = true, features = ["macros"] }
+[dev-dependencies]
+# `test-util` mueve el reloj; `net` e `io-util`, para servidores que responden mal a propósito.
+tokio = { workspace = true, features = ["io-util", "macros", "net", "test-util"] }
+# Para comprobar lo que se registra, que nunca es el token.
+tracing-subscriber = { workspace = true, features = ["tracing-log"] }
+wiremock.workspace = true

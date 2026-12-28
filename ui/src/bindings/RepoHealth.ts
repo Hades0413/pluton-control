@@ -2,5 +2,6 @@
 import type { AlertCounts } from "./AlertCounts";
 import type { Availability } from "./Availability";
 import type { CiStatus } from "./CiStatus";
+import type { RepoFreshness } from "./RepoFreshness";
 
-export type RepoHealth = { repoId: string, dependabot: Availability<AlertCounts>, secrets: Availability<number>, openPullRequests: Availability<number>, defaultBranchCi: Availability<CiStatus>, };
+export type RepoHealth = { repoId: string, dependabot: Availability<AlertCounts>, secrets: Availability<number>, openPullRequests: Availability<number>, defaultBranchCi: Availability<CiStatus>, updated: RepoFreshness, };

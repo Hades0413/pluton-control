@@ -1,13 +1,97 @@
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke, type InvokeArgs } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { z } from 'zod';
-import type { AppInfo } from '../bindings/AppInfo';
-import type { Transport } from './transport';
+import {
+  accountsReportSchema,
+  appInfoSchema,
+  appStatusSchema,
+  ciReportSchema,
+  commandErrorSchema,
+  connectedAccountSchema,
+  dataStatusSchema,
+  removedAccountSchema,
+  reposReportSchema,
+  runUpdateSchema,
+  stepLogSchema,
+  todayReportSchema,
+} from './schemas';
+import { TransportError, type Transport } from './transport';
 
-const appInfoSchema = z.object({
-  name: z.string(),
-  version: z.string(),
-}) satisfies z.ZodType<AppInfo>;
+const DATA_CHANGED = 'data-changed';
+const nothing = z.null();
+
+async function call<T>(command: string, schema: z.ZodType<T>, args?: InvokeArgs): Promise<T> {
+  let response: unknown;
+  try {
+    response = await invoke(command, args);
+  } catch (error) {
+    // Un rechazo de Tauri sin código (argumentos, permisos) no se conserva: su texto podría repetir la entrada.
+    const known = commandErrorSchema.safeParse(error);
+    throw new TransportError(known.success ? known.data.code : 'unknown');
+  }
+  const parsed = schema.safeParse(response);
+  if (!parsed.success) {
+    throw new TransportError('contract');
+  }
+  return parsed.data;
+}
+
+async function run(command: string, args?: InvokeArgs): Promise<void> {
+  await call(command, nothing, args);
+}
 
 export const tauriTransport: Transport = {
-  appInfo: async () => appInfoSchema.parse(await invoke('app_info')),
+  appInfo: () => call('app_info', appInfoSchema),
+  appStatus: () => call('get_app_status', appStatusSchema),
+  today: () => call('get_today', todayReportSchema),
+  repos: () => call('list_repos', reposReportSchema),
+  ci: () => call('get_ci', ciReportSchema),
+  dataStatus: () => call('get_data_status', dataStatusSchema),
+  accounts: () => call('list_accounts', accountsReportSchema),
+  connectAccount: (owner, token) =>
+    call('connect_account', connectedAccountSchema, { owner, token }),
+  disconnectAccount: (accountId) => call('disconnect_account', removedAccountSchema, { accountId }),
+  stepLog: (step) => call('read_step_log', stepLogSchema, { ...step }),
+  watchRun: (ref, onUpdate, onError) => {
+    let watching = true;
+    const channel = new Channel<unknown>((message) => {
+      if (!watching) {
+        return;
+      }
+      const update = runUpdateSchema.safeParse(message);
+      if (update.success) {
+        onUpdate(update.data);
+      } else {
+        onError(new TransportError('contract'));
+      }
+    });
+    const started = call('watch_run', z.number(), { ...ref, onUpdate: channel }).catch(
+      (error: TransportError) => {
+        if (watching) {
+          onError(error);
+        }
+        return null;
+      },
+    );
+    return () => {
+      watching = false;
+      // Si aún está empezando, se suelta en cuanto haya con qué.
+      void started.then((watchId) =>
+        watchId === null ? undefined : run('unwatch_run', { watchId }).catch(() => undefined),
+      );
+    };
+  },
+  syncNow: () => run('sync_now'),
+  openLink: (url) => run('open_link', { url }),
+  onDataChanged: (listener) => {
+    const subscription = listen(DATA_CHANGED, () => listener());
+    // Lo que cambiara antes de estar suscrito se recoge ahora.
+    void subscription.then(listener, () => undefined);
+    return () => {
+      void subscription.then(
+        (unlisten) => unlisten(),
+        () => undefined,
+      );
+    };
+  },
 };

@@ -1,0 +1,86 @@
+/* La barra queda fija y se desplaza solo el contenido. */
+.shell {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-6);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-raised);
+}
+
+.brand {
+  color: var(--color-text-strong);
+  font-weight: 700;
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-size);
+  padding: 0 var(--space-3);
+  border-bottom: var(--spine-width) solid transparent;
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.link:hover {
+  color: var(--color-text-strong);
+}
+
+.link[aria-current='page'] {
+  border-bottom-color: var(--color-accent);
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+
+.scroll {
+  /* Lo posicionado (textos solo para lectores) se queda dentro y no alarga el documento. */
+  position: relative;
+  overflow: auto;
+}
+
+.main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-4);
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: var(--space-4);
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-warning);
+  border-radius: var(--radius);
+}
+
+.skip {
+  position: absolute;
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  z-index: 2;
+  transform: none;
+}

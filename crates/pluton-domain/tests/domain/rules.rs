@@ -1,13 +1,14 @@
 //! CI, PR en verde y despliegues.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use crate::fixtures::{deployment, pull_request, repo, run};
 use pluton_domain::ci::{
     Conclusion, Job, LONG_RUN_WARNING, Run, RunStatus, RunnerOrigin, Step, default_branch_status,
-    estimate_duration,
+    estimate_duration, estimate_durations,
 };
-use pluton_domain::deployment::{DeploymentState, failed_deployments};
+use pluton_domain::deployment::{DeploymentState, failed_deployments, latest_by_environment};
 use pluton_domain::id::{JobId, RepoId, RunId};
 use pluton_domain::repo::CiStatus;
 use pluton_domain::time::Timestamp;
@@ -47,6 +48,80 @@ fn estimates_from_the_last_ten_successful_runs_only() {
     history.extend([failed, other_workflow, other_repo, unfinished]);
 
     assert_eq!(estimate(&history), Some(100));
+}
+
+/// La definición, sin atajos: ordenar todo, quedarse con las 10 más recientes y sacar su mediana.
+fn reference(history: &[Run], repo: RepoId, workflow: &str) -> Option<Duration> {
+    let mut samples: Vec<(Timestamp, Duration)> = history
+        .iter()
+        .filter(|run| run.repo_id == repo && run.workflow == workflow)
+        .filter(|run| run.status == RunStatus::Completed(Conclusion::Success))
+        .filter_map(|run| Some((run.started_at?, run.ended_at?.since(run.started_at?))))
+        .collect();
+    samples.sort_unstable_by(|a, b| b.cmp(a));
+    samples.truncate(10);
+    let mut durations: Vec<Duration> = samples.into_iter().map(|(_, d)| d).collect();
+    durations.sort_unstable();
+    let middle = durations.len() / 2;
+    let upper = *durations.get(middle)?;
+    if durations.len() % 2 == 1 {
+        Some(upper)
+    } else {
+        Some((durations[middle - 1] + upper) / 2)
+    }
+}
+
+#[test]
+fn estimating_all_flows_at_once_gives_the_same_as_the_definition() {
+    // Desordenadas, con instantes repetidos, sin fechas y de varios flujos y repositorios.
+    let mut seed = 7_u64;
+    let mut next = move |bound: u64| {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (seed >> 33) % bound
+    };
+    let history: Vec<Run> = (1..=600)
+        .map(|id| {
+            let mut run = run(id, 1 + next(3), Conclusion::Success);
+            run.workflow = format!("flow-{}", next(4));
+            let start = next(40).cast_signed();
+            run.started_at = (next(20) != 0).then_some(Timestamp(start));
+            run.ended_at = Some(Timestamp(start + next(1000).cast_signed()));
+            if next(5) == 0 {
+                run.status = RunStatus::Completed(Conclusion::Failure);
+            }
+            run
+        })
+        .collect();
+
+    let all: HashMap<_, _> = estimate_durations(&history);
+
+    assert_eq!(all.len(), 12);
+    for repo in 1..=3 {
+        for flow in 0..4 {
+            let (repo, flow) = (RepoId(repo), format!("flow-{flow}"));
+            let expected = reference(&history, repo, &flow);
+            assert_eq!(all.get(&(repo, flow.as_str())).copied(), expected);
+            assert_eq!(estimate_duration(&history, repo, &flow), expected);
+        }
+    }
+}
+
+#[test]
+fn shows_the_latest_deployment_of_each_environment() {
+    let mut staging = deployment(3, 1, DeploymentState::Failure);
+    staging.environment = "staging".to_owned();
+    let history = [
+        deployment(2, 1, DeploymentState::InProgress),
+        staging,
+        deployment(1, 1, DeploymentState::Success),
+    ];
+
+    let latest: Vec<u64> = latest_by_environment(&history)
+        .iter()
+        .map(|deployment| deployment.id.0)
+        .collect();
+
+    assert_eq!(latest, [2, 3]);
 }
 
 #[test]
@@ -150,6 +225,23 @@ fn default_branch_status_ignores_other_branches_repos_and_pull_requests() {
 }
 
 #[test]
+fn a_failed_dependabot_update_does_not_break_the_main_branch() {
+    let repo = repo(1, "sample");
+    let mut update = run(2, 1, Conclusion::Failure);
+    update.event = "dynamic".to_owned();
+    update.actor = "dependabot[bot]".to_owned();
+    // Un `push` suyo (al fusionar) o un flujo dinámico de otro (GitHub Pages) sí cuentan.
+    let mut push = update.clone();
+    push.event = "push".to_owned();
+    let mut pages = update.clone();
+    pages.actor = "someone".to_owned();
+
+    assert_eq!(default_branch_status(&repo, [&update]), CiStatus::NoRuns);
+    assert_eq!(default_branch_status(&repo, [&push]), CiStatus::Broken);
+    assert_eq!(default_branch_status(&repo, [&pages]), CiStatus::Broken);
+}
+
+#[test]
 fn a_pull_request_is_green_only_if_every_run_of_its_head_succeeded() {
     let mut pr = pull_request(1, 1, "abc");
     let ok = run(1, 1, Conclusion::Success);
@@ -181,7 +273,7 @@ fn a_pull_request_is_green_only_if_every_run_of_its_head_succeeded() {
 
 #[test]
 fn a_deployment_fails_only_if_the_latest_result_of_its_environment_failed() {
-    use DeploymentState::{Error, Failure, InProgress, Success};
+    use DeploymentState::{Error, Failure, InProgress, Inactive, Success};
 
     let failed = |states: &[DeploymentState]| {
         let deployments: Vec<_> = states
@@ -194,6 +286,8 @@ fn a_deployment_fails_only_if_the_latest_result_of_its_environment_failed() {
     assert_eq!(failed(&[Failure, Success]), 0);
     assert_eq!(failed(&[Success, Failure]), 1);
     assert_eq!(failed(&[Error, InProgress]), 1);
+    assert_eq!(failed(&[Failure, Inactive]), 0);
+    assert_eq!(failed(&[Inactive, Failure]), 1);
 
     let mut staging = deployment(2, 1, Success);
     staging.environment = "staging".to_owned();

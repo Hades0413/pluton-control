@@ -1,0 +1,774 @@
+{
+  "calls": [
+    {
+      "args": {},
+      "command": "app_info",
+      "response": {
+        "name": "Plutón Control",
+        "version": "0.1.0"
+      }
+    },
+    {
+      "args": {},
+      "command": "get_app_status",
+      "response": {
+        "cacheRecreated": false,
+        "startupError": null
+      }
+    },
+    {
+      "args": {},
+      "command": "get_today",
+      "response": {
+        "allGood": false,
+        "data": {
+          "complete": true,
+          "generatedAt": 10000000,
+          "pendingRepos": 0,
+          "sources": [
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "repos"
+            },
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "dependabotAlerts"
+            },
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "secretAlerts"
+            },
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "pullRequests"
+            },
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "runs"
+            },
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "deployments"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "repos"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "dependabotAlerts"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "secretAlerts"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "pullRequests"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "runs"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "deployments"
+            }
+          ],
+          "updatedAt": 10000000
+        },
+        "icon": "red",
+        "items": [
+          {
+            "createdAt": 1,
+            "kind": "leakedSecret",
+            "number": 2,
+            "repo": {
+              "id": "20",
+              "name": "beta",
+              "owner": "example-org"
+            },
+            "secretType": "example",
+            "url": "https://github.com/settings/personal-access-tokens"
+          },
+          {
+            "createdAt": 1,
+            "kind": "dependencyAlert",
+            "number": 1,
+            "repo": {
+              "id": "10",
+              "name": "alpha",
+              "owner": "example-user"
+            },
+            "severity": "critical",
+            "summary": "example",
+            "url": "https://github.com/settings/personal-access-tokens"
+          }
+        ],
+        "priorities": [
+          {
+            "count": 1,
+            "priority": "leakedSecret"
+          },
+          {
+            "count": 1,
+            "priority": "criticalAlert"
+          },
+          {
+            "count": 0,
+            "priority": "brokenDefaultBranch"
+          },
+          {
+            "count": 0,
+            "priority": "failedDeployment"
+          },
+          {
+            "count": 0,
+            "priority": "highAlert"
+          },
+          {
+            "count": 0,
+            "priority": "greenPullRequest"
+          },
+          {
+            "count": 0,
+            "priority": "token"
+          }
+        ]
+      }
+    },
+    {
+      "args": {},
+      "command": "list_repos",
+      "response": {
+        "data": {
+          "complete": true,
+          "generatedAt": 10000000,
+          "pendingRepos": 0,
+          "sources": [
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "repos"
+            },
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "dependabotAlerts"
+            },
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "secretAlerts"
+            },
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "pullRequests"
+            },
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "runs"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "repos"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "dependabotAlerts"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "secretAlerts"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "pullRequests"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "runs"
+            }
+          ],
+          "updatedAt": 10000000
+        },
+        "repos": [
+          {
+            "health": {
+              "defaultBranchCi": {
+                "state": "known",
+                "value": "noRuns"
+              },
+              "dependabot": {
+                "state": "known",
+                "value": {
+                  "critical": 0,
+                  "high": 0,
+                  "low": 0,
+                  "medium": 0
+                }
+              },
+              "openPullRequests": {
+                "state": "known",
+                "value": 0
+              },
+              "repoId": "20",
+              "secrets": {
+                "state": "known",
+                "value": 1
+              },
+              "updated": {
+                "dependabot": 10000000,
+                "deployments": 10000000,
+                "pullRequests": 10000000,
+                "repo": 10000000,
+                "runs": 10000000,
+                "secrets": 10000000
+              }
+            },
+            "repo": {
+              "accountId": "2",
+              "archived": false,
+              "defaultBranch": "main",
+              "id": "20",
+              "labels": [],
+              "lastActivity": null,
+              "name": "beta",
+              "owner": "example-org",
+              "policy": {
+                "aiExcluded": false,
+                "readOnly": false,
+                "writesNeedOptIn": false
+              },
+              "url": "https://github.com/example-org/beta",
+              "visibility": "private"
+            }
+          },
+          {
+            "health": {
+              "defaultBranchCi": {
+                "state": "known",
+                "value": "passing"
+              },
+              "dependabot": {
+                "state": "known",
+                "value": {
+                  "critical": 1,
+                  "high": 0,
+                  "low": 0,
+                  "medium": 0
+                }
+              },
+              "openPullRequests": {
+                "state": "known",
+                "value": 1
+              },
+              "repoId": "10",
+              "secrets": {
+                "state": "known",
+                "value": 0
+              },
+              "updated": {
+                "dependabot": 10000000,
+                "deployments": 10000000,
+                "pullRequests": 10000000,
+                "repo": 10000000,
+                "runs": 10000000,
+                "secrets": 10000000
+              }
+            },
+            "repo": {
+              "accountId": "1",
+              "archived": false,
+              "defaultBranch": "main",
+              "id": "10",
+              "labels": [],
+              "lastActivity": null,
+              "name": "alpha",
+              "owner": "example-user",
+              "policy": {
+                "aiExcluded": false,
+                "readOnly": false,
+                "writesNeedOptIn": false
+              },
+              "url": "https://github.com/example-user/alpha",
+              "visibility": "private"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "args": {},
+      "command": "get_ci",
+      "response": {
+        "data": {
+          "complete": true,
+          "generatedAt": 10000000,
+          "pendingRepos": 0,
+          "sources": [
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "repos"
+            },
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "runs"
+            },
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "deployments"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "repos"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "runs"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "deployments"
+            }
+          ],
+          "updatedAt": 10000000
+        },
+        "deployments": [
+          {
+            "environments": {
+              "state": "known",
+              "value": [
+                {
+                  "actor": "someone",
+                  "createdAt": 9000000,
+                  "environment": "production",
+                  "id": "5",
+                  "repoId": "20",
+                  "state": "success",
+                  "url": "https://github.com/settings/personal-access-tokens",
+                  "version": "v1"
+                }
+              ]
+            },
+            "repo": {
+              "id": "20",
+              "name": "beta",
+              "owner": "example-org"
+            },
+            "updatedAt": 10000000
+          },
+          {
+            "environments": {
+              "state": "known",
+              "value": []
+            },
+            "repo": {
+              "id": "10",
+              "name": "alpha",
+              "owner": "example-user"
+            },
+            "updatedAt": 10000000
+          }
+        ],
+        "runs": [
+          {
+            "jobs": [
+              {
+                "currentStep": 2,
+                "endedAt": null,
+                "id": "7",
+                "name": "test",
+                "origin": "selfHosted",
+                "runId": "2",
+                "runner": "example-runner",
+                "startedAt": null,
+                "status": {
+                  "state": "inProgress"
+                },
+                "steps": [
+                  {
+                    "endedAt": 9999950,
+                    "name": "Set up",
+                    "number": 1,
+                    "startedAt": 9999900,
+                    "status": {
+                      "conclusion": "success",
+                      "state": "completed"
+                    }
+                  },
+                  {
+                    "endedAt": null,
+                    "name": "Test",
+                    "number": 2,
+                    "startedAt": 9999900,
+                    "status": {
+                      "state": "inProgress"
+                    }
+                  }
+                ]
+              }
+            ],
+            "jobsUpdatedAt": 10000000,
+            "repo": {
+              "id": "10",
+              "name": "alpha",
+              "owner": "example-user"
+            },
+            "run": {
+              "actor": "someone",
+              "branch": "main",
+              "elapsedSecs": 100,
+              "endedAt": null,
+              "estimatedSecs": 100,
+              "event": "push",
+              "id": "2",
+              "longRunning": false,
+              "longRunningAfter": 10001101,
+              "repoId": "10",
+              "sha": "abc",
+              "startedAt": 9999900,
+              "status": {
+                "state": "inProgress"
+              },
+              "updatedAt": 10000000,
+              "url": "https://github.com/settings/personal-access-tokens",
+              "workflow": "build"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "args": {},
+      "command": "get_data_status",
+      "response": {
+        "complete": true,
+        "generatedAt": 10000000,
+        "pendingRepos": 0,
+        "sources": [
+          {
+            "accountId": "1",
+            "lastError": null,
+            "lastOk": 10000000,
+            "resource": "repos"
+          },
+          {
+            "accountId": "1",
+            "lastError": null,
+            "lastOk": 10000000,
+            "resource": "dependabotAlerts"
+          },
+          {
+            "accountId": "1",
+            "lastError": null,
+            "lastOk": 10000000,
+            "resource": "secretAlerts"
+          },
+          {
+            "accountId": "1",
+            "lastError": null,
+            "lastOk": 10000000,
+            "resource": "pullRequests"
+          },
+          {
+            "accountId": "1",
+            "lastError": null,
+            "lastOk": 10000000,
+            "resource": "runs"
+          },
+          {
+            "accountId": "1",
+            "lastError": null,
+            "lastOk": 10000000,
+            "resource": "deployments"
+          },
+          {
+            "accountId": "2",
+            "lastError": null,
+            "lastOk": 10000000,
+            "resource": "repos"
+          },
+          {
+            "accountId": "2",
+            "lastError": null,
+            "lastOk": 10000000,
+            "resource": "dependabotAlerts"
+          },
+          {
+            "accountId": "2",
+            "lastError": null,
+            "lastOk": 10000000,
+            "resource": "secretAlerts"
+          },
+          {
+            "accountId": "2",
+            "lastError": null,
+            "lastOk": 10000000,
+            "resource": "pullRequests"
+          },
+          {
+            "accountId": "2",
+            "lastError": null,
+            "lastOk": 10000000,
+            "resource": "runs"
+          },
+          {
+            "accountId": "2",
+            "lastError": null,
+            "lastOk": 10000000,
+            "resource": "deployments"
+          }
+        ],
+        "updatedAt": 10000000
+      }
+    },
+    {
+      "args": {},
+      "command": "list_accounts",
+      "response": {
+        "accounts": [
+          {
+            "access": "granted",
+            "expiresAt": null,
+            "id": "2",
+            "owner": "example-org",
+            "ownerType": "user"
+          },
+          {
+            "access": "granted",
+            "expiresAt": null,
+            "id": "1",
+            "owner": "example-user",
+            "ownerType": "user"
+          }
+        ]
+      }
+    },
+    {
+      "args": {
+        "jobId": "7",
+        "repoId": "10",
+        "runId": "2",
+        "step": 1
+      },
+      "command": "read_step_log",
+      "response": {
+        "state": "available",
+        "text": "line one\nline two\n",
+        "truncated": false,
+        "wholeJob": false
+      }
+    },
+    {
+      "args": {
+        "owner": "example-new",
+        "token": "example-token"
+      },
+      "command": "connect_account",
+      "response": {
+        "account": {
+          "access": "granted",
+          "expiresAt": null,
+          "id": "3",
+          "owner": "example-new",
+          "ownerType": "user"
+        },
+        "readable": [
+          "repos",
+          "runs"
+        ]
+      }
+    },
+    {
+      "args": {
+        "accountId": "3"
+      },
+      "command": "disconnect_account",
+      "response": {
+        "owner": "example-new"
+      }
+    },
+    {
+      "args": {},
+      "command": "sync_now",
+      "response": null
+    },
+    {
+      "args": {
+        "url": "https://github.com/example-user/alpha"
+      },
+      "command": "open_link",
+      "response": null
+    },
+    {
+      "args": {
+        "owner": "not an owner",
+        "token": "example-token"
+      },
+      "command": "connect_account",
+      "error": {
+        "code": "invalidOwner"
+      }
+    },
+    {
+      "args": {
+        "accountId": "999"
+      },
+      "command": "disconnect_account",
+      "error": {
+        "code": "notFound"
+      }
+    },
+    {
+      "args": {
+        "url": "https://example.test/"
+      },
+      "command": "open_link",
+      "error": {
+        "code": "invalidLink"
+      }
+    },
+    {
+      "args": {
+        "jobId": "7",
+        "repoId": "999",
+        "runId": "2",
+        "step": 1
+      },
+      "command": "read_step_log",
+      "error": {
+        "code": "notFound"
+      }
+    }
+  ],
+  "runUpdates": [
+    {
+      "detail": {
+        "error": null,
+        "finished": false,
+        "jobs": [
+          {
+            "currentStep": 2,
+            "endedAt": null,
+            "id": "7",
+            "name": "test",
+            "origin": "selfHosted",
+            "runId": "2",
+            "runner": "example-runner",
+            "startedAt": null,
+            "status": {
+              "state": "inProgress"
+            },
+            "steps": [
+              {
+                "endedAt": 9999950,
+                "name": "Set up",
+                "number": 1,
+                "startedAt": 9999900,
+                "status": {
+                  "conclusion": "success",
+                  "state": "completed"
+                }
+              },
+              {
+                "endedAt": null,
+                "name": "Test",
+                "number": 2,
+                "startedAt": 9999900,
+                "status": {
+                  "state": "inProgress"
+                }
+              }
+            ]
+          }
+        ],
+        "jobsUpdatedAt": 10000000,
+        "repo": {
+          "id": "10",
+          "name": "alpha",
+          "owner": "example-user"
+        },
+        "run": {
+          "actor": "someone",
+          "branch": "main",
+          "elapsedSecs": 100,
+          "endedAt": null,
+          "estimatedSecs": 100,
+          "event": "push",
+          "id": "2",
+          "longRunning": false,
+          "longRunningAfter": 10001101,
+          "repoId": "10",
+          "sha": "abc",
+          "startedAt": 9999900,
+          "status": {
+            "state": "inProgress"
+          },
+          "updatedAt": null,
+          "url": "https://github.com/settings/personal-access-tokens",
+          "workflow": "build"
+        }
+      },
+      "kind": "detail"
+    },
+    {
+      "error": "notFound",
+      "finished": true,
+      "kind": "failed"
+    }
+  ]
+}

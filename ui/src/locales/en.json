@@ -1,8 +1,359 @@
 {
   "app": {
     "title": "Plutón Control",
-    "loading": "Loading…",
+    "startup": "Plutón Control could not start",
     "version": "Version {{version}}",
-    "error": "Could not read the application version."
+    "cacheRecreated": "The cache could not be used and was created again: add your accounts again.",
+    "startupHelp": "Nothing has been sent to or deleted from GitHub. If it still fails after reopening, start it from a terminal to see the log."
+  },
+  "nav": {
+    "label": "Sections",
+    "skip": "Skip to content",
+    "today": "Today",
+    "repos": "Repos",
+    "ci": "CI/CD",
+    "settings": "Settings"
+  },
+  "state": {
+    "loading": "Loading…",
+    "retry": "Retry"
+  },
+  "data": {
+    "updated": "Updated",
+    "never": "never",
+    "stale": "Old data",
+    "incomplete": "Incomplete data",
+    "pending_one": "{{count}} repository still to be read",
+    "pending_other": "{{count}} repositories still to be read",
+    "resource": {
+      "repos": "repositories",
+      "dependabotAlerts": "Dependabot alerts",
+      "secretAlerts": "secret alerts",
+      "pullRequests": "pull requests",
+      "runs": "runs",
+      "deployments": "deployments"
+    }
+  },
+  "availability": {
+    "noPermission": "No permission",
+    "unavailable": "Not available",
+    "notSynced": "Not checked yet"
+  },
+  "errors": {
+    "cacheUnavailable": "The cache could not be opened: check permissions, free space and that it is not a link.",
+    "cacheInUse": "Another process is using the cache. Close it and open Plutón Control again. Nothing was deleted.",
+    "startupFailed": "The secure connection (TLS) could not be prepared.",
+    "keyringLocked": "The keyring is locked: unlock it and try again.",
+    "keyringUnavailable": "No keyring available: check that GNOME Keyring or KeePassXC is running.",
+    "data": "The local cache failed (full disk or permissions?).",
+    "config": "The configuration cannot be used: labels.toml is not supported yet. Move it somewhere else.",
+    "network": "Could not connect to GitHub: check the network.",
+    "rateLimited": "GitHub has limited the requests: wait a few minutes.",
+    "unauthorized": "GitHub rejects the token: it is not valid or has expired.",
+    "forbidden": "The token has no permission to read that owner.",
+    "server": "GitHub answered with an error: try again.",
+    "invalidResponse": "GitHub answered something unexpected: try again.",
+    "sourceUnavailable": "GitHub cannot find it.",
+    "notFound": "Not found.",
+    "ownerExcluded": "That owner is in the exclusion list.",
+    "missingToken": "There is no stored token for that account: add it again.",
+    "invalidOwner": "That is not a GitHub owner name.",
+    "invalidToken": "That is not a token: it must be a single word of up to 255 characters.",
+    "invalidId": "The request is not valid.",
+    "invalidLink": "Only https://github.com links are opened.",
+    "openLinkFailed": "The browser could not be opened.",
+    "internal": "Internal application error.",
+    "contract": "The application returned data the interface does not understand.",
+    "unknown": "Something went wrong."
+  },
+  "syncError": {
+    "network": "No network",
+    "rateLimited": "GitHub limit",
+    "unauthorized": "Invalid token",
+    "forbidden": "Missing permissions",
+    "server": "GitHub error",
+    "invalidResponse": "Invalid response",
+    "keyring": "Keyring not accessible"
+  },
+  "list": {
+    "more_one": "Show {{count}} more",
+    "more_other": "Show {{count}} more",
+    "hidden_one": "{{count}} not shown",
+    "hidden_other": "{{count}} not shown"
+  },
+  "link": {
+    "open": "Open on GitHub",
+    "of": "{{action}}: {{subject}}"
+  },
+  "actions": {
+    "cancel": "Cancel",
+    "close": "Close"
+  },
+  "token": {
+    "pendingApproval": "Waiting for an administrator to approve it",
+    "expiring": "The token has expired or is about to"
+  },
+  "today": {
+    "allGood": "All good.",
+    "unknown": "No warnings, but data is missing: there is no telling whether all is well.",
+    "pending_one": "{{count}} thing needs attention",
+    "pending_other": "{{count}} things need attention",
+    "summary": "Summary by priority",
+    "noFigure": "–",
+    "noData": "no data",
+    "inRepos_one": "in {{count}} repository",
+    "inRepos_other": "in {{count}} repositories",
+    "oldest": "oldest,",
+    "ofRepo": "From {{repo}}",
+    "broken": "Workflow {{workflow}} on {{branch}}",
+    "deployment": "Environment {{environment}}",
+    "tally": {
+      "leakedSecret_one": "{{count}} secret",
+      "leakedSecret_other": "{{count}} secrets",
+      "criticalAlert_one": "{{count}} alert",
+      "criticalAlert_other": "{{count}} alerts",
+      "brokenDefaultBranch_one": "{{count}} broken workflow",
+      "brokenDefaultBranch_other": "{{count}} broken workflows",
+      "failedDeployment_one": "{{count}} environment",
+      "failedDeployment_other": "{{count}} environments",
+      "highAlert_one": "{{count}} alert",
+      "highAlert_other": "{{count}} alerts",
+      "greenPullRequest_one": "{{count}} pull request",
+      "greenPullRequest_other": "{{count}} pull requests",
+      "token_one": "{{count}} warning",
+      "token_other": "{{count}} warnings"
+    }
+  },
+  "repos": {
+    "empty": "No repositories yet.",
+    "repo": "Repository",
+    "ci": "CI",
+    "dependabot": "Dependabot",
+    "secrets": "Secrets",
+    "pullRequests": "PR",
+    "archived": "Archived",
+    "severity": {
+      "critical": "Crit.",
+      "high": "High",
+      "medium": "Med.",
+      "low": "Low"
+    },
+    "shown_one": "{{shown}} of {{count}} repository",
+    "shown_other": "{{shown}} of {{count}} repositories",
+    "withoutDependabot_one": "{{count}} without Dependabot",
+    "withoutDependabot_other": "{{count}} without Dependabot"
+  },
+  "ciStatus": {
+    "passing": "Passing",
+    "broken": "Broken",
+    "noRuns": "No runs"
+  },
+  "visibility": {
+    "public": "Public",
+    "private": "Private",
+    "internal": "Internal"
+  },
+  "label": {
+    "work": "work",
+    "client": "client"
+  },
+  "ci": {
+    "running": "Running and queued",
+    "latest": "Latest of each workflow",
+    "deployments": "Deployments",
+    "nothingRunning": "Nothing is running.",
+    "empty": "No finished runs.",
+    "noFailures": "No failed runs.",
+    "onlyBroken": "Only failed",
+    "failures_one": "{{count}} failed",
+    "failures_other": "{{count}} failed",
+    "detail": "Details",
+    "detailOf": "Details: {{name}}",
+    "closeDetail": "Close details",
+    "log": "Log",
+    "logOf": "Log: {{name}}",
+    "wholeJob": "Log of the whole job.",
+    "truncated": "Only the end is shown.",
+    "longRunning": "Over 20 min",
+    "by": "started by {{actor}} ({{event}})",
+    "step": "step {{number}} of {{total}}: {{step}}",
+    "noRunner": "No data yet about where it runs.",
+    "noJobs": "No jobs yet.",
+    "live": "Updates by itself.",
+    "elapsed": "running for {{time}}",
+    "estimated": "estimated {{time}}",
+    "pastEstimate": "past the estimate ({{time}})",
+    "noEstimate": "no history to estimate from",
+    "progress": "Estimated progress of {{name}}",
+    "took": "took {{time}}",
+    "noDeploymentsAtAll": "No repository has deployments.",
+    "without": {
+      "noPermission_one": "{{count}} without permission",
+      "noPermission_other": "{{count}} without permission",
+      "unavailable_one": "{{count}} unavailable",
+      "unavailable_other": "{{count}} unavailable",
+      "notSynced_one": "{{count}} not read yet",
+      "notSynced_other": "{{count}} not read yet",
+      "none_one": "{{count}} repository without deployments",
+      "none_other": "{{count}} repositories without deployments"
+    },
+    "reason": {
+      "noPermission": "No permission",
+      "unavailable": "Unavailable",
+      "notSynced": "Not read yet",
+      "none": "No deployments"
+    }
+  },
+  "runStatus": {
+    "queued": "Queued",
+    "waiting": "Waiting for approval",
+    "inProgress": "In progress"
+  },
+  "conclusion": {
+    "success": "Succeeded",
+    "failure": "Failed",
+    "cancelled": "Cancelled",
+    "skipped": "Skipped",
+    "neutral": "Neutral",
+    "timedOut": "Timed out",
+    "actionRequired": "Action required",
+    "startupFailure": "Did not start",
+    "stale": "Stale"
+  },
+  "runner": {
+    "gitHubHosted": "GitHub runner",
+    "selfHosted": "Self-hosted runner"
+  },
+  "stepLog": {
+    "notYet": "Still running: the log will be available when it ends.",
+    "noPermission": "No permission to read the log.",
+    "unavailable": "The log is not available."
+  },
+  "deployment": {
+    "pending": "pending",
+    "queued": "queued",
+    "inProgress": "in progress",
+    "success": "succeeded",
+    "failure": "failed",
+    "error": "error",
+    "inactive": "inactive"
+  },
+  "accounts": {
+    "title": "Accounts",
+    "none": "No connected accounts.",
+    "goToSettings": "Go to Settings",
+    "connect": "Connect account",
+    "submit": "Connect",
+    "connecting": "Connecting…",
+    "connected": "Account {{owner}} connected.",
+    "missing": "Could not check read access to: {{list}}. The repositories checked may not use that feature. If you later see “no permission”, add the (read-only) permission to the token.",
+    "owner": "Owner",
+    "ownerHint": "GitHub user or organization.",
+    "token": "Token",
+    "tokenHint": "Fine-grained and read-only. It is stored in the system keyring.",
+    "disconnect": "Disconnect",
+    "disconnectOf": "Disconnect {{owner}}",
+    "disconnectTitle": "Disconnect {{owner}}?",
+    "disconnectWarning": "Its token is removed from the keyring and its data from the cache.",
+    "expires": "Expires",
+    "createToken": "Create the token on GitHub",
+    "permissions": "Permissions it needs, all read-only:"
+  },
+  "access": {
+    "granted": "Access granted",
+    "pendingApproval": "Pending approval",
+    "unauthorized": "Invalid token",
+    "keyringLocked": "Keyring locked"
+  },
+  "ownerType": {
+    "user": "User",
+    "organization": "Organization"
+  },
+  "resource": {
+    "repos": "Metadata",
+    "dependabotAlerts": "Dependabot alerts",
+    "secretAlerts": "Secret scanning alerts",
+    "pullRequests": "Pull requests",
+    "runs": "Actions",
+    "deployments": "Deployments"
+  },
+  "sync": {
+    "title": "Data",
+    "now": "Sync now",
+    "requested": "Sync requested: data is updated in batches.",
+    "of": "Sources for {{owner}}",
+    "source": "Source",
+    "lastOk": "Last successful read",
+    "state": "State",
+    "fine": "Fine",
+    "noSources": "With no accounts there is nothing to read."
+  },
+  "syncAdvice": {
+    "network": "Check the connection; it retries by itself.",
+    "rateLimited": "GitHub asks to wait; it retries by itself in a few minutes.",
+    "unauthorized": "Create a new token and connect the account again in Settings.",
+    "forbidden": "Add the read-only permission to the token on GitHub.",
+    "server": "GitHub is failing; it retries by itself.",
+    "invalidResponse": "It retries by itself. If it persists, report it in the Plutón Control repository.",
+    "keyring": "Unlock the keyring and press “Sync now” in Settings."
+  },
+  "priority": {
+    "leakedSecret_one": "Leaked secret",
+    "leakedSecret_other": "Leaked secrets",
+    "criticalAlert_one": "Critical alert",
+    "criticalAlert_other": "Critical alerts",
+    "brokenDefaultBranch_one": "Broken CI on the default branch",
+    "brokenDefaultBranch_other": "Broken CI on default branches",
+    "failedDeployment_one": "Failed deployment",
+    "failedDeployment_other": "Failed deployments",
+    "highAlert_one": "High alert",
+    "highAlert_other": "High alerts",
+    "greenPullRequest_one": "Green pull request",
+    "greenPullRequest_other": "Green pull requests",
+    "token_one": "Token",
+    "token_other": "Tokens"
+  },
+  "filters": {
+    "search": "Search",
+    "owner": "Owner",
+    "label": "Label",
+    "severity": "Severity",
+    "visibility": "Visibility",
+    "order": "Sort by",
+    "all": "Any",
+    "clear": "Clear filters",
+    "noMatch": "No repository matches these filters.",
+    "severityOf": {
+      "any": "Any",
+      "critical": "With critical",
+      "high": "High or worse",
+      "medium": "Medium or worse",
+      "low": "Any alert",
+      "secrets": "With secrets"
+    },
+    "dependabotOf": {
+      "any": "Any",
+      "known": "Enabled",
+      "unavailable": "Unavailable",
+      "noPermission": "No permission",
+      "notSynced": "Not read yet"
+    },
+    "orderOf": {
+      "attention": "Most urgent first",
+      "name": "Name",
+      "activity": "Recent activity"
+    }
+  },
+  "accessAdvice": {
+    "pendingApproval": "An organization administrator has to approve the token; meanwhile only public data is visible.",
+    "unauthorized": "GitHub rejects it. Create another and connect the account again.",
+    "keyringLocked": "Unlock the keyring and sync."
+  },
+  "onboarding": {
+    "title": "Connect your first account",
+    "intro": "Plutón Control only reads. The token is kept in the system keyring.",
+    "create": "On GitHub, create a fine-grained token for your user or organization, with access to its repositories.",
+    "permissions": "Give it these permissions, all read-only:",
+    "paste": "Paste it here. Data arrives in batches over a few minutes."
   }
 }

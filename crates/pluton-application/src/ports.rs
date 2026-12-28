@@ -12,9 +12,10 @@ use pluton_domain::ci::{Job, Run};
 use pluton_domain::deployment::Deployment;
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::labels::LabelRules;
+use pluton_domain::log::LogTail;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::repo::Repo;
-use pluton_domain::sync::{Resource, SyncError, SyncState};
+use pluton_domain::sync::{Resource, SyncError, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
 use secrecy::SecretString;
 
@@ -55,8 +56,6 @@ pub struct Identity {
     pub owner_type: OwnerType,
     pub expires_at: Option<Timestamp>,
     pub access: AccessState,
-    /// Datos que el token puede leer.
-    pub readable: Vec<Resource>,
 }
 
 pub trait IdentityProvider: Send + Sync {
@@ -66,6 +65,14 @@ pub trait IdentityProvider: Send + Sync {
         owner: &str,
         token: &SecretString,
     ) -> impl Future<Output = Result<Identity, FetchError>> + Send;
+
+    /// Datos que el token puede leer. Cuesta varias peticiones: solo se pide al conectar la cuenta, no en cada
+    /// sincronización.
+    fn readable(
+        &self,
+        identity: &Identity,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<Vec<Resource>, FetchError>> + Send;
 }
 
 pub trait RepoSource: Send + Sync {
@@ -100,7 +107,8 @@ pub trait PullRequestSource: Send + Sync {
 }
 
 pub trait CiSource: Send + Sync {
-    /// Ejecuciones recientes, con historial suficiente para estimar duraciones.
+    /// Ejecuciones recientes, con historial suficiente para estimar duraciones. Si hay más de las que caben en una
+    /// consulta, también las recientes de la rama principal: una CI rota allí no puede quedar fuera.
     fn runs(
         &self,
         repo: &Repo,
@@ -114,14 +122,22 @@ pub trait CiSource: Send + Sync {
         token: &SecretString,
     ) -> impl Future<Output = Result<Vec<Job>, FetchError>> + Send;
 
-    /// Puede no existir: su disponibilidad real está por confirmar (T0).
+    /// El final del registro de un paso. Solo existe para pasos terminados; si no, «no disponible».
     fn step_log(
         &self,
         repo: &Repo,
         job: JobId,
         step: u32,
         token: &SecretString,
-    ) -> impl Future<Output = Result<String, FetchError>> + Send;
+    ) -> impl Future<Output = Result<LogTail, FetchError>> + Send;
+
+    /// El final del registro de un trabajo entero. Solo existe cuando el trabajo ha terminado.
+    fn job_log(
+        &self,
+        repo: &Repo,
+        job: JobId,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<LogTail, FetchError>> + Send;
 }
 
 pub trait DeploymentSource: Send + Sync {
@@ -212,6 +228,40 @@ pub enum RepoUpdate {
     Unavailable(RepoResource),
 }
 
+/// Un dato de un repositorio en la caché.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RepoDataStatus {
+    pub repo: RepoId,
+    pub resource: RepoResource,
+    pub state: RepoDataState,
+    /// Última vez que la fuente confirmó el dato. «Sin permiso» conserva la anterior.
+    pub updated_at: Option<Timestamp>,
+}
+
+/// Un dato de un repositorio cuyo último intento falló, o que quedó sin pedir porque la pasada se interrumpió.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RepoFailure {
+    pub repo: RepoId,
+    pub resource: RepoResource,
+    pub failure: SyncFailure,
+}
+
+/// Resumen de las ejecuciones en caché de un repositorio, para decidir cada cuánto se consulta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunActivity {
+    pub repo: RepoId,
+    /// Alguna ejecución en cola o en marcha. Las que esperan aprobación no cuentan: pueden tardar semanas.
+    pub running: bool,
+    pub latest_start: Option<Timestamp>,
+}
+
+/// Trabajos en caché de una ejecución.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CachedJobs {
+    pub jobs: Vec<Job>,
+    pub updated_at: Option<Timestamp>,
+}
+
 /// Caché local. Es el único sitio donde se guardan datos y nunca recibe tokens ni registros de CI.
 pub trait DataRepository: Send + Sync {
     fn accounts(
@@ -226,6 +276,14 @@ pub trait DataRepository: Send + Sync {
         account: &Account,
     ) -> impl Future<Output = Result<(), DataError>> + Send;
 
+    /// Actualiza una cuenta que ya existe; si no existe no hace nada. Así una pasada en curso no resucita una cuenta
+    /// recién desconectada.
+    fn update_account(
+        &self,
+        ctx: &Context,
+        account: &Account,
+    ) -> impl Future<Output = Result<(), DataError>> + Send;
+
     /// Borra la cuenta y toda su caché: repositorios, sus datos y el estado de sincronización.
     fn delete_account(
         &self,
@@ -235,7 +293,8 @@ pub trait DataRepository: Send + Sync {
 
     fn repos(&self, ctx: &Context) -> impl Future<Output = Result<Vec<Repo>, DataError>> + Send;
 
-    /// Deja exactamente estos repositorios en la cuenta; de los que desaparecen se borra todo.
+    /// Deja exactamente estos repositorios en la cuenta; de los que desaparecen se borra todo. Sin la cuenta no hace
+    /// nada.
     fn replace_repos(
         &self,
         ctx: &Context,
@@ -243,17 +302,38 @@ pub trait DataRepository: Send + Sync {
         repos: &[Repo],
     ) -> impl Future<Output = Result<(), DataError>> + Send;
 
+    /// Sin el repositorio en la caché no hace nada. `at` queda como fecha del dato, salvo con «sin permiso». Salvo
+    /// en ese caso, el fallo pendiente del dato queda resuelto en la misma operación.
     fn save_repo_data(
         &self,
         ctx: &Context,
         repo: RepoId,
         update: RepoUpdate,
+        at: Timestamp,
     ) -> impl Future<Output = Result<(), DataError>> + Send;
 
     fn repo_data_states(
         &self,
         ctx: &Context,
-    ) -> impl Future<Output = Result<Vec<(RepoId, RepoResource, RepoDataState)>, DataError>> + Send;
+    ) -> impl Future<Output = Result<Vec<RepoDataStatus>, DataError>> + Send;
+
+    fn repo_failures(
+        &self,
+        ctx: &Context,
+    ) -> impl Future<Output = Result<Vec<RepoFailure>, DataError>> + Send;
+
+    /// Anota el mismo fallo en todos esos datos, de una vez. Los de repositorios que no están en la caché se ignoran.
+    fn save_repo_failures(
+        &self,
+        ctx: &Context,
+        items: &[(RepoId, RepoResource)],
+        failure: SyncFailure,
+    ) -> impl Future<Output = Result<(), DataError>> + Send;
+
+    fn run_activity(
+        &self,
+        ctx: &Context,
+    ) -> impl Future<Output = Result<Vec<RunActivity>, DataError>> + Send;
 
     fn alerts(&self, ctx: &Context) -> impl Future<Output = Result<Vec<Alert>, DataError>> + Send;
 
@@ -264,6 +344,13 @@ pub trait DataRepository: Send + Sync {
 
     fn runs(&self, ctx: &Context) -> impl Future<Output = Result<Vec<Run>, DataError>> + Send;
 
+    /// Las ejecuciones en caché de un solo repositorio.
+    fn repo_runs(
+        &self,
+        ctx: &Context,
+        repo: RepoId,
+    ) -> impl Future<Output = Result<Vec<Run>, DataError>> + Send;
+
     fn deployments(
         &self,
         ctx: &Context,
@@ -273,13 +360,15 @@ pub trait DataRepository: Send + Sync {
         &self,
         ctx: &Context,
         run: RunId,
-    ) -> impl Future<Output = Result<Vec<Job>, DataError>> + Send;
+    ) -> impl Future<Output = Result<CachedJobs, DataError>> + Send;
 
+    /// Sustituye los trabajos de una ejecución en caché; sin la ejecución no hace nada.
     fn save_jobs(
         &self,
         ctx: &Context,
         run: RunId,
         jobs: &[Job],
+        at: Timestamp,
     ) -> impl Future<Output = Result<(), DataError>> + Send;
 
     fn sync_states(
@@ -287,6 +376,7 @@ pub trait DataRepository: Send + Sync {
         ctx: &Context,
     ) -> impl Future<Output = Result<Vec<SyncState>, DataError>> + Send;
 
+    /// Sin la cuenta no hace nada.
     fn save_sync_state(
         &self,
         ctx: &Context,
