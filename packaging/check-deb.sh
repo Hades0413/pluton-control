@@ -68,6 +68,7 @@ expected="$(
       "usr/share/applications/Pluton Control.desktop" \
       usr/share/doc/pluton-control/CHANGELOG.md \
       usr/share/doc/pluton-control/LICENSE \
+      usr/share/doc/pluton-control/THIRD-PARTY-NOTICES.txt.gz \
       usr/share/doc/pluton-control/copyright
     for size in 32x32 48x48 64x64 128x128 256x256 512x512; do
       echo "usr/share/icons/hicolor/${size}/apps/pluton-control.png"
@@ -102,6 +103,22 @@ for binary in "${work}/data/usr/bin/pluton" "${work}/data/usr/bin/pluton-control
     [ "${count}" -eq 0 ] || fail "${name} contiene ${count} veces una ruta de compilación (${path})"
   done
 done
+
+# Avisos de terceros: completos en lo esencial y sin rutas de la máquina que compiló.
+notices="${work}/notices.txt"
+if zcat "${work}/data/usr/share/doc/pluton-control/THIRD-PARTY-NOTICES.txt.gz" >"${notices}" && [ -s "${notices}" ]; then
+  javascript="$(python3 -I -c 'import json,sys; print(*json.load(open(sys.argv[1]))["dependencies"])' "${root}/ui/package.json")"
+  for name in std SQLite aws-lc-sys rustls serde tauri tokio ${javascript}; do
+    grep -q "^- ${name} " "${notices}" || fail "los avisos de terceros no incluyen ${name}"
+  done
+  for path in "${HOME:-/nonexistent}/" "${root}/" "${CARGO_HOME:-/nonexistent}/" "${CARGO_TARGET_DIR:-/nonexistent}/" \
+    /home/runner/; do
+    if grep -qF "${path}" "${notices}"; then fail "los avisos contienen una ruta de compilación (${path})"; fi
+  done
+  ok "avisos de terceros: $(grep -c '^- ' "${notices}") líneas de componente"
+else
+  fail "faltan los avisos de terceros o están vacíos"
+fi
 
 # Cada biblioteca enlazada la aporta un paquete alcanzable desde Depends.
 closure="$(

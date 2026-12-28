@@ -1,6 +1,8 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: pluton-control
 Source: https://github.com/Hades0413/pluton-control
+Comment: The programs include third-party code under its own licenses. Their names, versions, license texts and
+ copyright notices are in /usr/share/doc/pluton-control/THIRD-PARTY-NOTICES.txt.gz.
 
 Files: *
 Copyright: 2026 Hades0413

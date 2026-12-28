@@ -55,7 +55,8 @@
           "/usr/bin/pluton": "../../target/deb/pluton",
           "/usr/share/doc/pluton-control/copyright": "../../packaging/linux/copyright",
           "/usr/share/doc/pluton-control/LICENSE": "../../LICENSE",
-          "/usr/share/doc/pluton-control/CHANGELOG.md": "../../CHANGELOG.md"
+          "/usr/share/doc/pluton-control/CHANGELOG.md": "../../CHANGELOG.md",
+          "/usr/share/doc/pluton-control/THIRD-PARTY-NOTICES.txt.gz": "../../target/deb/THIRD-PARTY-NOTICES.txt.gz"
         }
       }
     }

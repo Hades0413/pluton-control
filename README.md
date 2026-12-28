@@ -84,7 +84,8 @@ instales.
 sudo apt install ./pluton-control_*_amd64.deb
 ```
 
-Instala la aplicación «Plutón Control» y la orden `pluton`.
+Instala la aplicación «Plutón Control» y la orden `pluton`. Las licencias y los avisos de copyright del código de
+terceros que llevan dentro están en `/usr/share/doc/pluton-control/THIRD-PARTY-NOTICES.txt.gz` (se lee con `zless`).
 
 ### Actualizar
 

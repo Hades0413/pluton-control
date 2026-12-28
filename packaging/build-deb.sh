@@ -17,6 +17,10 @@ cargo build --release --locked -p pluton-cli
 # `tauri.conf.json` la recoge de aquí, esté donde esté el directorio de compilación.
 install -D -m 755 "${target}/release/pluton" "${root}/target/deb/pluton"
 
+# Avisos de licencias de lo que va dentro de los programas. Se generan sin red, con las fuentes ya descargadas.
+cargo fetch --locked --target x86_64-unknown-linux-gnu
+python3 -I packaging/third-party-notices.py "${root}/target/deb/THIRD-PARTY-NOTICES.txt.gz"
+
 rm -rf "${target}/release/bundle/deb"
 pnpm tauri build --bundles deb -- --locked
 
