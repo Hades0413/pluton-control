@@ -2,7 +2,7 @@
 
 use pluton_application::Context;
 use pluton_application::ports::{
-    CachedJobs, RepoDataState, RepoDataStatus, RepoResource, RepoUpdate, RunActivity,
+    CachedJobs, RepoDataState, RepoDataStatus, RepoFailure, RepoResource, RepoUpdate, RunActivity,
 };
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType};
@@ -66,6 +66,11 @@ queries! {
         ON CONFLICT DO UPDATE SET state = excluded.state,
         updated_at = coalesce(excluded.updated_at, repo_data.updated_at)";
     REPO_DATA = "SELECT repo_id, resource, state, updated_at FROM repo_data
+        WHERE user = ?1 AND profile = ?2 ORDER BY repo_id, resource";
+    SAVE_REPO_FAILURE = "INSERT OR REPLACE INTO repo_failure VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
+    CLEAR_REPO_FAILURE = "DELETE FROM repo_failure
+        WHERE user = ?1 AND profile = ?2 AND repo_id = ?3 AND resource = ?4";
+    REPO_FAILURES = "SELECT repo_id, resource, error, error_at FROM repo_failure
         WHERE user = ?1 AND profile = ?2 ORDER BY repo_id, resource";
     DROP_ALERTS = "DELETE FROM alert WHERE user = ?1 AND profile = ?2 AND repo_id = ?3 AND kind = ?4";
     SAVE_ALERT = "INSERT OR REPLACE INTO alert VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)";
@@ -443,6 +448,13 @@ pub(super) fn save_repo_data(
             updated_at
         ],
     )?;
+    if state != RepoDataState::NoPermission {
+        execute(
+            db,
+            CLEAR_REPO_FAILURE,
+            params![owner.user, owner.profile, id(repo.0), resource.code()],
+        )?;
+    }
     match update {
         RepoUpdate::DependabotAlerts(alerts) => save_alerts(db, owner, repo, DEPENDABOT, alerts),
         RepoUpdate::SecretAlerts(alerts) => save_alerts(db, owner, repo, SECRET, alerts),
@@ -472,6 +484,53 @@ pub(super) fn repo_data_states(
             updated_at: time(row, 3)?,
         })
     })
+}
+
+pub(super) fn repo_failures(
+    db: &rusqlite::Transaction<'_>,
+    owner: &Owner,
+) -> rusqlite::Result<Vec<RepoFailure>> {
+    rows(
+        db,
+        REPO_FAILURES,
+        params![owner.user, owner.profile],
+        |row| {
+            Ok(RepoFailure {
+                repo: RepoId(read_id(row, 0)?),
+                resource: RepoResource::read(row, 1)?,
+                failure: SyncFailure {
+                    error: SyncError::read(row, 2)?,
+                    at: Timestamp(row.get(3)?),
+                },
+            })
+        },
+    )
+}
+
+pub(super) fn save_repo_failures(
+    db: &Connection,
+    owner: &Owner,
+    items: &[(RepoId, RepoResource)],
+    failure: SyncFailure,
+) -> rusqlite::Result<()> {
+    for &(repo, resource) in items {
+        if !exists(db, REPO_EXISTS, owner, repo.0)? {
+            continue;
+        }
+        execute(
+            db,
+            SAVE_REPO_FAILURE,
+            params![
+                owner.user,
+                owner.profile,
+                id(repo.0),
+                resource.code(),
+                failure.error.code(),
+                failure.at.0,
+            ],
+        )?;
+    }
+    Ok(())
 }
 
 pub(super) fn run_activity(

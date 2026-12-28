@@ -52,16 +52,10 @@ pub struct SyncReport {
     pub failures: Vec<SourceFailure>,
 }
 
-/// Lo que ha pasado con una fuente de una cuenta en esta pasada.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Source {
-    pub(crate) resource: RepoResource,
-    pub(crate) failure: Option<SyncError>,
-    /// Repositorios que se querían pedir.
-    pub(crate) asked: usize,
-}
-
 /// Anota el resultado de cada fuente sin perder la fecha del último éxito.
+///
+/// Una fuente tiene error mientras alguno de sus repositorios tenga un fallo sin resolver. Esos fallos se guardan en la
+/// caché y los borra la siguiente lectura buena del dato.
 pub(crate) struct Recorder<'a, D, K> {
     data: &'a D,
     clock: &'a K,
@@ -81,99 +75,147 @@ impl<'a, D: DataRepository, K: Clock> Recorder<'a, D, K> {
         })
     }
 
-    pub(crate) async fn record(
-        &mut self,
+    fn previous(&self, account_id: AccountId, resource: Resource) -> Option<&SyncState> {
+        self.previous
+            .iter()
+            .find(|state| state.account_id == account_id && state.resource == resource)
+    }
+
+    /// Al empezar la pasada la fuente tenía un error.
+    pub(crate) fn was_failing(&self, account_id: AccountId, resource: Resource) -> bool {
+        self.previous(account_id, resource)
+            .is_some_and(|state| state.last_error.is_some())
+    }
+
+    /// Deja la fuente con error. La fecha nunca es anterior al último éxito, o no contaría como fallo.
+    pub(crate) async fn mark(
+        &self,
         account_id: AccountId,
         resource: Resource,
-        error: Option<SyncError>,
+        failure: SyncFailure,
     ) -> Result<(), AppError> {
-        let now = self.clock.now();
-        let last_ok = match error {
-            None => Some(now),
-            Some(_) => self
-                .previous
-                .iter()
-                .find(|state| state.account_id == account_id && state.resource == resource)
-                .and_then(|state| state.last_ok),
-        };
-        if let Some(error) = error {
-            self.failures.push(SourceFailure {
-                account_id,
-                resource,
-                error,
-            });
-        }
+        let last_ok = self
+            .previous(account_id, resource)
+            .and_then(|state| state.last_ok);
         let state = SyncState {
             account_id,
             resource,
             last_ok,
-            last_error: error.map(|error| SyncFailure { error, at: now }),
+            last_error: Some(SyncFailure {
+                at: last_ok.map_or(failure.at, |ok| failure.at.max(ok)),
+                ..failure
+            }),
         };
         self.data.save_sync_state(self.ctx, state).await?;
         Ok(())
     }
 
-    /// Cierra las fuentes de una cuenta con `repos` repositorios, tras pedir algunos de cada una.
-    ///
-    /// Una pasada parcial sin fallos solo da la fuente por buena si todos los repositorios tienen el dato y el más
-    /// antiguo es posterior al último fallo; la fecha es la de ese dato, no la de la pasada.
-    pub(crate) async fn finish(
-        &mut self,
-        account_id: AccountId,
-        repos: &[&Repo],
-        sources: &[Source],
+    /// Lo que se quería pedir y no se ha intentado sigue pendiente hasta que se lea bien.
+    pub(crate) async fn pending(
+        &self,
+        items: &[(RepoId, RepoResource)],
+        error: SyncError,
     ) -> Result<(), AppError> {
-        let mut partial = Vec::new();
-        for &Source {
-            resource,
-            failure,
-            asked,
-        } in sources
-        {
-            if failure.is_some() || asked == repos.len() {
-                self.record(account_id, resource.into(), failure).await?;
-            } else {
-                partial.push(resource);
-            }
-        }
-        if partial.is_empty() {
-            return Ok(());
-        }
-        let updated: HashMap<(RepoId, RepoResource), Timestamp> = self
-            .data
-            .repo_data_states(self.ctx)
-            .await?
-            .into_iter()
-            .filter_map(|status| Some(((status.repo, status.resource), status.updated_at?)))
-            .collect();
-        for resource in partial {
-            let oldest = repos
-                .iter()
-                .map(|repo| updated.get(&(repo.id, resource)).copied())
-                .collect::<Option<Vec<_>>>()
-                .and_then(|dates| dates.into_iter().min());
-            let failed_at = self
-                .previous
-                .iter()
-                .find(|state| state.account_id == account_id && state.resource == resource.into())
-                .and_then(|state| state.last_error)
-                .map(|failure| failure.at);
-            if let Some(oldest) = oldest.filter(|&oldest| failed_at.is_none_or(|at| at < oldest)) {
-                let state = SyncState {
-                    account_id,
-                    resource: resource.into(),
-                    last_ok: Some(oldest),
-                    last_error: None,
-                };
-                self.data.save_sync_state(self.ctx, state).await?;
-            }
+        if !items.is_empty() {
+            let failure = SyncFailure {
+                error,
+                at: self.clock.now(),
+            };
+            self.data
+                .save_repo_failures(self.ctx, items, failure)
+                .await?;
         }
         Ok(())
     }
 
-    async fn record_all(&mut self, account: AccountId, error: SyncError) -> Result<(), AppError> {
+    async fn save_ok(
+        &self,
+        account_id: AccountId,
+        resource: Resource,
+        at: Timestamp,
+    ) -> Result<(), AppError> {
+        let state = SyncState {
+            account_id,
+            resource,
+            last_ok: Some(at),
+            last_error: None,
+        };
+        self.data.save_sync_state(self.ctx, state).await?;
+        Ok(())
+    }
+
+    /// Cierra la fuente de un dato en una cuenta con `repos` repositorios; `failure` es lo que ha fallado en esta
+    /// pasada.
+    ///
+    /// Sin fallos pendientes, la fuente solo se da por buena si todos los repositorios tienen el dato, y su fecha es la
+    /// del más antiguo, no la de la pasada.
+    pub(crate) async fn finish(
+        &mut self,
+        account_id: AccountId,
+        repos: &[&Repo],
+        resource: RepoResource,
+        failure: Option<SyncError>,
+    ) -> Result<(), AppError> {
+        let now = self.clock.now();
+        if let Some(error) = failure {
+            self.failures.push(SourceFailure {
+                account_id,
+                resource: resource.into(),
+                error,
+            });
+        }
+        let ids: HashSet<RepoId> = repos.iter().map(|repo| repo.id).collect();
+        let unresolved = self
+            .data
+            .repo_failures(self.ctx)
+            .await?
+            .into_iter()
+            .filter(|failed| failed.resource == resource && ids.contains(&failed.repo))
+            .map(|failed| failed.failure)
+            .max_by_key(|failed| failed.at);
+        let current = failure.map(|error| SyncFailure { error, at: now });
+        if let Some(failed) = unresolved.or(current) {
+            return self.mark(account_id, resource.into(), failed).await;
+        }
+        let updated: HashMap<RepoId, Timestamp> = self
+            .data
+            .repo_data_states(self.ctx)
+            .await?
+            .into_iter()
+            .filter(|status| status.resource == resource)
+            .filter_map(|status| Some((status.repo, status.updated_at?)))
+            .collect();
+        let dates: Option<Vec<Timestamp>> = repos
+            .iter()
+            .map(|repo| updated.get(&repo.id).copied())
+            .collect();
+        // Sin repositorios no hay datos que puedan ser antiguos.
+        if let Some(dates) = dates {
+            let oldest = dates.into_iter().min().unwrap_or(now);
+            self.save_ok(account_id, resource.into(), oldest).await?;
+        }
+        Ok(())
+    }
+
+    /// Un fallo de la cuenta entera: afecta a todas sus fuentes y deja pendiente lo que se iba a pedir.
+    async fn record_all(
+        &mut self,
+        account_id: AccountId,
+        error: SyncError,
+        asked: &[(RepoId, RepoResource)],
+    ) -> Result<(), AppError> {
+        self.pending(asked, error).await?;
+        let failure = SyncFailure {
+            error,
+            at: self.clock.now(),
+        };
         for resource in Resource::ALL {
-            self.record(account, resource, Some(error)).await?;
+            self.failures.push(SourceFailure {
+                account_id,
+                resource,
+                error,
+            });
+            self.mark(account_id, resource, failure).await?;
         }
         Ok(())
     }
@@ -191,15 +233,22 @@ pub(crate) async fn store<D: DataRepository>(
     at: Timestamp,
 ) -> Result<Option<SyncError>, AppError> {
     let (update, error) = match fetched {
-        Ok(update) => (update, None),
+        Ok(update) => (Some(update), None),
         Err(FetchError::NoPermission) => (
-            RepoUpdate::NoPermission(resource),
+            Some(RepoUpdate::NoPermission(resource)),
             Some(SyncError::Forbidden),
         ),
-        Err(FetchError::Unavailable) => (RepoUpdate::Unavailable(resource), None),
-        Err(FetchError::Failed(error)) => return Ok(Some(error)),
+        Err(FetchError::Unavailable) => (Some(RepoUpdate::Unavailable(resource)), None),
+        Err(FetchError::Failed(error)) => (None, Some(error)),
     };
-    data.save_repo_data(ctx, repo.id, update, at).await?;
+    if let Some(update) = update {
+        data.save_repo_data(ctx, repo.id, update, at).await?;
+    }
+    if let Some(error) = error {
+        let failure = SyncFailure { error, at };
+        data.save_repo_failures(ctx, &[(repo.id, resource)], failure)
+            .await?;
+    }
     Ok(error)
 }
 
@@ -268,10 +317,7 @@ where
         let rules = self.config.label_rules(ctx).await?;
         let accounts = scope::accounts(self.data, ctx).await?;
         // Sin descubrimiento se trabaja con los repositorios que ya se conocen.
-        let cached = match wanted {
-            Some(_) => scope::repos(self.data, ctx, &accounts, &rules).await?,
-            None => Vec::new(),
-        };
+        let cached = scope::repos(self.data, ctx, &accounts, &rules).await?;
         let mut recorder = Recorder::new(self.data, self.clock, ctx).await?;
         let mut keyring = None;
 
@@ -282,14 +328,13 @@ where
                 .filter(|repo| repo.account_id == account.id)
                 .cloned()
                 .collect();
-            let asked = |wanted: &SyncScope| {
-                known.iter().any(|repo| {
-                    RepoResource::ALL
-                        .iter()
-                        .any(|&resource| wanted.items.contains(&(repo.id, resource)))
-                })
-            };
-            if !discover && !wanted.is_some_and(asked) {
+            // Lo que se quiere pedir de lo ya conocido: si la cuenta falla, queda pendiente.
+            let asked: Vec<(RepoId, RepoResource)> = known
+                .iter()
+                .flat_map(|repo| RepoResource::ALL.map(|resource| (repo.id, resource)))
+                .filter(|key| wanted.is_none_or(|wanted| wanted.items.contains(key)))
+                .collect();
+            if !discover && asked.is_empty() {
                 continue;
             }
             if rules.is_owner_excluded(&account.owner) {
@@ -303,13 +348,22 @@ where
             match token {
                 Ok(Some(token)) => {
                     let repos = (!discover).then_some(known);
-                    self.sync_account(ctx, &rules, &mut recorder, account, &token, wanted, repos)
-                        .await?;
+                    self.sync_account(
+                        ctx,
+                        &rules,
+                        &mut recorder,
+                        account,
+                        &token,
+                        wanted,
+                        repos,
+                        &asked,
+                    )
+                    .await?;
                 }
                 Ok(None) => {
                     set_access(self.data, ctx, &mut account, AccessState::Unauthorized).await?;
                     recorder
-                        .record_all(account.id, SyncError::Unauthorized)
+                        .record_all(account.id, SyncError::Unauthorized, &asked)
                         .await?;
                 }
                 Err(error) => {
@@ -318,7 +372,9 @@ where
                         set_access(self.data, ctx, &mut account, AccessState::KeyringLocked)
                             .await?;
                     }
-                    recorder.record_all(account.id, SyncError::Keyring).await?;
+                    recorder
+                        .record_all(account.id, SyncError::Keyring, &asked)
+                        .await?;
                 }
             }
         }
@@ -343,11 +399,14 @@ where
         token: &SecretString,
         wanted: Option<&SyncScope>,
         known: Option<Vec<Repo>>,
+        asked: &[(RepoId, RepoResource)],
     ) -> Result<(), AppError> {
+        // La cuenta ha respondido en esta pasada.
+        let mut worked = known.is_none();
         let repos = match known {
             Some(repos) => repos,
             None => match self
-                .discover(ctx, rules, recorder, &mut account, token)
+                .discover(ctx, rules, recorder, &mut account, token, asked)
                 .await?
             {
                 Some(repos) => repos,
@@ -357,6 +416,7 @@ where
         let all: Vec<&Repo> = repos.iter().collect();
 
         let mut stopped = None;
+        let mut skipped = Vec::new();
         for resource in RepoResource::ALL {
             let targets: Vec<&Repo> = all
                 .iter()
@@ -366,27 +426,41 @@ where
                 })
                 .collect();
             if targets.is_empty() && !all.is_empty() {
+                skipped.push(resource);
                 continue;
             }
             let mut failure = stopped;
-            for &repo in &targets {
-                if stopped.is_some() {
-                    break;
-                }
+            let mut left = targets.as_slice();
+            while stopped.is_none()
+                && let [repo, rest @ ..] = left
+            {
+                left = rest;
                 let fetched = self.fetch(resource, repo, token).await;
                 let now = self.clock.now();
-                if let Some(error) = store(self.data, ctx, repo, resource, fetched, now).await? {
+                let error = store(self.data, ctx, repo, resource, fetched, now).await?;
+                worked |= matches!(error, None | Some(SyncError::Forbidden));
+                if let Some(error) = error {
                     failure = Some(error);
                     stopped = Some(error).filter(|&error| stops_account(error));
+                    // Ya, no al acabar el recurso: si la pasada se corta, el fallo se sigue viendo.
+                    let failed = SyncFailure { error, at: now };
+                    recorder.mark(account.id, resource.into(), failed).await?;
                 }
             }
+            if let Some(error) = stopped {
+                let unread: Vec<_> = left.iter().map(|repo| (repo.id, resource)).collect();
+                recorder.pending(&unread, error).await?;
+            }
             // Se anota al acabar cada recurso: si la pasada se corta, lo ya terminado no se pierde.
-            let source = Source {
-                resource,
-                failure,
-                asked: targets.len(),
-            };
-            recorder.finish(account.id, &all, &[source]).await?;
+            recorder.finish(account.id, &all, resource, failure).await?;
+        }
+        // La cuenta vuelve a funcionar: los errores de lo que no tocaba pedir se revisan sin esperar a que toque.
+        if worked && stopped.is_none() {
+            for resource in skipped {
+                if recorder.was_failing(account.id, resource.into()) {
+                    recorder.finish(account.id, &all, resource, None).await?;
+                }
+            }
         }
         if stopped == Some(SyncError::Unauthorized) {
             set_access(self.data, ctx, &mut account, AccessState::Unauthorized).await?;
@@ -402,18 +476,19 @@ where
         recorder: &mut Recorder<'_, D, K>,
         account: &mut Account,
         token: &SecretString,
+        asked: &[(RepoId, RepoResource)],
     ) -> Result<Option<Vec<Repo>>, AppError> {
         let identity = match self.identity.identify(&account.owner, token).await {
             Ok(identity) => identity,
             Err(error) => {
-                self.fail_account(ctx, recorder, account, to_sync_error(error))
+                self.fail_account(ctx, recorder, account, to_sync_error(error), asked)
                     .await?;
                 return Ok(None);
             }
         };
         // El nombre ya es de otra cuenta de GitHub: sus datos no son los de esta.
         if identity.id != account.id {
-            self.fail_account(ctx, recorder, account, SyncError::Forbidden)
+            self.fail_account(ctx, recorder, account, SyncError::Forbidden, asked)
                 .await?;
             return Ok(None);
         }
@@ -423,14 +498,15 @@ where
         let mut repos = match self.github.repos(account, token).await {
             Ok(repos) => repos,
             Err(error) => {
-                self.fail_account(ctx, recorder, account, to_sync_error(error))
+                self.fail_account(ctx, recorder, account, to_sync_error(error), asked)
                     .await?;
                 return Ok(None);
             }
         };
         repos.retain(|repo| !rules.is_excluded(&repo.owner, &repo.name));
         self.data.replace_repos(ctx, account.id, &repos).await?;
-        recorder.record(account.id, Resource::Repos, None).await?;
+        let now = self.clock.now();
+        recorder.save_ok(account.id, Resource::Repos, now).await?;
 
         Ok(Some(repos))
     }
@@ -441,11 +517,12 @@ where
         recorder: &mut Recorder<'_, D, K>,
         account: &mut Account,
         error: SyncError,
+        asked: &[(RepoId, RepoResource)],
     ) -> Result<(), AppError> {
         if error == SyncError::Unauthorized {
             set_access(self.data, ctx, account, AccessState::Unauthorized).await?;
         }
-        recorder.record_all(account.id, error).await
+        recorder.record_all(account.id, error, asked).await
     }
 
     async fn fetch(

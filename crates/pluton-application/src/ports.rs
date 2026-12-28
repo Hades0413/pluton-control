@@ -15,7 +15,7 @@ use pluton_domain::labels::LabelRules;
 use pluton_domain::log::LogTail;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::repo::Repo;
-use pluton_domain::sync::{Resource, SyncError, SyncState};
+use pluton_domain::sync::{Resource, SyncError, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
 use secrecy::SecretString;
 
@@ -238,6 +238,14 @@ pub struct RepoDataStatus {
     pub updated_at: Option<Timestamp>,
 }
 
+/// Un dato de un repositorio cuyo último intento falló, o que quedó sin pedir porque la pasada se interrumpió.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RepoFailure {
+    pub repo: RepoId,
+    pub resource: RepoResource,
+    pub failure: SyncFailure,
+}
+
 /// Resumen de las ejecuciones en caché de un repositorio, para decidir cada cuánto se consulta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RunActivity {
@@ -294,7 +302,8 @@ pub trait DataRepository: Send + Sync {
         repos: &[Repo],
     ) -> impl Future<Output = Result<(), DataError>> + Send;
 
-    /// Sin el repositorio en la caché no hace nada. `at` queda como fecha del dato, salvo con «sin permiso».
+    /// Sin el repositorio en la caché no hace nada. `at` queda como fecha del dato, salvo con «sin permiso». Salvo
+    /// en ese caso, el fallo pendiente del dato queda resuelto en la misma operación.
     fn save_repo_data(
         &self,
         ctx: &Context,
@@ -307,6 +316,19 @@ pub trait DataRepository: Send + Sync {
         &self,
         ctx: &Context,
     ) -> impl Future<Output = Result<Vec<RepoDataStatus>, DataError>> + Send;
+
+    fn repo_failures(
+        &self,
+        ctx: &Context,
+    ) -> impl Future<Output = Result<Vec<RepoFailure>, DataError>> + Send;
+
+    /// Anota el mismo fallo en todos esos datos, de una vez. Los de repositorios que no están en la caché se ignoran.
+    fn save_repo_failures(
+        &self,
+        ctx: &Context,
+        items: &[(RepoId, RepoResource)],
+        failure: SyncFailure,
+    ) -> impl Future<Output = Result<(), DataError>> + Send;
 
     fn run_activity(
         &self,

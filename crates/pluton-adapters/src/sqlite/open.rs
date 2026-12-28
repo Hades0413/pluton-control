@@ -11,7 +11,10 @@ use rusqlite::{Connection, ErrorCode, OpenFlags};
 use rusqlite_migration::{M, MigrationDefinitionError, Migrations};
 
 /// Cada versión nueva del esquema se añade al final; nunca se cambia una ya publicada.
-const STEPS: &[M<'static>] = &[M::up(include_str!("schema.sql"))];
+pub(super) const STEPS: &[M<'static>] = &[
+    M::up(include_str!("schema.sql")),
+    M::up(include_str!("repo_failures.sql")),
+];
 pub(super) const MIGRATIONS: Migrations<'static> = Migrations::from_slice(STEPS);
 
 /// Primera versión sin el fallo que podía corromper una base en WAL.
