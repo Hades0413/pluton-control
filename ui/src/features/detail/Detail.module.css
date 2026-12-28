@@ -1,4 +1,6 @@
 .panel {
+  /* Lo posicionado (textos solo para lectores) se queda dentro y no alarga el documento. */
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
@@ -143,6 +145,84 @@
 .path {
   font-family: var(--font-mono);
   font-size: var(--font-size-small);
+}
+
+.location {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.locationHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.snippet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-self: stretch;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+/* Las líneas no parten: se desplazan en horizontal dentro de su propio marco. */
+.code {
+  justify-self: stretch;
+  overflow-x: auto;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  overflow-wrap: normal;
+}
+
+.code ol {
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  padding: var(--space-2) 0;
+  list-style: none;
+}
+
+.code li {
+  display: flex;
+  gap: var(--space-2);
+  padding-inline-end: var(--space-3);
+  border-inline-start: var(--focus-width) solid transparent;
+  white-space: pre;
+  tab-size: 2;
+}
+
+.code li[data-flagged] {
+  border-inline-start-color: var(--color-accent);
+  background: var(--color-selected);
+  color: var(--color-text-strong);
+}
+
+.lineNumber {
+  min-width: var(--space-8);
+  color: var(--color-text-muted);
+  text-align: end;
+  user-select: none;
+}
+
+.lineMark {
+  min-width: var(--space-4);
+  color: var(--color-accent);
+  user-select: none;
+}
+
+.places {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .link {

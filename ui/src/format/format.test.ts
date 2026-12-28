@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dateTime, duration, relativeTime } from './format';
+import { dateTime, duration, relativeTime, workflowName } from './format';
 
 const NOW = 1_000_000_000_000;
 const now = NOW / 1000;
@@ -23,4 +23,9 @@ describe('format', () => {
   it('writes a date in the language', () => {
     expect(dateTime(now, 'es')).toContain('2001');
   });
+});
+
+it('shows only the file of a workflow named after its path', () => {
+  expect(workflowName('.github/workflows/ci.yml')).toBe('ci.yml');
+  expect(workflowName('CI / build.yml')).toBe('CI / build.yml');
 });

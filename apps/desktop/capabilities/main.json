@@ -27,6 +27,7 @@
     "allow-list-fonts",
     "allow-get-dependency-alert",
     "allow-get-secret-alert",
+    "allow-get-secret-code",
     "allow-get-pull-request",
     "allow-check-update"
   ]

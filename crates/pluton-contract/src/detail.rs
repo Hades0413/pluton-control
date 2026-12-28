@@ -1,11 +1,11 @@
 //! El detalle de un elemento. Los textos son de terceros y van como texto plano: la interfaz nunca los interpreta como
-//! HTML. No hay campo para el valor de un secreto ni para el contenido de un archivo.
+//! HTML. No hay campo para el valor de un secreto; del archivo donde está solo viaja un fragmento ya tapado.
 
 use pluton_domain::alert::AlertState;
 use pluton_domain::detail::{
     ChangedFile, DependencyAlertDetail, DependencyScope, DismissedReason, FileStatus, LocationKind,
-    MergeState, Mergeable, PullRequestDetail, PullState, Relationship, Resolution,
-    SecretAlertDetail, SecretLocation, Validity,
+    MergeState, Mergeable, NoCode, PullRequestDetail, PullState, Relationship, Resolution,
+    SecretAlertDetail, SecretCode, SecretLocation, Validity,
 };
 use pluton_domain::pull_request::CommitCi;
 use pluton_domain::repo::Repo;
@@ -26,6 +26,9 @@ mirror_enum!(ResolutionDto as "Resolution" from Resolution {
 mirror_enum!(ValidityDto as "Validity" from Validity { Active, Inactive, Unknown });
 mirror_enum!(LocationKindDto as "LocationKind" from LocationKind {
     Commit, WikiCommit, Issue, Discussion, PullRequest, ActionsLog, Other,
+});
+mirror_enum!(NoCodeDto as "NoCode" from NoCode {
+    NotACommit, Binary, TooLarge, NoPermission, Gone, Mismatch,
 });
 mirror_enum!(PullStateDto as "PullState" from PullState { Open, Closed, Merged });
 mirror_enum!(FileStatusDto as "FileStatus" from FileStatus {
@@ -149,6 +152,11 @@ pub struct SecretAlertDetailDto {
     /// `null` si GitHub no la da.
     pub validity: Option<ValidityDto>,
     pub publicly_leaked: Option<bool>,
+    pub provider: Option<String>,
+    pub push_protection_bypassed: Option<bool>,
+    #[ts(type = "number | null")]
+    pub push_protection_bypassed_at: Option<i64>,
+    pub multi_repo: Option<bool>,
     #[ts(type = "number")]
     pub created_at: i64,
     #[ts(type = "number | null")]
@@ -171,12 +179,84 @@ impl SecretAlertDetailDto {
             resolution: detail.resolution.map(Into::into),
             validity: detail.validity.map(Into::into),
             publicly_leaked: detail.publicly_leaked,
+            provider: detail.provider,
+            push_protection_bypassed: detail.push_protection_bypassed,
+            push_protection_bypassed_at: detail.push_protection_bypassed_at.map(|at| at.0),
+            multi_repo: detail.multi_repo,
             created_at: detail.created_at.0,
             updated_at: detail.updated_at.map(|at| at.0),
             resolved_at: detail.resolved_at.map(|at| at.0),
             locations: detail.locations.into_iter().map(Into::into).collect(),
             more_locations: detail.more_locations,
             url: detail.url.into_string(),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "CodeLine")]
+pub struct CodeLineDto {
+    pub number: u32,
+    /// Ya tapado.
+    pub text: String,
+    pub flagged: bool,
+}
+
+/// Aunque va tapado, es contenido de un archivo: no se imprime al depurar.
+impl std::fmt::Debug for CodeLineDto {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "CodeLine({})", self.number)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(
+    tag = "state",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export, rename = "SecretCode")]
+pub enum SecretCodeDto {
+    Shown {
+        path: String,
+        commit: String,
+        /// Ya tapado.
+        title: Option<String>,
+        author: Option<String>,
+        #[ts(type = "number | null")]
+        committed_at: Option<i64>,
+        lines: Vec<CodeLineDto>,
+        more_lines: bool,
+    },
+    Withheld {
+        reason: NoCodeDto,
+    },
+}
+
+impl From<SecretCode> for SecretCodeDto {
+    fn from(code: SecretCode) -> Self {
+        match code {
+            SecretCode::Shown(snippet) => Self::Shown {
+                path: snippet.path,
+                commit: snippet.commit,
+                title: snippet.title,
+                author: snippet.author,
+                committed_at: snippet.committed_at.map(|at| at.0),
+                more_lines: snippet.more_lines,
+                lines: snippet
+                    .lines
+                    .into_iter()
+                    .map(|line| CodeLineDto {
+                        number: line.number,
+                        text: line.text,
+                        flagged: line.flagged,
+                    })
+                    .collect(),
+            },
+            SecretCode::Withheld(reason) => Self::Withheld {
+                reason: reason.into(),
+            },
         }
     }
 }

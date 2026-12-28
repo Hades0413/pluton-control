@@ -14,9 +14,11 @@ Primera versión, para Ubuntu 24.04 (x86-64).
 - Revisar la salud de cada repositorio (alertas de Dependabot y de secretos, PR abiertos, CI) y filtrar la lista.
 - Seguir las ejecuciones de GitHub Actions, sus trabajos, pasos y registros, y los despliegues.
 - Abrir el detalle de cada elemento sin salir de la aplicación: la versión que arregla una alerta y si la dependencia
-  es directa o transitiva; si un secreto sigue activo, si está expuesto y dónde (su valor no se pide nunca); si un PR
-  se puede fusionar y por qué no, su CI de Actions y sus archivos. Con el teclado: flechas para recorrer, Esc para
-  cerrar.
+  es directa o transitiva; de un secreto, la ficha de la alerta y el fragmento del archivo donde está; si un PR se
+  puede fusionar y por qué no, su CI de Actions y sus archivos. Con el teclado: flechas para recorrer, Esc para cerrar.
+- Ver el código alrededor de un secreto filtrado, con su commit, sin ir al navegador. El archivo se descarga y la
+  clave se tapa antes de llegar a la ventana; no se guarda. Lo demás que parece una credencial también se tapa, por
+  reglas que pueden no reconocerlo todo.
 - Saber desde cuándo está rota la rama principal (o cuándo falló por última vez, si no se sabe) y cuánto lleva abierto
   un PR.
 - Recorrer las listas largas por páginas de 25, 50 o 100.

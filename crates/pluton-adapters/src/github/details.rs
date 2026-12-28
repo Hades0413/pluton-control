@@ -1,16 +1,17 @@
 //! El detalle bajo demanda y la última versión publicada.
 //!
 //! Se guardan en la misma caché en memoria del transporte: recién pedidos no salen a la red; después se revalidan con
-//! `ETag`. De un secreto se pide siempre `hide_secret=true`, ningún tipo tiene su campo y el archivo que lo contiene no
-//! se pide nunca.
+//! `ETag`. De un secreto se pide siempre `hide_secret=true` y ningún tipo tiene su campo ni el de los comentarios que
+//! escriben las personas. El archivo que lo contiene solo se descarga para enseñar su fragmento: ni él ni el mensaje de
+//! su commit entran en la caché, y salen de aquí ya tapados ([`super::redact`]).
 
 use std::time::Duration;
 
 use pluton_application::ports::{DetailSource, FetchError, ReleaseSource};
 use pluton_domain::detail::{
-    ChangedFile, DependencyAlertDetail, DependencyScope, DismissedReason, FileStatus, LocationKind,
-    MAX_DESCRIPTION, MAX_TITLE, MergeState, Mergeable, PullRequestDetail, PullState, Relationship,
-    Resolution, SecretAlertDetail, SecretLocation, Validity,
+    ChangedFile, CodeSnippet, DependencyAlertDetail, DependencyScope, DismissedReason, FileStatus,
+    LocationKind, MAX_DESCRIPTION, MAX_TITLE, MergeState, Mergeable, NoCode, PullRequestDetail,
+    PullState, Relationship, Resolution, SecretAlertDetail, SecretCode, SecretLocation, Validity,
 };
 use pluton_domain::link::GitHubUrl;
 use pluton_domain::release::{MAX_NOTES, Release, tag_version};
@@ -22,8 +23,9 @@ use serde::Deserialize;
 
 use super::GitHubClient;
 use super::dto::Retained;
+use super::redact::{self, Source, Span};
 use super::sources::{alert_state, link, login, optional_timestamp, severity, timestamp};
-use super::transport::{Payload, Target, invalid};
+use super::transport::{JSON, Payload, RAW, Session, Target, invalid};
 
 /// Cuánto vale un detalle sin volver a preguntar.
 const MAX_AGE: Duration = Duration::from_mins(2);
@@ -34,6 +36,9 @@ const APP_OWNER: &str = "Hades0413";
 const APP_REPO: &str = "pluton-control";
 const HIDE_SECRET: (&str, &str) = ("hide_secret", "true");
 const PAGE: (&str, &str) = ("per_page", "100");
+/// Un archivo más grande no se descarga entero ni se enseña.
+const MAX_FILE: usize = 512 * 1024;
+const MAX_COMMIT: usize = 256 * 1024;
 
 macro_rules! retained {
     ($($type:ty { $($field:ident),+ })+) => {
@@ -121,6 +126,10 @@ struct SecretAlert {
     publicly_leaked: Option<bool>,
     secret_type: Option<String>,
     secret_type_display_name: Option<String>,
+    provider: Option<String>,
+    push_protection_bypassed: Option<bool>,
+    push_protection_bypassed_at: Option<String>,
+    multi_repo: Option<bool>,
     created_at: String,
     updated_at: Option<String>,
     resolved_at: Option<String>,
@@ -141,6 +150,23 @@ struct LocationDetails {
     end_line: Option<u32>,
     commit_sha: Option<String>,
     html_url: Option<String>,
+    blob_sha: Option<String>,
+    start_column: Option<u32>,
+    end_column: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct Commit {
+    message: Option<String>,
+    author: Option<Signature>,
+    committer: Option<Signature>,
+}
+
+/// Sin el correo: no se lee.
+#[derive(Deserialize)]
+struct Signature {
+    name: Option<String>,
+    date: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -212,10 +238,11 @@ retained! {
     PatchedVersion { identifier }
     SecretAlert {
         number, state, resolution, validity, publicly_leaked, secret_type, secret_type_display_name, created_at,
-        updated_at, resolved_at, html_url
+        updated_at, resolved_at, html_url, provider, push_protection_bypassed, push_protection_bypassed_at,
+        multi_repo
     }
     Location { kind, details }
-    LocationDetails { path, start_line, end_line, commit_sha, html_url }
+    LocationDetails { path, start_line, end_line, commit_sha, html_url, blob_sha, start_column, end_column }
     Pull {
         number, title, user, state, draft, merged, body, additions, deletions, changed_files, head, base, mergeable,
         mergeable_state, created_at, updated_at, html_url
@@ -394,6 +421,10 @@ fn secret_detail(
             _ => Validity::Unknown,
         }),
         publicly_leaked: raw.publicly_leaked,
+        provider: optional(raw.provider.as_deref()),
+        push_protection_bypassed: raw.push_protection_bypassed,
+        push_protection_bypassed_at: moment(raw.push_protection_bypassed_at.as_deref()),
+        multi_repo: raw.multi_repo,
         created_at: timestamp(&raw.created_at)?,
         updated_at: moment(raw.updated_at.as_deref()),
         resolved_at: moment(raw.resolved_at.as_deref()),
@@ -474,7 +505,114 @@ fn pull_detail(
     })
 }
 
+/// Un identificador de objeto de Git.
+fn object_id(text: Option<&str>) -> Option<&str> {
+    text.filter(|id| matches!(id.len(), 40 | 64) && id.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+fn span(details: &LocationDetails) -> Option<Span> {
+    Some(Span {
+        start_line: details.start_line?,
+        end_line: details.end_line?,
+        start_column: details.start_column,
+        end_column: details.end_column,
+    })
+}
+
+impl GitHubClient {
+    fn locations_url(&self, repo: &Repo, number: &str) -> Result<reqwest::Url, FetchError> {
+        let segments = ["secret-scanning", "alerts", number, "locations"];
+        self.repo_url(repo, &segments, &[PAGE, HIDE_SECRET])
+    }
+
+    /// Los datos del commit son un adorno: si no llegan, no falta el código. El mensaje puede llevar el secreto, así
+    /// que tampoco se guarda.
+    async fn commit(&self, session: &Session<'_>, repo: &Repo, commit: &str) -> Option<Commit> {
+        let url = self.repo_url(repo, &["git", "commits", commit], &[]).ok()?;
+        let body = session.fetch_private(url, JSON, MAX_COMMIT).await.ok()??;
+        serde_json::from_slice(&body).ok()
+    }
+}
+
 impl DetailSource for GitHubClient {
+    async fn secret_code(
+        &self,
+        repo: &Repo,
+        number: u32,
+        location: u32,
+        expand: u32,
+        token: &SecretString,
+    ) -> Result<SecretCode, FetchError> {
+        let url = self.locations_url(repo, &number.to_string())?;
+        let session = self.transport.session(token)?;
+        let locations = session
+            .fetch_single::<Vec<Location>>(url, Target::Lookup, MAX_AGE, |_| false)
+            .await?;
+        let wanted = usize::try_from(location)
+            .ok()
+            .and_then(|index| locations.data.get(index))
+            .ok_or(FetchError::Unavailable)?;
+        let withheld = |reason| Ok(SecretCode::Withheld(reason));
+        if wanted.kind != "commit" {
+            return withheld(NoCode::NotACommit);
+        }
+        let Some(details) = wanted.details.as_ref() else {
+            return withheld(NoCode::Mismatch);
+        };
+        let (Some(path), Some(commit), Some(blob), Some(target)) = (
+            details.path.as_deref(),
+            object_id(details.commit_sha.as_deref()),
+            object_id(details.blob_sha.as_deref()),
+            span(details),
+        ) else {
+            return withheld(NoCode::Mismatch);
+        };
+        // Las demás ubicaciones del mismo contenido también se tapan.
+        let others: Option<Vec<Span>> = locations
+            .data
+            .iter()
+            .filter_map(|other| other.details.as_ref())
+            .filter(|other| other.blob_sha.as_deref() == Some(blob))
+            .map(span)
+            .collect();
+        let Some(others) = others else {
+            return withheld(NoCode::Mismatch);
+        };
+        let info = self.commit(&session, repo, commit).await;
+        let url = self.repo_url(repo, &["git", "blobs", blob], &[])?;
+        // El texto sin tapar solo vive mientras dura esta función.
+        let bytes = match session.fetch_private(url, RAW, MAX_FILE).await {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => return withheld(NoCode::TooLarge),
+            Err(FetchError::Unavailable) => return withheld(NoCode::Gone),
+            Err(FetchError::NoPermission) => return withheld(NoCode::NoPermission),
+            Err(error) => return Err(error),
+        };
+        let author = info.as_ref().and_then(|info| info.author.as_ref());
+        let committer = info.as_ref().and_then(|info| info.committer.as_ref());
+        let message = info.as_ref().and_then(|info| info.message.as_deref());
+        let shown = match redact::snippet(&Source {
+            path,
+            bytes: &bytes,
+            target,
+            others: &others,
+            title: message.and_then(|message| message.lines().next()),
+            expand,
+        }) {
+            Ok(shown) => shown,
+            Err(reason) => return withheld(reason),
+        };
+        Ok(SecretCode::Shown(CodeSnippet {
+            path: line(path),
+            commit: commit.to_owned(),
+            title: shown.title,
+            author: optional(author.and_then(|author| author.name.as_deref())),
+            committed_at: moment(committer.and_then(|committer| committer.date.as_deref())),
+            lines: shown.lines,
+            more_lines: shown.more_lines,
+        }))
+    }
+
     async fn dependency_alert(
         &self,
         repo: &Repo,
@@ -503,8 +641,7 @@ impl DetailSource for GitHubClient {
         let alert = session
             .fetch_single::<SecretAlert>(url, Target::Lookup, MAX_AGE, |_| false)
             .await?;
-        let segments = ["secret-scanning", "alerts", &number, "locations"];
-        let url = self.repo_url(repo, &segments, &[PAGE, HIDE_SECRET])?;
+        let url = self.locations_url(repo, &number)?;
         let locations = session
             .fetch_single::<Vec<Location>>(url, Target::Lookup, MAX_AGE, |_| false)
             .await?;

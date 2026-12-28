@@ -54,7 +54,9 @@ fn hidden_or_excluded_repositories_are_not_asked_for() {
         let dependency = block_on(details(&world).dependency_alert(&world.ctx, repo, 1));
         let secret = block_on(details(&world).secret_alert(&world.ctx, repo, 1));
         let pull = block_on(details(&world).pull_request(&world.ctx, repo, 1));
+        let code = block_on(details(&world).secret_code(&world.ctx, repo, 1, 0, 0));
 
+        assert_eq!(code.unwrap_err(), AppError::NotFound);
         assert_eq!(dependency.unwrap_err(), AppError::NotFound);
         assert_eq!(secret.unwrap_err(), AppError::NotFound);
         assert_eq!(pull.unwrap_err(), AppError::NotFound);
