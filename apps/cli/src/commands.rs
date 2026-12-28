@@ -1,49 +1,35 @@
 //! Cada orden: sincronizar si hace falta, pedir los datos a los casos de uso y escribirlos.
 
-use std::collections::HashSet;
 use std::future::Future;
 use std::io::{ErrorKind, Write};
 use std::pin::pin;
-use std::time::Duration;
 
 use pluton_application::ports::{
-    AlertSource, CachedJobs, CiSource, Clock, ConfigRepository, DataRepository, DeploymentSource,
-    FetchError, IdentityProvider, PullRequestSource, RepoSource, SecretError, SecretStore,
+    AlertSource, CiSource, Clock, ConfigRepository, DataRepository, DeploymentSource, FetchError,
+    IdentityProvider, PullRequestSource, RepoSource, SecretError, SecretStore,
 };
 use pluton_application::{
     AppError, ConnectAccount, Context, DisconnectAccount, GetDataStatus, GetRunDetail,
-    GetTodayInbox, ListAccounts, ListDeployments, ListRepoHealth, PassOutcome, RefreshStep,
-    Scheduler, SyncData, WatchCi, WatchedRun,
+    ListAccounts, PassOutcome, RefreshStep, Scheduler, SyncData,
 };
 use pluton_contract::{
-    AccountDto, AccountsReportDto, CiReportDto, CiRunDto, ConnectedAccountDto, DataStatusDto,
-    RemovedAccountDto, RepoDeploymentsDto, RepoDto, RepoReportDto, ReposReportDto, RunDto,
-    TodayDto, TodayReportDto,
+    AccountDto, AccountsReportDto, ConnectedAccountDto, DataStatusDto, RemovedAccountDto, views,
 };
 use pluton_domain::access::AccessState;
-use pluton_domain::account::{Account, TokenIssue};
+use pluton_domain::account::{Account, TokenIssue, is_owner_name};
 use pluton_domain::ci::RunStatus;
 use pluton_domain::sync::{Resource, SyncError, SyncState};
 use pluton_domain::time::Timestamp;
 use serde::Serialize;
 use tokio::runtime::Runtime;
 
-use crate::args::{AccountCommand, Cli, Command, looks_like_token};
+use crate::args::{AccountCommand, Cli, Command};
 use crate::input::{Input, InputError};
 use crate::text::{clean, escape_json};
 use crate::{exit, render};
 
-const REPO_VIEW: [Resource; 5] = [
-    Resource::Repos,
-    Resource::DependabotAlerts,
-    Resource::SecretAlerts,
-    Resource::PullRequests,
-    Resource::Runs,
-];
-const CI_VIEW: [Resource; 3] = [Resource::Repos, Resource::Runs, Resource::Deployments];
 /// Ejecuciones en marcha de las que `pluton ci` pide los trabajos como mucho: una petición cada una.
 const MAX_RUNNING_DETAILS: usize = 10;
-const MAX_AGE: Duration = Duration::from_secs(render::STALE_SECS.unsigned_abs());
 
 /// Los adaptadores con los que se monta la CLI; en las pruebas, falsos.
 pub struct App<'a, G, S, D, C, K> {
@@ -325,31 +311,6 @@ where
     Ok(keyring)
 }
 
-/// Las ejecuciones en caché, sin pedir nada: ni red ni llavero.
-async fn cached_runs<G, S, D, C, K>(
-    app: &App<'_, G, S, D, C, K>,
-    ctx: &Context,
-) -> Result<Vec<WatchedRun>, AppError>
-where
-    G: CiSource,
-    S: SecretStore,
-    D: DataRepository,
-    C: ConfigRepository,
-    K: Clock,
-{
-    // Sin repositorios que pedir solo lee la caché.
-    let snapshot = WatchCi {
-        ci: app.github,
-        secrets: app.secrets,
-        data: app.data,
-        config: app.config,
-        clock: app.clock,
-    }
-    .execute(ctx, Some(&[]))
-    .await?;
-    Ok(snapshot.runs)
-}
-
 /// Trabajos y pasos de lo que está en marcha, que la sincronización no pide: dónde corre y por qué paso va. Solo
 /// quedan en la caché; si algo falla se avisa y se muestra lo que hubiera.
 async fn running_details<G, S, D, C, K>(
@@ -364,7 +325,15 @@ where
     C: ConfigRepository,
     K: Clock,
 {
-    let mut running = cached_runs(app, ctx).await?;
+    let mut running = views::cached_runs(
+        app.github,
+        app.secrets,
+        app.data,
+        app.config,
+        app.clock,
+        ctx,
+    )
+    .await?;
     running.retain(|watched| watched.run.status == RunStatus::InProgress);
     if running.len() > MAX_RUNNING_DETAILS {
         streams.note(&format!(
@@ -428,8 +397,8 @@ where
 {
     let resources: &[Resource] = match view {
         View::Today => &Resource::ALL,
-        View::Repos => &REPO_VIEW,
-        View::Ci => &CI_VIEW,
+        View::Repos => &views::REPO_VIEW,
+        View::Ci => &views::CI_VIEW,
     };
     let status = GetDataStatus {
         data: app.data,
@@ -438,13 +407,7 @@ where
     .execute(ctx, resources)
     .await?;
     let now = app.clock.now();
-    let data = DataStatusDto {
-        generated_at: now.0,
-        updated_at: status.updated_at().map(|at| at.0),
-        complete: status.is_complete(),
-        pending_repos: u32::try_from(status.pending_repos).unwrap_or(u32::MAX),
-        sources: status.sources.iter().copied().map(Into::into).collect(),
-    };
+    let data = DataStatusDto::new(&status, now);
 
     // Los avisos van antes que los datos: con `| head` se ven igual.
     for warning in warnings(&status.accounts, &status.sources, keyring, now) {
@@ -477,119 +440,27 @@ where
 
     match view {
         View::Today => {
-            let report = today_report(app, ctx, now, data).await?;
+            let report = views::today_report(app.data, app.config, app.clock, ctx, data).await?;
             Ok(streams.report(json, &report, render::today, code))
         }
         View::Repos => {
-            let report = repos_report(app, ctx, data).await?;
+            let report = views::repos_report(app.data, app.config, ctx, data).await?;
             Ok(streams.report(json, &report, render::repos, code))
         }
         View::Ci => {
-            let report = ci_report(app, ctx, now, data).await?;
+            let report = views::ci_report(
+                app.github,
+                app.secrets,
+                app.data,
+                app.config,
+                app.clock,
+                ctx,
+                data,
+            )
+            .await?;
             Ok(streams.report(json, &report, render::ci, code))
         }
     }
-}
-
-async fn today_report<G, S, D, C, K>(
-    app: &App<'_, G, S, D, C, K>,
-    ctx: &Context,
-    now: Timestamp,
-    data: DataStatusDto,
-) -> Result<TodayReportDto, AppError>
-where
-    D: DataRepository,
-    C: ConfigRepository,
-    K: Clock,
-{
-    let inbox = GetTodayInbox {
-        data: app.data,
-        config: app.config,
-        clock: app.clock,
-    }
-    .execute(ctx, MAX_AGE)
-    .await?;
-    let today = TodayDto::new(inbox.items, &inbox.sources, now, MAX_AGE);
-    Ok(TodayReportDto::new(today, data))
-}
-
-async fn repos_report<G, S, D, C, K>(
-    app: &App<'_, G, S, D, C, K>,
-    ctx: &Context,
-    data: DataStatusDto,
-) -> Result<ReposReportDto, AppError>
-where
-    D: DataRepository,
-    C: ConfigRepository,
-{
-    let rules = app.config.label_rules(ctx).await?;
-    let repos = ListRepoHealth {
-        data: app.data,
-        config: app.config,
-    }
-    .execute(ctx)
-    .await?
-    .into_iter()
-    .map(|overview| RepoReportDto {
-        repo: RepoDto::new(overview.repo, &rules),
-        health: overview.health.into(),
-    })
-    .collect();
-    Ok(ReposReportDto { repos, data })
-}
-
-async fn ci_report<G, S, D, C, K>(
-    app: &App<'_, G, S, D, C, K>,
-    ctx: &Context,
-    now: Timestamp,
-    data: DataStatusDto,
-) -> Result<CiReportDto, AppError>
-where
-    G: CiSource,
-    S: SecretStore,
-    D: DataRepository,
-    C: ConfigRepository,
-    K: Clock,
-{
-    let mut latest = HashSet::new();
-    let shown = cached_runs(app, ctx)
-        .await?
-        .into_iter()
-        // Vienen de la más reciente a la más antigua: la primera de cada flujo es la última.
-        .filter(|watched| {
-            let newest = latest.insert((watched.repo.id, watched.run.workflow.clone()));
-            newest || !matches!(watched.run.status, RunStatus::Completed(_))
-        });
-    let mut runs = Vec::new();
-    for watched in shown {
-        let jobs = if watched.run.status == RunStatus::InProgress {
-            app.data.jobs(ctx, watched.run.id).await?
-        } else {
-            CachedJobs::default()
-        };
-        runs.push(CiRunDto {
-            repo: (&watched.repo).into(),
-            run: RunDto::new(watched.run, watched.estimate, watched.updated_at, now),
-            jobs: jobs.jobs.into_iter().map(Into::into).collect(),
-            jobs_updated_at: jobs.updated_at.map(|at| at.0),
-        });
-    }
-    let deployments = ListDeployments {
-        data: app.data,
-        config: app.config,
-    }
-    .execute(ctx)
-    .await?
-    .into_iter()
-    .map(|found| {
-        RepoDeploymentsDto::new((&found.repo).into(), found.environments, found.updated_at)
-    })
-    .collect();
-    Ok(CiReportDto {
-        runs,
-        deployments,
-        data,
-    })
 }
 
 /// Lo que hay que hacer para que los datos vuelvan a estar completos.
@@ -695,15 +566,6 @@ async fn list<G, S, D: DataRepository, C, K: Clock>(
     )
 }
 
-/// GitHub solo admite letras, cifras y guiones; los usuarios gestionados por empresa, además, `_`.
-fn is_owner(owner: &str) -> bool {
-    !looks_like_token(owner)
-        && (1..=39).contains(&owner.len())
-        && owner
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
-}
-
 fn add<G, S, D, C, K, F>(
     app: &App<'_, G, S, D, C, K>,
     cli: &Cli,
@@ -722,7 +584,7 @@ where
     F: Future<Output = ()>,
 {
     // No se repite lo escrito: podría ser un token puesto donde no toca.
-    if !is_owner(owner) {
+    if !is_owner_name(owner) {
         streams.note(
             "Ese no es un nombre de propietario de GitHub. Si has escrito el token en la orden, revócalo: queda en el \
              historial de la terminal.",

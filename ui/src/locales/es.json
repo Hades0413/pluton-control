@@ -1,8 +1,216 @@
 {
   "app": {
     "title": "Plutón Control",
-    "loading": "Cargando…",
+    "startup": "Plutón Control no ha podido arrancar",
     "version": "Versión {{version}}",
-    "error": "No se pudo obtener la versión de la aplicación."
+    "cacheRecreated": "La caché no se podía usar y se ha creado de nuevo: vuelve a añadir tus cuentas."
+  },
+  "nav": {
+    "label": "Secciones",
+    "skip": "Saltar al contenido",
+    "today": "Hoy",
+    "repos": "Repos",
+    "ci": "CI/CD",
+    "settings": "Ajustes"
+  },
+  "state": {
+    "loading": "Cargando…",
+    "retry": "Reintentar"
+  },
+  "data": {
+    "updated": "Actualizado",
+    "never": "nunca",
+    "stale": "Datos antiguos",
+    "incomplete": "Datos incompletos"
+  },
+  "availability": {
+    "noPermission": "Sin permiso",
+    "unavailable": "No disponible",
+    "notSynced": "Sin consultar"
+  },
+  "errors": {
+    "cacheUnavailable": "No se pudo abrir la caché: revisa permisos, espacio libre y que no sea un enlace.",
+    "cacheInUse": "La caché está en uso por otro proceso y no se puede abrir. Ciérralo y vuelve a abrir Plutón Control. No se ha borrado nada.",
+    "startupFailed": "No se pudo preparar la conexión segura (TLS).",
+    "keyringLocked": "El llavero está bloqueado: desbloquéalo y repite.",
+    "keyringUnavailable": "No hay llavero disponible: comprueba que GNOME Keyring o KeePassXC está en marcha.",
+    "data": "Falló la caché local (¿disco lleno o permisos?).",
+    "config": "No se puede usar la configuración: labels.toml todavía no está soportado. Muévelo a otro sitio.",
+    "network": "No se pudo conectar con GitHub: revisa la red.",
+    "rateLimited": "GitHub ha limitado las peticiones: espera unos minutos.",
+    "unauthorized": "GitHub rechaza el token: no es válido o ha caducado.",
+    "forbidden": "El token no tiene permiso para leer ese propietario.",
+    "server": "GitHub respondió con un error: vuelve a intentarlo.",
+    "invalidResponse": "GitHub respondió algo que no se entiende: vuelve a intentarlo.",
+    "sourceUnavailable": "GitHub no encuentra lo pedido.",
+    "notFound": "No se ha encontrado.",
+    "ownerExcluded": "Ese propietario está en la lista de exclusión.",
+    "missingToken": "No hay token guardado para esa cuenta: vuelve a añadirla.",
+    "invalidOwner": "Ese no es un nombre de propietario de GitHub.",
+    "invalidToken": "Eso no es un token: debe ser una sola palabra de hasta 255 caracteres.",
+    "invalidId": "La petición no es válida.",
+    "invalidLink": "Solo se abren enlaces de https://github.com.",
+    "openLinkFailed": "No se pudo abrir el navegador.",
+    "internal": "Error interno de la aplicación.",
+    "contract": "La aplicación ha devuelto datos que la interfaz no entiende.",
+    "unknown": "Algo ha fallado."
+  },
+  "syncError": {
+    "network": "Sin red",
+    "rateLimited": "Límite de GitHub",
+    "unauthorized": "Token no válido",
+    "forbidden": "Faltan permisos",
+    "server": "Error de GitHub",
+    "invalidResponse": "Respuesta no válida",
+    "keyring": "Llavero no accesible"
+  },
+  "list": {
+    "more_one": "Mostrar {{count}} más",
+    "more_other": "Mostrar {{count}} más"
+  },
+  "link": {
+    "open": "Ver en GitHub",
+    "openOf": "Ver en GitHub: {{subject}}"
+  },
+  "actions": {
+    "cancel": "Cancelar",
+    "close": "Cerrar"
+  },
+  "inbox": {
+    "leakedSecret": "Secreto filtrado",
+    "dependencyAlert": "Alerta de dependencias",
+    "brokenDefaultBranch": "CI rota en la rama principal",
+    "failedDeployment": "Despliegue fallido",
+    "greenPullRequest": "PR listo para fusionar",
+    "token": "Token"
+  },
+  "severity": {
+    "low": "Baja",
+    "medium": "Media",
+    "high": "Alta",
+    "critical": "Crítica"
+  },
+  "token": {
+    "pendingApproval": "Pendiente de que lo apruebe un administrador",
+    "expiring": "Caducado o a punto de caducar"
+  },
+  "today": {
+    "allGood": "Todo al día.",
+    "unknown": "Sin avisos, pero faltan datos: no se puede asegurar que todo vaya bien."
+  },
+  "repos": {
+    "empty": "No hay repositorios todavía.",
+    "ci": "CI",
+    "dependabot": "Dependabot",
+    "secrets": "Secretos",
+    "pullRequests": "PR",
+    "archived": "Archivado",
+    "alertCounts": "críticas: {{critical}} · altas: {{high}} · medias: {{medium}} · bajas: {{low}}"
+  },
+  "ciStatus": {
+    "passing": "En verde",
+    "broken": "Rota",
+    "noRuns": "Sin ejecuciones"
+  },
+  "visibility": {
+    "public": "Público",
+    "private": "Privado",
+    "internal": "Interno"
+  },
+  "label": {
+    "work": "trabajo",
+    "client": "cliente"
+  },
+  "ci": {
+    "runs": "Ejecuciones",
+    "deployments": "Despliegues",
+    "empty": "No hay ejecuciones.",
+    "noDeployments": "Sin despliegues",
+    "detail": "Detalle",
+    "detailOf": "Detalle: {{name}}",
+    "log": "Registro",
+    "logOf": "Registro: {{name}}",
+    "wholeJob": "Registro del trabajo entero.",
+    "truncated": "Solo se muestra el final.",
+    "longRunning": "Más de 20 min",
+    "step": "Paso: {{step}}",
+    "elapsed": "lleva {{time}}",
+    "estimated": "estimado {{time}}"
+  },
+  "runStatus": {
+    "queued": "En cola",
+    "waiting": "Esperando aprobación",
+    "inProgress": "En marcha"
+  },
+  "conclusion": {
+    "success": "Correcta",
+    "failure": "Fallida",
+    "cancelled": "Cancelada",
+    "skipped": "Omitida",
+    "neutral": "Neutra",
+    "timedOut": "Sin tiempo",
+    "actionRequired": "Requiere acción",
+    "startupFailure": "No arrancó",
+    "stale": "Caducada"
+  },
+  "runner": {
+    "gitHubHosted": "Runner de GitHub",
+    "selfHosted": "Runner propio"
+  },
+  "stepLog": {
+    "notYet": "Todavía en marcha: el registro llegará al terminar.",
+    "noPermission": "Sin permiso para leer el registro.",
+    "unavailable": "El registro no está disponible."
+  },
+  "deployment": {
+    "pending": "pendiente",
+    "queued": "en cola",
+    "inProgress": "en marcha",
+    "success": "correcto",
+    "failure": "fallido",
+    "error": "con error",
+    "inactive": "inactivo"
+  },
+  "accounts": {
+    "title": "Cuentas",
+    "none": "No hay cuentas conectadas.",
+    "goToSettings": "Conecta una en Ajustes.",
+    "connect": "Conectar cuenta",
+    "submit": "Conectar",
+    "connecting": "Conectando…",
+    "connected": "Cuenta {{owner}} conectada.",
+    "missing": "No se ha podido comprobar la lectura de: {{list}}. Puede que los repositorios consultados no usen esa función. Si luego ves «sin permiso», añade el permiso (solo lectura) al token.",
+    "owner": "Propietario",
+    "ownerHint": "Usuario u organización de GitHub.",
+    "token": "Token",
+    "tokenHint": "Fine-grained y de solo lectura. Se guarda en el llavero del sistema.",
+    "disconnect": "Desconectar",
+    "disconnectOf": "Desconectar {{owner}}",
+    "disconnectTitle": "¿Desconectar {{owner}}?",
+    "disconnectWarning": "Se borran su token del llavero y sus datos de la caché.",
+    "expires": "Caduca"
+  },
+  "access": {
+    "granted": "Con acceso",
+    "pendingApproval": "Pendiente de aprobación",
+    "unauthorized": "Token no válido",
+    "keyringLocked": "Llavero bloqueado"
+  },
+  "ownerType": {
+    "user": "Usuario",
+    "organization": "Organización"
+  },
+  "resource": {
+    "repos": "Metadata",
+    "dependabotAlerts": "Dependabot alerts",
+    "secretAlerts": "Secret scanning alerts",
+    "pullRequests": "Pull requests",
+    "runs": "Actions",
+    "deployments": "Deployments"
+  },
+  "sync": {
+    "title": "Datos",
+    "now": "Sincronizar ahora",
+    "requested": "Sincronización pedida: los datos se actualizan por tandas."
   }
 }

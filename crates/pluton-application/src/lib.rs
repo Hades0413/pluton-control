@@ -24,7 +24,9 @@ pub use error::AppError;
 pub use live::{LiveRun, LiveRuns};
 pub use pluton_domain::log::{LogTail, StepLog};
 pub use repos::{ListRepoHealth, RepoOverview};
-pub use schedule::{Activity, PassOutcome, RefreshStep, Scheduler, SchedulerStatus, period};
+pub use schedule::{
+    Activity, PassOutcome, RefreshRequests, RefreshStep, Scheduler, SchedulerStatus, period,
+};
 pub use secrecy::SecretString;
 pub use status::{DataStatus, GetDataStatus};
 pub use sync::{SourceFailure, SyncData, SyncReport, SyncScope};

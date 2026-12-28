@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-unwatch-run"
+description = "Enables the unwatch_run command without any pre-configured scope."
+commands.allow = ["unwatch_run"]
+
+[[permission]]
+identifier = "deny-unwatch-run"
+description = "Denies the unwatch_run command without any pre-configured scope."
+commands.deny = ["unwatch_run"]

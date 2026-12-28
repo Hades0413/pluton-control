@@ -12,7 +12,7 @@ use std::time::Duration;
 use pluton_domain::id::{AccountId, RepoId};
 use pluton_domain::sync::{Resource, SyncError};
 use pluton_domain::time::{Timestamp, days};
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 
 use crate::context::Context;
 use crate::error::AppError;
@@ -39,6 +39,20 @@ const RETRY: Duration = Duration::from_mins(5);
 const DISCOVERY: Duration = Duration::from_mins(5);
 /// Con actividad en este plazo, un repositorio es activo.
 const ACTIVE: Duration = days(7);
+/// Entre dos «sincronizar ahora» que se atienden: pulsar muchas veces no multiplica las peticiones.
+const MIN_FORCE: Duration = Duration::from_secs(30);
+
+/// «Sincronizar ahora». Se obtiene de [`Scheduler::refresh_requests`].
+#[derive(Debug, Clone, Default)]
+pub struct RefreshRequests(Arc<Notify>);
+
+impl RefreshRequests {
+    /// El planificador en marcha vuelve a consultarlo todo, por tandas. No levanta las pausas por límite de
+    /// peticiones y se ignora si la anterior es muy reciente.
+    pub fn request(&self) {
+        self.0.notify_one();
+    }
+}
 
 /// Cuánto se mueve un repositorio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,6 +134,9 @@ pub struct Scheduler<'a, I, G, S, D, C, K> {
     /// Compartidas con el detalle en vivo.
     pauses: Arc<Mutex<Pauses>>,
     live: LiveRuns,
+    requests: RefreshRequests,
+    /// Lo confirmado antes de este momento toca ya.
+    forced: Option<Timestamp>,
     /// Puesta al día de una sola vez: cada dato se pide como mucho una vez.
     once: bool,
     /// Cuentas en las que no tiene sentido seguir durante la puesta al día.
@@ -144,6 +161,8 @@ where
             discovered: HashMap::new(),
             pauses: Arc::default(),
             live: LiveRuns::default(),
+            requests: RefreshRequests::default(),
+            forced: None,
             once: false,
             stopped: HashSet::new(),
         }
@@ -153,6 +172,12 @@ where
     #[must_use]
     pub fn live_runs(&self) -> LiveRuns {
         self.live.clone()
+    }
+
+    /// Con esto se pide un «sincronizar ahora»; solo se atiende mientras corre [`Self::run`].
+    #[must_use]
+    pub fn refresh_requests(&self) -> RefreshRequests {
+        self.requests.clone()
     }
 
     /// Sondea hasta que se suelte el emisor de `visible`, que cancela también la pasada en curso y el detalle en vivo.
@@ -181,6 +206,7 @@ where
         status: watch::Sender<SchedulerStatus>,
     ) {
         let mut shown = *visible.borrow_and_update();
+        let requests = self.requests.clone();
         loop {
             let outcome = {
                 let mut pass = pin!(self.tick(shown));
@@ -202,6 +228,7 @@ where
             let wait = if shown { TICK } else { HIDDEN_TICK };
             tokio::select! {
                 () = tokio::time::sleep(wait) => {}
+                () = requests.0.notified() => self.force(),
                 changed = visible.changed() => if changed.is_err() {
                     return;
                 },
@@ -212,6 +239,17 @@ where
             }
             shown = now_shown;
         }
+    }
+
+    fn force(&mut self) {
+        let now = self.sync.clock.now();
+        if !is_due(self.forced, now, MIN_FORCE) {
+            return;
+        }
+        self.forced = Some(now);
+        self.attempts.clear();
+        self.discovered.clear();
+        lock(&self.pauses).release_keyring();
     }
 
     /// Una pasada con lo que toca ahora; `None` si no toca nada.
@@ -469,7 +507,10 @@ where
                     };
                     is_due(Some(attempt.at), now, wait)
                 });
-                if allowed && is_due(last, now, period) {
+                let forced = self
+                    .forced
+                    .is_some_and(|at| last.is_none_or(|last| last < at));
+                if allowed && (forced || is_due(last, now, period)) {
                     let is_runs = resource == RepoResource::Runs;
                     let order = (!(is_runs && level == Activity::Running), !is_runs, last);
                     due.push((order, key, repo.account_id));

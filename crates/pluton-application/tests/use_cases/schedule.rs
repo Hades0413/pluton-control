@@ -613,3 +613,31 @@ async fn a_newly_found_repository_is_not_all_good_until_it_is_asked() {
     assert!(!status.is_complete());
     assert!(status.updated_at().is_some());
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_refresh_request_asks_again_without_piling_up() {
+    let rig = Rig::new(three_levels());
+    let scheduler = rig.scheduler();
+    let requests = scheduler.refresh_requests();
+    let (_window, visible) = watch::channel(true);
+    let (status, _) = watch::channel(SchedulerStatus::default());
+    let task = tokio::spawn(scheduler.run(visible, status));
+    wait(1).await;
+    assert_eq!(rig.calls("Deployments:resting"), 0);
+
+    requests.request();
+    wait(1).await;
+    assert_eq!(rig.calls("Deployments:resting"), 1);
+    assert_eq!(rig.calls("PullRequests:active"), 1);
+
+    // Insistir enseguida no repite nada.
+    requests.request();
+    wait(10).await;
+    assert_eq!(rig.calls("Deployments:resting"), 1);
+
+    wait(30).await;
+    requests.request();
+    wait(1).await;
+    assert_eq!(rig.calls("Deployments:resting"), 2);
+    task.abort();
+}

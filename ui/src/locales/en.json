@@ -1,8 +1,216 @@
 {
   "app": {
     "title": "Plutón Control",
-    "loading": "Loading…",
+    "startup": "Plutón Control could not start",
     "version": "Version {{version}}",
-    "error": "Could not read the application version."
+    "cacheRecreated": "The cache could not be used and was created again: add your accounts again."
+  },
+  "nav": {
+    "label": "Sections",
+    "skip": "Skip to content",
+    "today": "Today",
+    "repos": "Repos",
+    "ci": "CI/CD",
+    "settings": "Settings"
+  },
+  "state": {
+    "loading": "Loading…",
+    "retry": "Retry"
+  },
+  "data": {
+    "updated": "Updated",
+    "never": "never",
+    "stale": "Old data",
+    "incomplete": "Incomplete data"
+  },
+  "availability": {
+    "noPermission": "No permission",
+    "unavailable": "Not available",
+    "notSynced": "Not checked yet"
+  },
+  "errors": {
+    "cacheUnavailable": "The cache could not be opened: check permissions, free space and that it is not a link.",
+    "cacheInUse": "Another process is using the cache. Close it and open Plutón Control again. Nothing was deleted.",
+    "startupFailed": "The secure connection (TLS) could not be prepared.",
+    "keyringLocked": "The keyring is locked: unlock it and try again.",
+    "keyringUnavailable": "No keyring available: check that GNOME Keyring or KeePassXC is running.",
+    "data": "The local cache failed (full disk or permissions?).",
+    "config": "The configuration cannot be used: labels.toml is not supported yet. Move it somewhere else.",
+    "network": "Could not connect to GitHub: check the network.",
+    "rateLimited": "GitHub has limited the requests: wait a few minutes.",
+    "unauthorized": "GitHub rejects the token: it is not valid or has expired.",
+    "forbidden": "The token has no permission to read that owner.",
+    "server": "GitHub answered with an error: try again.",
+    "invalidResponse": "GitHub answered something unexpected: try again.",
+    "sourceUnavailable": "GitHub cannot find it.",
+    "notFound": "Not found.",
+    "ownerExcluded": "That owner is in the exclusion list.",
+    "missingToken": "There is no stored token for that account: add it again.",
+    "invalidOwner": "That is not a GitHub owner name.",
+    "invalidToken": "That is not a token: it must be a single word of up to 255 characters.",
+    "invalidId": "The request is not valid.",
+    "invalidLink": "Only https://github.com links are opened.",
+    "openLinkFailed": "The browser could not be opened.",
+    "internal": "Internal application error.",
+    "contract": "The application returned data the interface does not understand.",
+    "unknown": "Something went wrong."
+  },
+  "syncError": {
+    "network": "No network",
+    "rateLimited": "GitHub limit",
+    "unauthorized": "Invalid token",
+    "forbidden": "Missing permissions",
+    "server": "GitHub error",
+    "invalidResponse": "Invalid response",
+    "keyring": "Keyring not accessible"
+  },
+  "list": {
+    "more_one": "Show {{count}} more",
+    "more_other": "Show {{count}} more"
+  },
+  "link": {
+    "open": "Open on GitHub",
+    "openOf": "Open on GitHub: {{subject}}"
+  },
+  "actions": {
+    "cancel": "Cancel",
+    "close": "Close"
+  },
+  "inbox": {
+    "leakedSecret": "Leaked secret",
+    "dependencyAlert": "Dependency alert",
+    "brokenDefaultBranch": "Broken CI on the default branch",
+    "failedDeployment": "Failed deployment",
+    "greenPullRequest": "Pull request ready to merge",
+    "token": "Token"
+  },
+  "severity": {
+    "low": "Low",
+    "medium": "Medium",
+    "high": "High",
+    "critical": "Critical"
+  },
+  "token": {
+    "pendingApproval": "Waiting for an administrator to approve it",
+    "expiring": "Expired or about to expire"
+  },
+  "today": {
+    "allGood": "All caught up.",
+    "unknown": "No notices, but some data is missing: it cannot be assured that all is well."
+  },
+  "repos": {
+    "empty": "No repositories yet.",
+    "ci": "CI",
+    "dependabot": "Dependabot",
+    "secrets": "Secrets",
+    "pullRequests": "PRs",
+    "archived": "Archived",
+    "alertCounts": "critical: {{critical}} · high: {{high}} · medium: {{medium}} · low: {{low}}"
+  },
+  "ciStatus": {
+    "passing": "Passing",
+    "broken": "Broken",
+    "noRuns": "No runs"
+  },
+  "visibility": {
+    "public": "Public",
+    "private": "Private",
+    "internal": "Internal"
+  },
+  "label": {
+    "work": "work",
+    "client": "client"
+  },
+  "ci": {
+    "runs": "Runs",
+    "deployments": "Deployments",
+    "empty": "No runs.",
+    "noDeployments": "No deployments",
+    "detail": "Details",
+    "detailOf": "Details: {{name}}",
+    "log": "Log",
+    "logOf": "Log: {{name}}",
+    "wholeJob": "Log of the whole job.",
+    "truncated": "Only the end is shown.",
+    "longRunning": "Over 20 min",
+    "step": "Step: {{step}}",
+    "elapsed": "running for {{time}}",
+    "estimated": "estimated {{time}}"
+  },
+  "runStatus": {
+    "queued": "Queued",
+    "waiting": "Waiting for approval",
+    "inProgress": "In progress"
+  },
+  "conclusion": {
+    "success": "Succeeded",
+    "failure": "Failed",
+    "cancelled": "Cancelled",
+    "skipped": "Skipped",
+    "neutral": "Neutral",
+    "timedOut": "Timed out",
+    "actionRequired": "Action required",
+    "startupFailure": "Did not start",
+    "stale": "Stale"
+  },
+  "runner": {
+    "gitHubHosted": "GitHub runner",
+    "selfHosted": "Self-hosted runner"
+  },
+  "stepLog": {
+    "notYet": "Still running: the log will be available when it ends.",
+    "noPermission": "No permission to read the log.",
+    "unavailable": "The log is not available."
+  },
+  "deployment": {
+    "pending": "pending",
+    "queued": "queued",
+    "inProgress": "in progress",
+    "success": "succeeded",
+    "failure": "failed",
+    "error": "error",
+    "inactive": "inactive"
+  },
+  "accounts": {
+    "title": "Accounts",
+    "none": "No connected accounts.",
+    "goToSettings": "Connect one in Settings.",
+    "connect": "Connect account",
+    "submit": "Connect",
+    "connecting": "Connecting…",
+    "connected": "Account {{owner}} connected.",
+    "missing": "Could not check read access to: {{list}}. The repositories checked may not use that feature. If you later see “no permission”, add the (read-only) permission to the token.",
+    "owner": "Owner",
+    "ownerHint": "GitHub user or organization.",
+    "token": "Token",
+    "tokenHint": "Fine-grained and read-only. It is stored in the system keyring.",
+    "disconnect": "Disconnect",
+    "disconnectOf": "Disconnect {{owner}}",
+    "disconnectTitle": "Disconnect {{owner}}?",
+    "disconnectWarning": "Its token is removed from the keyring and its data from the cache.",
+    "expires": "Expires"
+  },
+  "access": {
+    "granted": "Access granted",
+    "pendingApproval": "Pending approval",
+    "unauthorized": "Invalid token",
+    "keyringLocked": "Keyring locked"
+  },
+  "ownerType": {
+    "user": "User",
+    "organization": "Organization"
+  },
+  "resource": {
+    "repos": "Metadata",
+    "dependabotAlerts": "Dependabot alerts",
+    "secretAlerts": "Secret scanning alerts",
+    "pullRequests": "Pull requests",
+    "runs": "Actions",
+    "deployments": "Deployments"
+  },
+  "sync": {
+    "title": "Data",
+    "now": "Sync now",
+    "requested": "Sync requested: data is updated in batches."
   }
 }
