@@ -2,6 +2,7 @@
  * La bandeja partida para verla: el núcleo da la lista ya ordenada y cuántos hay de cada prioridad, así que aquí solo
  * se corta y se junta lo del mismo repositorio. Ninguna regla de prioridad se decide en la interfaz.
  */
+import { useTranslation } from 'react-i18next';
 import type { InboxItem } from '../../bindings/InboxItem';
 import type { Priority } from '../../bindings/Priority';
 import type { PriorityCount } from '../../bindings/PriorityCount';
@@ -44,6 +45,45 @@ export function itemKey(item: InboxItem): string {
     case 'token':
       return `${item.kind} ${item.accountId}`;
   }
+}
+
+export const itemOwner = (item: InboxItem): string =>
+  item.kind === 'token' ? item.owner : item.repo.owner;
+
+/** La frase que describe un elemento. */
+export function useItemText(item: InboxItem): string {
+  const { t } = useTranslation();
+  switch (item.kind) {
+    case 'leakedSecret':
+      return item.secretType;
+    case 'dependencyAlert':
+      return item.summary;
+    case 'brokenDefaultBranch':
+      return t('today.broken', { workflow: item.workflow, branch: item.branch });
+    case 'failedDeployment':
+      return t('today.deployment', { environment: item.environment });
+    case 'greenPullRequest':
+      return `#${item.number} ${item.title}`;
+    case 'token':
+      return t(`token.${item.issue.kind}`);
+  }
+}
+
+/** La bandeja sin lo de los propietarios que no se enseñan, con cada prioridad recontada sobre su tramo. */
+export function scopeItems(
+  items: readonly InboxItem[],
+  priorities: readonly PriorityCount[],
+  shows: (owner: string) => boolean,
+): { items: InboxItem[]; priorities: PriorityCount[] } {
+  let start = 0;
+  const kept: InboxItem[] = [];
+  const counted = priorities.map(({ priority, count }) => {
+    const slice = items.slice(start, start + count).filter((item) => shows(itemOwner(item)));
+    start += count;
+    kept.push(...slice);
+    return { priority, count: slice.length };
+  });
+  return { items: kept, priorities: counted };
 }
 
 function group(items: readonly InboxItem[]): Group[] {

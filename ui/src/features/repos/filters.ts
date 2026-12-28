@@ -15,7 +15,6 @@ export const ORDERS = ['attention', 'name', 'activity'] as const;
 
 export interface Filters {
   search: string;
-  owner: string;
   label: Label | '';
   severity: (typeof SEVERITY_FILTERS)[number];
   dependabot: (typeof DEPENDABOT_FILTERS)[number];
@@ -25,7 +24,6 @@ export interface Filters {
 
 export const NO_FILTERS: Filters = {
   search: '',
-  owner: '',
   label: '',
   severity: 'any',
   dependabot: 'any',
@@ -93,7 +91,6 @@ export function filterRepos(repos: readonly RepoReport[], filters: Filters): Rep
     .filter(
       (report) =>
         (!search || fold(fullName(report)).includes(search)) &&
-        (!filters.owner || report.repo.owner === filters.owner) &&
         (!filters.label || report.repo.labels.includes(filters.label)) &&
         (!filters.visibility || report.repo.visibility === filters.visibility) &&
         (filters.dependabot === 'any' || report.health.dependabot.state === filters.dependabot) &&

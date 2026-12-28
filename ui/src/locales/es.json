@@ -77,12 +77,6 @@
     "invalidResponse": "Respuesta no válida",
     "keyring": "Llavero no accesible"
   },
-  "list": {
-    "more_one": "Mostrar {{count}} más",
-    "more_other": "Mostrar {{count}} más",
-    "hidden_one": "{{count}} sin mostrar",
-    "hidden_other": "{{count}} sin mostrar"
-  },
   "link": {
     "open": "Ver en GitHub",
     "of": "{{action}}: {{subject}}"
@@ -124,7 +118,10 @@
       "greenPullRequest_other": "{{count}} PR",
       "token_one": "{{count}} aviso",
       "token_other": "{{count}} avisos"
-    }
+    },
+    "elsewhere_one": "Hay {{count}} más en otros propietarios.",
+    "elsewhere_other": "Hay {{count}} más en otros propietarios.",
+    "nothingHere": "Nada pendiente en lo que estás viendo."
   },
   "repos": {
     "empty": "No hay repositorios todavía.",
@@ -169,9 +166,6 @@
     "onlyBroken": "Solo las fallidas",
     "failures_one": "{{count}} fallida",
     "failures_other": "{{count}} fallidas",
-    "detail": "Detalle",
-    "detailOf": "Detalle: {{name}}",
-    "closeDetail": "Cerrar detalle",
     "log": "Registro",
     "logOf": "Registro: {{name}}",
     "wholeJob": "Registro del trabajo entero.",
@@ -317,7 +311,6 @@
   },
   "filters": {
     "search": "Buscar",
-    "owner": "Propietario",
     "label": "Etiqueta",
     "severity": "Gravedad",
     "visibility": "Visibilidad",
@@ -425,5 +418,106 @@
       "invalidValue": "valor no admitido"
     },
     "blocked": "Para no consultar ni mostrar lo que excluye labels.toml, no se enseña ningún dato hasta corregirlo."
+  },
+  "owner": {
+    "label": "Viendo",
+    "all": "Todos los propietarios",
+    "only": "Mostrando solo {{owner}}.",
+    "showAll": "Ver todos",
+    "hidden": "Ocultos: {{list}}.",
+    "hide": "Ocultar {{owner}}"
+  },
+  "pager": {
+    "of": "Páginas de {{list}}",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "range": "{{from}}–{{to}} de {{total}}",
+    "size": "Por página"
+  },
+  "detail": {
+    "position": "{{at}} de {{total}}",
+    "previous": "Elemento anterior",
+    "next": "Elemento siguiente",
+    "close": "Cerrar detalle",
+    "hint": "Elige una fila para ver aquí su detalle. Con él abierto, ↑ y ↓ pasan de un elemento a otro y Esc lo cierra.",
+    "noPermission": "Sin permiso: el token de la cuenta no puede leer este detalle.",
+    "gone": "Ya no existe o ya no está en la lista: puede que se haya resuelto.",
+    "goneTitle": "Ya no está",
+    "unknown": "No consta",
+    "notYet": "La aplicación todavía no lee el resto del detalle; de momento está en GitHub.",
+    "todo": "Qué hacer",
+    "description": "Descripción",
+    "detected": "Detectado",
+    "alert": {
+      "severity": {
+        "critical": "Gravedad crítica",
+        "high": "Gravedad alta",
+        "medium": "Gravedad media",
+        "low": "Gravedad baja"
+      },
+      "update": "Actualiza {{name}} a la versión {{version}} o posterior en {{manifest}}.",
+      "noPatch": "Todavía no hay versión corregida de {{name}}: valora sustituirlo, quitarlo o limitar cómo se usa.",
+      "package": "Paquete",
+      "affected": "Versiones afectadas",
+      "patched": "La arregla",
+      "none": "Ninguna todavía",
+      "manifest": "Manifiesto",
+      "cve": "CVE / GHSA",
+      "cvss": "CVSS"
+    },
+    "secret": {
+      "locations": "Dónde está",
+      "noLocations": "No consta ninguna ubicación.",
+      "commit": "commit {{sha}}",
+      "more": "Hay más ubicaciones en GitHub.",
+      "hidden": "El valor del secreto no se enseña: así no acaba en la pantalla, en una captura ni en la memoria de la ventana. No hace falta verlo para anularlo.",
+      "step": {
+        "rotate": "Rota: crea una credencial nueva y ponla donde se usa la antigua.",
+        "revoke": "Revoca la antigua en el servicio que la emitió. Borrarla del código no basta: sigue en el historial.",
+        "review": "Revisa los accesos de ese servicio desde que se expuso.",
+        "close": "Cierra la alerta en GitHub indicando que se ha revocado."
+      }
+    },
+    "pull": {
+      "author": "Autor",
+      "branches": "Ramas",
+      "state": "Estado",
+      "draft": "Borrador",
+      "ready": "Lista para revisar",
+      "changes": "Cambios",
+      "checks": "Comprobaciones de CI",
+      "noChecks": "No hay comprobaciones.",
+      "changed": "Archivos cambiados",
+      "noDescription": "Sin descripción.",
+      "green": "PR #{{number}} con la CI en verde. Se fusiona en GitHub: la aplicación solo lee.",
+      "files_one": "{{count}} archivo",
+      "files_other": "{{count}} archivos"
+    },
+    "ci": {
+      "workflow": "Flujo",
+      "branch": "Rama",
+      "commit": "Commit",
+      "started": "Empezó"
+    },
+    "deployment": {
+      "environment": "Entorno",
+      "failed": "Falló",
+      "advice": "Revisa el registro del despliegue en GitHub y vuelve a lanzarlo, o vuelve a la versión anterior.",
+      "version": "Versión",
+      "actor": "Lanzado por",
+      "when": "Cuándo"
+    },
+    "token": {
+      "pendingApproval": "Pide a un administrador de la organización que apruebe el token. Mientras, solo se ve lo público.",
+      "expiring": "Crea un token nuevo de solo lectura y vuelve a conectar la cuenta en Ajustes."
+    },
+    "repo": {
+      "back": "Volver al repositorio",
+      "branch": "Rama principal",
+      "activity": "Última actividad",
+      "pending": "Pendiente en «Hoy»",
+      "nothing": "Nada de este repositorio en «Hoy»."
+    },
+    "label": "Detalle"
   }
 }

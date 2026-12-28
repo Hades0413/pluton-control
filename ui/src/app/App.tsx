@@ -2,6 +2,9 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppearance } from './appearance';
 import { ErrorState, Loading } from '../components/States';
+import { DetailSlotContext } from '../features/detail/slot';
+import { OwnerNotice, OwnerSelect } from '../features/owner/OwnerSelect';
+import { OwnerContext, useOwnerState } from '../features/owner/scope';
 import { TodayPage } from '../features/today/TodayPage';
 import { errorCode } from '../transport/transport';
 import styles from './App.module.css';
@@ -9,7 +12,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { ConfigBlocked } from './ConfigBlocked';
 import { useAppStatus, useDataSync, useSettings } from './queries';
 import { href, ROUTES, useRoute, type Route } from './router';
-import { SessionContext, type SessionStore } from './session';
+import { SessionContext, SessionStore, useSession } from './session';
 
 // «Hoy» es la primera pantalla; las demás se cargan al visitarlas.
 const ReposPage = lazy(async () => ({
@@ -35,7 +38,9 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
   const blocked = route !== 'settings' ? settings?.labelsProblem : null;
   const main = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
-  const [session] = useState<SessionStore>(() => new Map());
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const session = useSession();
+  const owner = useOwnerState();
   const previous = useRef(route);
   const title = t(`nav.${route}`);
 
@@ -46,13 +51,15 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
   // Al cambiar de página, el foco va a su título; no al arrancar.
   useEffect(() => {
     if (previous.current !== route) {
+      // Al irse de una pantalla su detalle se cierra: se vuelve a la lista, en su misma página.
+      session.forget(`detail.${previous.current}`);
       previous.current = route;
       scroll.current?.scrollTo?.(0, 0);
       main.current?.querySelector('h1')?.focus();
     }
-  }, [route]);
+  }, [route, session]);
 
-  return (
+  const content = (
     <div className={styles['shell']}>
       <button type="button" className={styles['skip']} onClick={() => main.current?.focus()}>
         {t('nav.skip')}
@@ -74,30 +81,42 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
             ))}
           </ul>
         </nav>
+        {route !== 'settings' && !blocked && <OwnerSelect />}
       </header>
-      <div ref={scroll} className={styles['scroll']}>
-        <main ref={main} className={styles['main']} tabIndex={-1}>
-          {cacheRecreated && (
-            <div className={styles['notice']} role="status">
-              <p>{t('app.cacheRecreated')}</p>
-              <a href={href('settings')}>{t('accounts.goToSettings')}</a>
-            </div>
-          )}
-          <h1 tabIndex={-1}>{title}</h1>
-          <SessionContext value={session}>
-            <ErrorBoundary key={route}>
-              <Suspense fallback={<Loading />}>
-                {blocked ? (
-                  <ConfigBlocked problem={blocked} dir={settings?.configDir ?? null} />
-                ) : (
-                  PAGES[route]()
-                )}
-              </Suspense>
-            </ErrorBoundary>
-          </SessionContext>
-        </main>
+      <div className={styles['frame']}>
+        <div className={styles['body']}>
+          <div ref={scroll} className={styles['scroll']}>
+            <main ref={main} className={styles['main']} tabIndex={-1}>
+              {cacheRecreated && (
+                <div className={styles['notice']} role="status">
+                  <p>{t('app.cacheRecreated')}</p>
+                  <a href={href('settings')}>{t('accounts.goToSettings')}</a>
+                </div>
+              )}
+              <h1 tabIndex={-1}>{title}</h1>
+              {route !== 'settings' && !blocked && <OwnerNotice />}
+              <ErrorBoundary key={route}>
+                <Suspense fallback={<Loading />}>
+                  {blocked ? (
+                    <ConfigBlocked problem={blocked} dir={settings?.configDir ?? null} />
+                  ) : (
+                    PAGES[route]()
+                  )}
+                </Suspense>
+              </ErrorBoundary>
+            </main>
+          </div>
+          {/* Aquí dibuja cada pantalla su panel de detalle. */}
+          <div ref={setSlot} className={styles['slot']} />
+        </div>
       </div>
     </div>
+  );
+
+  return (
+    <OwnerContext value={owner}>
+      <DetailSlotContext value={slot}>{content}</DetailSlotContext>
+    </OwnerContext>
   );
 }
 
@@ -105,6 +124,7 @@ export function App() {
   useDataSync();
   useAppearance();
   const status = useAppStatus();
+  const [session] = useState(() => new SessionStore());
   const { t } = useTranslation();
   const failure = status.isError ? errorCode(status.error) : status.data?.startupError;
 
@@ -124,5 +144,9 @@ export function App() {
       </main>
     );
   }
-  return <Shell cacheRecreated={status.data.cacheRecreated} />;
+  return (
+    <SessionContext value={session}>
+      <Shell cacheRecreated={status.data.cacheRecreated} />
+    </SessionContext>
+  );
 }

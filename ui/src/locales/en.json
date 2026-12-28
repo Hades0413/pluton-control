@@ -77,12 +77,6 @@
     "invalidResponse": "Invalid response",
     "keyring": "Keyring not accessible"
   },
-  "list": {
-    "more_one": "Show {{count}} more",
-    "more_other": "Show {{count}} more",
-    "hidden_one": "{{count}} not shown",
-    "hidden_other": "{{count}} not shown"
-  },
   "link": {
     "open": "Open on GitHub",
     "of": "{{action}}: {{subject}}"
@@ -124,7 +118,10 @@
       "greenPullRequest_other": "{{count}} pull requests",
       "token_one": "{{count}} warning",
       "token_other": "{{count}} warnings"
-    }
+    },
+    "elsewhere_one": "There is {{count}} more under other owners.",
+    "elsewhere_other": "There are {{count}} more under other owners.",
+    "nothingHere": "Nothing pending in what you are viewing."
   },
   "repos": {
     "empty": "No repositories yet.",
@@ -169,9 +166,6 @@
     "onlyBroken": "Only failed",
     "failures_one": "{{count}} failed",
     "failures_other": "{{count}} failed",
-    "detail": "Details",
-    "detailOf": "Details: {{name}}",
-    "closeDetail": "Close details",
     "log": "Log",
     "logOf": "Log: {{name}}",
     "wholeJob": "Log of the whole job.",
@@ -317,7 +311,6 @@
   },
   "filters": {
     "search": "Search",
-    "owner": "Owner",
     "label": "Label",
     "severity": "Severity",
     "visibility": "Visibility",
@@ -425,5 +418,106 @@
       "invalidValue": "value not allowed"
     },
     "blocked": "So that nothing excluded by labels.toml is requested or shown, no data appears until it is fixed."
+  },
+  "owner": {
+    "label": "Showing",
+    "all": "All owners",
+    "only": "Showing only {{owner}}.",
+    "showAll": "Show all",
+    "hidden": "Hidden: {{list}}.",
+    "hide": "Hide {{owner}}"
+  },
+  "pager": {
+    "of": "Pages of {{list}}",
+    "previous": "Previous",
+    "next": "Next",
+    "range": "{{from}}–{{to}} of {{total}}",
+    "size": "Per page"
+  },
+  "detail": {
+    "position": "{{at}} of {{total}}",
+    "previous": "Previous item",
+    "next": "Next item",
+    "close": "Close detail",
+    "hint": "Choose a row to see its details here. While open, ↑ and ↓ move between items and Esc closes it.",
+    "noPermission": "No permission: the account token cannot read this detail.",
+    "gone": "It no longer exists or is no longer listed: it may have been resolved.",
+    "goneTitle": "No longer here",
+    "unknown": "Not given",
+    "notYet": "The app does not read the rest of the details yet; for now they are on GitHub.",
+    "todo": "What to do",
+    "description": "Description",
+    "detected": "Detected",
+    "alert": {
+      "severity": {
+        "critical": "Critical severity",
+        "high": "High severity",
+        "medium": "Medium severity",
+        "low": "Low severity"
+      },
+      "update": "Update {{name}} to version {{version}} or later in {{manifest}}.",
+      "noPatch": "There is no fixed version of {{name}} yet: consider replacing it, removing it or limiting how it is used.",
+      "package": "Package",
+      "affected": "Affected versions",
+      "patched": "Fixed in",
+      "none": "None yet",
+      "manifest": "Manifest",
+      "cve": "CVE / GHSA",
+      "cvss": "CVSS"
+    },
+    "secret": {
+      "locations": "Where it is",
+      "noLocations": "No location is given.",
+      "commit": "commit {{sha}}",
+      "more": "There are more locations on GitHub.",
+      "hidden": "The secret value is never shown, so it does not end up on screen, in a screenshot or in the window memory. You do not need to see it to revoke it.",
+      "step": {
+        "rotate": "Rotate: create a new credential and put it wherever the old one is used.",
+        "revoke": "Revoke the old one in the service that issued it. Removing it from the code is not enough: it stays in history.",
+        "review": "Review that service’s access records since it was exposed.",
+        "close": "Close the alert on GitHub, marking it as revoked."
+      }
+    },
+    "pull": {
+      "author": "Author",
+      "branches": "Branches",
+      "state": "State",
+      "draft": "Draft",
+      "ready": "Ready for review",
+      "changes": "Changes",
+      "checks": "CI checks",
+      "noChecks": "There are no checks.",
+      "changed": "Changed files",
+      "noDescription": "No description.",
+      "green": "PR #{{number}} with passing CI. It is merged on GitHub: this app only reads.",
+      "files_one": "{{count}} file",
+      "files_other": "{{count}} files"
+    },
+    "ci": {
+      "workflow": "Workflow",
+      "branch": "Branch",
+      "commit": "Commit",
+      "started": "Started"
+    },
+    "deployment": {
+      "environment": "Environment",
+      "failed": "Failed",
+      "advice": "Check the deployment log on GitHub and run it again, or roll back to the previous version.",
+      "version": "Version",
+      "actor": "Started by",
+      "when": "When"
+    },
+    "token": {
+      "pendingApproval": "Ask an organization administrator to approve the token. Until then only public data is visible.",
+      "expiring": "Create a new read-only token and connect the account again in Settings."
+    },
+    "repo": {
+      "back": "Back to the repository",
+      "branch": "Default branch",
+      "activity": "Last activity",
+      "pending": "Pending in “Today”",
+      "nothing": "Nothing from this repository in “Today”."
+    },
+    "label": "Details"
   }
 }

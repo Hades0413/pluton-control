@@ -31,12 +31,14 @@ async function accessibilityProblems() {
 }
 
 describe('pages', () => {
-  it('lists what needs attention, with its link to GitHub', async () => {
+  it('lists what needs attention, with its link to GitHub in the detail', async () => {
     const { transport } = renderApp();
 
     expect(await screen.findByRole('heading', { name: /^Secreto filtrado/ })).toBeDefined();
     expect(screen.getByRole('heading', { level: 1, name: 'Hoy' })).toBeDefined();
-    fireEvent.click(screen.getAllByRole('button', { name: /^Ver en GitHub:/ })[0]!);
+    expect(screen.queryByRole('button', { name: /^Ver en GitHub/ })).toBeNull();
+    fireEvent.click(document.querySelector<HTMLElement>('[data-row]')!);
+    fireEvent.click(screen.getByRole('button', { name: /^Ver en GitHub:/ }));
 
     expect(transport.calls).toContain('openLink');
   });
@@ -181,9 +183,9 @@ describe('states', () => {
     renderApp(transport, '#/repos');
 
     const list = await screen.findByRole('list', { name: 'Repos' });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(50);
-    fireEvent.click(screen.getByRole('button', { name: /^Mostrar 50 más/ }));
-    expect(within(list).getAllByRole('listitem')).toHaveLength(100);
+    expect(within(list).getAllByRole('listitem')).toHaveLength(25);
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(screen.getByText('26–50 de 150')).toBeDefined();
   });
 });
 
@@ -192,7 +194,7 @@ describe('live runs and logs', () => {
     const transport = createFakeTransport(fakeData());
     transport.data.runUpdates = transport.data.runUpdates.slice(0, 1);
     renderApp(transport, '#/ci');
-    const detail = await screen.findByRole('button', { name: /Detalle: example-user\/alpha/ });
+    const detail = await screen.findByRole('button', { name: /example-user\/alpha/ });
 
     fireEvent.click(detail);
     expect(await screen.findByRole('region', { name: 'test' })).toBeDefined();
@@ -216,7 +218,7 @@ describe('live runs and logs', () => {
       wholeJob: false,
     };
     const { client, container } = renderApp(transport, '#/ci');
-    fireEvent.click(await screen.findByRole('button', { name: /Detalle: example-user\/alpha/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /example-user\/alpha/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Registro: Set up' }));
 

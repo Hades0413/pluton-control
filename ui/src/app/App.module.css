@@ -1,6 +1,7 @@
 /* La barra queda fija y se desplaza solo el contenido. */
 .shell {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   height: 100vh;
 }
@@ -49,14 +50,76 @@
   font-weight: 600;
 }
 
+/* El contenido y, al lado o encima, el detalle. */
+.frame {
+  container-type: inline-size;
+  min-height: 0;
+}
+
+.body {
+  position: relative;
+  display: flex;
+  height: 100%;
+}
+
 .scroll {
   /* Lo posicionado (textos solo para lectores) se queda dentro y no alarga el documento. */
   position: relative;
+  flex: 1;
+  min-width: 0;
   overflow: auto;
+}
+
+/* En estrecho el panel ocupa todo bajo la cabecera; la lista se oculta sin perder dónde estaba. */
+.slot {
+  display: none;
+  min-width: 0;
+  background: var(--color-surface-raised);
+}
+
+.body[data-detail] .slot {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+}
+
+.body[data-detail] .main > :not(h1) {
+  visibility: hidden;
+}
+
+.body[data-detail] .scroll {
+  overflow: hidden;
+}
+
+@container (min-width: 60rem) {
+  .body[data-detail] .slot {
+    position: static;
+    flex: 0 0 clamp(var(--panel-min), 42cqi, var(--panel-max));
+    border-inline-start: var(--border-width) solid var(--color-border);
+  }
+
+  .body[data-detail] .main > :not(h1) {
+    visibility: visible;
+  }
+
+  .body[data-detail] .scroll {
+    overflow: auto;
+  }
+}
+
+/* Con sitio de sobra el hueco está siempre: abrir un detalle no mueve la lista. */
+@container (min-width: 80rem) {
+  .body .slot:not(:empty) {
+    display: block;
+    flex: 0 0 clamp(var(--panel-min), 40cqi, var(--panel-max));
+    border-inline-start: var(--border-width) solid var(--color-border);
+  }
 }
 
 .main {
   display: grid;
+  width: 100%;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--space-4);
@@ -83,4 +146,22 @@
 .skip:focus {
   z-index: 2;
   transform: none;
+}
+
+@media (max-width: 30rem) {
+  .header {
+    padding-inline: var(--space-2);
+  }
+
+  .header nav {
+    flex-basis: 100%;
+  }
+
+  .nav {
+    justify-content: space-between;
+  }
+
+  .link {
+    padding: 0 var(--space-2);
+  }
 }

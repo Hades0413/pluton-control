@@ -1,0 +1,134 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useToday } from '../../app/queries';
+import type { InboxItem } from '../../bindings/InboxItem';
+import type { RepoReport } from '../../bindings/RepoReport';
+import { Age } from '../../components/Age';
+import { Button } from '../../components/Button';
+import { List } from '../../components/List';
+import { Available } from '../../components/States';
+import { DetailPanel, GonePanel } from '../detail/DetailPanel';
+import { ItemDetail } from '../detail/ItemDetail';
+import { Facts, Section } from '../detail/parts';
+import type { Selection } from '../detail/selection';
+import { itemKey, useItemText } from '../today/sections';
+import { SEVERITIES } from './RepoRow';
+import styles from './Repos.module.css';
+
+function Pending({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
+  const text = useItemText(item);
+  return (
+    <>
+      <Button onClick={onOpen}>
+        {item.kind === 'leakedSecret' || item.kind === 'dependencyAlert'
+          ? `#${item.number} ${text}`
+          : text}
+      </Button>
+      {'createdAt' in item && <Age at={item.createdAt} />}
+    </>
+  );
+}
+
+function Content({ report }: { report: RepoReport }) {
+  const { t } = useTranslation();
+  const { repo, health } = report;
+  const today = useToday().data;
+  // Lo suyo de «Hoy», que se puede abrir aquí mismo.
+  const items = (today?.items ?? []).filter(
+    (item) => item.kind !== 'token' && item.repo.id === repo.id,
+  );
+  const [open, setOpen] = useState<string | null>(null);
+  const item = items.find((each) => itemKey(each) === open);
+
+  if (item) {
+    return (
+      <>
+        <div>
+          <Button onClick={() => setOpen(null)}>{t('detail.repo.back')}</Button>
+        </div>
+        <ItemDetail item={item} />
+      </>
+    );
+  }
+  return (
+    <>
+      <Facts
+        items={[
+          [t('filters.visibility'), t(`visibility.${repo.visibility}`)],
+          [t('detail.repo.branch'), repo.defaultBranch],
+          [t('detail.repo.activity'), <Age key="age" at={repo.lastActivity} />],
+          [
+            t('repos.dependabot'),
+            <Available key="alerts" value={health.dependabot}>
+              {(counts) =>
+                SEVERITIES.map(
+                  (severity) => `${t(`repos.severity.${severity}`)} ${counts[severity]}`,
+                ).join(', ')
+              }
+            </Available>,
+          ],
+          [
+            t('repos.secrets'),
+            <Available key="secrets" value={health.secrets}>
+              {(count) => count}
+            </Available>,
+          ],
+          [
+            t('repos.pullRequests'),
+            <Available key="pulls" value={health.openPullRequests}>
+              {(count) => count}
+            </Available>,
+          ],
+          [
+            t('repos.ci'),
+            <Available key="ci" value={health.defaultBranchCi}>
+              {(status) => t(`ciStatus.${status}`)}
+            </Available>,
+          ],
+        ]}
+      />
+      <Section title={t('detail.repo.pending')}>
+        {items.length === 0 ? (
+          <p>{t('detail.repo.nothing')}</p>
+        ) : (
+          <List
+            id={`repo.${repo.id}`}
+            label={t('detail.repo.pending')}
+            items={items}
+            itemKey={itemKey}
+            bare
+          >
+            {(each) => (
+              <div className={styles['pending']}>
+                <Pending item={each} onOpen={() => setOpen(itemKey(each))} />
+              </div>
+            )}
+          </List>
+        )}
+      </Section>
+    </>
+  );
+}
+
+export function RepoDetail({
+  report,
+  selection,
+}: {
+  report: RepoReport | undefined;
+  selection: Selection;
+}) {
+  if (!report) {
+    return <GonePanel selection={selection} />;
+  }
+  const { repo } = report;
+  const name = `${repo.owner}/${repo.name}`;
+  return (
+    <DetailPanel
+      selection={selection}
+      title={name}
+      link={repo.url === null ? null : { url: repo.url, subject: name }}
+    >
+      <Content key={repo.id} report={report} />
+    </DetailPanel>
+  );
+}

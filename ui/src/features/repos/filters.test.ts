@@ -28,8 +28,8 @@ describe('repository filters', () => {
     expect(run({ severity: 'secrets' })).toHaveLength(2);
   });
 
-  it('combines owner, label, visibility and the search without accents', () => {
-    const found = run({ owner: 'example-org', label: 'work', visibility: 'public' });
+  it('combines label, visibility and the search without accents', () => {
+    const found = run({ label: 'work', visibility: 'public' });
 
     expect(found.length).toBeGreaterThan(0);
     expect(

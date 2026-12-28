@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { use, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAccounts, useAppInfo, useDataStatus } from '../../app/queries';
 import type { AccessState } from '../../bindings/AccessState';
@@ -6,6 +6,7 @@ import type { Account } from '../../bindings/Account';
 import { Age } from '../../components/Age';
 import { Badge, type Tone } from '../../components/Badge';
 import { Button } from '../../components/Button';
+import { Checkbox } from '../../components/Checkbox';
 import { List } from '../../components/List';
 import { OpenLink } from '../../components/OpenLink';
 import { QueryView } from '../../components/QueryView';
@@ -14,6 +15,7 @@ import { Empty, ErrorState } from '../../components/States';
 import { errorCode, useTransport, type TransportErrorCode } from '../../transport/transport';
 import { ConnectDialog } from '../accounts/ConnectDialog';
 import { NEW_TOKEN_URL } from '../accounts/permissions';
+import { OwnerVisibilityContext, type OwnerVisibility } from '../owner/visibility';
 import { DisconnectDialog } from './DisconnectDialog';
 import { Preferences } from './Preferences';
 import styles from './Settings.module.css';
@@ -34,10 +36,12 @@ function AccountRow({
   onDisconnect: (account: Account) => void;
 }) {
   const { t } = useTranslation();
+  const visibility = use(OwnerVisibilityContext);
   return (
     <Row
       aside={
         <>
+          {visibility && <Hide visibility={visibility} account={account} />}
           <Badge tone={ACCESS_TONES[account.access]}>{t(`access.${account.access}`)}</Badge>
           {account.expiresAt !== null && (
             <span className={styles['muted']}>
@@ -65,6 +69,27 @@ function AccountRow({
       <span className={styles['muted']}>{t(`ownerType.${account.ownerType}`)}</span>
       {account.access !== 'granted' && <span>{t(`accessAdvice.${account.access}`)}</span>}
     </Row>
+  );
+}
+
+/** Solo cuando ocultar está conectado: sin quien lo guarde, no hay control. */
+function Hide({ visibility, account }: { visibility: OwnerVisibility; account: Account }) {
+  const { t } = useTranslation();
+  const [failure, setFailure] = useState<TransportErrorCode | null>(null);
+  return (
+    <>
+      <Checkbox
+        label={t('owner.hide', { owner: account.owner })}
+        checked={visibility.hidden.has(account.id)}
+        onChange={(hidden) => {
+          setFailure(null);
+          visibility
+            .setHidden(account.id, hidden)
+            .catch((error: unknown) => setFailure(errorCode(error)));
+        }}
+      />
+      {failure && <ErrorState code={failure} />}
+    </>
   );
 }
 

@@ -4,6 +4,7 @@ import { Age } from '../../components/Age';
 import { DisclosureButton } from '../../components/Disclosure';
 import { Icon } from '../../components/Icon';
 import { List } from '../../components/List';
+import type { Selection } from '../detail/selection';
 import type { Priority } from '../../bindings/Priority';
 import { ItemRow } from './ItemRow';
 import { itemKey, PRIORITY_TONES, sectionId, type Group, type Section } from './sections';
@@ -11,23 +12,23 @@ import styles from './Today.module.css';
 
 /** Con tan pocos elementos no compensa esconderlos tras un desplegable. */
 export const OPEN_UP_TO = 6;
-const GROUPS = 25;
-const ITEMS = 20;
 
 function RepoGroup({
   priority,
   group,
   openByDefault,
+  selection,
 }: {
   priority: Priority;
   group: Group;
   openByDefault: boolean;
+  selection: Selection;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useSessionState(`today.open.${priority}.${group.key}`, openByDefault);
   const [first] = group.items;
   if (group.items.length === 1 && first) {
-    return <ItemRow item={first} repo={group.name} />;
+    return <ItemRow item={first} repo={group.name} selection={selection} />;
   }
   return (
     <>
@@ -49,10 +50,9 @@ function RepoGroup({
             label={t('today.ofRepo', { repo: group.name })}
             items={group.items}
             itemKey={itemKey}
-            pageSize={ITEMS}
             bare
           >
-            {(item) => <ItemRow item={item} />}
+            {(item) => <ItemRow item={item} selection={selection} />}
           </List>
         </div>
       )}
@@ -60,7 +60,13 @@ function RepoGroup({
   );
 }
 
-export function PrioritySection({ section }: { section: Section }) {
+export function PrioritySection({
+  section,
+  selection,
+}: {
+  section: Section;
+  selection: Selection;
+}) {
   const { t } = useTranslation();
   const { priority, count, groups } = section;
   const id = sectionId(priority);
@@ -76,17 +82,23 @@ export function PrioritySection({ section }: { section: Section }) {
           <p className={styles['spread']}>{t('today.inRepos', { count: groups.length })}</p>
         )}
       </div>
-      <List
-        id={`today.${priority}`}
-        label={t(`priority.${priority}`, { count })}
-        items={groups}
-        itemKey={(group) => group.key}
-        pageSize={GROUPS}
-      >
-        {(group) => (
-          <RepoGroup priority={priority} group={group} openByDefault={count <= OPEN_UP_TO} />
-        )}
-      </List>
+      <div className={styles['spine']}>
+        <List
+          id={`today.${priority}`}
+          label={t(`priority.${priority}`, { count })}
+          items={groups}
+          itemKey={(group) => group.key}
+        >
+          {(group) => (
+            <RepoGroup
+              priority={priority}
+              group={group}
+              openByDefault={count <= OPEN_UP_TO}
+              selection={selection}
+            />
+          )}
+        </List>
+      </div>
     </section>
   );
 }

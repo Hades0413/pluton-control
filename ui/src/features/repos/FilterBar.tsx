@@ -1,6 +1,5 @@
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { RepoReport } from '../../bindings/RepoReport';
 import { Button } from '../../components/Button';
 import { Select } from '../../components/Select';
 import {
@@ -17,19 +16,16 @@ const VISIBILITIES = ['public', 'private', 'internal'] as const;
 const LABELS = ['work', 'client'] as const;
 
 export function FilterBar({
-  repos,
   filters,
   onChange,
   children,
 }: {
-  repos: readonly RepoReport[];
   filters: Filters;
   onChange: (filters: Filters) => void;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const searchId = useId();
-  const owners = [...new Set(repos.map(({ repo }) => repo.owner))].sort();
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) =>
     onChange({ ...filters, [key]: value });
   return (
@@ -46,12 +42,6 @@ export function FilterBar({
           onChange={(event) => set('search', event.target.value)}
         />
       </div>
-      <Select
-        label={t('filters.owner')}
-        value={filters.owner}
-        options={[['', t('filters.all')], ...owners.map((owner) => [owner, owner] as const)]}
-        onChange={(owner) => set('owner', owner)}
-      />
       <Select
         label={t('filters.label')}
         value={filters.label}

@@ -3,7 +3,7 @@ import type { CiStatus } from '../../bindings/CiStatus';
 import type { RepoReport } from '../../bindings/RepoReport';
 import { Age } from '../../components/Age';
 import { Badge, type Tone } from '../../components/Badge';
-import { OpenLink } from '../../components/OpenLink';
+import { RowButton } from '../../components/RowButton';
 import { Available, Unknown } from '../../components/States';
 import styles from './Repos.module.css';
 
@@ -22,14 +22,24 @@ function Name({ text }: { text: string }) {
   return <span className={styles['cellName']}>{text} </span>;
 }
 
-export function RepoRow({ report }: { report: RepoReport }) {
+export function RepoRow({
+  report,
+  selected,
+  onOpen,
+}: {
+  report: RepoReport;
+  selected: boolean;
+  onOpen: () => void;
+}) {
   const { t } = useTranslation();
   const { repo, health } = report;
   const name = `${repo.owner}/${repo.name}`;
   return (
-    <div className={styles['row']}>
+    <div className={styles['row']} data-clickable="" data-selected={selected ? '' : undefined}>
       <div className={styles['repo']}>
-        <span className={styles['name']}>{name}</span>
+        <RowButton rowKey={repo.id} selected={selected} onOpen={onOpen}>
+          <span className={styles['name']}>{name}</span>
+        </RowButton>
         <span className={styles['meta']}>
           {[t(`visibility.${repo.visibility}`), ...repo.labels.map((label) => t(`label.${label}`))]
             .concat(repo.archived ? [t('repos.archived')] : [])
@@ -79,7 +89,6 @@ export function RepoRow({ report }: { report: RepoReport }) {
       </span>
       <span className={styles['end']}>
         <Age at={oldest(report)} />
-        {repo.url !== null && <OpenLink url={repo.url} subject={name} />}
       </span>
     </div>
   );

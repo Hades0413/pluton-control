@@ -19,7 +19,7 @@ const open = () =>
   );
 
 const running = () => screen.findByRole('list', { name: 'En marcha y en cola' });
-const rows = async () => within(await running()).getAllByRole('button', { name: /^Detalle:/ });
+const rows = async () => within(await running()).getAllByRole('button');
 
 describe('runs', () => {
   it('shows running ones first with all the specification asks for', async () => {
@@ -91,10 +91,11 @@ describe('runs', () => {
   it('opens the detail taking the focus, and gives it back on Escape', async () => {
     const view = open();
     const [toggle] = await rows();
+    const first = view.transport.data.ci.runs[0]!.run.workflow;
 
     fireEvent.click(toggle!);
 
-    const panel = screen.getByRole('group', { name: /^Detalle:/ });
+    const panel = screen.getByRole('complementary', { name: first });
     expect(document.activeElement).toBe(panel);
     expect(await within(panel).findByRole('region', { name: 'build and test' })).toBeDefined();
     expect(view.transport.watching).toBe(1);
@@ -105,7 +106,7 @@ describe('runs', () => {
 
     fireEvent.keyDown(panel, { key: 'Escape' });
 
-    expect(screen.queryByRole('group', { name: /^Detalle:/ })).toBeNull();
+    expect(screen.queryByRole('complementary')).toBeNull();
     expect(document.activeElement).toBe(toggle);
     expect(view.transport.watching).toBe(0);
   }, 30_000);
@@ -117,7 +118,7 @@ describe('runs', () => {
     fireEvent.click(first!);
     fireEvent.click(second!);
 
-    expect(screen.getAllByRole('group', { name: /^Detalle:/ })).toHaveLength(1);
+    expect(screen.getAllByRole('complementary')).toHaveLength(1);
     expect(view.transport.watching).toBe(1);
   });
 

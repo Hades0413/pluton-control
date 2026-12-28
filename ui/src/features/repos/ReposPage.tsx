@@ -2,11 +2,15 @@ import { useDeferredValue } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DataNotice } from '../../app/DataNotice';
 import { useRepos } from '../../app/queries';
-import { useSessionState } from '../../app/session';
+import { useSession, useSessionState } from '../../app/session';
 import type { RepoReport } from '../../bindings/RepoReport';
 import { List } from '../../components/List';
+import { showIndex } from '../../components/pages';
 import { QueryView } from '../../components/QueryView';
 import { Empty } from '../../components/States';
+import { useSelection } from '../detail/selection';
+import { useOwner } from '../owner/scope';
+import { RepoDetail } from './RepoDetail';
 import { FilterBar } from './FilterBar';
 import { filterRepos, NO_FILTERS } from './filters';
 import { RepoRow, SEVERITIES } from './RepoRow';
@@ -16,13 +20,28 @@ const itemKey = ({ repo }: RepoReport) => repo.id;
 
 function Repos({ repos }: { repos: readonly RepoReport[] }) {
   const { t } = useTranslation();
+  const session = useSession();
   const [filters, setFilters] = useSessionState('repos.filters', NO_FILTERS);
   // Escribir va primero; la lista se rehace después.
   const shown = filterRepos(repos, useDeferredValue(filters));
+  const selection = useSelection('repos', shown.map(itemKey), (key) =>
+    showIndex(
+      session,
+      'repos',
+      shown.findIndex((report) => itemKey(report) === key),
+    ),
+  );
   const without = repos.filter(({ health }) => health.dependabot.state === 'unavailable').length;
   return (
     <>
-      <FilterBar repos={repos} filters={filters} onChange={setFilters}>
+      <FilterBar
+        filters={filters}
+        onChange={(next) => {
+          // Filtrar u ordenar vuelve a la primera página.
+          session.set('page.repos', 0);
+          setFilters(next);
+        }}
+      >
         <p role="status">{t('repos.shown', { shown: shown.length, count: repos.length })}</p>
         {without > 0 && (
           <p className={styles['meta']}>{t('repos.withoutDependabot', { count: without })}</p>
@@ -46,9 +65,21 @@ function Repos({ repos }: { repos: readonly RepoReport[] }) {
             <span />
           </div>
           <List id="repos" label={t('nav.repos')} items={shown} itemKey={itemKey}>
-            {(report) => <RepoRow report={report} />}
+            {(report) => (
+              <RepoRow
+                report={report}
+                selected={selection.selected === report.repo.id}
+                onOpen={() => selection.open(report.repo.id)}
+              />
+            )}
           </List>
         </div>
+      )}
+      {selection.selected !== null && (
+        <RepoDetail
+          report={repos.find((report) => itemKey(report) === selection.selected)}
+          selection={selection}
+        />
       )}
     </>
   );
@@ -56,12 +87,17 @@ function Repos({ repos }: { repos: readonly RepoReport[] }) {
 
 export function ReposPage() {
   const { t } = useTranslation();
+  const { shows } = useOwner();
   return (
     <QueryView query={useRepos()}>
       {({ repos, data }) => (
         <>
           <DataNotice data={data} />
-          {repos.length === 0 ? <Empty>{t('repos.empty')}</Empty> : <Repos repos={repos} />}
+          {repos.length === 0 ? (
+            <Empty>{t('repos.empty')}</Empty>
+          ) : (
+            <Repos repos={repos.filter(({ repo }) => shows(repo.owner))} />
+          )}
         </>
       )}
     </QueryView>
