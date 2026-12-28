@@ -142,6 +142,24 @@ impl SqliteRepository {
         answer.await.map_err(|_| DataError)?.map_err(|_| DataError)
     }
 
+    /// Vuelca el registro de escritura y lo vacía: sus páginas antiguas aún contienen lo borrado. Si otro proceso está
+    /// leyendo no se puede y queda para el siguiente volcado; lo borrado ya no se ve, así que no es un fallo.
+    async fn truncate_wal(&self) -> Result<(), DataError> {
+        let (reply, answer) = oneshot::channel();
+        let task: Task = Box::new(move |connection| {
+            let busy = connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+                row.get::<_, bool>(0)
+            });
+            if !matches!(busy, Ok(false)) {
+                tracing::debug!("the local cache log could not be emptied");
+            }
+            reply.send(()).ok();
+        });
+        let tasks = self.tasks.as_ref().ok_or(DataError)?;
+        tasks.send(task).await.map_err(|_| DataError)?;
+        answer.await.map_err(|_| DataError)
+    }
+
     async fn read<T: Send + 'static>(
         &self,
         ctx: &Context,
@@ -210,10 +228,15 @@ impl DataRepository for SqliteRepository {
         repos: &[Repo],
     ) -> Result<(), DataError> {
         let repos = repos.to_vec();
-        self.write(ctx, move |db, owner| {
-            queries::replace_repos(db, owner, account, &repos)
-        })
-        .await
+        let dropped = self
+            .run(ctx, TransactionBehavior::Immediate, move |db, owner| {
+                queries::replace_repos(db, owner, account, &repos)
+            })
+            .await?;
+        if dropped {
+            self.truncate_wal().await?;
+        }
+        Ok(())
     }
 
     async fn save_repo_data(

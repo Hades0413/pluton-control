@@ -868,3 +868,48 @@ async fn pending_failures_are_kept_until_the_data_is_read_or_disappears() {
     store.delete_account(&ctx, ACCOUNT).await.unwrap();
     assert_eq!(left().await, []);
 }
+
+/// Todo lo que hay en disco de la caché: la base y su registro de escritura.
+fn on_disk(path: &Path) -> Vec<u8> {
+    let mut bytes = fs::read(path).unwrap();
+    bytes.extend(fs::read(with_suffix(path, "-wal")).unwrap_or_default());
+    bytes
+}
+
+fn holds(bytes: &[u8], text: &str) -> bool {
+    bytes
+        .windows(text.len())
+        .any(|window| window == text.as_bytes())
+}
+
+#[tokio::test]
+async fn a_removed_repo_leaves_no_readable_name_on_disk() {
+    let folder = Folder::new();
+    let cache = SqliteRepository::open(&folder.db()).unwrap();
+    let ctx = Context::local();
+    cache
+        .save_account(&ctx, &account(ACCOUNT, "example-org"))
+        .await
+        .unwrap();
+    let kept = repo(1, ACCOUNT);
+    let mut gone = repo(2, ACCOUNT);
+    gone.name = "very-private-name".to_owned();
+    cache
+        .replace_repos(&ctx, ACCOUNT, &[kept.clone(), gone])
+        .await
+        .unwrap();
+    let mut title = pull(2);
+    title.title = "very-private-title".to_owned();
+    cache
+        .save_repo_data(&ctx, RepoId(2), RepoUpdate::PullRequests(vec![title]), AT)
+        .await
+        .unwrap();
+    assert!(holds(&on_disk(&folder.db()), "very-private-name"));
+
+    cache.replace_repos(&ctx, ACCOUNT, &[kept]).await.unwrap();
+
+    // Con la caché todavía abierta, como en la aplicación en marcha.
+    let left = on_disk(&folder.db());
+    assert!(!holds(&left, "very-private-name"));
+    assert!(!holds(&left, "very-private-title"));
+}

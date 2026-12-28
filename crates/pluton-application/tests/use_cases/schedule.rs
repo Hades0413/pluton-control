@@ -14,6 +14,7 @@ use pluton_application::{
 };
 use pluton_domain::ci::RunStatus;
 use pluton_domain::id::{AccountId, RepoId};
+use pluton_domain::labels::Scope;
 use pluton_domain::sync::{Resource, SyncError, SyncState};
 use pluton_domain::time::Timestamp;
 use tokio::sync::watch;
@@ -721,5 +722,63 @@ async fn a_refresh_request_asks_again_without_piling_up() {
     requests.request();
     wait(1).await;
     assert_eq!(rig.calls("Deployments:resting"), 2);
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_is_excluded_is_forgotten_even_while_nothing_can_be_asked() {
+    let rig = Rig::new(three_levels());
+    let mut scheduler = rig.scheduler();
+    // El llavero bloqueado deja el planificador en pausa.
+    rig.world.keyring().failure = Some(SecretError::Locked);
+    wait(400).await;
+    scheduler.tick(true).await;
+    rig.world.rules().excluded.push(Scope::Repo {
+        owner: "example-user".to_owned(),
+        name: "running".to_owned(),
+    });
+    wait(5).await;
+
+    scheduler.tick(true).await;
+
+    assert!(rig.world.db().repos.iter().all(|repo| repo.id != RepoId(1)));
+}
+
+/// Cuántos avisos se han publicado.
+fn notices(seen: &watch::Receiver<SchedulerStatus>) -> u64 {
+    seen.borrow().passes
+}
+
+#[tokio::test(start_paused = true)]
+async fn broken_rules_are_notified_once_and_the_fix_at_once() {
+    // Un repositorio parado y ya sincronizado: tras arreglar el archivo no hay nada que pedir.
+    let rig = Rig::new(World::synced());
+    let (visible, shown) = watch::channel(true);
+    let (status, seen) = watch::channel(SchedulerStatus::default());
+    let task = tokio::spawn(rig.scheduler().run(shown, status));
+    wait(1).await;
+    let start = notices(&seen);
+
+    *rig.world.config.broken.lock().unwrap() = true;
+    wait(60).await;
+    assert_eq!(notices(&seen), start + 1);
+    visible.send(false).unwrap();
+    wait(60).await;
+    visible.send(true).unwrap();
+    wait(1).await;
+    assert_eq!(notices(&seen), start + 1);
+
+    // Arreglado: se avisa en la siguiente vuelta, haya algo que pedir o no.
+    *rig.world.config.broken.lock().unwrap() = false;
+    wait(5).await;
+    assert_eq!(notices(&seen), start + 2);
+    assert_eq!(seen.borrow().last, None);
+    wait(20).await;
+    assert_eq!(notices(&seen), start + 2);
+
+    // Y si se vuelve a romper, también.
+    *rig.world.config.broken.lock().unwrap() = true;
+    wait(20).await;
+    assert_eq!(notices(&seen), start + 3);
     task.abort();
 }

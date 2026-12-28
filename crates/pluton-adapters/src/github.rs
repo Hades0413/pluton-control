@@ -11,6 +11,8 @@ mod time;
 mod transport;
 
 #[cfg(all(test, unix))]
+mod exclusions;
+#[cfg(all(test, unix))]
 mod measure;
 #[cfg(test)]
 mod tests;

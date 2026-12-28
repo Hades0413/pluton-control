@@ -67,11 +67,13 @@ pub trait IdentityProvider: Send + Sync {
     ) -> impl Future<Output = Result<Identity, FetchError>> + Send;
 
     /// Datos que el token puede leer. Cuesta varias peticiones: solo se pide al conectar la cuenta, no en cada
-    /// sincronización.
+    /// sincronización. No pide nada de un repositorio que `rules` excluya; si no queda ninguno que consultar, solo se
+    /// da por legible la lista de repositorios.
     fn readable(
         &self,
         identity: &Identity,
         token: &SecretString,
+        rules: &LabelRules,
     ) -> impl Future<Output = Result<Vec<Resource>, FetchError>> + Send;
 }
 

@@ -78,6 +78,24 @@ pub fn period(activity: Activity, resource: RepoResource, visible: bool) -> Dura
     }
 }
 
+/// Avisa de cómo acabó una vuelta. El mismo fallo repetido no se avisa: quien escucha volvería a pedirlo todo en cada
+/// vuelta. Dejar de fallar sí, aunque no haya nada que pedir.
+fn publish(status: &watch::Sender<SchedulerStatus>, outcome: Option<PassOutcome>) {
+    status.send_if_modified(|status| {
+        let failing = matches!(status.last, Some(PassOutcome::Failed(_)));
+        let news = match &outcome {
+            Some(outcome @ PassOutcome::Failed(_)) => status.last.as_ref() != Some(outcome),
+            Some(_) => true,
+            None => failing,
+        };
+        if news {
+            status.passes += 1;
+            status.last = outcome;
+        }
+        news
+    });
+}
+
 /// Sin fecha, o con una posterior a ahora (reloj atrasado), toca ya.
 fn is_due(last: Option<Timestamp>, now: Timestamp, period: Duration) -> bool {
     last.is_none_or(|last| now < last || now.since(last) >= period)
@@ -91,7 +109,8 @@ pub enum PassOutcome {
     TimedOut,
 }
 
-/// Lo que publica el planificador tras cada pasada con trabajo. Quien lo mira vuelve a leer la caché.
+/// Lo que publica el planificador tras cada pasada con trabajo, salvo que repita el fallo anterior, y al dejar de
+/// fallar. Quien lo mira vuelve a leer la caché. `last` es `None` tras recuperarse sin nada que pedir.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SchedulerStatus {
     pub passes: u64,
@@ -219,12 +238,7 @@ where
                     }
                 }
             };
-            if let Some(outcome) = outcome {
-                status.send_modify(|status| {
-                    status.passes += 1;
-                    status.last = Some(outcome);
-                });
-            }
+            publish(&status, outcome);
             let wait = if shown { TICK } else { HIDDEN_TICK };
             tokio::select! {
                 () = tokio::time::sleep(wait) => {}
@@ -294,13 +308,14 @@ where
 
     async fn pass(&mut self, visible: bool) -> Option<(Plan, PassOutcome)> {
         let now = self.sync.clock.now();
-        if lock(&self.pauses).keyring(now).is_some() {
-            return None;
-        }
+        // Antes de mirar las pausas: planificar también borra lo excluido, y eso no espera al llavero.
         let plan = match self.plan(now, visible).await {
             Ok(plan) => plan,
             Err(error) => return Some((Plan::default(), PassOutcome::Failed(error))),
         };
+        if lock(&self.pauses).keyring(now).is_some() {
+            return None;
+        }
         if plan.scope.discover.is_empty() && plan.scope.items.is_empty() {
             return None;
         }
@@ -450,13 +465,15 @@ where
         let data = self.sync.data;
         let rules = self.sync.config.label_rules(&self.ctx).await?;
         let mut accounts = scope::accounts(data, &self.ctx).await?;
+        // De todas las cuentas, también de las que ahora no se pueden consultar.
+        let mut repos = scope::forget_excluded(data, &self.ctx, &accounts, &rules).await?;
         {
             let pauses = lock(&self.pauses);
             accounts.retain(|account| {
                 !self.stopped.contains(&account.id) && !pauses.is_limited(account.id, now)
             });
         }
-        let repos = scope::repos(data, &self.ctx, &accounts, &rules).await?;
+        repos.retain(|repo| accounts.iter().any(|account| account.id == repo.account_id));
         let activity: HashMap<RepoId, _> = data
             .run_activity(&self.ctx)
             .await?

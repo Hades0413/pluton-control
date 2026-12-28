@@ -1,7 +1,9 @@
 //! Qué cuentas y repositorios entran en una petición. Lo excluido nunca entra.
 
+use std::collections::HashSet;
+
 use pluton_domain::account::Account;
-use pluton_domain::id::RepoId;
+use pluton_domain::id::{AccountId, RepoId};
 use pluton_domain::labels::LabelRules;
 use pluton_domain::repo::Repo;
 use secrecy::SecretString;
@@ -37,6 +39,33 @@ pub(crate) async fn repos<D: DataRepository>(
         accounts.iter().any(|account| account.id == repo.account_id)
             && !rules.is_excluded(&repo.owner, &repo.name)
     });
+    Ok(repos)
+}
+
+/// Como [`repos`], pero antes borra de la caché los excluidos de estas cuentas, con sus datos y fallos. Sin red: así
+/// no sobreviven a un descubrimiento que falla. Lo llaman las pasadas de sincronización, ya con las reglas leídas.
+pub(crate) async fn forget_excluded<D: DataRepository>(
+    data: &D,
+    ctx: &Context,
+    accounts: &[Account],
+    rules: &LabelRules,
+) -> Result<Vec<Repo>, AppError> {
+    let mut repos = data.repos(ctx).await?;
+    repos.retain(|repo| accounts.iter().any(|account| account.id == repo.account_id));
+    let touched: HashSet<AccountId> = repos
+        .iter()
+        .filter(|repo| rules.is_excluded(&repo.owner, &repo.name))
+        .map(|repo| repo.account_id)
+        .collect();
+    repos.retain(|repo| !rules.is_excluded(&repo.owner, &repo.name));
+    for account in touched {
+        let kept: Vec<Repo> = repos
+            .iter()
+            .filter(|repo| repo.account_id == account)
+            .cloned()
+            .collect();
+        data.replace_repos(ctx, account, &kept).await?;
+    }
     Ok(repos)
 }
 
