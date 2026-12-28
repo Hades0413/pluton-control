@@ -6,7 +6,8 @@
 
 - Rust (la versión de `rust-toolchain.toml`; `rustup` la instala sola).
 - Node 26 y **pnpm** (nunca npm ni npx).
-- En Ubuntu 24.04: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `librsvg2-dev`, `build-essential`, `pkg-config`.
+- En Ubuntu 24.04: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `librsvg2-dev`, `build-essential`, `pkg-config`; para el
+  `.deb`, además `libayatana-appindicator3-dev` y `desktop-file-utils`.
 
 ## Desarrollo
 
@@ -27,7 +28,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked   # también regenera ui/src/bindings
 cargo deny --locked check
 pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build
-pnpm tauri build --no-bundle
+packaging/build-deb.sh && packaging/check-deb.sh target/deb/*.deb
 ```
 
 `ui/src/transport/fixtures/contract.json` son las respuestas reales de las órdenes del escritorio; lo comprueban las
@@ -40,6 +41,19 @@ pruebas de Rust y las de la interfaz. Si cambia el contrato, se regenera con
 - El trabajo sale de `develop` en `feature/*`, `bugfix/*` o `chore/*` y vuelve por PR.
 - `release/*` y `hotfix/*` van por PR a `main`.
 - Commits convencionales (`feat:`, `fix:`, `chore:`…), en español.
+
+## Publicar una versión
+
+La aprueba la persona responsable del repositorio.
+
+1. En una rama `release/X.Y.Z`: la misma versión en `Cargo.toml`, `package.json` y `ui/package.json`, y en
+   `CHANGELOG.md` la fecha en la sección (`## [X.Y.Z] - AAAA-MM-DD`). En `README.md`, la versión de las órdenes de
+   instalación. PR a `main`.
+2. Antes de fusionar, con el paquete compilado: `packaging/test-install.sh` y las mediciones
+   (`python3 -I packaging/measure.py --app … --cli …`; ver su cabecera).
+3. Con la CI de `main` en verde, crear y subir la etiqueta firmada: `git tag -s vX.Y.Z && git push origin vX.Y.Z`.
+4. El flujo `Release` deja un **borrador**. Descargar el `.deb`, comprobar SHA-256 y atestación (ver README),
+   probarlo y publicar el borrador a mano.
 
 ## DCO
 
