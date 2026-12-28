@@ -58,6 +58,9 @@ export const errorCodeSchema = z.enum([
   'openLinkFailed',
   'configNotSaved',
   'autostartFailed',
+  'coveredByOwner',
+  'secretNeedsDate',
+  'stateNotSaved',
   'internal',
 ]);
 
@@ -169,6 +172,7 @@ function availability<T extends z.ZodType>(value: T) {
 const tokenIssue = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('pendingApproval') }),
   z.object({ kind: z.literal('expiring'), expiresAt: z.number() }),
+  z.object({ kind: z.literal('rejected') }),
 ]);
 
 const severity = z.enum(['low', 'medium', 'high', 'critical']);
@@ -176,6 +180,7 @@ const severity = z.enum(['low', 'medium', 'high', 'critical']);
 const inboxItem = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('leakedSecret'),
+    key: z.string(),
     repo: repoRef,
     number: z.number(),
     secretType: z.string(),
@@ -184,6 +189,7 @@ const inboxItem = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('dependencyAlert'),
+    key: z.string(),
     repo: repoRef,
     number: z.number(),
     severity,
@@ -193,6 +199,7 @@ const inboxItem = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('brokenDefaultBranch'),
+    key: z.string(),
     repo: repoRef,
     runId: z.string(),
     workflow: z.string(),
@@ -203,6 +210,7 @@ const inboxItem = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('failedDeployment'),
+    key: z.string(),
     repo: repoRef,
     deploymentId: z.string(),
     environment: z.string(),
@@ -211,6 +219,7 @@ const inboxItem = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('greenPullRequest'),
+    key: z.string(),
     repo: repoRef,
     number: z.number(),
     title: z.string(),
@@ -219,6 +228,7 @@ const inboxItem = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('token'),
+    key: z.string(),
     accountId: z.string(),
     owner: z.string(),
     issue: tokenIssue,
@@ -264,6 +274,9 @@ export const todayReportSchema = contract<TodayReport>()(
     allGood: z.boolean(),
     icon: z.enum(['red', 'yellow', 'green']),
     data: dataStatus,
+    postponed: z.array(z.object({ item: inboxItem, until: time })),
+    postponedCount: z.number(),
+    postponedReadable: z.boolean(),
   }),
 );
 
@@ -399,6 +412,16 @@ const configProblem = z.object({
   key: z.string().nullable(),
 });
 
+const noticeClass = z.enum([
+  'leakedSecret',
+  'criticalAlert',
+  'brokenCi',
+  'failedDeployment',
+  'token',
+]);
+
+const scope = z.object({ owner: z.string(), repo: z.string().nullable() });
+
 export const settingsSchema = contract<Settings>()(
   z.object({
     preferences: z.object({
@@ -410,6 +433,12 @@ export const settingsSchema = contract<Settings>()(
       fontMono: z.string().nullable(),
       hiddenOwners: z.array(z.string()),
       checkUpdates: z.boolean(),
+      notices: z.object({
+        enabled: z.boolean(),
+        muted: z.array(noticeClass),
+        repoNames: z.boolean(),
+        quiet: z.object({ from: z.number(), to: z.number() }).nullable(),
+      }),
     }),
     systemScheme: z.enum(['light', 'dark']).nullable(),
     warnings: z.array(configProblem),
@@ -421,6 +450,12 @@ export const settingsSchema = contract<Settings>()(
     }),
     trayAvailable: z.boolean(),
     configDir: z.string().nullable(),
+    labelRules: z
+      .object({
+        excluded: z.array(scope),
+        labels: z.array(z.object({ scope, label: z.enum(['work', 'client']) })),
+      })
+      .nullable(),
   }),
 );
 

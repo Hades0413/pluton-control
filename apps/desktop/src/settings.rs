@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::SystemTime;
 
-use pluton_adapters::{Autostart, ConfigWriteError, FontFamilies, LocalConfig};
+use pluton_adapters::{Autostart, ConfigWriteError, FontFamilies, LabelsEdit, LocalConfig};
 use pluton_contract::{ErrorCodeDto, FontsDto, PreferenceChangeDto, SettingsDto};
 use pluton_domain::preferences::{ColorScheme, Preferences, Theme};
 
@@ -85,13 +85,27 @@ impl Desktop {
         })
     }
 
+    /// Excluye, vuelve a incluir o etiqueta en `labels.toml`.
+    pub fn edit_labels(&self, change: &LabelsEdit) -> Result<(), ErrorCodeDto> {
+        self.config.edit_labels(change).map(drop).map_err(|error| {
+            tracing::warn!(%error, "labels.toml was not changed");
+            match error {
+                ConfigWriteError::Broken => ErrorCodeDto::Config,
+                ConfigWriteError::CoveredByOwner => ErrorCodeDto::CoveredByOwner,
+                _ => ErrorCodeDto::ConfigNotSaved,
+            }
+        })
+    }
+
     pub fn settings(&self) -> SettingsDto {
         let loaded = self.config.load_preferences();
+        let rules = self.config.load_labels();
         SettingsDto {
             preferences: loaded.preferences.into(),
             system_scheme: self.scheme().map(Into::into),
             warnings: loaded.problems.into_iter().map(Into::into).collect(),
-            labels_problem: self.config.load_labels().err().map(Into::into),
+            label_rules: rules.as_ref().ok().map(Into::into),
+            labels_problem: rules.err().map(Into::into),
             autostart: self.autostart.state().into(),
             tray_available: self.tray_ready(),
             config_dir: self.shown_dir(),

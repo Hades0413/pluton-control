@@ -3,15 +3,16 @@
 use std::future::Future;
 use std::pin::Pin;
 
-use pluton_adapters::BuildInfo;
+use pluton_adapters::{BuildInfo, LocalState};
 use pluton_application::ports::{
     AlertSource, CiSource, Clock, ConfigRepository, DataRepository, DeploymentSource, DetailSource,
     FetchError, IdentityProvider, PullRequestSource, ReleaseSource, RepoSource, SecretError,
-    SecretStore, UpdateStore,
+    SecretStore, TriageStore, UpdateStore,
 };
 use pluton_application::{
-    AppError, CheckForUpdate, ConnectAccount, Context, DisconnectAccount, GetAppInfo,
-    GetDataStatus, GetDetail, ListAccounts, ReadStepLog, RunDetail, SecretString, StepRef,
+    AnnounceNews, Announcement, AppError, CheckForUpdate, Conditions, ConnectAccount, Context,
+    DisconnectAccount, ForgetExcluded, GetAppInfo, GetDataStatus, GetDetail, ListAccounts,
+    PostponeItems, ReadStepLog, RunDetail, SecretString, StepRef, restore_items,
 };
 use pluton_contract::{
     AccountDto, AccountsReportDto, CiReportDto, ConnectedAccountDto, DataStatusDto,
@@ -24,6 +25,7 @@ use pluton_domain::id::{AccountId, RepoId};
 use pluton_domain::preferences::HiddenOwners;
 use pluton_domain::sync::{Resource, SyncError};
 use pluton_domain::time::Timestamp;
+use pluton_domain::triage::Postpone;
 use secrecy::ExposeSecret;
 
 /// Los adaptadores con los que se monta la aplicación.
@@ -49,6 +51,8 @@ pub struct Core<P: Ports> {
     pub data: P::Data,
     pub config: P::Config,
     pub clock: P::Clock,
+    /// Lo pospuesto y lo ya avisado.
+    pub state: LocalState,
     /// La caché anterior no servía y se ha creado de nuevo.
     pub cache_recreated: bool,
 }
@@ -72,6 +76,13 @@ pub trait Backend: Send + Sync {
     fn secret_alert(&self, repo: RepoId, number: u32) -> Reply<'_, SecretAlertDetailDto>;
     fn pull_request(&self, repo: RepoId, number: u32) -> Reply<'_, PullRequestDetailDto>;
     fn check_update(&self, force: bool) -> Reply<'_, UpdateStatusDto>;
+    fn postpone(&self, keys: Vec<String>, how: Postpone) -> Reply<'_, u32>;
+    fn restore(&self, keys: Vec<String>) -> Reply<'_, ()>;
+    /// Borra ya lo guardado de lo que `labels.toml` excluye.
+    fn forget_excluded(&self) -> Reply<'_, ()>;
+    /// Olvida lo pospuesto de un propietario desconectado.
+    fn forget_owner<'a>(&'a self, owner: &'a str) -> Reply<'a, ()>;
+    fn announce(&self, conditions: Conditions) -> Reply<'_, Announcement>;
 }
 
 /// El código estable de cada fallo de un caso de uso.
@@ -96,6 +107,15 @@ pub fn code(error: AppError) -> ErrorCodeDto {
         AppError::AccountRequired => ErrorCodeDto::Internal,
         AppError::AccountNotFound | AppError::NotFound => ErrorCodeDto::NotFound,
         AppError::OwnerExcluded => ErrorCodeDto::OwnerExcluded,
+        AppError::SecretNeedsDate => ErrorCodeDto::SecretNeedsDate,
+    }
+}
+
+/// Al posponer, lo que falla en el almacén es lo decidido, no la caché.
+fn not_stored(error: AppError) -> ErrorCodeDto {
+    match code(error) {
+        ErrorCodeDto::Data => ErrorCodeDto::StateNotSaved,
+        other => other,
     }
 }
 
@@ -176,6 +196,7 @@ impl<P: Ports> Backend for Core<P> {
                 &self.data,
                 &self.config,
                 &self.clock,
+                &self.state,
                 &Context::local(),
                 status,
             )
@@ -328,6 +349,68 @@ impl<P: Ports> Backend for Core<P> {
                 .await
                 .map_err(code)?;
             Ok(PullRequestDetailDto::new(&repo, detail, ci))
+        })
+    }
+
+    fn postpone(&self, keys: Vec<String>, how: Postpone) -> Reply<'_, u32> {
+        Box::pin(async move {
+            let use_case = PostponeItems {
+                data: &self.data,
+                config: &self.config,
+                clock: &self.clock,
+                triage: &self.state,
+            };
+            let done = use_case
+                .execute(&Context::local(), &keys, how)
+                .await
+                .map_err(not_stored)?;
+            Ok(u32::try_from(done).unwrap_or(u32::MAX))
+        })
+    }
+
+    fn restore(&self, keys: Vec<String>) -> Reply<'_, ()> {
+        Box::pin(async move {
+            restore_items(&self.state, &Context::local(), keys)
+                .await
+                .map_err(not_stored)
+        })
+    }
+
+    fn forget_excluded(&self) -> Reply<'_, ()> {
+        Box::pin(async move {
+            ForgetExcluded {
+                data: &self.data,
+                config: &self.config,
+                state: &self.state,
+            }
+            .execute(&Context::local())
+            .await
+            .map_err(code)
+        })
+    }
+
+    fn forget_owner<'a>(&'a self, owner: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move {
+            self.state
+                .update_triage(&Context::local(), |triage| {
+                    triage.forget(|each, _| each.eq_ignore_ascii_case(owner));
+                })
+                .await
+                .map_err(|_| ErrorCodeDto::StateNotSaved)
+        })
+    }
+
+    fn announce(&self, conditions: Conditions) -> Reply<'_, Announcement> {
+        Box::pin(async move {
+            AnnounceNews {
+                data: &self.data,
+                config: &self.config,
+                clock: &self.clock,
+                state: &self.state,
+            }
+            .execute(&Context::local(), conditions)
+            .await
+            .map_err(code)
         })
     }
 

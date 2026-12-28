@@ -3,4 +3,4 @@
 /**
  * Código estable de un error. La interfaz lo traduce; nunca viaja texto del fallo, que podría llevar datos.
  */
-export type ErrorCode = "cacheUnavailable" | "cacheInUse" | "startupFailed" | "keyringLocked" | "keyringUnavailable" | "data" | "config" | "network" | "rateLimited" | "unauthorized" | "forbidden" | "server" | "invalidResponse" | "sourceUnavailable" | "notFound" | "ownerExcluded" | "missingToken" | "invalidOwner" | "invalidToken" | "invalidId" | "invalidLink" | "openLinkFailed" | "configNotSaved" | "autostartFailed" | "internal";
+export type ErrorCode = "cacheUnavailable" | "cacheInUse" | "startupFailed" | "keyringLocked" | "keyringUnavailable" | "data" | "config" | "network" | "rateLimited" | "unauthorized" | "forbidden" | "server" | "invalidResponse" | "sourceUnavailable" | "notFound" | "ownerExcluded" | "missingToken" | "invalidOwner" | "invalidToken" | "invalidId" | "invalidLink" | "openLinkFailed" | "configNotSaved" | "autostartFailed" | "coveredByOwner" | "secretNeedsDate" | "stateNotSaved" | "internal";

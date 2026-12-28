@@ -66,7 +66,10 @@
     "contract": "La aplicación ha devuelto datos que la interfaz no entiende.",
     "unknown": "Algo ha fallado.",
     "configNotSaved": "No se ha guardado: config.toml tiene un error o no se puede escribir.",
-    "autostartFailed": "No se pudo cambiar el arranque automático."
+    "autostartFailed": "No se pudo cambiar el arranque automático.",
+    "coveredByOwner": "Lo excluye una entrada de todo el propietario en labels.toml. Quita esa primero.",
+    "secretNeedsDate": "Un secreto filtrado se puede posponer, pero no ocultar sin fecha.",
+    "stateNotSaved": "No se ha podido guardar lo pospuesto."
   },
   "syncError": {
     "network": "Sin red",
@@ -87,7 +90,8 @@
   },
   "token": {
     "pendingApproval": "Pendiente de que lo apruebe un administrador",
-    "expiring": "El token ha caducado o caduca pronto"
+    "expiring": "El token ha caducado o caduca pronto",
+    "rejected": "GitHub rechaza el token: sus datos ya no se actualizan"
   },
   "today": {
     "allGood": "Todo bien.",
@@ -125,7 +129,11 @@
     "allGoodShown": "Todo bien en lo que se ve.",
     "brokenFor": "rota desde",
     "lastFailed": "último fallo",
-    "opened": "abierto"
+    "opened": "abierto",
+    "only_postponed_one": "Nada más a la vista: hay {{count}} pospuesto.",
+    "only_postponed_other": "Nada más a la vista: hay {{count}} pospuestos.",
+    "postponed_one": "{{count}} pospuesto u oculto, sin contar.",
+    "postponed_other": "{{count}} pospuestos u ocultos, sin contar."
   },
   "repos": {
     "empty": "No hay repositorios todavía.",
@@ -365,7 +373,9 @@
       "urgent": "Hay algo urgente",
       "incomplete": "Datos incompletos o sin actualizar",
       "config": "Error en la configuración",
-      "unavailable": "Estado desconocido todavía"
+      "unavailable": "Estado desconocido todavía",
+      "postponed_one": "{{count}} pospuesto",
+      "postponed_other": "{{count}} pospuestos"
     },
     "menu": {
       "open": "Abrir Plutón Control",
@@ -598,7 +608,8 @@
     },
     "token": {
       "pendingApproval": "Pide a un administrador de la organización que apruebe el token. Mientras, solo se ve lo público.",
-      "expiring": "Crea un token nuevo de solo lectura y vuelve a conectar la cuenta en Ajustes."
+      "expiring": "Crea un token nuevo de solo lectura y vuelve a conectar la cuenta en Ajustes.",
+      "rejected": "Crea un token nuevo de solo lectura y vuelve a conectar la cuenta en Ajustes."
     },
     "repo": {
       "back": "Volver al repositorio",
@@ -633,5 +644,75 @@
       "noReleases": "Todavía no hay ninguna versión publicada.",
       "upToDate": "Tienes la última versión."
     }
+  },
+  "notice": {
+    "title": "Plutón Control",
+    "open": "Abrir",
+    "more": "{{count}} más",
+    "secrets_one": "{{count}} secreto filtrado",
+    "secrets_other": "{{count}} secretos filtrados",
+    "critical_one": "{{count}} alerta crítica",
+    "critical_other": "{{count}} alertas críticas",
+    "ci_one": "{{count}} CI rota en la rama principal",
+    "ci_other": "{{count}} CI rotas en la rama principal",
+    "deployments_one": "{{count}} despliegue fallido",
+    "deployments_other": "{{count}} despliegues fallidos",
+    "tokens_one": "{{count}} token por caducar o rechazado",
+    "tokens_other": "{{count}} tokens por caducar o rechazados"
+  },
+  "postpone": {
+    "title": "Posponer",
+    "day": "1 día",
+    "week": "1 semana",
+    "month": "1 mes",
+    "untilChange": "Ocultar hasta que cambie",
+    "note": "Solo en este equipo: no cambia nada en GitHub. Vuelve al vencer o si empeora.",
+    "group": "Posponer lo de {{repo}}",
+    "done_one": "{{count}} pospuesto. En GitHub no ha cambiado nada.",
+    "done_other": "{{count}} pospuestos. En GitHub no ha cambiado nada.",
+    "undo": "Deshacer",
+    "list": "Pospuestos u ocultos ({{count}})",
+    "listLabel": "Pospuestos u ocultos",
+    "recover": "Recuperar",
+    "recoverOf": "Recuperar {{name}}",
+    "recoverAll": "Recuperar todos",
+    "returns": "Vuelve",
+    "hidden": "Oculto hasta que cambie",
+    "unreadable": "No se pudo leer lo pospuesto: se muestra todo."
+  },
+  "rules": {
+    "title": "Etiquetas y exclusiones",
+    "help": "Se guardan en labels.toml. Excluir borra lo guardado y deja de pedirlo a GitHub.",
+    "ownersLabel": "Propietarios",
+    "labelsOf": "Etiquetas de {{name}}",
+    "fromOwner": "Puesta en todo el propietario.",
+    "exclude": "Excluir",
+    "excludeOf": "Excluir {{name}}",
+    "excludeRepo": "Excluir repositorio",
+    "confirmTitle": "¿Excluir {{name}}?",
+    "confirm": "Se borra de inmediato lo guardado y Plutón Control deja de pedirlo a GitHub. Es distinto de ocultar (solo deja de verse) y de posponer (vuelve solo). Puedes quitar la exclusión en Ajustes.",
+    "excluded": "Excluidos",
+    "none": "No hay exclusiones.",
+    "wholeOwner": "{{owner}} (todo)",
+    "include": "Quitar exclusión",
+    "includeOf": "Quitar exclusión: {{name}}",
+    "local": "En este equipo",
+    "excludeRepoOf": "Excluir repositorio {{name}}"
+  },
+  "noticeSettings": {
+    "title": "Avisos del escritorio",
+    "help": "Solo de lo que aparece nuevo, y agrupado. Con esta ventana delante no se avisa.",
+    "enabled": "Avisar de lo nuevo",
+    "classes": "De qué avisar",
+    "leakedSecret": "Secretos filtrados",
+    "criticalAlert": "Alertas críticas",
+    "brokenCi": "La rama principal que se rompe",
+    "failedDeployment": "Despliegues fallidos",
+    "token": "Tokens por caducar o rechazados",
+    "repoNames": "Incluir el nombre del repositorio (se puede leer con la pantalla bloqueada)",
+    "quiet": "Horario de silencio",
+    "from": "Desde",
+    "to": "Hasta",
+    "quietHelp": "Al acabar llega, como mucho, un resumen."
   }
 }

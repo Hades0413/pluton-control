@@ -56,7 +56,8 @@ pub use detail::{
     SecretLocationDto, ValidityDto,
 };
 pub use inbox::{
-    IconColorDto, InboxItemDto, PriorityCountDto, PriorityDto, RepoRefDto, SeverityDto, TodayDto,
+    IconColorDto, InboxItemDto, PostponeDto, PostponedItemDto, PriorityCountDto, PriorityDto,
+    RepoRefDto, SeverityDto, TodayDto,
 };
 pub use pull_request::PullRequestDto;
 pub use repo::{
@@ -69,7 +70,8 @@ pub use report::{
 };
 pub use settings::{
     AutostartDto, AutostartModeDto, ColorSchemeDto, ConfigFileDto, ConfigProblemDto, DensityDto,
-    FontsDto, LanguageDto, PreferenceChangeDto, PreferencesDto, ProblemKindDto, SettingsDto,
+    FontsDto, LabelEntryDto, LabelRulesDto, LanguageDto, NoticeClassDto, NoticePreferencesDto,
+    PreferenceChangeDto, PreferencesDto, ProblemKindDto, QuietHoursDto, ScopeDto, SettingsDto,
     ThemeDto,
 };
 pub use sync::{ResourceDto, SyncErrorDto, SyncFailureDto, SyncStateDto};

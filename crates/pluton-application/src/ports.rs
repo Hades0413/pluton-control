@@ -14,12 +14,14 @@ use pluton_domain::detail::{DependencyAlertDetail, PullRequestDetail, SecretAler
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::labels::LabelRules;
 use pluton_domain::log::LogTail;
+use pluton_domain::notice::NoticeMemory;
 use pluton_domain::preferences::Preferences;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::release::{Release, UpdateRecord};
 use pluton_domain::repo::Repo;
 use pluton_domain::sync::{Resource, SyncError, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
+use pluton_domain::triage::Triage;
 use secrecy::SecretString;
 
 use crate::context::Context;
@@ -447,6 +449,32 @@ pub trait ConfigRepository: Send + Sync {
         &self,
         ctx: &Context,
     ) -> impl Future<Output = Result<Preferences, ConfigError>> + Send;
+}
+
+/// Lo que la persona ha decidido apartar. No es caché: no se puede volver a descargar.
+pub trait TriageStore: Send + Sync {
+    fn triage(&self, ctx: &Context) -> impl Future<Output = Result<Triage, DataError>> + Send;
+
+    /// Lee, aplica `change` y guarda de una vez.
+    fn update_triage<T: Send>(
+        &self,
+        ctx: &Context,
+        change: impl FnOnce(&mut Triage) -> T + Send,
+    ) -> impl Future<Output = Result<T, DataError>> + Send;
+}
+
+/// Lo ya visto para no repetir avisos.
+pub trait NoticeStore: Send + Sync {
+    fn notice_memory(
+        &self,
+        ctx: &Context,
+    ) -> impl Future<Output = Result<NoticeMemory, DataError>> + Send;
+
+    fn save_notice_memory(
+        &self,
+        ctx: &Context,
+        memory: &NoticeMemory,
+    ) -> impl Future<Output = Result<(), DataError>> + Send;
 }
 
 /// La hora actual.

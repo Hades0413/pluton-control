@@ -32,20 +32,8 @@ export interface Section {
   groups: Group[];
 }
 
-export function itemKey(item: InboxItem): string {
-  switch (item.kind) {
-    case 'leakedSecret':
-    case 'dependencyAlert':
-    case 'greenPullRequest':
-      return `${item.kind} ${item.repo.id} ${item.number}`;
-    case 'brokenDefaultBranch':
-      return `${item.kind} ${item.runId}`;
-    case 'failedDeployment':
-      return `${item.kind} ${item.deploymentId}`;
-    case 'token':
-      return `${item.kind} ${item.accountId}`;
-  }
-}
+/** La clave que da el núcleo: la misma con la que se pospone. */
+export const itemKey = (item: InboxItem): string => item.key;
 
 export const itemOwner = (item: InboxItem): string =>
   item.kind === 'token' ? item.owner : item.repo.owner;

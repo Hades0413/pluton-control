@@ -9,9 +9,11 @@ use pluton_application::ports::ConfigRepository;
 use pluton_domain::config::{ConfigProblem, ProblemKind};
 use pluton_domain::preferences::{Density, Language, PreferenceChange, Preferences, Theme};
 
-use pluton_domain::labels::LabelRules;
+use pluton_domain::labels::{Label, LabelRules, Scope};
+use pluton_domain::notice::{NoticeClass, QuietHours};
+use pluton_domain::preferences::NoticePreferences;
 
-use super::{ConfigWriteError, LoadedPreferences, LocalConfig, config_dir};
+use super::{ConfigWriteError, LabelsEdit, LoadedPreferences, LocalConfig, config_dir};
 
 struct Folder(PathBuf);
 
@@ -410,4 +412,201 @@ fn simultaneous_writers_do_not_lose_changes_or_leave_leftovers() {
         }
     );
     assert_eq!(fs::read_dir(&folder.0).unwrap().count(), 1);
+}
+
+fn owner(name: &str) -> Scope {
+    Scope::Owner(name.to_owned())
+}
+
+fn one_repo(owner: &str, name: &str) -> Scope {
+    Scope::Repo {
+        owner: owner.to_owned(),
+        name: name.to_owned(),
+    }
+}
+
+const WRITTEN: &str = r#"# Mis reglas
+exclude = [
+  # lo viejo
+  "example-org/old", # ya no
+  "example-user/tmp",
+]
+
+# Etiquetas
+[labels]
+"example-org" = ["work"] # empresa
+"#;
+
+#[test]
+fn edits_keep_comments_and_order() {
+    let folder = Folder::new();
+    folder.write("labels.toml", WRITTEN);
+    let config = folder.config();
+
+    let done = config.edit_labels(&LabelsEdit::Exclude(one_repo("example-org", "new")));
+    assert!(done.unwrap());
+    assert_eq!(
+        folder.read("labels.toml"),
+        WRITTEN.replace(
+            "  \"example-user/tmp\",\n",
+            "  \"example-user/tmp\",\n  \"example-org/new\",\n"
+        )
+    );
+    config
+        .edit_labels(&LabelsEdit::SetLabels(
+            one_repo("example-org", "new"),
+            vec![Label::Client],
+        ))
+        .unwrap();
+    config
+        .edit_labels(&LabelsEdit::SetLabels(
+            owner("Example-Org"),
+            vec![Label::Client],
+        ))
+        .unwrap();
+    let text = folder.read("labels.toml");
+    assert!(
+        text.contains("\"example-org\" = [\"client\"] # empresa"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\"example-org/new\" = [\"client\"]"),
+        "{text}"
+    );
+
+    config
+        .edit_labels(&LabelsEdit::Include(one_repo("example-org", "old")))
+        .unwrap();
+    let text = folder.read("labels.toml");
+    assert!(!text.contains("\"example-org/old\""), "{text}");
+    for comment in ["# Mis reglas", "# lo viejo", "# Etiquetas", "# empresa"] {
+        assert!(text.contains(comment), "{comment}: {text}");
+    }
+    let rules = config.load_labels().unwrap();
+    assert!(!rules.is_excluded("example-org", "old"));
+    assert!(rules.is_excluded("example-org", "new"));
+    assert!(rules.is_excluded("example-user", "tmp"));
+}
+
+#[test]
+fn the_first_exclusion_and_label_start_from_the_commented_file() {
+    let folder = Folder::new();
+    let config = folder.config();
+    config.create_missing().unwrap();
+    let template = folder.read("labels.toml");
+
+    config
+        .edit_labels(&LabelsEdit::Exclude(owner("example-org")))
+        .unwrap();
+    config
+        .edit_labels(&LabelsEdit::SetLabels(
+            owner("example-user"),
+            vec![Label::Work],
+        ))
+        .unwrap();
+
+    let text = folder.read("labels.toml");
+    for line in template.lines() {
+        assert!(text.contains(line), "{line}: {text}");
+    }
+    let rules = config.load_labels().unwrap();
+    assert!(rules.is_owner_excluded("example-org"));
+    assert_eq!(rules.labels_for("example-user", "any"), [Label::Work]);
+    assert_eq!(mode(&folder.0.join("labels.toml")), 0o600);
+}
+
+#[test]
+fn a_broken_labels_file_is_never_written() {
+    let folder = Folder::new();
+    let broken = "exclude = [\"example-org\"]\nexclud = 1\n";
+    folder.write("labels.toml", broken);
+
+    let refused = folder
+        .config()
+        .edit_labels(&LabelsEdit::Exclude(owner("example-user")));
+
+    assert!(
+        matches!(refused, Err(ConfigWriteError::Broken)),
+        "{refused:?}"
+    );
+    assert_eq!(folder.read("labels.toml"), broken);
+    assert_eq!(fs::read_dir(&folder.0).unwrap().count(), 1);
+}
+
+#[test]
+fn what_an_owner_entry_covers_is_said_and_not_rewritten() {
+    let folder = Folder::new();
+    let written = "exclude = [\"Example-Org\", \"example-user/tmp\"]\n";
+    folder.write("labels.toml", written);
+    let config = folder.config();
+    let repo = one_repo("example-org", "tool");
+
+    for change in [LabelsEdit::Exclude(repo.clone()), LabelsEdit::Include(repo)] {
+        let refused = config.edit_labels(&change);
+        assert!(
+            matches!(refused, Err(ConfigWriteError::CoveredByOwner)),
+            "{refused:?}"
+        );
+    }
+    // Lo ya excluido no se repite ni cambia nada.
+    let again = config.edit_labels(&LabelsEdit::Exclude(one_repo("Example-User", "TMP")));
+    assert!(!again.unwrap());
+    assert_eq!(folder.read("labels.toml"), written);
+}
+
+#[test]
+fn a_commented_label_is_not_removed_with_its_comment() {
+    let folder = Folder::new();
+    folder.write("labels.toml", WRITTEN);
+
+    let refused = folder
+        .config()
+        .edit_labels(&LabelsEdit::SetLabels(owner("example-org"), vec![]));
+
+    assert!(
+        matches!(refused, Err(ConfigWriteError::Unsafe)),
+        "{refused:?}"
+    );
+    assert_eq!(folder.read("labels.toml"), WRITTEN);
+}
+
+#[test]
+fn notification_preferences_round_trip_and_survive_a_reset() {
+    let folder = Folder::new();
+    let config = folder.config();
+    let quiet = QuietHours {
+        from: 22 * 60,
+        to: 8 * 60 + 5,
+    };
+    for change in [
+        PreferenceChange::Notices(false),
+        PreferenceChange::MutedNotices(vec![NoticeClass::LeakedSecret, NoticeClass::Token]),
+        PreferenceChange::NoticeRepoNames(true),
+        PreferenceChange::QuietHours(Some(quiet)),
+    ] {
+        config.save_preference(&change).unwrap();
+    }
+    config.reset_preferences().unwrap();
+
+    let loaded = config.load_preferences();
+
+    assert_eq!(loaded.problems, []);
+    assert_eq!(
+        loaded.preferences.notices,
+        NoticePreferences {
+            enabled: false,
+            muted: vec![NoticeClass::LeakedSecret, NoticeClass::Token],
+            repo_names: true,
+            quiet: Some(quiet),
+        }
+    );
+    assert!(folder.read("config.toml").contains("\"22:00-08:05\""));
+    folder.write(
+        "config.toml",
+        "quiet_hours = \"25:00-08:00\"\nmuted_notices = [\"ci\", \"x\"]\n",
+    );
+    let loaded = config.load_preferences();
+    assert_eq!(loaded.problems.len(), 2);
+    assert_eq!(loaded.preferences.notices.quiet, None);
+    assert_eq!(loaded.preferences.notices.muted, [NoticeClass::BrokenCi]);
 }

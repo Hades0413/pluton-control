@@ -6,7 +6,9 @@ use ts_rs::TS;
 use crate::account::AccountDto;
 use crate::ci::{JobDto, RunDto};
 use crate::deployment::RepoDeploymentsDto;
-use crate::inbox::{IconColorDto, InboxItemDto, PriorityCountDto, RepoRefDto, TodayDto};
+use crate::inbox::{
+    IconColorDto, InboxItemDto, PostponedItemDto, PriorityCountDto, RepoRefDto, TodayDto,
+};
 use crate::repo::{RepoDto, RepoHealthDto};
 use crate::sync::{ResourceDto, SyncStateDto};
 
@@ -40,18 +42,32 @@ pub struct TodayReportDto {
     pub all_good: bool,
     pub icon: IconColorDto,
     pub data: DataStatusDto,
+    /// Lo pospuesto u oculto, que no está en `items` ni en los recuentos.
+    pub postponed: Vec<PostponedItemDto>,
+    pub postponed_count: u32,
+    /// `false` si lo guardado no se pudo leer: entonces no se aparta nada.
+    pub postponed_readable: bool,
 }
 
 impl TodayReportDto {
     #[must_use]
-    pub fn new(today: TodayDto, data: DataStatusDto) -> Self {
+    pub fn new(
+        today: TodayDto,
+        data: DataStatusDto,
+        postponed: Vec<PostponedItemDto>,
+        postponed_readable: bool,
+    ) -> Self {
         // Con datos incompletos no hay verde, ni en la interfaz ni en la bandeja.
         let icon = match today.icon {
             IconColorDto::Green if !data.complete => IconColorDto::Yellow,
             icon => icon,
         };
         Self {
-            all_good: today.all_good && data.complete,
+            // Con algo apartado nunca es «todo bien».
+            all_good: today.all_good && data.complete && postponed.is_empty(),
+            postponed_count: u32::try_from(postponed.len()).unwrap_or(u32::MAX),
+            postponed,
+            postponed_readable,
             items: today.items,
             priorities: today.priorities,
             icon,
@@ -117,7 +133,11 @@ pub struct RemovedAccountDto {
 #[cfg(test)]
 mod tests {
     use super::{DataStatusDto, TodayReportDto};
-    use crate::inbox::{IconColorDto, TodayDto};
+    use crate::inbox::{IconColorDto, InboxItemDto, PostponedItemDto, TodayDto};
+    use pluton_domain::account::TokenIssue;
+    use pluton_domain::id::AccountId;
+    use pluton_domain::inbox::InboxItem;
+    use pluton_domain::link::GitHubUrl;
 
     #[test]
     fn incomplete_data_is_never_green() {
@@ -136,11 +156,39 @@ mod tests {
                 hidden_owners: 0,
                 sources: vec![],
             };
-            TodayReportDto::new(today, data).icon
+            TodayReportDto::new(today, data, vec![], true).icon
         };
 
         assert_eq!(report(true, IconColorDto::Green), IconColorDto::Green);
         assert_eq!(report(false, IconColorDto::Green), IconColorDto::Yellow);
         assert_eq!(report(false, IconColorDto::Red), IconColorDto::Red);
+    }
+
+    #[test]
+    fn with_something_postponed_it_is_never_all_good() {
+        let today = || TodayDto {
+            items: vec![],
+            priorities: vec![],
+            all_good: true,
+            icon: IconColorDto::Green,
+        };
+        let data = || DataStatusDto {
+            generated_at: 0,
+            updated_at: Some(0),
+            complete: true,
+            pending_repos: 0,
+            hidden_owners: 0,
+            sources: vec![],
+        };
+        let item = InboxItemDto::from(InboxItem::Token {
+            account_id: AccountId(1),
+            owner: "example-user".to_owned(),
+            issue: TokenIssue::Rejected,
+            url: GitHubUrl::token_settings(),
+        });
+        let postponed = vec![PostponedItemDto { item, until: None }];
+
+        assert!(TodayReportDto::new(today(), data(), vec![], true).all_good);
+        assert!(!TodayReportDto::new(today(), data(), postponed, true).all_good);
     }
 }

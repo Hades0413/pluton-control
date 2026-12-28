@@ -21,7 +21,11 @@ pub struct Cli {
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Lo que necesita tu atención, por orden de prioridad.
-    Today,
+    Today {
+        /// Incluir lo pospuesto u oculto desde la aplicación.
+        #[arg(long)]
+        all: bool,
+    },
     /// Salud de cada repositorio.
     Repos,
     /// Ejecuciones de CI en marcha y la última de cada flujo.

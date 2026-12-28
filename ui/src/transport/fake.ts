@@ -10,6 +10,7 @@ import type { Fonts } from '../bindings/Fonts';
 import type { PullRequestDetail } from '../bindings/PullRequestDetail';
 import type { ReposReport } from '../bindings/ReposReport';
 import type { RunUpdate } from '../bindings/RunUpdate';
+import type { Scope } from '../bindings/Scope';
 import type { SecretAlertDetail } from '../bindings/SecretAlertDetail';
 import type { Settings } from '../bindings/Settings';
 import type { StepLog } from '../bindings/StepLog';
@@ -46,10 +47,21 @@ export interface FakeTransport extends Transport {
   /** Ejecuciones que se están mirando. */
   watching: number;
   emitDataChanged(): void;
+  /** Como al pulsar un aviso. */
+  emitOpenToday(key: string | null): void;
 }
 
 export function createFakeTransport(data: FakeData): FakeTransport {
   const listeners = new Set<() => void>();
+  const openers = new Set<(key: string | null) => void>();
+  /** De qué prioridad salió cada pospuesto. */
+  const taken = new Map<string, number>();
+  const labelRules = () => fake.data.settings.labelRules ?? reject('config');
+  const sameScope = (a: Scope, b: Scope) =>
+    a.owner.toLowerCase() === b.owner.toLowerCase() &&
+    a.repo?.toLowerCase() === b.repo?.toLowerCase();
+  /** El núcleo avisa tras cualquier cambio. */
+  const changed = () => queueMicrotask(() => fake.emitDataChanged());
 
   const answer = <T>(operation: keyof Transport, value: () => T): Promise<T> => {
     fake.calls.push(operation);
@@ -80,6 +92,91 @@ export function createFakeTransport(data: FakeData): FakeTransport {
     calls: [],
     watching: 0,
     emitDataChanged: () => listeners.forEach((listener) => listener()),
+    emitOpenToday: (key) => openers.forEach((listener) => listener(key)),
+    onOpenToday: (listener) => {
+      openers.add(listener);
+      return () => {
+        openers.delete(listener);
+      };
+    },
+    postpone: (keys, how) =>
+      answer('postpone', () => {
+        const report = fake.data.today;
+        const days = { day: 1, week: 7, month: 30, untilChange: null }[how];
+        if (days === null && keys.some((key) => key.startsWith('secret:'))) {
+          reject('secretNeedsDate');
+        }
+        let done = 0;
+        for (const key of keys) {
+          const at = report.items.findIndex((item) => item.key === key);
+          if (at < 0) {
+            continue;
+          }
+          let end = 0;
+          const section = report.priorities.findIndex(({ count }) => at < (end += count));
+          report.priorities[section]!.count -= 1;
+          taken.set(key, section);
+          const [item] = report.items.splice(at, 1);
+          const until = days === null ? null : report.data.generatedAt + days * 86_400;
+          report.postponed.push({ item: item!, until });
+          done += 1;
+        }
+        report.postponedCount = report.postponed.length;
+        report.allGood &&= report.postponedCount === 0;
+        changed();
+        return done;
+      }),
+    restore: (keys) =>
+      answer('restore', () => {
+        const report = fake.data.today;
+        for (const key of keys) {
+          const at = report.postponed.findIndex(({ item }) => item.key === key);
+          const section = taken.get(key);
+          if (at < 0 || section === undefined) {
+            continue;
+          }
+          const [gone] = report.postponed.splice(at, 1);
+          const end = report.priorities
+            .slice(0, section + 1)
+            .reduce((sum, { count }) => sum + count, 0);
+          report.items.splice(end, 0, gone!.item);
+          report.priorities[section]!.count += 1;
+        }
+        report.postponedCount = report.postponed.length;
+        changed();
+        return undefined;
+      }),
+    setExclusion: (target, excluded) =>
+      answer('setExclusion', () => {
+        if (!/^[\w-]{1,39}$/.test(target.owner) || !/^[\w.-]{1,100}$/.test(target.repo ?? 'all')) {
+          reject('invalidOwner');
+        }
+        const rules = labelRules();
+        const whole = { owner: target.owner, repo: null };
+        if (
+          !excluded &&
+          target.repo !== null &&
+          rules.excluded.some((each) => sameScope(each, whole))
+        ) {
+          reject('coveredByOwner');
+        }
+        rules.excluded = rules.excluded.filter((each) => !sameScope(each, target));
+        if (excluded) {
+          rules.excluded.push(target);
+        }
+        changed();
+        return fake.data.settings;
+      }),
+    setLabels: (target, labels) =>
+      answer('setLabels', () => {
+        const rules = labelRules();
+        rules.labels = [
+          ...rules.labels.filter((each) => !sameScope(each.scope, target)),
+          ...labels.map((label) => ({ scope: target, label })),
+        ];
+        changed();
+        return fake.data.settings;
+      }),
     appInfo: () => answer('appInfo', () => fake.data.appInfo),
     appStatus: () => answer('appStatus', () => fake.data.appStatus),
     today: () => answer('today', () => fake.data.today),
@@ -146,10 +243,24 @@ export function createFakeTransport(data: FakeData): FakeTransport {
         if (change.key === 'fontSize' && (change.value < 12 || change.value > 20)) {
           reject('configNotSaved');
         }
-        fake.data.settings.preferences = {
-          ...fake.data.settings.preferences,
-          [change.key]: change.value,
-        };
+        const { preferences } = fake.data.settings;
+        const { notices } = preferences;
+        switch (change.key) {
+          case 'notices':
+            preferences.notices = { ...notices, enabled: change.value };
+            break;
+          case 'mutedNotices':
+            preferences.notices = { ...notices, muted: change.value };
+            break;
+          case 'noticeRepoNames':
+            preferences.notices = { ...notices, repoNames: change.value };
+            break;
+          case 'quietHours':
+            preferences.notices = { ...notices, quiet: change.value };
+            break;
+          default:
+            fake.data.settings.preferences = { ...preferences, [change.key]: change.value };
+        }
         if (change.key === 'hiddenOwners') {
           const hidden = change.value.map((owner) => owner.toLowerCase());
           fake.data.accounts.accounts = fake.data.accounts.accounts.map((account) => ({
@@ -173,6 +284,7 @@ export function createFakeTransport(data: FakeData): FakeTransport {
           // Restaurar no vuelve a enseñar lo oculto ni cambia la comprobación de versiones.
           hiddenOwners: fake.data.settings.preferences.hiddenOwners,
           checkUpdates: fake.data.settings.preferences.checkUpdates,
+          notices: fake.data.settings.preferences.notices,
         };
         return fake.data.settings;
       }),

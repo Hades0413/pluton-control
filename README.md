@@ -19,6 +19,7 @@ the app; to build only the CLI from source use `cargo install --path apps/cli --
 ```sh
 pluton account add example-user   # asks for the token without echoing it (or reads it from stdin)
 pluton                            # same as `pluton today`
+pluton today --all                # also what was postponed or hidden in the app
 pluton repos --json
 pluton ci --offline               # only reads the local cache
 pluton today --owner example-org  # one connected owner
@@ -47,10 +48,12 @@ argument or environment variable.
 ## Configuration
 
 Both files live in `$XDG_CONFIG_HOME/pluton-control` (usually `~/.config/pluton-control`). The desktop app creates them
-with commented examples; the command line only reads them.
+with commented examples; the command line only reads them. The app can also edit labels and exclusions, keeping your
+comments.
 
-- `config.toml`: preferences (theme, language, density, text size, fonts, `hidden_owners` and `check_updates`). An
-  invalid value is reported and the default is used. A hidden owner is neither shown nor synced, but keeps its token and
+- `config.toml`: preferences (theme, language, density, text size, fonts, `hidden_owners`, `check_updates`, and for
+  desktop notifications `notifications`, `muted_notices`, `notice_repo_names` and `quiet_hours`). An invalid value is
+  reported and the default is used. A hidden owner is neither shown nor synced, but keeps its token and
   cache; to never store anything about it, exclude it in `labels.toml` instead.
 - `labels.toml`: labels and exclusions, by owner or `owner/repository`. It may hold private names: keep it out of public
   dotfiles. If anything in it cannot be understood, nothing is queried or shown until it is fixed.
@@ -129,6 +132,17 @@ quítala con `cargo uninstall pluton-cli`.
 - **Listas largas.** Van por páginas; el tamaño (25, 50 o 100) se elige abajo.
 - **Propietarios.** Con dos o más, **Viendo**, en la cabecera, deja ver solo uno. En **Ajustes**, *Ocultar* hace que
   un propietario deje de verse y de consultarse sin borrar su cuenta ni su token; para eso está **Desconectar**.
+- **Posponer.** En el detalle de un elemento, o bajo los de un repositorio, **Posponer** lo aparta 1 día, 1 semana o
+  1 mes, u **Ocultar hasta que cambie** (no para secretos filtrados). Es solo en este equipo: en GitHub no cambia nada.
+  Vuelve al vencer o si empeora, no cuenta en los totales ni en el icono, y se recupera en **Pospuestos u ocultos**, al
+  final de «Hoy».
+- **Avisos.** El escritorio avisa de lo que aparece nuevo (secreto filtrado, alerta crítica, rama principal rota,
+  despliegue fallido, token por caducar o rechazado), agrupado y sin repetir. No avisa con la ventana delante ni de lo
+  que ya había. Como se puede leer con la pantalla bloqueada, solo dice clase y cantidad; el nombre del repositorio, si
+  lo activas. En **Ajustes → Avisos del escritorio** se apagan y se pone el horario de silencio. La aplicación tiene que
+  estar abierta (puede ser solo en la bandeja).
+- **Etiquetar y excluir.** En **Ajustes → Etiquetas y exclusiones**, o en el detalle de un repositorio. Ocultar un
+  propietario solo deja de enseñarlo; posponer vuelve solo; **excluir** borra lo guardado y deja de pedirlo.
 - **Versión nueva.** Si la hay, aparece un aviso con sus novedades y el enlace a la publicación. En **Ajustes →
   Versión** puedes buscarla a mano o apagar la comprobación diaria.
 
@@ -139,6 +153,7 @@ quítala con `cargo uninstall pluton-cli`.
 | Tokens | Solo en el llavero del sistema (servicio `pluton-control`) |
 | Caché de repositorios, alertas, PR y CI (incluye nombres de repos privados) | `~/.local/share/pluton-control/` (solo tu usuario) |
 | Preferencias, etiquetas y exclusiones | `~/.config/pluton-control/` |
+| Lo pospuesto y lo ya avisado (claves de elementos y nombres de repos) | `~/.local/state/pluton-control/` (solo tu usuario) |
 | Datos del motor web (WebKitGTK) | `~/.local/share/io.github.hades0413.plutoncontrol/` |
 
 No hay telemetría. La aplicación solo se conecta a GitHub, con peticiones de lectura. Como mucho una vez al día puede
@@ -159,7 +174,7 @@ Si activaste el arranque automático, desactívalo antes en **Ajustes** (o borra
 `~/.config/autostart/pluton-control.desktop`). Desinstalar no toca tus datos. Para borrarlos:
 
 ```sh
-rm -rf ~/.local/share/pluton-control ~/.config/pluton-control \
+rm -rf ~/.local/share/pluton-control ~/.config/pluton-control ~/.local/state/pluton-control \
   ~/.local/share/io.github.hades0413.plutoncontrol
 ```
 

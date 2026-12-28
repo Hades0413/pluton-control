@@ -53,6 +53,7 @@ const repo = (id: string) => ({ id, owner: 'example-org', name: `project-${id}` 
 const known = () => data().repos.repos[0]!.repo.id;
 const alert = (id: string, number: number): InboxItem => ({
   kind: 'dependencyAlert',
+  key: nextKey('dependencyAlert'),
   repo: { ...repo(id) },
   number,
   severity: 'critical',
@@ -84,6 +85,9 @@ const oneOfEach = (fake: FakeData) => {
     fake.today.items.find((each) => each.kind === kind)!;
   only(fake, item('leakedSecret'), item('dependencyAlert'), item('greenPullRequest'));
 };
+
+let keys = 0;
+const nextKey = (kind: string) => `${kind}:${(keys += 1)}`;
 
 describe('the detail from the core', () => {
   it('puts the fixing version first, says how the dependency is used, and shows text as text', async () => {
@@ -275,6 +279,7 @@ describe('the detail from the core', () => {
 describe('dates in the list', () => {
   const broken = (brokenSince: number | null, lastFailedAt: number | null): InboxItem => ({
     kind: 'brokenDefaultBranch',
+    key: nextKey('brokenDefaultBranch'),
     repo: repo(`${brokenSince}-${lastFailedAt}`),
     runId: `${brokenSince}-${lastFailedAt}`,
     workflow: 'ci',
@@ -309,6 +314,7 @@ describe('dates in the list', () => {
   it('says how long a pull request has been open, and nothing when unknown', async () => {
     const pull = (number: number, createdAt: number | null): InboxItem => ({
       kind: 'greenPullRequest',
+      key: nextKey('greenPullRequest'),
       repo: repo(String(number)),
       number,
       title: 'Example',

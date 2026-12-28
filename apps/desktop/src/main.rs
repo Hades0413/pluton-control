@@ -4,6 +4,7 @@ mod adapters;
 mod backend;
 mod commands;
 mod desktop;
+mod notices;
 mod session;
 mod settings;
 #[cfg(test)]
@@ -51,10 +52,13 @@ fn main() -> anyhow::Result<()> {
         .setup(move |app| {
             let session = Arc::clone(app.state::<Arc<Session>>().inner());
             let tray = Arc::new(Notify::new());
+            let news = Arc::new(Notify::new());
             let handle = app.handle().clone();
             let refresh = Arc::clone(&tray);
+            let look = Arc::clone(&news);
             session.on_change(move || {
                 refresh.notify_one();
+                look.notify_one();
                 if let Err(error) = handle.emit(DATA_CHANGED, ()) {
                     tracing::warn!(%error, "the window could not be told about new data");
                 }
@@ -66,6 +70,7 @@ fn main() -> anyhow::Result<()> {
             desktop::follow_visibility(app.handle().clone(), Arc::clone(&session));
             tauri::async_runtime::spawn(follow_theme(session, Arc::clone(&settings)));
             tauri::async_runtime::spawn(tray::run(app.handle().clone(), tray, start_hidden));
+            tauri::async_runtime::spawn(notices::run(app.handle().clone(), news));
             Ok(())
         })
         .on_window_event(on_window_event)

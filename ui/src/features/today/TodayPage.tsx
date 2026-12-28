@@ -11,7 +11,8 @@ import { useSelection } from '../detail/selection';
 import { AllHidden } from '../owner/OwnerSelect';
 import { useOwner } from '../owner/scope';
 import { PrioritySection } from './PrioritySection';
-import { itemKey, scopeItems, sections } from './sections';
+import { LazyPostponed, LazyUndo } from './lazy';
+import { itemKey, itemOwner, scopeItems, sections } from './sections';
 import { Ledger } from './Ledger';
 import { TodayDetail } from './TodayDetail';
 import styles from './Today.module.css';
@@ -32,6 +33,7 @@ function Inbox({ report }: { report: TodayReport }) {
   const { items, priorities } = scopeItems(report.items, report.priorities, owner.shows);
   const found = sections(items, priorities);
   const others = report.items.length - items.length;
+  const postponed = report.postponed.filter(({ item }) => owner.shows(itemOwner(item)));
   const filtering = owner.selected !== '';
 
   const all = found.flatMap(({ priority, groups }) =>
@@ -69,6 +71,9 @@ function Inbox({ report }: { report: TodayReport }) {
     verdict = t('today.pending', { count: items.length });
   } else if (!data.complete) {
     verdict = t('today.unknown');
+  } else if (postponed.length > 0) {
+    // Con algo apartado nunca es «todo bien».
+    verdict = t('today.only_postponed', { count: postponed.length });
   } else if (filtering) {
     verdict = t('today.nothingHere');
   } else if (data.hiddenOwners > 0) {
@@ -85,6 +90,11 @@ function Inbox({ report }: { report: TodayReport }) {
           {verdict}
         </p>
         {others > 0 && <p>{t('today.elsewhere', { count: others })}</p>}
+        {items.length > 0 && postponed.length > 0 && (
+          <p>{t('today.postponed', { count: postponed.length })}</p>
+        )}
+        {!report.postponedReadable && <p role="alert">{t('postpone.unreadable')}</p>}
+        <LazyUndo />
         <DataNotice data={data} />
       </div>
       <div className={styles['board']}>
@@ -94,6 +104,7 @@ function Inbox({ report }: { report: TodayReport }) {
             {found.map((section) => (
               <PrioritySection key={section.priority} section={section} selection={selection} />
             ))}
+            {postponed.length > 0 && <LazyPostponed entries={postponed} />}
           </div>
         </div>
       </div>

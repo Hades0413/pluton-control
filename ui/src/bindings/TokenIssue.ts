@@ -3,4 +3,4 @@
 /**
  * Por qué un token pide atención.
  */
-export type TokenIssue = { "kind": "pendingApproval" } | { "kind": "expiring", expiresAt: number, };
+export type TokenIssue = { "kind": "pendingApproval" } | { "kind": "expiring", expiresAt: number, } | { "kind": "rejected" };

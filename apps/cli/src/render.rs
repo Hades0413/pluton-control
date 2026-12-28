@@ -33,12 +33,31 @@ pub(crate) fn today(report: &TodayReportDto) -> String {
     for item in &report.items {
         item_lines(&mut out, item, now);
     }
+    if !report.postponed.is_empty() {
+        out.push_str("\nPospuestos u ocultos:\n");
+        for each in &report.postponed {
+            item_lines(&mut out, &each.item, now);
+            let back = each.until.map_or_else(
+                || "  oculto hasta que cambie".to_owned(),
+                |until| format!("  vuelve en {}", span(until - now)),
+            );
+            writeln!(out, "{back}").ok();
+        }
+    } else if report.postponed_count > 0 {
+        writeln!(
+            out,
+            "Pospuestos u ocultos: {} (míralos con `pluton today --all`).",
+            report.postponed_count
+        )
+        .ok();
+    }
     let stale = data.updated_at.is_some_and(|at| now - at > STALE_SECS);
     out.push_str(match (report.items.is_empty(), data.complete) {
         (true, true) if report.all_good && !stale && data.hidden_owners > 0 => {
             "Todo bien en los propietarios que ves (hay ocultos).\n"
         }
         (true, true) if report.all_good && !stale => "Todo bien.\n",
+        (true, true) if report.postponed_count > 0 && !stale => "Nada más en la bandeja.\n",
         (true, true) => "Nada en la bandeja según datos antiguos.\n",
         (true, false) => "Nada en la bandeja, pero faltan datos: no se puede dar por bueno.\n",
         (false, false) => "Faltan datos: puede haber más.\n",
@@ -127,6 +146,7 @@ fn item_lines(out: &mut String, item: &InboxItemDto, now: i64) {
             title,
             url,
             created_at,
+            ..
         } => (
             "PR en verde",
             format!(
@@ -156,6 +176,7 @@ pub(crate) fn token_issue(issue: TokenIssueDto, now: i64) -> String {
     match issue {
         TokenIssueDto::PendingApproval => "pendiente de aprobación".to_owned(),
         TokenIssueDto::Expiring { expires_at } => expiry(expires_at, now),
+        TokenIssueDto::Rejected => "rechazado por GitHub".to_owned(),
     }
 }
 

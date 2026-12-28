@@ -4,8 +4,8 @@ use std::env;
 use std::path::PathBuf;
 
 use pluton_adapters::{
-    Autostart, CacheError, GitHubClient, LocalConfig, SecretServiceStore, SqliteRepository,
-    SystemClock, cache_path, config_dir, installed_fonts,
+    Autostart, CacheError, GitHubClient, LocalConfig, LocalState, SecretServiceStore,
+    SqliteRepository, SystemClock, cache_path, config_dir, installed_fonts, state_dir,
 };
 use pluton_contract::ErrorCodeDto;
 
@@ -38,6 +38,10 @@ pub fn open(config: LocalConfig) -> Result<Core<System>, ErrorCodeDto> {
             CacheError::Unavailable => ErrorCodeDto::CacheUnavailable,
         }
     })?;
+    let state = LocalState::new(state_dir(
+        directory("XDG_STATE_HOME").as_deref(),
+        home.as_deref(),
+    ));
     let github = GitHubClient::new().map_err(|_| ErrorCodeDto::StartupFailed)?;
     Ok(Core {
         cache_recreated: data.was_recreated(),
@@ -46,6 +50,7 @@ pub fn open(config: LocalConfig) -> Result<Core<System>, ErrorCodeDto> {
         data,
         config,
         clock: SystemClock,
+        state,
     })
 }
 

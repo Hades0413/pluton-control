@@ -18,7 +18,9 @@ import { ConnectDialog } from '../accounts/ConnectDialog';
 import { NEW_TOKEN_URL } from '../accounts/permissions';
 import { OWNER_KEY } from '../owner/scope';
 import { DisconnectDialog } from './DisconnectDialog';
+import { Notices } from './Notices';
 import { Preferences } from './Preferences';
+import { Rules } from './Rules';
 import { Updates } from './Updates';
 import styles from './Settings.module.css';
 import { Sources } from './Sources';
@@ -182,6 +184,8 @@ export function SettingsPage() {
           </Button>
         </div>
       </section>
+      <Rules />
+      <Notices />
       <Preferences />
       <section className={styles['section']} aria-labelledby="sync">
         <h2 id="sync">{t('sync.title')}</h2>

@@ -2827,6 +2827,7 @@ name = "pluton-desktop"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "glib",
  "pluton-adapters",
  "pluton-application",
  "pluton-contract",

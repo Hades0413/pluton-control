@@ -8,7 +8,10 @@ import type { DataStatus } from '../bindings/DataStatus';
 import type { DependencyAlertDetail } from '../bindings/DependencyAlertDetail';
 import type { ErrorCode } from '../bindings/ErrorCode';
 import type { Fonts } from '../bindings/Fonts';
+import type { Label } from '../bindings/Label';
+import type { Postpone } from '../bindings/Postpone';
 import type { PreferenceChange } from '../bindings/PreferenceChange';
+import type { Scope } from '../bindings/Scope';
 import type { PullRequestDetail } from '../bindings/PullRequestDetail';
 import type { RemovedAccount } from '../bindings/RemovedAccount';
 import type { ReposReport } from '../bindings/ReposReport';
@@ -62,6 +65,14 @@ export interface Transport {
   resetPreferences(): Promise<Settings>;
   setAutostart(enabled: boolean, hidden: boolean): Promise<Settings>;
   fonts(): Promise<Fonts>;
+  /** Solo en este equipo: GitHub no se entera. Devuelve cuántos se han apartado. */
+  postpone(keys: string[], how: Postpone): Promise<number>;
+  restore(keys: string[]): Promise<void>;
+  /** Escriben `labels.toml`; devuelven cómo quedan los ajustes. */
+  setExclusion(target: Scope, excluded: boolean): Promise<Settings>;
+  setLabels(target: Scope, labels: Label[]): Promise<Settings>;
+  /** Se ha pulsado un aviso: abrir «Hoy», en `key` si era de un solo elemento. */
+  onOpenToday(listener: (key: string | null) => void): () => void;
   /** Avisa sin datos: hay que volver a pedir lo que se muestre. Devuelve con qué darse de baja. */
   onDataChanged(listener: () => void): () => void;
 }

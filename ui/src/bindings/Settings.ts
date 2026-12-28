@@ -2,6 +2,7 @@
 import type { Autostart } from "./Autostart";
 import type { ColorScheme } from "./ColorScheme";
 import type { ConfigProblem } from "./ConfigProblem";
+import type { LabelRules } from "./LabelRules";
 import type { Preferences } from "./Preferences";
 
 export type Settings = { preferences: Preferences, 
@@ -24,4 +25,8 @@ trayAvailable: boolean,
 /**
  * Dónde están los archivos, con `~` por la carpeta personal.
  */
-configDir: string | null, };
+configDir: string | null, 
+/**
+ * Lo escrito en `labels.toml`; `null` si no se puede usar.
+ */
+labelRules: LabelRules | null, };

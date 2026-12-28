@@ -28,6 +28,10 @@
     "allow-get-dependency-alert",
     "allow-get-secret-alert",
     "allow-get-pull-request",
-    "allow-check-update"
+    "allow-check-update",
+    "allow-postpone-items",
+    "allow-restore-items",
+    "allow-set-exclusion",
+    "allow-set-labels"
   ]
 }

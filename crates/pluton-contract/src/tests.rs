@@ -79,7 +79,7 @@ fn a_leaked_secret_only_carries_its_type() {
 
     assert_eq!(
         to_json(&dto),
-        json!({"kind": "leakedSecret",
+        json!({"kind": "leakedSecret", "key": "secret:9007199254740993:1",
                "repo": {"id": BIG_TEXT, "owner": "example-user", "name": "sample"},
                "number": 1, "secretType": "Sample token type", "url": url().as_str(), "createdAt": 7})
     );
@@ -113,6 +113,7 @@ fn converts_every_kind_of_inbox_item() {
             created_at: Timestamp(1),
         },
         InboxItem::GreenPullRequest {
+            sha: "abc".to_owned(),
             repo: repo_ref(),
             number: 3,
             title: "sample".to_owned(),

@@ -8,13 +8,15 @@ use std::thread;
 use std::time::Duration;
 
 use pluton_application::{
-    Context, LiveRuns, RefreshRequests, Scheduler, SchedulerStatus, SecretString, SyncData,
+    Announcement, Conditions, Context, LiveRuns, RefreshRequests, Scheduler, SchedulerStatus,
+    SecretString, SyncData,
 };
 use pluton_contract::{
     AppStatusDto, ConnectedAccountDto, ErrorCodeDto, RemovedAccountDto, RunUpdateDto,
 };
 use pluton_domain::id::{AccountId, RepoId, RunId};
 use pluton_domain::link::GitHubUrl;
+use pluton_domain::triage::Postpone;
 use tauri::async_runtime;
 use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
@@ -184,9 +186,52 @@ impl Session {
         let running = self.running().await?;
         let _turn = self.accounts.lock().await;
         let removed = running.backend.disconnect(account).await;
+        if let Ok(removed) = &removed
+            && running.backend.forget_owner(&removed.owner).await.is_err()
+        {
+            tracing::warn!("what was postponed for that owner could not be forgotten");
+        }
         // Aun fallando puede haberse borrado el token.
         self.changed();
         removed
+    }
+
+    pub async fn postpone(&self, keys: Vec<String>, how: Postpone) -> Result<u32, ErrorCodeDto> {
+        check_keys(&keys)?;
+        let running = self.running().await?;
+        let done = running.backend.postpone(keys, how).await?;
+        self.changed();
+        Ok(done)
+    }
+
+    pub async fn restore(&self, keys: Vec<String>) -> Result<(), ErrorCodeDto> {
+        check_keys(&keys)?;
+        self.running().await?.backend.restore(keys).await?;
+        self.changed();
+        Ok(())
+    }
+
+    /// Tras cambiar `labels.toml`: lo excluido se borra ya y lo que vuelve se pide enseguida.
+    pub async fn labels_changed(&self) -> Result<(), ErrorCodeDto> {
+        let running = self.running().await?;
+        let _turn = self.accounts.lock().await;
+        let forgotten = running.backend.forget_excluded().await;
+        running.refresh.request();
+        self.changed();
+        forgotten
+    }
+
+    /// Qué avisar ahora. No coincide con un borrado, que también toca lo recordado.
+    pub async fn announce(&self, conditions: Conditions) -> Option<Announcement> {
+        let running = self.running().await.ok()?;
+        let _turn = self.accounts.lock().await;
+        match running.backend.announce(conditions).await {
+            Ok(announcement) => Some(announcement),
+            Err(code) => {
+                tracing::debug!(?code, "nothing can be announced now");
+                None
+            }
+        }
     }
 
     pub async fn sync_now(&self) -> Result<(), ErrorCodeDto> {
@@ -320,6 +365,15 @@ async fn schedule<P: Ports>(
             session.changed();
         }
     });
+}
+
+/// Más que elementos puede tener una bandeja real.
+const MAX_KEYS: usize = 5000;
+const MAX_KEY: usize = 600;
+
+fn check_keys(keys: &[String]) -> Result<(), ErrorCodeDto> {
+    let fits = keys.len() <= MAX_KEYS && keys.iter().all(|key| key.len() <= MAX_KEY);
+    fits.then_some(()).ok_or(ErrorCodeDto::InvalidId)
 }
 
 /// Los identificadores llegan como texto.
