@@ -227,6 +227,7 @@ impl IdentityProvider for FakeGitHub {
         &self,
         identity: &Identity,
         _token: &SecretString,
+        _rules: &LabelRules,
     ) -> Result<Vec<Resource>, FetchError> {
         let mut remote = lock(&self.0);
         remote.calls.push(format!("readable:{}", identity.owner));

@@ -176,6 +176,8 @@ fn configure(path: &Path) -> Result<Connection, OpenError> {
     connection.pragma_update(None, "journal_mode", "WAL")?;
     connection.pragma_update(None, "synchronous", "NORMAL")?;
     connection.pragma_update(None, "foreign_keys", "ON")?;
+    // Lo borrado (un repositorio que se excluye) no queda legible en el espacio libre del archivo.
+    connection.pragma_update(None, "secure_delete", "ON")?;
     let check: String = connection.query_row("PRAGMA quick_check(1)", [], |row| row.get(0))?;
     if check != "ok" {
         return Err(OpenError::Unusable);

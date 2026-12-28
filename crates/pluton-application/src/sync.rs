@@ -317,7 +317,7 @@ where
         let rules = self.config.label_rules(ctx).await?;
         let accounts = scope::accounts(self.data, ctx).await?;
         // Sin descubrimiento se trabaja con los repositorios que ya se conocen.
-        let cached = scope::repos(self.data, ctx, &accounts, &rules).await?;
+        let cached = scope::forget_excluded(self.data, ctx, &accounts, &rules).await?;
         let mut recorder = Recorder::new(self.data, self.clock, ctx).await?;
         let mut keyring = None;
 
@@ -338,7 +338,6 @@ where
                 continue;
             }
             if rules.is_owner_excluded(&account.owner) {
-                self.data.replace_repos(ctx, account.id, &[]).await?;
                 continue;
             }
             let token = match keyring {
