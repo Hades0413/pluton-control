@@ -14,7 +14,8 @@ use pluton_domain::alert::{AlertKind, AlertState, Severity};
 use pluton_domain::ci::{Conclusion, RunStatus, RunnerOrigin};
 use pluton_domain::deployment::DeploymentState;
 use pluton_domain::detail::{
-    DependencyScope, FileStatus, LocationKind, MAX_DESCRIPTION, Relationship, Validity,
+    DependencyScope, FileStatus, LocationKind, MAX_DESCRIPTION, NoCode, Relationship, SecretCode,
+    Validity,
 };
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::labels::LabelRules;
@@ -2112,7 +2113,9 @@ fn secret_body() -> Value {
     json!({
         "number": 4, "state": "open", "secret_type": "example_token",
         "secret_type_display_name": "Example token", "secret": LEAKED, "validity": "active",
-        "publicly_leaked": true, "created_at": NOW,
+        "publicly_leaked": true, "created_at": NOW, "provider": "Example", "multi_repo": true,
+        "push_protection_bypassed": true, "push_protection_bypassed_at": NOW,
+        "resolution_comment": LEAKED, "push_protection_bypass_request_comment": LEAKED,
         "html_url": "https://github.com/example-org/example.project/security/secret-scanning/4"
     })
 }
@@ -2150,6 +2153,10 @@ async fn a_secret_alert_never_asks_for_the_secret_nor_lets_it_out() {
 
     assert!(!format!("{detail:?}").contains(LEAKED));
     assert_eq!(detail.validity, Some(Validity::Active));
+    assert_eq!(detail.provider.as_deref(), Some("Example"));
+    assert_eq!(detail.multi_repo, Some(true));
+    assert_eq!(detail.push_protection_bypassed, Some(true));
+    assert!(detail.push_protection_bypassed_at.is_some());
     assert_eq!(detail.locations[0].kind, LocationKind::Commit);
     assert_eq!(
         detail.locations[0].path.as_deref(),
@@ -2170,6 +2177,126 @@ async fn a_secret_alert_never_asks_for_the_secret_nor_lets_it_out() {
             request.url
         );
     }
+}
+
+const BLOB: &str = "1111111111111111111111111111111111111111";
+const COMMIT: &str = "2222222222222222222222222222222222222222";
+/// El secreto dentro del archivo: corto y sin forma de credencial, para que solo lo tapen las columnas.
+const IN_FILE: &str = "Sentinel-value";
+
+fn location_json(kind: &str) -> Value {
+    json!({ "type": kind, "details": {
+        "path": "app/settings.py", "start_line": 2, "end_line": 2, "start_column": 8, "end_column": 22,
+        "blob_sha": BLOB, "commit_sha": COMMIT
+    }})
+}
+
+async fn serve_code(server: &MockServer, blob: ResponseTemplate) {
+    let route = format!("{BASE}/secret-scanning/alerts/4/locations");
+    let locations = json!([location_json("commit"), location_json("issue_body")]);
+    let response = ok(&locations).insert_header("etag", "\"l\"");
+    serve(server, &route, response).await;
+    serve(server, &format!("{BASE}/git/blobs/{BLOB}"), blob).await;
+    let commit = json!({
+        "message": format!("add {IN_FILE}\n\nbody {IN_FILE}"),
+        "author": { "name": "Example Person", "email": "person@example.test", "date": NOW },
+        "committer": { "name": "Example Person", "date": NOW }
+    });
+    let response = ok(&commit).insert_header("etag", "\"c\"");
+    serve(server, &format!("{BASE}/git/commits/{COMMIT}"), response).await;
+}
+
+fn file(text: &str) -> ResponseTemplate {
+    ResponseTemplate::new(200)
+        .insert_header("etag", "\"b\"")
+        .set_body_string(text)
+}
+
+#[tokio::test]
+async fn the_code_of_a_secret_arrives_masked_and_the_file_is_never_cached() {
+    let server = MockServer::start().await;
+    let text = format!("# one\ngreet(\"{IN_FILE}\")\nthree\n");
+    serve_code(&server, file(&text)).await;
+    let github = client(&server);
+
+    let mut cached = Vec::new();
+    for _ in 0..2 {
+        let code = github
+            .secret_code(&repo(), 4, 0, 0, &token())
+            .await
+            .unwrap();
+        cached.push(github.transport.cache_usage());
+
+        assert!(!format!("{code:?}").contains(IN_FILE));
+        let SecretCode::Shown(snippet) = code else {
+            panic!("{code:?}");
+        };
+        let lines: Vec<&str> = snippet
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect();
+        assert_eq!(lines, ["# one", "greet(\"••••••••\")", "three"]);
+        assert_eq!(snippet.title.as_deref(), Some("add ••••••••"));
+        assert_eq!(snippet.author.as_deref(), Some("Example Person"));
+        assert!(snippet.committed_at.is_some());
+        assert_eq!(snippet.commit, COMMIT);
+    }
+
+    // Solo las ubicaciones: ni el archivo ni el commit, aunque traen `ETag`.
+    assert_eq!(
+        cached.iter().map(|usage| usage.0).collect::<Vec<_>>(),
+        [1, 1]
+    );
+    let sent = requests(&server).await;
+    let blobs: Vec<&Request> = sent
+        .iter()
+        .filter(|request| request.url.path().ends_with(BLOB))
+        .collect();
+    assert_eq!(blobs.len(), 2);
+    for request in blobs {
+        assert_eq!(request.headers["accept"], "application/vnd.github.raw+json");
+        assert!(!request.headers.contains_key("if-none-match"));
+    }
+}
+
+#[tokio::test]
+async fn without_permission_or_file_the_reason_is_given_instead_of_code() {
+    let huge = "a\n".repeat(300 * 1024);
+    for (blob, reason) in [
+        (
+            refused(403, "Resource not accessible"),
+            NoCode::NoPermission,
+        ),
+        (refused(404, "Not Found"), NoCode::Gone),
+        (file(&huge), NoCode::TooLarge),
+        (file("one line only"), NoCode::Mismatch),
+    ] {
+        let server = MockServer::start().await;
+        serve_code(&server, blob).await;
+
+        let code = client(&server)
+            .secret_code(&repo(), 4, 0, 0, &token())
+            .await
+            .unwrap();
+
+        assert_eq!(code, SecretCode::Withheld(reason));
+    }
+}
+
+#[tokio::test]
+async fn only_a_commit_location_has_code_and_errors_say_nothing_of_the_file() {
+    let server = MockServer::start().await;
+    serve_code(&server, refused(500, IN_FILE)).await;
+    let github = client(&server);
+
+    let issue = github.secret_code(&repo(), 4, 1, 0, &token()).await;
+    assert_eq!(issue, Ok(SecretCode::Withheld(NoCode::NotACommit)));
+    let missing = github.secret_code(&repo(), 4, 9, 0, &token()).await;
+    assert_eq!(missing, Err(FetchError::Unavailable));
+    assert_eq!(requests(&server).await.len(), 1);
+    let broken = github.secret_code(&repo(), 4, 0, 0, &token()).await;
+    assert_eq!(broken, Err(SERVER));
 }
 
 #[tokio::test]

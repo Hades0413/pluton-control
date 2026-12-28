@@ -9,4 +9,4 @@ export type SecretAlertDetail = { repo: RepoRef, number: number, secretType: str
 /**
  * `null` si GitHub no la da.
  */
-validity: Validity | null, publiclyLeaked: boolean | null, createdAt: number, updatedAt: number | null, resolvedAt: number | null, locations: Array<SecretLocation>, moreLocations: boolean, url: string, };
+validity: Validity | null, publiclyLeaked: boolean | null, provider: string | null, pushProtectionBypassed: boolean | null, pushProtectionBypassedAt: number | null, multiRepo: boolean | null, createdAt: number, updatedAt: number | null, resolvedAt: number | null, locations: Array<SecretLocation>, moreLocations: boolean, url: string, };

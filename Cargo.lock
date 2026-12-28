@@ -2781,6 +2781,7 @@ dependencies = [
  "wiremock",
  "zbus 6.9.0",
  "zbus-secret-service-keyring-store",
+ "zeroize",
 ]
 
 [[package]]

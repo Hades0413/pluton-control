@@ -1,7 +1,8 @@
 //! El detalle de un elemento, pedido bajo demanda. No se guarda.
 //!
 //! Los textos son de terceros: llegan ya limpios y recortados ([`crate::text::plain`]) y se muestran como texto. Ningún
-//! tipo tiene un campo para el valor de un secreto ni para el contenido de un archivo.
+//! tipo tiene un campo para el valor de un secreto ni para el contenido sin tapar de un archivo: del archivo donde está
+//! un secreto solo existe un fragmento ([`CodeSnippet`]) que el adaptador entrega ya tapado.
 
 use crate::alert::{AlertState, Severity};
 use crate::link::GitHubUrl;
@@ -95,7 +96,7 @@ pub enum LocationKind {
     Other,
 }
 
-/// Dónde está un secreto: solo la posición, nunca el contenido.
+/// Dónde está un secreto: solo la posición.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SecretLocation {
     pub kind: LocationKind,
@@ -115,6 +116,13 @@ pub struct SecretAlertDetail {
     /// `None` si GitHub no la da.
     pub validity: Option<Validity>,
     pub publicly_leaked: Option<bool>,
+    /// Empresa que emitió la credencial.
+    pub provider: Option<String>,
+    /// Se subió saltándose la protección de envío.
+    pub push_protection_bypassed: Option<bool>,
+    pub push_protection_bypassed_at: Option<Timestamp>,
+    /// Está en más de un repositorio.
+    pub multi_repo: Option<bool>,
     pub created_at: Timestamp,
     pub updated_at: Option<Timestamp>,
     pub resolved_at: Option<Timestamp>,
@@ -122,6 +130,63 @@ pub struct SecretAlertDetail {
     /// Hay más ubicaciones que las entregadas.
     pub more_locations: bool,
     pub url: GitHubUrl,
+}
+
+/// Una línea del fragmento, **ya tapada**.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CodeLine {
+    /// Desde 1, como en el archivo.
+    pub number: u32,
+    pub text: String,
+    /// GitHub señala aquí el secreto.
+    pub flagged: bool,
+}
+
+/// Aunque va tapado, es contenido de un archivo: no se imprime al depurar.
+impl std::fmt::Debug for CodeLine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CodeLine")
+            .field("number", &self.number)
+            .field("flagged", &self.flagged)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Por qué no hay código que enseñar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoCode {
+    /// Está en una incidencia, un PR, la wiki o un registro, no en un archivo de un commit.
+    NotACommit,
+    /// Binario o no es UTF-8.
+    Binary,
+    TooLarge,
+    /// El token no tiene `Contents` de lectura.
+    NoPermission,
+    /// GitHub ya no tiene esa versión del archivo.
+    Gone,
+    /// La ubicación no encaja con el archivo.
+    Mismatch,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeSnippet {
+    pub path: String,
+    pub commit: String,
+    /// Primera línea del mensaje del commit, **ya tapada**.
+    pub title: Option<String>,
+    pub author: Option<String>,
+    /// `None` si GitHub no la da.
+    pub committed_at: Option<Timestamp>,
+    pub lines: Vec<CodeLine>,
+    /// Se puede pedir un tramo más amplio.
+    pub more_lines: bool,
+}
+
+/// El código de una ubicación de un secreto.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SecretCode {
+    Shown(CodeSnippet),
+    Withheld(NoCode),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

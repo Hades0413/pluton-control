@@ -2,6 +2,7 @@
 import type { DependencyAlertDetail } from '../bindings/DependencyAlertDetail';
 import type { PullRequestDetail } from '../bindings/PullRequestDetail';
 import type { SecretAlertDetail } from '../bindings/SecretAlertDetail';
+import type { SecretCode } from '../bindings/SecretCode';
 import type { UpdateStatus } from '../bindings/UpdateStatus';
 
 const DAY = 86_400;
@@ -48,6 +49,10 @@ export function secretDetail(now: number): SecretAlertDetail {
     resolution: null,
     validity: 'active',
     publiclyLeaked: true,
+    provider: 'Example Cloud',
+    pushProtectionBypassed: true,
+    pushProtectionBypassedAt: now - 2 * DAY,
+    multiRepo: null,
     createdAt: now - 2 * DAY,
     updatedAt: null,
     resolvedAt: null,
@@ -71,6 +76,23 @@ export function secretDetail(now: number): SecretAlertDetail {
     ],
     moreLocations: true,
     url,
+  };
+}
+
+export function secretCode(now: number): SecretCode {
+  return {
+    state: 'shown',
+    path: 'config/example.env',
+    commit: 'abcdef0123456',
+    title: 'Add example settings',
+    author: 'Example Person',
+    committedAt: now - 2 * DAY,
+    lines: [
+      { number: 2, text: '# <b>example</b>', flagged: false },
+      { number: 3, text: 'API_KEY=••••••••', flagged: true },
+      { number: 4, text: '\tNAME=••••••••', flagged: false },
+    ],
+    moreLines: true,
   };
 }
 

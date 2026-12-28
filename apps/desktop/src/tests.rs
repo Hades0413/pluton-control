@@ -324,6 +324,10 @@ fn cases() -> Vec<(&'static str, Value)> {
             json!({ "repoId": "10", "number": 1 }),
         ),
         ("get_secret_alert", json!({ "repoId": "20", "number": 2 })),
+        (
+            "get_secret_code",
+            json!({ "repoId": "20", "number": 2, "location": 0, "expand": 0 }),
+        ),
         ("get_pull_request", json!({ "repoId": "10", "number": 3 })),
         ("get_pull_request", json!({ "repoId": "999", "number": 3 })),
         ("check_update", json!({ "force": false })),

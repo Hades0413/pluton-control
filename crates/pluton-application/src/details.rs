@@ -1,6 +1,8 @@
 //! El detalle de una alerta o de un PR, bajo demanda. Nunca pasa por la caché de disco.
 
-use pluton_domain::detail::{DependencyAlertDetail, PullRequestDetail, SecretAlertDetail};
+use pluton_domain::detail::{
+    DependencyAlertDetail, PullRequestDetail, SecretAlertDetail, SecretCode,
+};
 use pluton_domain::id::RepoId;
 use pluton_domain::pull_request::{CommitCi, commit_ci};
 use pluton_domain::repo::Repo;
@@ -11,7 +13,7 @@ use crate::error::AppError;
 use crate::ports::{ConfigRepository, DataRepository, DetailSource, FetchError, SecretStore};
 use crate::scope;
 
-/// Los tres solo atienden a repositorios visibles: ni excluidos ni de un propietario oculto.
+/// Todos solo atienden a repositorios visibles: ni excluidos ni de un propietario oculto.
 pub struct GetDetail<'a, G, S, D, C> {
     pub github: &'a G,
     pub secrets: &'a S,
@@ -74,6 +76,26 @@ where
             .await
             .map_err(gone)?;
         Ok((repo, detail))
+    }
+
+    /// El código de una ubicación del secreto, ya tapado. Aparte del detalle para que este no espere.
+    ///
+    /// # Errors
+    ///
+    /// Los de [`Self::dependency_alert`].
+    pub async fn secret_code(
+        &self,
+        ctx: &Context,
+        repo: RepoId,
+        number: u32,
+        location: u32,
+        expand: u32,
+    ) -> Result<SecretCode, AppError> {
+        let (repo, token) = self.open(ctx, repo).await?;
+        self.github
+            .secret_code(&repo, number, location, expand, &token)
+            .await
+            .map_err(gone)
     }
 
     /// El PR con el estado de la CI de su último commit según la caché de ejecuciones.
