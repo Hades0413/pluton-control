@@ -216,17 +216,44 @@ fn a_closed_pipe_does_not_panic() {
 }
 
 #[test]
-fn an_unsupported_labels_file_stops_instead_of_being_ignored() {
+fn a_broken_labels_file_stops_and_says_which_line() {
     let home = Home::new();
+    home.seed(1);
     let folder = home.0.join("config/pluton-control");
     fs::create_dir_all(&folder).unwrap();
-    fs::write(folder.join("labels.toml"), "").unwrap();
+    fs::write(folder.join("labels.toml"), "# x\nexclude = [\"a\",\n").unwrap();
 
-    let shown = home.run(&["today", "--offline"]);
+    for command in ["today", "repos", "ci"] {
+        let shown = home.run(&[command, "--offline"]);
 
-    assert_eq!(shown.status.code(), Some(1));
-    assert!(text(&shown.stderr).contains("labels.toml"));
-    assert_eq!(shown.stdout, [] as [u8; 0]);
+        let said = text(&shown.stderr);
+        assert_eq!(shown.status.code(), Some(1), "{said}");
+        assert!(said.contains("labels.toml, línea"), "{said}");
+        assert_eq!(shown.stdout, [] as [u8; 0]);
+    }
+}
+
+#[test]
+fn exclusions_apply_and_invalid_preferences_only_warn() {
+    let home = Home::new();
+    home.seed(2);
+    let folder = home.0.join("config/pluton-control");
+    fs::create_dir_all(&folder).unwrap();
+    let all = home.run(&["repos", "--offline"]);
+    fs::write(folder.join("labels.toml"), "exclude = [\"example-user\"]\n").unwrap();
+    fs::write(folder.join("config.toml"), "font_size = 99\n").unwrap();
+
+    let shown = home.run(&["repos", "--offline"]);
+
+    assert_ne!(shown.stdout, all.stdout);
+    assert!(!text(&shown.stdout).contains("example-user/"));
+    let said = text(&shown.stderr);
+    assert!(
+        said.contains("config.toml, línea 1") && said.contains("font_size"),
+        "{said}"
+    );
+    // La CLI no escribe configuración.
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 2);
 }
 
 /// El «bus D-Bus» es un socket de la prueba que no contesta: la orden se queda esperando al llavero.

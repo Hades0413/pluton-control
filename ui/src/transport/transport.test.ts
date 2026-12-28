@@ -6,6 +6,7 @@
 import { emit } from '@tauri-apps/api/event';
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PreferenceChange } from '../bindings/PreferenceChange';
 import { calls, fakeData, runUpdates } from '../test/fixtures';
 import { createFakeTransport } from './fake';
 import { commandErrorSchema } from './schemas';
@@ -28,6 +29,11 @@ const operations: Record<string, (transport: Transport, args: Args) => Promise<u
   disconnect_account: (t, a) => t.disconnectAccount(a['accountId']!),
   sync_now: (t) => t.syncNow(),
   open_link: (t, a) => t.openLink(a['url']!),
+  get_settings: (t) => t.settings(),
+  set_preference: (t, a) => t.setPreference((a as unknown as { change: PreferenceChange }).change),
+  reset_preferences: (t) => t.resetPreferences(),
+  set_autostart: (t, a) => t.setAutostart(Boolean(a['enabled']), Boolean(a['hidden'])),
+  list_fonts: (t) => t.fonts(),
 };
 
 afterEach(() => clearMocks());

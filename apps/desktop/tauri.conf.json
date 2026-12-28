@@ -15,6 +15,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Plutón Control",
         "width": 960,
         "height": 640,
@@ -50,6 +51,7 @@
       "deb": {
         "section": "devel",
         "depends": ["libc6 (>= 2.39)", "libgcc-s1", "xdg-utils"],
+        "recommends": ["libayatana-appindicator3-1"],
         "desktopTemplate": "../../packaging/linux/main.desktop",
         "files": {
           "/usr/bin/pluton": "../../target/deb/pluton",

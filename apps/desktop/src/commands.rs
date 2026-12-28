@@ -1,12 +1,14 @@
 //! Órdenes Tauri, finas: cada una nueva va en [`handler`], `build.rs` y la capability.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use pluton_adapters::BuildInfo;
 use pluton_application::{GetAppInfo, SecretString, StepRef};
 use pluton_contract::{
     AccountsReportDto, AppInfoDto, AppStatusDto, CiReportDto, CommandErrorDto, ConnectedAccountDto,
-    DataStatusDto, RemovedAccountDto, ReposReportDto, RunUpdateDto, StepLogDto, TodayReportDto,
+    DataStatusDto, ErrorCodeDto, FontsDto, PreferenceChangeDto, RemovedAccountDto, ReposReportDto,
+    RunUpdateDto, SettingsDto, StepLogDto, TodayReportDto,
 };
 use pluton_domain::id::{JobId, RepoId, RunId};
 use serde::{Deserialize, Deserializer};
@@ -14,9 +16,14 @@ use tauri::ipc::{Channel, Invoke};
 use tauri::{Runtime, State};
 
 use crate::session::{Session, parse_id};
+use crate::settings::{Desktop, fonts_dto};
 
 type Answer<T> = Result<T, CommandErrorDto>;
 type App<'a> = State<'a, Arc<Session>>;
+type Preferences<'a> = State<'a, Arc<Desktop>>;
+
+/// Si `fc-list` tarda más, la lista se queda vacía.
+const FONTS: Duration = Duration::from_secs(5);
 
 /// La única lista de órdenes que atiende la aplicación.
 pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
@@ -35,6 +42,11 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         unwatch_run,
         sync_now,
         open_link,
+        get_settings,
+        set_preference,
+        reset_preferences,
+        set_autostart,
+        list_fonts,
     ]
 }
 
@@ -141,4 +153,63 @@ pub async fn sync_now(session: App<'_>) -> Answer<()> {
 #[tauri::command]
 pub async fn open_link(session: App<'_>, url: String) -> Answer<()> {
     Ok(session.open_link(&url)?)
+}
+
+/// Los ajustes tocan el disco: fuera del `runtime` y del hilo principal.
+async fn on_disk(
+    desktop: &Arc<Desktop>,
+    work: impl FnOnce(&Desktop) -> Result<(), ErrorCodeDto> + Send + 'static,
+) -> Answer<SettingsDto> {
+    let desktop = Arc::clone(desktop);
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        work(&desktop)?;
+        Ok::<_, ErrorCodeDto>(desktop.settings())
+    });
+    Ok(done.await.map_err(|_| ErrorCodeDto::Internal)??)
+}
+
+#[tauri::command]
+pub async fn get_settings(desktop: Preferences<'_>) -> Answer<SettingsDto> {
+    on_disk(desktop.inner(), |_| Ok(())).await
+}
+
+#[tauri::command]
+pub async fn set_preference(
+    desktop: Preferences<'_>,
+    session: App<'_>,
+    change: PreferenceChangeDto,
+) -> Answer<SettingsDto> {
+    let settings = on_disk(desktop.inner(), |desktop| desktop.set_preference(change)).await?;
+    // La bandeja cambia de idioma con esto.
+    session.changed();
+    Ok(settings)
+}
+
+#[tauri::command]
+pub async fn reset_preferences(desktop: Preferences<'_>, session: App<'_>) -> Answer<SettingsDto> {
+    let settings = on_disk(desktop.inner(), Desktop::reset_preferences).await?;
+    session.changed();
+    Ok(settings)
+}
+
+#[tauri::command]
+pub async fn set_autostart(
+    desktop: Preferences<'_>,
+    enabled: bool,
+    hidden: bool,
+) -> Answer<SettingsDto> {
+    on_disk(desktop.inner(), move |desktop| {
+        desktop.set_autostart(enabled, hidden)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_fonts(desktop: Preferences<'_>) -> Answer<FontsDto> {
+    let list = desktop.fonts();
+    let found = tokio::time::timeout(FONTS, tokio::task::spawn_blocking(list))
+        .await
+        .map_err(|_| ErrorCodeDto::Internal)?
+        .map_err(|_| ErrorCodeDto::Internal)?;
+    Ok(fonts_dto(found))
 }

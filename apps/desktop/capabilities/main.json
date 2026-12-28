@@ -19,6 +19,11 @@
     "allow-watch-run",
     "allow-unwatch-run",
     "allow-sync-now",
-    "allow-open-link"
+    "allow-open-link",
+    "allow-get-settings",
+    "allow-set-preference",
+    "allow-reset-preferences",
+    "allow-set-autostart",
+    "allow-list-fonts"
   ]
 }

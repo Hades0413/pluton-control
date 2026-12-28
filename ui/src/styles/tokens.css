@@ -38,6 +38,18 @@
   --log-height: 20rem;
 }
 
+:root[data-density='compact'] {
+  --space-1: 0.125rem;
+  --space-2: 0.25rem;
+  --space-3: 0.5rem;
+  --space-4: 0.75rem;
+  --space-6: 1rem;
+  --space-8: 1.5rem;
+  --line-height: 1.3;
+  /* Más bajo, sin pasar del mínimo de puntero. */
+  --target-size: 24px;
+}
+
 /* La paleta del tema GTK hades: azul noche, texto gris azulado, naranja y violeta. */
 :root,
 :root[data-theme='hades'] {

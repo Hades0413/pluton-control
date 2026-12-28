@@ -1,11 +1,13 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useAppearance } from './appearance';
 import { ErrorState, Loading } from '../components/States';
 import { TodayPage } from '../features/today/TodayPage';
 import { errorCode } from '../transport/transport';
 import styles from './App.module.css';
 import { ErrorBoundary } from './ErrorBoundary';
-import { useAppStatus, useDataSync } from './queries';
+import { ConfigBlocked } from './ConfigBlocked';
+import { useAppStatus, useDataSync, useSettings } from './queries';
 import { href, ROUTES, useRoute, type Route } from './router';
 import { SessionContext, type SessionStore } from './session';
 
@@ -28,6 +30,9 @@ const PAGES: Record<Route, () => React.ReactNode> = {
 function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
   const { t } = useTranslation();
   const route = useRoute();
+  // Con las exclusiones ilegibles no se enseña ningún dato; en Ajustes se ve qué arreglar.
+  const settings = useSettings().data;
+  const blocked = route !== 'settings' ? settings?.labelsProblem : null;
   const main = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const [session] = useState<SessionStore>(() => new Map());
@@ -81,7 +86,13 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
           <h1 tabIndex={-1}>{title}</h1>
           <SessionContext value={session}>
             <ErrorBoundary key={route}>
-              <Suspense fallback={<Loading />}>{PAGES[route]()}</Suspense>
+              <Suspense fallback={<Loading />}>
+                {blocked ? (
+                  <ConfigBlocked problem={blocked} dir={settings?.configDir ?? null} />
+                ) : (
+                  PAGES[route]()
+                )}
+              </Suspense>
             </ErrorBoundary>
           </SessionContext>
         </main>
@@ -92,6 +103,7 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
 
 export function App() {
   useDataSync();
+  useAppearance();
   const status = useAppStatus();
   const { t } = useTranslation();
   const failure = status.isError ? errorCode(status.error) : status.data?.startupError;

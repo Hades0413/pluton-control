@@ -1,5 +1,9 @@
 //! Implementaciones de los puertos del dominio.
 
+#[cfg(unix)]
+mod autostart;
+mod config;
+mod fonts;
 mod github;
 mod local;
 #[cfg(unix)]
@@ -8,14 +12,21 @@ mod sqlite;
 #[cfg(unix)]
 pub use sqlite::{CacheError, SqliteRepository, cache_path};
 
+#[cfg(unix)]
+pub use autostart::{Autostart, HIDDEN_ARGUMENT};
+pub use config::{ConfigWriteError, LoadedPreferences, LocalConfig, config_dir};
+pub use fonts::{FontFamilies, installed_fonts};
 pub use github::{ClientError, GitHubClient};
-pub use local::{LocalConfig, SystemClock, labels_path};
+pub use local::SystemClock;
 
 #[cfg(target_os = "linux")]
 mod keyring;
 
 #[cfg(target_os = "linux")]
 pub use keyring::SecretServiceStore;
+
+#[cfg(target_os = "linux")]
+pub mod desktop_bus;
 
 use pluton_domain::{AppInfo, AppInfoSource};
 

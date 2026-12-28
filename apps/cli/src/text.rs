@@ -2,7 +2,35 @@
 
 use std::fmt::Write;
 
+use pluton_domain::config::{ConfigFile, ConfigProblem, ProblemKind};
 use pluton_domain::log::{is_direction_or_separator, sanitize};
+
+/// «labels.toml, línea 3: clave desconocida «exlude».»
+#[must_use]
+pub fn describe(problem: &ConfigProblem) -> String {
+    let mut text = problem.file.name().to_owned();
+    if let Some(line) = problem.line {
+        // Escribir en un `String` no falla.
+        write!(text, ", línea {line}").ok();
+    }
+    text.push_str(match problem.kind {
+        ProblemKind::Unreadable => {
+            ": no se puede leer (permisos, enlace roto, demasiado grande o no es un archivo de texto)"
+        }
+        ProblemKind::Disappeared => ": tenía exclusiones y ha desaparecido o está vacío",
+        ProblemKind::Syntax => ": no es TOML válido",
+        ProblemKind::UnknownKey => ": clave desconocida",
+        ProblemKind::InvalidValue => ": valor no admitido",
+    });
+    if let Some(key) = &problem.key {
+        write!(text, " en «{}»", clean(key)).ok();
+    }
+    text.push_str(match problem.file {
+        ConfigFile::Preferences => ". Se usa el valor por defecto.",
+        ConfigFile::Labels => ". No se consulta ni se muestra nada hasta corregirlo.",
+    });
+    text
+}
 
 /// Texto de una sola línea: sin secuencias de escape ni controles ([`sanitize`]), y con los saltos de línea y
 /// tabuladores convertidos en un espacio para que un título no pueda inventar líneas.

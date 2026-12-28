@@ -93,7 +93,7 @@ impl Session {
         }
     }
 
-    fn changed(&self) {
+    pub fn changed(&self) {
         if let Some(notify) = self.on_change.get() {
             notify();
         }
@@ -136,6 +136,11 @@ impl Session {
             live,
             refresh,
         }))));
+    }
+
+    /// El núcleo si ya se sabe cómo acabó de abrirse.
+    pub fn ready(&self) -> Option<Result<Arc<Running>, ErrorCodeDto>> {
+        self.startup.borrow().clone()
     }
 
     /// Espera a que termine de abrirse.

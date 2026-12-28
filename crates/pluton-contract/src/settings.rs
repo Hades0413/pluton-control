@@ -1,0 +1,169 @@
+//! Preferencias, problemas de la configuración y arranque con el sistema.
+
+use pluton_domain::config::{ConfigFile, ConfigProblem, ProblemKind};
+use pluton_domain::preferences::{
+    AutostartMode, AutostartState, ColorScheme, Density, Language, PreferenceChange, Preferences,
+    Theme,
+};
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+/// Enumeración que viaja en los dos sentidos.
+macro_rules! two_way_enum {
+    ($(#[$doc:meta])* $dto:ident as $ts:literal of $domain:ident { $($variant:ident => $wire:literal),+ }) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+        #[ts(export, rename = $ts)]
+        pub enum $dto {
+            $(#[serde(rename = $wire)] $variant),+
+        }
+
+        impl From<$domain> for $dto {
+            fn from(value: $domain) -> Self {
+                match value {
+                    $($domain::$variant => Self::$variant),+
+                }
+            }
+        }
+
+        impl From<$dto> for $domain {
+            fn from(value: $dto) -> Self {
+                match value {
+                    $($dto::$variant => Self::$variant),+
+                }
+            }
+        }
+    };
+}
+
+two_way_enum!(ThemeDto as "Theme" of Theme {
+    Hades => "hades", Light => "light", Dark => "dark", System => "system"
+});
+two_way_enum!(LanguageDto as "Language" of Language { Spanish => "es", English => "en" });
+two_way_enum!(DensityDto as "Density" of Density {
+    Comfortable => "comfortable", Compact => "compact"
+});
+two_way_enum!(ColorSchemeDto as "ColorScheme" of ColorScheme { Light => "light", Dark => "dark" });
+
+mirror_enum!(AutostartModeDto as "AutostartMode" from AutostartMode { Off, Window, Hidden });
+mirror_enum!(ConfigFileDto as "ConfigFile" from ConfigFile { Preferences, Labels });
+mirror_enum!(ProblemKindDto as "ProblemKind" from ProblemKind {
+    Unreadable, Disappeared, Syntax, UnknownKey, InvalidValue
+});
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "Preferences")]
+pub struct PreferencesDto {
+    pub theme: ThemeDto,
+    pub language: LanguageDto,
+    pub density: DensityDto,
+    pub font_size: u8,
+    /// `null` es la fuente del sistema.
+    pub font_ui: Option<String>,
+    pub font_mono: Option<String>,
+}
+
+impl From<Preferences> for PreferencesDto {
+    fn from(preferences: Preferences) -> Self {
+        Self {
+            theme: preferences.theme.into(),
+            language: preferences.language.into(),
+            density: preferences.density.into(),
+            font_size: preferences.font_size,
+            font_ui: preferences.font_ui,
+            font_mono: preferences.font_mono,
+        }
+    }
+}
+
+/// Un cambio desde Ajustes. Quien lo recibe comprueba los límites.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[serde(tag = "key", content = "value", rename_all = "camelCase")]
+#[ts(export, rename = "PreferenceChange")]
+pub enum PreferenceChangeDto {
+    Theme(ThemeDto),
+    Language(LanguageDto),
+    Density(DensityDto),
+    FontSize(u8),
+    FontUi(Option<String>),
+    FontMono(Option<String>),
+}
+
+impl From<PreferenceChangeDto> for PreferenceChange {
+    fn from(change: PreferenceChangeDto) -> Self {
+        match change {
+            PreferenceChangeDto::Theme(theme) => Self::Theme(theme.into()),
+            PreferenceChangeDto::Language(language) => Self::Language(language.into()),
+            PreferenceChangeDto::Density(density) => Self::Density(density.into()),
+            PreferenceChangeDto::FontSize(size) => Self::FontSize(size),
+            PreferenceChangeDto::FontUi(name) => Self::FontUi(name),
+            PreferenceChangeDto::FontMono(name) => Self::FontMono(name),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, rename = "ConfigProblem")]
+pub struct ConfigProblemDto {
+    pub file: ConfigFileDto,
+    pub kind: ProblemKindDto,
+    pub line: Option<u32>,
+    /// Puede ser un nombre privado: solo se enseña.
+    pub key: Option<String>,
+}
+
+impl From<ConfigProblem> for ConfigProblemDto {
+    fn from(problem: ConfigProblem) -> Self {
+        Self {
+            file: problem.file.into(),
+            kind: problem.kind.into(),
+            line: problem.line,
+            key: problem.key,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "Autostart")]
+pub struct AutostartDto {
+    pub available: bool,
+    pub mode: AutostartModeDto,
+    pub other_executable: bool,
+}
+
+impl From<AutostartState> for AutostartDto {
+    fn from(state: AutostartState) -> Self {
+        Self {
+            available: state.available,
+            mode: state.mode.into(),
+            other_executable: state.other_executable,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "Settings")]
+pub struct SettingsDto {
+    pub preferences: PreferencesDto,
+    /// Lo que pide el escritorio; `null` si no se sabe.
+    pub system_scheme: Option<ColorSchemeDto>,
+    /// Lo ignorado de `config.toml`.
+    pub warnings: Vec<ConfigProblemDto>,
+    /// Con esto, no se consulta ni se enseña ningún repositorio.
+    pub labels_problem: Option<ConfigProblemDto>,
+    pub autostart: AutostartDto,
+    /// Cerrar la ventana la deja en la bandeja.
+    pub tray_available: bool,
+    /// Dónde están los archivos, con `~` por la carpeta personal.
+    pub config_dir: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, rename = "Fonts")]
+pub struct FontsDto {
+    pub all: Vec<String>,
+    pub monospace: Vec<String>,
+}

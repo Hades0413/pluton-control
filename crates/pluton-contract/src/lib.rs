@@ -37,6 +37,7 @@ mod inbox;
 mod pull_request;
 mod repo;
 mod report;
+mod settings;
 mod sync;
 pub mod views;
 
@@ -57,6 +58,11 @@ pub use repo::{
 pub use report::{
     AccountsReportDto, CiReportDto, CiRunDto, ConnectedAccountDto, DataStatusDto,
     RemovedAccountDto, RepoReportDto, ReposReportDto, TodayReportDto,
+};
+pub use settings::{
+    AutostartDto, AutostartModeDto, ColorSchemeDto, ConfigFileDto, ConfigProblemDto, DensityDto,
+    FontsDto, LanguageDto, PreferenceChangeDto, PreferencesDto, ProblemKindDto, SettingsDto,
+    ThemeDto,
 };
 pub use sync::{ResourceDto, SyncErrorDto, SyncFailureDto, SyncStateDto};
 

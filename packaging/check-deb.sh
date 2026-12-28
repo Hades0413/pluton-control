@@ -153,9 +153,10 @@ for binary in "${work}/data/usr/bin/pluton" "${work}/data/usr/bin/pluton-control
   fi
 done
 
-# La bandeja carga AppIndicator en ejecución (no sale en NEEDED) y sin la biblioteca la aplicación no arranca.
+# La bandeja carga AppIndicator en ejecución (no sale en NEEDED). Sin la biblioteca la aplicación funciona sin icono,
+# así que basta con recomendarla: `apt` instala lo recomendado por defecto.
 if grep -aq 'libayatana-appindicator3\.so' "${work}/data/usr/bin/pluton-control"; then
-  [[ "${depends}" == *appindicator* ]] || fail "usa AppIndicator y Depends no lo incluye"
+  [[ "${depends}, $(field Recommends)" == *libayatana-appindicator3-1* ]] || fail "usa AppIndicator y el paquete no lo pide"
 fi
 
 echo "Tamaño: $(stat -c %s "${deb}") bytes; instalado: $(field Installed-Size) KiB"

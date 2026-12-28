@@ -42,8 +42,23 @@ One *fine-grained* token per owner, with **read-only** repository permissions: M
 Pull requests, Deployments, Dependabot alerts and Secret scanning alerts. No Administration. Never pass it as an
 argument or environment variable.
 
-`labels.toml` (labels and exclusions) is not supported yet: while the file exists, `pluton` refuses to run rather than
-query what it excludes.
+## Configuration
+
+Both files live in `$XDG_CONFIG_HOME/pluton-control` (usually `~/.config/pluton-control`). The desktop app creates them
+with commented examples; the command line only reads them.
+
+- `config.toml`: preferences (theme, language, density, text size and fonts). An invalid value is reported and the
+  default is used.
+- `labels.toml`: labels and exclusions, by owner or `owner/repository`. It may hold private names: keep it out of public
+  dotfiles. If anything in it cannot be understood, nothing is queried or shown until it is fixed.
+
+```toml
+exclude = ["example-owner", "example-org/example-repo"]
+
+[labels]
+"example-org" = ["work"]
+"example-org/website" = ["client"]
+```
 
 ## Contributing
 
@@ -108,7 +123,7 @@ quítala con `cargo uninstall pluton-cli`.
 |---|---|
 | Tokens | Solo en el llavero del sistema (servicio `pluton-control`) |
 | Caché de repositorios, alertas, PR y CI (incluye nombres de repos privados) | `~/.local/share/pluton-control/` (solo tu usuario) |
-| Configuración | `~/.config/pluton-control/` |
+| Preferencias, etiquetas y exclusiones | `~/.config/pluton-control/` |
 | Datos del motor web (WebKitGTK) | `~/.local/share/io.github.hades0413.plutoncontrol/` |
 
 No hay telemetría. La única conexión de red es a GitHub, y solo con peticiones de lectura.
@@ -122,7 +137,8 @@ Si quieres borrar también los tokens, antes desconecta cada cuenta (**Ajustes �
 sudo apt remove pluton-control
 ```
 
-Desinstalar no toca tus datos. Para borrarlos:
+Si activaste el arranque automático, desactívalo antes en **Ajustes** (o borra
+`~/.config/autostart/pluton-control.desktop`). Desinstalar no toca tus datos. Para borrarlos:
 
 ```sh
 rm -rf ~/.local/share/pluton-control ~/.config/pluton-control \
@@ -134,7 +150,10 @@ Un token borrado aquí sigue siendo válido en GitHub: revócalo allí si ya no 
 ### Límites conocidos
 
 - Solo lee: no fusiona, relanza ni cambia nada.
-- `labels.toml` (etiquetas y exclusiones) todavía no se admite: mientras exista, no se consulta nada.
+- Con un error en `labels.toml` no se consulta ni se enseña nada hasta corregirlo: es a propósito, para no saltarse una
+  exclusión. La aplicación indica la línea.
+- El icono de bandeja necesita una extensión de AppIndicator (Ubuntu la trae activada). Sin ella, cerrar la ventana
+  cierra la aplicación.
 - El registro de un paso en marcha no está disponible en GitHub hasta que el paso termina.
 - Con funciones de seguridad desactivadas en un repositorio, sus alertas aparecen como «no disponible».
 

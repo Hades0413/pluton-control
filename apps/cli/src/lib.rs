@@ -14,6 +14,7 @@ mod text;
 pub use args::{AccountCommand, Cli, Command, parse_error_message};
 pub use commands::{App, Streams, run};
 pub use input::{Input, InputError, StdinInput, read_token};
+pub use text::describe;
 
 /// Códigos de salida. Están documentados en el README.
 pub mod exit {

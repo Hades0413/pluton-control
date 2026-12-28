@@ -1,0 +1,223 @@
+//! Ajustes de la aplicación en marcha: preferencias, problemas de los archivos, arranque con el sistema y lo que se
+//! sabe del escritorio. No depende del núcleo: funciona aunque la caché no abra.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::SystemTime;
+
+use pluton_adapters::{Autostart, ConfigWriteError, FontFamilies, LocalConfig};
+use pluton_contract::{ErrorCodeDto, FontsDto, PreferenceChangeDto, SettingsDto};
+use pluton_domain::preferences::{ColorScheme, Preferences, Theme};
+
+type Stamp = [Option<(SystemTime, u64)>; 2];
+pub type FontLister = fn() -> FontFamilies;
+
+pub struct Desktop {
+    pub config: LocalConfig,
+    autostart: Autostart,
+    home: Option<PathBuf>,
+    fonts: FontLister,
+    scheme: Mutex<Option<ColorScheme>>,
+    tray: AtomicBool,
+    seen: Mutex<Stamp>,
+}
+
+impl Desktop {
+    pub fn new(
+        config: LocalConfig,
+        autostart: Autostart,
+        home: Option<PathBuf>,
+        fonts: FontLister,
+    ) -> Self {
+        let seen = Mutex::new(config.stamp());
+        Self {
+            config,
+            autostart,
+            home,
+            fonts,
+            scheme: Mutex::default(),
+            tray: AtomicBool::new(false),
+            seen,
+        }
+    }
+
+    pub fn preferences(&self) -> Preferences {
+        self.config.load_preferences().preferences
+    }
+
+    pub fn scheme(&self) -> Option<ColorScheme> {
+        *self.scheme.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Devuelve si ha cambiado.
+    pub fn set_scheme(&self, scheme: Option<ColorScheme>) -> bool {
+        let mut current = self.scheme.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::replace(&mut *current, scheme) != scheme
+    }
+
+    pub fn tray_ready(&self) -> bool {
+        self.tray.load(Ordering::Relaxed)
+    }
+
+    /// Devuelve si ha cambiado.
+    pub fn set_tray_ready(&self, ready: bool) -> bool {
+        self.tray.swap(ready, Ordering::Relaxed) != ready
+    }
+
+    /// Si alguien ha tocado los archivos desde la última vez que se preguntó.
+    pub fn files_changed(&self) -> bool {
+        let now = self.config.stamp();
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::replace(&mut *seen, now) != now
+    }
+
+    /// La carpeta de configuración, sin la ruta de la carpeta personal.
+    fn shown_dir(&self) -> Option<String> {
+        let dir = self.config.dir()?;
+        let under_home = self
+            .home
+            .as_deref()
+            .and_then(|home| dir.strip_prefix(home).ok());
+        Some(match under_home {
+            Some(rest) => format!("~/{}", rest.display()),
+            None => dir.display().to_string(),
+        })
+    }
+
+    pub fn settings(&self) -> SettingsDto {
+        let loaded = self.config.load_preferences();
+        SettingsDto {
+            preferences: loaded.preferences.into(),
+            system_scheme: self.scheme().map(Into::into),
+            warnings: loaded.problems.into_iter().map(Into::into).collect(),
+            labels_problem: self.config.load_labels().err().map(Into::into),
+            autostart: self.autostart.state().into(),
+            tray_available: self.tray_ready(),
+            config_dir: self.shown_dir(),
+        }
+    }
+
+    pub fn set_preference(&self, change: PreferenceChangeDto) -> Result<(), ErrorCodeDto> {
+        self.config
+            .save_preference(&change.into())
+            .map_err(|error| not_saved(&error))
+    }
+
+    pub fn reset_preferences(&self) -> Result<(), ErrorCodeDto> {
+        self.config
+            .reset_preferences()
+            .map_err(|error| not_saved(&error))
+    }
+
+    pub fn set_autostart(&self, enabled: bool, hidden: bool) -> Result<(), ErrorCodeDto> {
+        let changed = if enabled {
+            self.autostart.enable(hidden)
+        } else {
+            self.autostart.disable()
+        };
+        changed.map_err(|error| {
+            tracing::warn!(kind = %error.kind(), "the autostart entry could not be changed");
+            ErrorCodeDto::AutostartFailed
+        })
+    }
+
+    pub fn fonts(&self) -> FontLister {
+        self.fonts
+    }
+}
+
+fn not_saved(error: &ConfigWriteError) -> ErrorCodeDto {
+    tracing::warn!(%error, "the preferences were not saved");
+    ErrorCodeDto::ConfigNotSaved
+}
+
+pub fn fonts_dto(found: FontFamilies) -> FontsDto {
+    FontsDto {
+        all: found.all,
+        monospace: found.monospace,
+    }
+}
+
+/// Los colores de fondo de `tokens.css`, para que la ventana no nazca blanca.
+pub fn background(theme: Theme, scheme: Option<ColorScheme>) -> (u8, u8, u8) {
+    match theme_name(theme, scheme) {
+        "light" => (0xf4, 0xf5, 0xf8),
+        "dark" => (0x16, 0x17, 0x1a),
+        _ => (0x12, 0x15, 0x1e),
+    }
+}
+
+/// El tema que se ve, igual que `resolveTheme` en la interfaz.
+fn theme_name(theme: Theme, scheme: Option<ColorScheme>) -> &'static str {
+    match (theme, scheme) {
+        (Theme::Light, _) | (Theme::System, Some(ColorScheme::Light)) => "light",
+        (Theme::Dark, _) | (Theme::System, Some(ColorScheme::Dark)) => "dark",
+        (Theme::Hades, _) | (Theme::System, None) => "hades",
+    }
+}
+
+/// Lo que se aplica antes de pintar nada, para que no parpadee otro tema. Solo lleva valores de listas cerradas y un
+/// número: nada de texto de la persona.
+pub fn boot_script(preferences: &Preferences, scheme: Option<ColorScheme>) -> String {
+    let theme = theme_name(preferences.theme, scheme);
+    let language = match preferences.language {
+        pluton_domain::preferences::Language::Spanish => "es",
+        pluton_domain::preferences::Language::English => "en",
+    };
+    let density = match preferences.density {
+        pluton_domain::preferences::Density::Comfortable => "comfortable",
+        pluton_domain::preferences::Density::Compact => "compact",
+    };
+    let scale = f64::from(preferences.font_size) * 100.0
+        / f64::from(pluton_domain::preferences::DEFAULT_FONT_SIZE);
+    format!(
+        "(()=>{{const apply=()=>{{const root=document.documentElement;if(!root)return false;\
+         root.dataset.theme='{theme}';root.dataset.density='{density}';root.lang='{language}';\
+         root.style.fontSize='{scale:.4}%';return true}};\
+         if(!apply())new MutationObserver((_,o)=>{{if(apply())o.disconnect()}}).observe(document,{{childList:true}})}})()"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use pluton_domain::preferences::{ColorScheme, Preferences, Theme};
+
+    use super::{background, boot_script, theme_name};
+
+    #[test]
+    fn the_first_paint_already_has_the_chosen_theme() {
+        let preferences = Preferences {
+            theme: Theme::System,
+            font_size: 16,
+            font_ui: Some("x';alert(1)//".to_owned()),
+            ..Preferences::default()
+        };
+
+        let script = boot_script(&preferences, Some(ColorScheme::Light));
+
+        assert!(script.contains("dataset.theme='light'"), "{script}");
+        assert!(script.contains("fontSize='114.2857%'"), "{script}");
+        assert!(!script.contains("alert"));
+        assert_eq!(theme_name(Theme::System, None), "hades");
+        assert_eq!(theme_name(Theme::Hades, Some(ColorScheme::Light)), "hades");
+    }
+
+    #[test]
+    fn the_window_background_matches_the_design_tokens() {
+        let css = include_str!("../../../ui/src/styles/tokens.css");
+        for (theme, name) in [
+            (Theme::Hades, "hades"),
+            (Theme::Light, "light"),
+            (Theme::Dark, "dark"),
+        ] {
+            let block = css
+                .split(&format!(":root[data-theme='{name}'] {{"))
+                .nth(1)
+                .unwrap();
+            let (r, g, b) = background(theme, None);
+            let colour = format!("--color-surface: #{r:02x}{g:02x}{b:02x};");
+            assert!(block.split('}').next().unwrap().contains(&colour), "{name}");
+        }
+    }
+}

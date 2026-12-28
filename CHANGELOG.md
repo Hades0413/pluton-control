@@ -15,10 +15,12 @@ Primera versión, para Ubuntu 24.04 (x86-64).
 - Seguir las ejecuciones de GitHub Actions, sus trabajos, pasos y registros, y los despliegues.
 - Conectar varias cuentas u organizaciones, cada una con su token de solo lectura, guardado en el llavero del sistema.
 - Abrir sin red: se muestran los últimos datos guardados, con su antigüedad.
+- Tener un icono en la bandeja del sistema con el estado general, y arrancar con la sesión si lo activas.
+- Elegir tema (hades, claro, oscuro o el del sistema), letra, densidad e idioma.
+- Etiquetar y excluir propietarios o repositorios en `labels.toml`; lo excluido no se consulta ni se muestra.
 - Usar lo mismo desde la terminal con `pluton` (`today`, `repos`, `ci`, `account`; con `--json` y `--offline`).
 
 ### Límites
 
 - Solo lee: no puede fusionar, relanzar ni cambiar nada en GitHub.
-- El archivo de etiquetas `labels.toml` todavía no se admite: si existe, la aplicación no consulta nada.
 - Sin actualizaciones automáticas: se actualiza instalando el paquete nuevo.
