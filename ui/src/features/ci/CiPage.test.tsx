@@ -54,9 +54,10 @@ describe('runs', () => {
     const view = open();
     const { data } = view.transport;
     const [first] = data.ci.runs;
-    first!.run.elapsedSecs = 1199;
+    // Con margen: el reloj también avanza mientras se dibuja la pantalla.
+    first!.run.elapsedSecs = 1190;
     first!.run.longRunning = false;
-    first!.run.longRunningAfter = data.ci.data.generatedAt + 2;
+    first!.run.longRunningAfter = data.ci.data.generatedAt + 11;
     const [row] = [...(await running()).children];
     expect(row!.textContent).toContain('lleva 19 min');
     expect(row!.textContent).not.toContain('Más de 20 min');
@@ -71,7 +72,7 @@ describe('runs', () => {
       attributes: true,
     });
 
-    await act(() => vi.advanceTimersByTimeAsync(3000));
+    await act(() => vi.advanceTimersByTimeAsync(12_000));
 
     expect(row!.textContent).toContain('lleva 20 min');
     expect(row!.textContent).toContain('Más de 20 min');
