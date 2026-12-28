@@ -6,8 +6,10 @@ import {
   ciReportSchema,
   connectedAccountSchema,
   dataStatusSchema,
+  fontsSchema,
   reposReportSchema,
   runUpdateSchema,
+  settingsSchema,
   stepLogSchema,
   todayReportSchema,
 } from '../transport/schemas';
@@ -39,5 +41,7 @@ export function fakeData(): FakeData {
     connected: connectedAccountSchema.parse(response('connect_account')),
     stepLog: stepLogSchema.parse(response('read_step_log')),
     runUpdates: runUpdates.map((update) => runUpdateSchema.parse(update)),
+    settings: settingsSchema.parse(response('get_settings')),
+    fonts: fontsSchema.parse(response('list_fonts')),
   };
 }

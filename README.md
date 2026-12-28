@@ -41,8 +41,23 @@ One *fine-grained* token per owner, with **read-only** repository permissions: M
 Pull requests, Deployments, Dependabot alerts and Secret scanning alerts. No Administration. Never pass it as an
 argument or environment variable.
 
-`labels.toml` (labels and exclusions) is not supported yet: while the file exists, `pluton` refuses to run rather than
-query what it excludes.
+## Configuration
+
+Both files live in `$XDG_CONFIG_HOME/pluton-control` (usually `~/.config/pluton-control`). The desktop app creates them
+with commented examples; the command line only reads them.
+
+- `config.toml`: preferences (theme, language, density, text size and fonts). An invalid value is reported and the
+  default is used.
+- `labels.toml`: labels and exclusions, by owner or `owner/repository`. It may hold private names: keep it out of public
+  dotfiles. If anything in it cannot be understood, nothing is queried or shown until it is fixed.
+
+```toml
+exclude = ["example-owner", "example-org/example-repo"]
+
+[labels]
+"example-org" = ["work"]
+"example-org/website" = ["client"]
+```
 
 ## Contributing
 

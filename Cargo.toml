@@ -33,10 +33,14 @@ rusqlite_migration = { version = "2.9.0", default-features = false }
 secrecy = { version = "0.10.3", default-features = false }
 # Solo para que la CLI lea el token sin eco (`termios`) sin `unsafe`; ya venía en el árbol por el llavero.
 rustix = { version = "1.1.7", default-features = false, features = ["std", "termios"] }
-tauri = { version = "=2.13.1", default-features = false, features = ["wry", "compression", "x11"] }
+tauri = { version = "=2.13.1", default-features = false, features = ["wry", "compression", "x11", "tray-icon"] }
 tauri-build = { version = "=2.8.1" }
 tauri-plugin-single-instance = "=2.5.5"
 thiserror = { version = "2.0.24", default-features = false }
+# Lee y edita `config.toml` y `labels.toml` conservando comentarios; ya estaba en el árbol.
+toml_edit = { version = "0.25.22", default-features = false, features = ["parse", "display"] }
+# Portal del tema y bandeja (D-Bus). La misma versión que ya usa el llavero.
+zbus = { version = "6.9.0", default-features = false, features = ["default-rt", "proxy"] }
 tokio = { version = "1.55.0", default-features = false, features = ["rt", "sync", "time"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt"] }

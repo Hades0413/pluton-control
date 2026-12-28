@@ -46,7 +46,7 @@
     "keyringLocked": "The keyring is locked: unlock it and try again.",
     "keyringUnavailable": "No keyring available: check that GNOME Keyring or KeePassXC is running.",
     "data": "The local cache failed (full disk or permissions?).",
-    "config": "The configuration cannot be used: labels.toml is not supported yet. Move it somewhere else.",
+    "config": "labels.toml cannot be used: fix it to see the data again.",
     "network": "Could not connect to GitHub: check the network.",
     "rateLimited": "GitHub has limited the requests: wait a few minutes.",
     "unauthorized": "GitHub rejects the token: it is not valid or has expired.",
@@ -64,7 +64,9 @@
     "openLinkFailed": "The browser could not be opened.",
     "internal": "Internal application error.",
     "contract": "The application returned data the interface does not understand.",
-    "unknown": "Something went wrong."
+    "unknown": "Something went wrong.",
+    "configNotSaved": "Not saved: config.toml has an error or cannot be written.",
+    "autostartFailed": "Autostart could not be changed."
   },
   "syncError": {
     "network": "No network",
@@ -355,5 +357,73 @@
     "create": "On GitHub, create a fine-grained token for your user or organization, with access to its repositories.",
     "permissions": "Give it these permissions, all read-only:",
     "paste": "Paste it here. Data arrives in batches over a few minutes."
+  },
+  "tray": {
+    "status": {
+      "ok": "All is well",
+      "attention": "Some things need a look",
+      "urgent": "Something is urgent",
+      "incomplete": "Data is incomplete or out of date",
+      "config": "Configuration error",
+      "unavailable": "State not known yet"
+    },
+    "menu": {
+      "open": "Open Plutón Control",
+      "quit": "Quit"
+    }
+  },
+  "preferences": {
+    "title": "Appearance",
+    "theme": "Theme",
+    "themes": {
+      "hades": "Hades",
+      "light": "Light",
+      "dark": "Dark",
+      "system": "Follow the system"
+    },
+    "language": "Language",
+    "languages": {
+      "es": "Español",
+      "en": "English"
+    },
+    "density": "Density",
+    "densities": {
+      "comfortable": "Comfortable",
+      "compact": "Compact"
+    },
+    "fontSize": "Text size",
+    "pixels": "{{size}} px",
+    "fontUi": "Interface font",
+    "fontMono": "Monospace font",
+    "systemFont": "System default",
+    "missingFont": "{{name}} (not installed)",
+    "reset": "Reset appearance"
+  },
+  "startup": {
+    "title": "Startup and window",
+    "autostart": "Open when you log in",
+    "hidden": "At login, stay in the tray without opening the window",
+    "otherExecutable": "Autostart opens a different copy of the application.",
+    "useThisOne": "Use this copy",
+    "unavailable": "Autostart cannot be configured here.",
+    "closeHides": "Closing the window keeps the application in the tray. To quit, use “Quit” in the icon menu.",
+    "closeQuits": "There is no system tray: closing the window quits the application."
+  },
+  "config": {
+    "title": "Configuration files",
+    "about": "config.toml keeps the preferences. labels.toml keeps labels and exclusions: it holds private names. Changes made by hand apply when you come back to this window.",
+    "folder": "They are in {{dir}}",
+    "problems": "Configuration problems",
+    "line": "{{file}}, line {{line}}",
+    "entry": "{{where}}: {{what}}.",
+    "entryKey": "{{where}}: {{what}} ({{key}}).",
+    "problem": {
+      "unreadable": "cannot be read",
+      "disappeared": "had exclusions and is now missing or empty",
+      "syntax": "is not valid TOML",
+      "unknownKey": "unknown key",
+      "invalidValue": "value not allowed"
+    },
+    "blocked": "So that nothing excluded by labels.toml is requested or shown, no data appears until it is fixed."
   }
 }

@@ -6,9 +6,12 @@ import type { CiReport } from '../bindings/CiReport';
 import type { ConnectedAccount } from '../bindings/ConnectedAccount';
 import type { DataStatus } from '../bindings/DataStatus';
 import type { ErrorCode } from '../bindings/ErrorCode';
+import type { Fonts } from '../bindings/Fonts';
+import type { PreferenceChange } from '../bindings/PreferenceChange';
 import type { RemovedAccount } from '../bindings/RemovedAccount';
 import type { ReposReport } from '../bindings/ReposReport';
 import type { RunUpdate } from '../bindings/RunUpdate';
+import type { Settings } from '../bindings/Settings';
 import type { StepLog } from '../bindings/StepLog';
 import type { TodayReport } from '../bindings/TodayReport';
 
@@ -43,6 +46,12 @@ export interface Transport {
   ): () => void;
   syncNow(): Promise<void>;
   openLink(url: string): Promise<void>;
+  settings(): Promise<Settings>;
+  /** Cambia una sola preferencia; devuelve cómo quedan los ajustes. */
+  setPreference(change: PreferenceChange): Promise<Settings>;
+  resetPreferences(): Promise<Settings>;
+  setAutostart(enabled: boolean, hidden: boolean): Promise<Settings>;
+  fonts(): Promise<Fonts>;
   /** Avisa sin datos: hay que volver a pedir lo que se muestre. Devuelve con qué darse de baja. */
   onDataChanged(listener: () => void): () => void;
 }

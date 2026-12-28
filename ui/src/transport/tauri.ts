@@ -9,9 +9,11 @@ import {
   commandErrorSchema,
   connectedAccountSchema,
   dataStatusSchema,
+  fontsSchema,
   removedAccountSchema,
   reposReportSchema,
   runUpdateSchema,
+  settingsSchema,
   stepLogSchema,
   todayReportSchema,
 } from './schemas';
@@ -83,6 +85,11 @@ export const tauriTransport: Transport = {
   },
   syncNow: () => run('sync_now'),
   openLink: (url) => run('open_link', { url }),
+  settings: () => call('get_settings', settingsSchema),
+  setPreference: (change) => call('set_preference', settingsSchema, { change }),
+  resetPreferences: () => call('reset_preferences', settingsSchema),
+  setAutostart: (enabled, hidden) => call('set_autostart', settingsSchema, { enabled, hidden }),
+  fonts: () => call('list_fonts', fontsSchema),
   onDataChanged: (listener) => {
     const subscription = listen(DATA_CHANGED, () => listener());
     // Lo que cambiara antes de estar suscrito se recoge ahora.

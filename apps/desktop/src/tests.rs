@@ -8,7 +8,7 @@ mod fakes;
 use std::fmt::Write as _;
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
@@ -17,7 +17,7 @@ use fakes::{
     FakeClock, FakeConfig, FakeGitHub, FakeSecrets, SENTINEL, World, critical, job, leaked, repo,
     run, success,
 };
-use pluton_adapters::SqliteRepository;
+use pluton_adapters::{Autostart, FontFamilies, LocalConfig, SqliteRepository, config_dir};
 use pluton_application::{
     Context, GetRunDetail, LiveRuns, RefreshRequests, SecretString, SyncData,
 };
@@ -38,6 +38,7 @@ use tauri::{WebviewWindow, WebviewWindowBuilder};
 use crate::backend::{Core, Ports, code, run_update};
 use crate::commands;
 use crate::session::{MAX_WATCHES, Session, parse_id};
+use crate::settings::Desktop;
 
 /// Respuestas que también comprueban las pruebas de la interfaz. Se regeneran con `UPDATE_FIXTURES=1 cargo test`.
 const FIXTURES: &str = concat!(
@@ -192,6 +193,26 @@ fn seeded() -> (Core<Fakes>, Folder) {
     (core, folder)
 }
 
+const EXECUTABLE: &str = "/opt/pluton/pluton-control";
+
+fn fake_fonts() -> FontFamilies {
+    FontFamilies {
+        all: vec!["Example Mono".to_owned(), "Example Sans".to_owned()],
+        monospace: vec!["Example Mono".to_owned()],
+    }
+}
+
+/// Ajustes sobre la carpeta temporal, que hace de carpeta personal: nada real del usuario.
+fn settings(folder: &Folder) -> Arc<Desktop> {
+    let config_home = folder.0.join(".config");
+    Arc::new(Desktop::new(
+        LocalConfig::new(config_dir(Some(&config_home), None)),
+        Autostart::new(Some(&config_home), None, Some(EXECUTABLE.into())),
+        Some(folder.0.clone()),
+        fake_fonts,
+    ))
+}
+
 struct App {
     session: Arc<Session>,
     core: Arc<Core<Fakes>>,
@@ -210,6 +231,7 @@ fn app() -> App {
     session.serve(backend, LiveRuns::default(), RefreshRequests::default());
     let app = mock_builder()
         .manage(Arc::clone(&session))
+        .manage(settings(&folder))
         .invoke_handler(commands::handler())
         .build(mock_context(tauri::test::noop_assets()))
         .unwrap();
@@ -276,6 +298,22 @@ fn cases() -> Vec<(&'static str, Value)> {
             "read_step_log",
             json!({ "repoId": "999", "runId": "2", "jobId": "7", "step": 1 }),
         ),
+        ("get_settings", json!({})),
+        (
+            "set_preference",
+            json!({ "change": { "key": "theme", "value": "system" } }),
+        ),
+        ("reset_preferences", json!({})),
+        ("set_autostart", json!({ "enabled": true, "hidden": true })),
+        (
+            "set_autostart",
+            json!({ "enabled": false, "hidden": false }),
+        ),
+        ("list_fonts", json!({})),
+        (
+            "set_preference",
+            json!({ "change": { "key": "fontSize", "value": 40 } }),
+        ),
     ]
 }
 
@@ -341,12 +379,19 @@ fn answers_match_the_fixtures_shared_with_the_interface() {
     );
 }
 
-/// Todos los archivos de la caché, byte a byte.
+/// Todo lo que la aplicación ha escrito, byte a byte.
 fn on_disk(folder: &Folder) -> Vec<u8> {
-    fs::read_dir(&folder.0)
-        .unwrap()
-        .flat_map(|entry| fs::read(entry.unwrap().path()).unwrap())
-        .collect()
+    fn read(path: &Path) -> Vec<u8> {
+        if path.is_dir() {
+            fs::read_dir(path)
+                .unwrap()
+                .flat_map(|entry| read(&entry.unwrap().path()))
+                .collect()
+        } else {
+            fs::read(path).unwrap()
+        }
+    }
+    read(&folder.0)
 }
 
 #[test]
@@ -565,6 +610,88 @@ fn keyring_failures_have_their_own_code() {
         code(AppError::Secret(SecretError::Unavailable)),
         ErrorCodeDto::KeyringUnavailable
     );
+}
+
+#[test]
+fn settings_are_saved_applied_and_reported() {
+    let app = app();
+    let dir = app.folder.0.join(".config/pluton-control");
+    let set = |key: &str, value: Value| {
+        app.call(
+            "set_preference",
+            &json!({ "change": { "key": key, "value": value } }),
+        )
+        .unwrap()
+    };
+
+    let saved = set("language", json!("en"));
+    assert_eq!(saved["preferences"]["language"], "en");
+    assert_eq!(
+        set("fontUi", json!("Example Sans"))["preferences"]["fontUi"],
+        "Example Sans"
+    );
+    // Otra instancia, como al reiniciar.
+    let again = settings(&app.folder).settings();
+    assert_eq!(
+        serde_json::to_value(again).unwrap()["preferences"]["language"],
+        "en"
+    );
+
+    fs::write(dir.join("config.toml"), "theme = 7\n").unwrap();
+    let shown = app.call("get_settings", &json!({})).unwrap();
+    assert_eq!(shown["warnings"][0]["key"], "theme");
+    assert_eq!(shown["warnings"][0]["line"], 1);
+    assert_eq!(shown["labelsProblem"], Value::Null);
+    assert_eq!(shown["configDir"], "~/.config/pluton-control");
+
+    fs::write(dir.join("labels.toml"), "\nexlude = []\n").unwrap();
+    let shown = app.call("get_settings", &json!({})).unwrap();
+    assert_eq!(shown["labelsProblem"]["kind"], "unknownKey");
+    assert_eq!(shown["labelsProblem"]["line"], 2);
+
+    fs::write(dir.join("config.toml"), "theme = \n").unwrap();
+    let args = json!({ "change": { "key": "theme", "value": "dark" } });
+    assert_eq!(app.code("set_preference", &args), "configNotSaved");
+    assert_eq!(app.code("reset_preferences", &json!({})), "configNotSaved");
+}
+
+#[test]
+fn autostart_reflects_the_file() {
+    let app = app();
+    let entry = app
+        .folder
+        .0
+        .join(".config/autostart/pluton-control.desktop");
+    assert_eq!(
+        app.call("get_settings", &json!({})).unwrap()["autostart"]["mode"],
+        "off"
+    );
+
+    let on = app
+        .call(
+            "set_autostart",
+            &json!({ "enabled": true, "hidden": false }),
+        )
+        .unwrap();
+    assert_eq!(on["autostart"]["mode"], "window");
+    assert!(fs::read_to_string(&entry).unwrap().contains(EXECUTABLE));
+
+    // Desactivado desde fuera de la aplicación.
+    fs::write(&entry, "[Desktop Entry]\nExec=x\nHidden=true\n").unwrap();
+    let shown = app.call("get_settings", &json!({})).unwrap();
+    assert_eq!(shown["autostart"]["mode"], "off");
+}
+
+#[test]
+fn edits_by_hand_are_noticed_once() {
+    let folder = Folder::new();
+    let settings = settings(&folder);
+    assert!(!settings.files_changed());
+
+    settings.config.create_missing().unwrap();
+
+    assert!(settings.files_changed());
+    assert!(!settings.files_changed());
 }
 
 fn parse(text: &str) -> Value {

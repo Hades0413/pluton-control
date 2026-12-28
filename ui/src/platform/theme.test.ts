@@ -1,10 +1,36 @@
-import { describe, expect, it } from 'vitest';
-import { resolveTheme } from './theme';
+// @vitest-environment jsdom
+import { afterEach, expect, it } from 'vitest';
+import { applyAppearance, resolveTheme } from './theme';
 
-describe('theme', () => {
-  it('follows the scheme it is given only when asked to follow the system', () => {
-    expect(resolveTheme('light', 'dark')).toBe('light');
-    expect(resolveTheme('system', 'light')).toBe('light');
-    expect(resolveTheme('system', null)).toBe('hades');
-  });
+afterEach(() => {
+  document.documentElement.removeAttribute('style');
+});
+
+it('follows the system only when asked to', () => {
+  expect(resolveTheme('system', 'light')).toBe('light');
+  expect(resolveTheme('system', 'dark')).toBe('dark');
+  expect(resolveTheme('system', null)).toBe('hades');
+  expect(resolveTheme('hades', 'light')).toBe('hades');
+});
+
+it('applies the preferences to the document', () => {
+  const root = document.documentElement;
+  const preferences = {
+    theme: 'light',
+    language: 'en',
+    density: 'compact',
+    fontSize: 16,
+    fontUi: 'Example "Sans"',
+    fontMono: null,
+  } as const;
+
+  applyAppearance(preferences, null);
+
+  expect(root.dataset).toMatchObject({ theme: 'light', density: 'compact' });
+  expect(root.lang).toBe('en');
+  expect(Number.parseFloat(root.style.fontSize)).toBeCloseTo(114.29, 1);
+  expect(root.style.getPropertyValue('--font-ui')).toBe('"Example Sans", system-ui, sans-serif');
+
+  applyAppearance({ ...preferences, fontUi: null }, null);
+  expect(root.style.getPropertyValue('--font-ui')).toBe('');
 });
