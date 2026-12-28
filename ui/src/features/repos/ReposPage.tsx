@@ -9,6 +9,7 @@ import { showIndex } from '../../components/pages';
 import { QueryView } from '../../components/QueryView';
 import { Empty } from '../../components/States';
 import { useSelection } from '../detail/selection';
+import { AllHidden } from '../owner/OwnerSelect';
 import { useOwner } from '../owner/scope';
 import { RepoDetail } from './RepoDetail';
 import { FilterBar } from './FilterBar';
@@ -93,7 +94,9 @@ export function ReposPage() {
       {({ repos, data }) => (
         <>
           <DataNotice data={data} />
-          {repos.length === 0 ? (
+          {data.sources.length === 0 && data.hiddenOwners > 0 ? (
+            <AllHidden />
+          ) : repos.length === 0 ? (
             <Empty>{t('repos.empty')}</Empty>
           ) : (
             <Repos repos={repos.filter(({ repo }) => shows(repo.owner))} />

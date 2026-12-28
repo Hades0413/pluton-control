@@ -18,18 +18,30 @@ fn shown(visible: tauri::Result<bool>, minimized: tauri::Result<bool>) -> bool {
     visible.unwrap_or(true) && !minimized.unwrap_or(false)
 }
 
+/// Cuándo volver a mirar sin que nadie avise. Con la ventana oculta, nunca: solo la aplicación puede enseñarla
+/// ([`crate::show_main_window`] y el aviso de la bandeja) y entonces avisa; así, en reposo no se despierta nada.
+fn recheck(visible: &tauri::Result<bool>) -> Option<Duration> {
+    (!matches!(visible, Ok(false))).then_some(RECHECK)
+}
+
 /// Mantiene al día la visibilidad que frena el sondeo, hasta que la aplicación se cierra.
 pub fn follow_visibility<R: Runtime>(app: AppHandle<R>, session: Arc<Session>) {
     tauri::async_runtime::spawn(async move {
         loop {
-            if let Some(window) = app.get_webview_window("main")
-                && !session.set_visible(shown(window.is_visible(), window.is_minimized()))
-            {
-                break;
+            let mut wait = Some(RECHECK);
+            if let Some(window) = app.get_webview_window("main") {
+                let visible = window.is_visible();
+                wait = recheck(&visible);
+                if !session.set_visible(shown(visible, window.is_minimized())) {
+                    break;
+                }
             }
-            tokio::select! {
-                () = session.window_changed.notified() => {}
-                () = tokio::time::sleep(RECHECK) => {}
+            match wait {
+                Some(wait) => tokio::select! {
+                    () = session.window_changed.notified() => {}
+                    () = tokio::time::sleep(wait) => {}
+                },
+                None => session.window_changed.notified().await,
             }
         }
     });
@@ -54,7 +66,17 @@ pub fn open_in_browser(url: &str) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::shown;
+    use super::{RECHECK, recheck, shown};
+
+    #[test]
+    fn only_a_window_we_hid_is_not_looked_at_again() {
+        assert_eq!(recheck(&Ok(false)), None);
+        assert_eq!(recheck(&Ok(true)), Some(RECHECK));
+        assert_eq!(
+            recheck(&Err(tauri::Error::FailedToReceiveMessage)),
+            Some(RECHECK)
+        );
+    }
 
     #[test]
     fn hidden_and_minimized_windows_are_not_shown() {

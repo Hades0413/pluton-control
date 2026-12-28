@@ -5,25 +5,28 @@ import { Age } from '../../components/Age';
 import { OpenLink } from '../../components/OpenLink';
 import { RunPanel } from '../ci/RunPanel';
 import { NEW_TOKEN_URL } from '../accounts/permissions';
+import { ItemDate } from '../today/ItemDate';
 import { AlertDetail } from './AlertDetail';
+import styles from './Detail.module.css';
 import { Facts, Section } from './parts';
 import { PullDetail } from './PullDetail';
 import { SecretDetail } from './SecretDetail';
-import { useDetailSource } from './source';
 
 export function ItemBody({ item }: { item: InboxItem }) {
   const { t } = useTranslation();
-  const source = useDetailSource();
   switch (item.kind) {
     case 'dependencyAlert':
-      return <AlertDetail item={item} source={source} />;
+      return <AlertDetail item={item} />;
     case 'leakedSecret':
-      return <SecretDetail item={item} source={source} />;
+      return <SecretDetail item={item} />;
     case 'greenPullRequest':
-      return <PullDetail item={item} source={source} />;
+      return <PullDetail item={item} />;
     case 'brokenDefaultBranch':
       return (
         <>
+          <p className={styles['dated']}>
+            <ItemDate item={item} />
+          </p>
           <Facts
             items={[
               [t('detail.ci.workflow'), item.workflow],

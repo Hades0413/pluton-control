@@ -25,6 +25,7 @@ fn report(icon: IconColorDto, updated_at: Option<i64>, now: i64) -> TodayReportD
         all_good: false,
         icon,
         data: DataStatusDto {
+            hidden_owners: 0,
             generated_at: now,
             updated_at,
             complete: true,

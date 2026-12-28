@@ -1,20 +1,11 @@
 // @vitest-environment jsdom
 /** El detalle, el paso entre elementos, el foco, la paginación y el propietario. */
-import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
-import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it } from 'vitest';
-import { App } from '../../app/App';
-import { createQueryClient } from '../../app/queries';
-import { i18n } from '../../i18n';
 import { renderApp } from '../../test/render';
 import { REAL_SIZE, synthetic } from '../../test/synthetic';
 import { createFakeTransport, type FakeTransport } from '../../transport/fake';
-import { TransportContext, TransportError } from '../../transport/transport';
-import { OwnerVisibilityContext, type OwnerVisibility } from '../owner/visibility';
-import { DetailSourceContext } from './source';
-import type { DetailSource } from './types';
 
 afterEach(() => {
   cleanup();
@@ -32,31 +23,6 @@ const go = (hash: string) =>
 
 function open(hash = '', transport: FakeTransport = createFakeTransport(data())) {
   return renderApp(transport, hash);
-}
-
-function openWith(
-  {
-    source = null,
-    visibility = null,
-  }: { source?: DetailSource | null; visibility?: OwnerVisibility | null },
-  hash = '',
-) {
-  const transport = createFakeTransport(data());
-  window.location.hash = hash;
-  render(
-    <I18nextProvider i18n={i18n}>
-      <QueryClientProvider client={createQueryClient()}>
-        <TransportContext value={transport}>
-          <DetailSourceContext value={source}>
-            <OwnerVisibilityContext value={visibility}>
-              <App />
-            </OwnerVisibilityContext>
-          </DetailSourceContext>
-        </TransportContext>
-      </QueryClientProvider>
-    </I18nextProvider>,
-  );
-  return transport;
 }
 
 const ready = () => screen.findByRole('navigation', { name: 'Resumen por prioridad' });
@@ -83,8 +49,8 @@ describe('the detail panel', () => {
     expect(document.activeElement).toBe(panel());
     expect(first!.getAttribute('aria-current')).toBe('true');
     expect(panel().textContent).toContain('1 de ');
-    // Sin adaptador de detalle: lo que ya se sabe, y los pasos para un secreto, nunca su valor.
-    expect(await within(panel()).findByText(/no se enseña/)).toBeDefined();
+    // Los pasos para un secreto, nunca su valor.
+    expect(await within(panel()).findByText(/no se pide a GitHub/)).toBeDefined();
     expect(within(panel()).getByText(/^Rota:/)).toBeDefined();
 
     press('Escape');
@@ -156,98 +122,15 @@ describe('the detail panel', () => {
     expect(await screen.findByText(/Ya no existe o ya no está/)).toBeDefined();
   });
 
-  it('draws what a connected source gives, as text', async () => {
-    const source: DetailSource = {
-      dependencyAlert: () =>
-        Promise.resolve({
-          state: 'ready',
-          data: {
-            packageName: 'example-package',
-            ecosystem: 'npm',
-            vulnerableRange: '< 2.0.0',
-            patchedVersion: '2.0.0',
-            manifestPath: 'web/package.json',
-            cve: 'CVE-0000-0000',
-            ghsa: null,
-            cvss: 9.8,
-            description: '<img src=x onerror=alert(1)> DESCRIPTION-MARK',
-          },
-        }),
-      secret: () =>
-        Promise.resolve({
-          state: 'ready',
-          data: {
-            secretType: 'Example API key',
-            locations: [{ path: 'config/example.env', line: 3, commit: 'abcdef0123' }],
-            moreLocations: true,
-          },
-        }),
-      pullRequest: () => Promise.reject(new TransportError('network')),
-    };
-    openWith({ source });
-    await ready();
-    const critical = region(/^Alertas críticas/);
-    fireEvent.click(within(critical).getAllByRole('button', { expanded: false })[0]!);
-    fireEvent.click(rowButtons(critical)[0]!);
-
-    expect(await screen.findByText(/DESCRIPTION-MARK/)).toBeDefined();
-    expect(panel().querySelector('img')).toBeNull();
-    expect(panel().textContent).toContain(
-      'Actualiza example-package a la versión 2.0.0 o posterior en web/package.json.',
-    );
-    expect(panel().textContent).toContain('9,8');
-    await expect(problems()).resolves.toEqual([]);
-
-    fireEvent.click(rowButtons(region(/^Secretos filtrados/))[0]!);
-    expect(await screen.findByText('config/example.env:3')).toBeDefined();
-    expect(screen.getByText('commit abcdef0')).toBeDefined();
-
-    // Un fallo de la fuente se ve como error, con reintento.
-    const green = region(/^PR en verde/);
-    const [first] = rowButtons(green);
-    fireEvent.click(first ?? within(green).getAllByRole('button', { expanded: false })[0]!);
-    fireEvent.click(rowButtons(green)[0]!);
-    expect(await screen.findByRole('button', { name: 'Reintentar' })).toBeDefined();
-  }, 30_000);
-
-  it.each([
-    ['noPermission', /^Sin permiso: el token/],
-    ['gone', /Ya no existe/],
-  ] as const)('tells apart %s', async (state, message) => {
-    const answer = () => Promise.resolve({ state });
-    openWith({ source: { dependencyAlert: answer, secret: answer, pullRequest: answer } });
-    await ready();
-
-    fireEvent.click(rowButtons(region(/^Secretos filtrados/))[0]!);
-
-    expect(await screen.findByText(message)).toBeDefined();
-  });
-
-  it('shows the error of the source and retries', async () => {
-    let fail = true;
-    const answer = () =>
-      fail
-        ? Promise.reject(new TransportError('network'))
-        : Promise.resolve({ state: 'gone' as const });
-    openWith({ source: { dependencyAlert: answer, secret: answer, pullRequest: answer } });
-    await ready();
-    fireEvent.click(rowButtons(region(/^Secretos filtrados/))[0]!);
-    expect((await screen.findByRole('alert')).textContent).toContain('No se pudo conectar');
-
-    fail = false;
-    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-
-    expect(await screen.findByText(/Ya no existe/)).toBeDefined();
-  });
-
   it('shows the runs and logs of a broken default branch', async () => {
     const view = open();
     await ready();
 
     fireEvent.click(rowButtons(region(/^CI rota/))[0]!);
 
-    expect(await screen.findByRole('region', { name: 'build and test' })).toBeDefined();
-    expect(view.transport.watching).toBe(1);
+    await waitFor(() => expect(view.transport.watching).toBe(1));
+    // Dentro del panel: buscar por rol en todo el documento, a cada cambio, cuesta segundos.
+    expect(await within(panel()).findByRole('region', { name: 'build and test' })).toBeDefined();
     press('Escape');
     expect(view.transport.watching).toBe(0);
   });
@@ -393,44 +276,5 @@ describe('owner', () => {
     await ready();
 
     expect(screen.queryByLabelText('Viendo')).toBeNull();
-  });
-
-  it('has no hide control until something can keep the choice', async () => {
-    open('#/settings');
-    await screen.findByRole('button', { name: 'Conectar cuenta' });
-
-    await screen.findByText('example-org');
-    expect(screen.queryByLabelText(/^Ocultar example/)).toBeNull();
-  });
-
-  it('leaves a hidden account out, and says which', async () => {
-    openWith({
-      visibility: { hidden: new Set(['2']), setHidden: () => Promise.resolve() },
-    });
-    await ready();
-
-    expect(screen.getByText('Ocultos: example-org.')).toBeDefined();
-    expect(screen.queryByText(/^example-org\//)).toBeNull();
-    expect(screen.queryByLabelText('Viendo')).toBeNull();
-  });
-
-  it('asks to hide an account from settings', async () => {
-    const asked: [string, boolean][] = [];
-    openWith(
-      {
-        visibility: {
-          hidden: new Set(),
-          setHidden: (id, hidden) => {
-            asked.push([id, hidden]);
-            return Promise.resolve();
-          },
-        },
-      },
-      '#/settings',
-    );
-
-    fireEvent.click(await screen.findByLabelText('Ocultar example-org'));
-
-    expect(asked).toEqual([['2', true]]);
   });
 });

@@ -1,8 +1,8 @@
 import type { InboxItem } from '../../bindings/InboxItem';
-import { Age } from '../../components/Age';
 import { Row } from '../../components/Row';
 import { RowButton } from '../../components/RowButton';
 import type { Selection } from '../detail/selection';
+import { ItemDate } from './ItemDate';
 import { itemKey, useItemText } from './sections';
 import styles from './Today.module.css';
 
@@ -24,10 +24,7 @@ export function ItemRow({
       selected={selection.selected === key}
       aside={
         <>
-          {'createdAt' in item && <Age at={item.createdAt} />}
-          {item.kind === 'token' && item.issue.kind === 'expiring' && (
-            <Age at={item.issue.expiresAt} />
-          )}
+          <ItemDate item={item} />
         </>
       }
     >

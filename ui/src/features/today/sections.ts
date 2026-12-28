@@ -86,6 +86,14 @@ export function scopeItems(
   return { items: kept, priorities: counted };
 }
 
+/** Desde cuándo espera, si se sabe. El último fallo de una CI no dice desde cuándo está rota. */
+function sinceWhen(item: InboxItem): number | null {
+  if (item.kind === 'brokenDefaultBranch') {
+    return item.brokenSince;
+  }
+  return 'createdAt' in item ? item.createdAt : null;
+}
+
 function group(items: readonly InboxItem[]): Group[] {
   const groups = new Map<string, Group>();
   for (const item of items) {
@@ -93,8 +101,9 @@ function group(items: readonly InboxItem[]): Group[] {
     const name = item.kind === 'token' ? item.owner : `${item.repo.owner}/${item.repo.name}`;
     const found = groups.get(key) ?? { key, name, items: [], oldest: null };
     found.items.push(item);
-    if ('createdAt' in item) {
-      found.oldest = Math.min(found.oldest ?? item.createdAt, item.createdAt);
+    const since = sinceWhen(item);
+    if (since !== null) {
+      found.oldest = Math.min(found.oldest ?? since, since);
     }
     groups.set(key, found);
   }

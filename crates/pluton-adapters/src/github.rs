@@ -5,6 +5,7 @@
 //! El `runtime` de Tokio debe tener activados el reloj y la E/S.
 
 mod cache;
+mod details;
 mod dto;
 mod sources;
 mod time;

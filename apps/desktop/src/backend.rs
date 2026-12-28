@@ -3,21 +3,25 @@
 use std::future::Future;
 use std::pin::Pin;
 
+use pluton_adapters::BuildInfo;
 use pluton_application::ports::{
-    AlertSource, CiSource, Clock, ConfigRepository, DataRepository, DeploymentSource, FetchError,
-    IdentityProvider, PullRequestSource, RepoSource, SecretError, SecretStore,
+    AlertSource, CiSource, Clock, ConfigRepository, DataRepository, DeploymentSource, DetailSource,
+    FetchError, IdentityProvider, PullRequestSource, ReleaseSource, RepoSource, SecretError,
+    SecretStore, UpdateStore,
 };
 use pluton_application::{
-    AppError, ConnectAccount, Context, DisconnectAccount, GetDataStatus, ListAccounts, ReadStepLog,
-    RunDetail, SecretString, StepRef,
+    AppError, CheckForUpdate, ConnectAccount, Context, DisconnectAccount, GetAppInfo,
+    GetDataStatus, GetDetail, ListAccounts, ReadStepLog, RunDetail, SecretString, StepRef,
 };
 use pluton_contract::{
-    AccountDto, AccountsReportDto, CiReportDto, ConnectedAccountDto, DataStatusDto, ErrorCodeDto,
-    RemovedAccountDto, ReposReportDto, RunDetailDto, RunDto, RunUpdateDto, StepLogDto,
-    TodayReportDto, views,
+    AccountDto, AccountsReportDto, CiReportDto, ConnectedAccountDto, DataStatusDto,
+    DependencyAlertDetailDto, ErrorCodeDto, PullRequestDetailDto, RemovedAccountDto,
+    ReposReportDto, RunDetailDto, RunDto, RunUpdateDto, SecretAlertDetailDto, StepLogDto,
+    TodayReportDto, UpdateStatusDto, views,
 };
 use pluton_domain::account::{is_owner_name, is_token_shaped};
-use pluton_domain::id::AccountId;
+use pluton_domain::id::{AccountId, RepoId};
+use pluton_domain::preferences::HiddenOwners;
 use pluton_domain::sync::{Resource, SyncError};
 use pluton_domain::time::Timestamp;
 use secrecy::ExposeSecret;
@@ -29,9 +33,11 @@ pub trait Ports: 'static {
         + AlertSource
         + PullRequestSource
         + CiSource
-        + DeploymentSource;
+        + DeploymentSource
+        + DetailSource
+        + ReleaseSource;
     type Secrets: SecretStore;
-    type Data: DataRepository;
+    type Data: DataRepository + UpdateStore;
     type Config: ConfigRepository;
     type Clock: Clock;
 }
@@ -62,6 +68,10 @@ pub trait Backend: Send + Sync {
     -> Reply<'a, ConnectedAccountDto>;
     fn disconnect(&self, account: AccountId) -> Reply<'_, RemovedAccountDto>;
     fn step_log(&self, step: StepRef) -> Reply<'_, StepLogDto>;
+    fn dependency_alert(&self, repo: RepoId, number: u32) -> Reply<'_, DependencyAlertDetailDto>;
+    fn secret_alert(&self, repo: RepoId, number: u32) -> Reply<'_, SecretAlertDetailDto>;
+    fn pull_request(&self, repo: RepoId, number: u32) -> Reply<'_, PullRequestDetailDto>;
+    fn check_update(&self, force: bool) -> Reply<'_, UpdateStatusDto>;
 }
 
 /// El código estable de cada fallo de un caso de uso.
@@ -126,6 +136,28 @@ impl<P: Ports> Core<P> {
         .await?;
         Ok(DataStatusDto::new(&status, self.clock.now()))
     }
+
+    fn details(&self) -> GetDetail<'_, P::GitHub, P::Secrets, P::Data, P::Config> {
+        GetDetail {
+            github: &self.github,
+            secrets: &self.secrets,
+            data: &self.data,
+            config: &self.config,
+        }
+    }
+
+    async fn account(
+        &self,
+        account: pluton_domain::account::Account,
+    ) -> Result<AccountDto, ErrorCodeDto> {
+        let hidden = self.hidden().await?;
+        Ok(AccountDto::new(account, &hidden))
+    }
+
+    async fn hidden(&self) -> Result<HiddenOwners, ErrorCodeDto> {
+        let preferences = self.config.preferences(&Context::local()).await;
+        Ok(preferences.map_err(|_| ErrorCodeDto::Config)?.hidden_owners)
+    }
 }
 
 impl<P: Ports> Backend for Core<P> {
@@ -188,8 +220,12 @@ impl<P: Ports> Backend for Core<P> {
                 .execute(&Context::local())
                 .await
                 .map_err(code)?;
+            let hidden = self.hidden().await?;
             Ok(AccountsReportDto {
-                accounts: accounts.into_iter().map(AccountDto::from).collect(),
+                accounts: accounts
+                    .into_iter()
+                    .map(|account| AccountDto::new(account, &hidden))
+                    .collect(),
             })
         })
     }
@@ -219,7 +255,7 @@ impl<P: Ports> Backend for Core<P> {
                 .await
                 .map_err(code)?;
             Ok(ConnectedAccountDto {
-                account: connected.account.into(),
+                account: self.account(connected.account).await?,
                 readable: connected.readable.into_iter().map(Into::into).collect(),
             })
         })
@@ -259,6 +295,59 @@ impl<P: Ports> Backend for Core<P> {
                 .await
                 .map_err(code)?;
             Ok(log.into())
+        })
+    }
+
+    fn dependency_alert(&self, repo: RepoId, number: u32) -> Reply<'_, DependencyAlertDetailDto> {
+        Box::pin(async move {
+            let (repo, detail) = self
+                .details()
+                .dependency_alert(&Context::local(), repo, number)
+                .await
+                .map_err(code)?;
+            Ok(DependencyAlertDetailDto::new(&repo, detail))
+        })
+    }
+
+    fn secret_alert(&self, repo: RepoId, number: u32) -> Reply<'_, SecretAlertDetailDto> {
+        Box::pin(async move {
+            let (repo, detail) = self
+                .details()
+                .secret_alert(&Context::local(), repo, number)
+                .await
+                .map_err(code)?;
+            Ok(SecretAlertDetailDto::new(&repo, detail))
+        })
+    }
+
+    fn pull_request(&self, repo: RepoId, number: u32) -> Reply<'_, PullRequestDetailDto> {
+        Box::pin(async move {
+            let (repo, detail, ci) = self
+                .details()
+                .pull_request(&Context::local(), repo, number)
+                .await
+                .map_err(code)?;
+            Ok(PullRequestDetailDto::new(&repo, detail, ci))
+        })
+    }
+
+    fn check_update(&self, force: bool) -> Reply<'_, UpdateStatusDto> {
+        Box::pin(async move {
+            let status = CheckForUpdate {
+                source: &self.github,
+                store: &self.data,
+                config: &self.config,
+                clock: &self.clock,
+            }
+            .execute(&Context::local(), force)
+            .await
+            .map_err(code)?;
+            let current = GetAppInfo::new(BuildInfo).execute().version;
+            Ok(UpdateStatusDto::new(
+                &current,
+                status.automatic,
+                status.checked,
+            ))
         })
     }
 }

@@ -6,7 +6,11 @@
 import { emit } from '@tauri-apps/api/event';
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DependencyAlertDetail } from '../bindings/DependencyAlertDetail';
 import type { PreferenceChange } from '../bindings/PreferenceChange';
+import type { PullRequestDetail } from '../bindings/PullRequestDetail';
+import type { SecretAlertDetail } from '../bindings/SecretAlertDetail';
+import type { UpdateStatus } from '../bindings/UpdateStatus';
 import { calls, fakeData, runUpdates } from '../test/fixtures';
 import { createFakeTransport } from './fake';
 import { commandErrorSchema } from './schemas';
@@ -34,6 +38,10 @@ const operations: Record<string, (transport: Transport, args: Args) => Promise<u
   reset_preferences: (t) => t.resetPreferences(),
   set_autostart: (t, a) => t.setAutostart(Boolean(a['enabled']), Boolean(a['hidden'])),
   list_fonts: (t) => t.fonts(),
+  get_dependency_alert: (t, a) => t.dependencyAlert(a['repoId']!, a['number']!),
+  get_secret_alert: (t, a) => t.secretAlert(a['repoId']!, a['number']!),
+  get_pull_request: (t, a) => t.pullRequest(a['repoId']!, a['number']!),
+  check_update: (t, a) => t.checkUpdate(Boolean(a['force'])),
 };
 
 afterEach(() => clearMocks());
@@ -61,8 +69,19 @@ async function check(
   }
 }
 
+/** La respuesta de Rust a la orden, para dársela al falso. */
+function answered<T>(command: string): T {
+  return calls.find((call) => call.command === command && !('error' in call))!.response as T;
+}
+
 describe('fake transport', () => {
-  const transport = createFakeTransport(fakeData());
+  const transport = createFakeTransport({
+    ...fakeData(),
+    dependencyAlert: answered<DependencyAlertDetail>('get_dependency_alert'),
+    secretAlert: answered<SecretAlertDetail>('get_secret_alert'),
+    pullRequest: answered<PullRequestDetail>('get_pull_request'),
+    updateStatus: answered<UpdateStatus>('check_update'),
+  });
 
   it.each(cases)('$name', async (call) => {
     await check(transport, call);

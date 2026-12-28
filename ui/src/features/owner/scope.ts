@@ -1,42 +1,46 @@
-/** El propietario elegido en la cabecera: vale para Hoy, Repos y CI/CD. */
+/**
+ * El propietario elegido en la cabecera: vale para Hoy, Repos y CI/CD. Los ocultos en Ajustes ya no llegan del núcleo;
+ * aquí solo se sabe cuántos son, para decirlo.
+ */
 import { createContext, use } from 'react';
 import { useAccounts } from '../../app/queries';
-import { useSessionState, useSession } from '../../app/session';
-import { OwnerVisibilityContext } from './visibility';
+import { useSession, useSessionState } from '../../app/session';
+
+export const OWNER_KEY = 'owner';
 
 export interface OwnerScope {
-  /** Los que se pueden elegir (sin los ocultos). */
+  /** Los que se pueden elegir: conectados y no ocultos. */
   owners: readonly string[];
   /** `''`: todos. */
   selected: string;
-  hidden: readonly string[];
+  /** Cuentas ocultas. */
+  hidden: number;
   select: (owner: string) => void;
   shows: (owner: string) => boolean;
 }
 
 export function useOwnerState(): OwnerScope {
   const accounts = useAccounts().data?.accounts ?? [];
-  const visibility = use(OwnerVisibilityContext);
   const session = useSession();
-  const [chosen, setChosen] = useSessionState('owner', '');
+  const [chosen, setChosen] = useSessionState(OWNER_KEY, '');
 
-  const all = [...new Set(accounts.map(({ owner }) => owner))];
-  const hidden = accounts.filter(({ id }) => visibility?.hidden.has(id)).map(({ owner }) => owner);
-  const owners = all.filter((owner) => !hidden.includes(owner)).sort();
+  const owners = [
+    ...new Set(accounts.filter((account) => !account.hidden).map(({ owner }) => owner)),
+  ].sort();
   // Una cuenta desconectada u oculta deja de estar elegida.
   const selected = owners.includes(chosen) ? chosen : '';
 
   return {
     owners,
     selected,
-    hidden,
+    hidden: accounts.filter((account) => account.hidden).length,
     select: (owner) => {
       setChosen(owner);
       // Lo que se veía ya no es la misma lista: a la primera página y sin detalle abierto.
       session.forget('page.');
       session.forget('detail.');
     },
-    shows: (owner) => !hidden.includes(owner) && (selected === '' || owner === selected),
+    shows: (owner) => selected === '' || owner === selected,
   };
 }
 

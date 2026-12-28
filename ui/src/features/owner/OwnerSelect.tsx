@@ -1,6 +1,8 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { href } from '../../app/router';
 import { Button } from '../../components/Button';
+import { Empty } from '../../components/States';
 import { useOwner } from './scope';
 import styles from './Owner.module.css';
 
@@ -32,11 +34,11 @@ export function OwnerSelect() {
   );
 }
 
-/** Sobre el contenido: mientras algo se filtre, se dice, para que lo que falta no parezca «todo bien». */
+/** Sobre el contenido: mientras algo no se vea, se dice, para que lo que falta no parezca «todo bien». */
 export function OwnerNotice() {
   const { t } = useTranslation();
   const { selected, hidden, select } = useOwner();
-  if (selected === '' && hidden.length === 0) {
+  if (selected === '' && hidden === 0) {
     return null;
   }
   return (
@@ -47,7 +49,18 @@ export function OwnerNotice() {
           <Button onClick={() => select('')}>{t('owner.showAll')}</Button>
         </>
       )}
-      {hidden.length > 0 && <p>{t('owner.hidden', { list: hidden.join(', ') })}</p>}
+      {hidden > 0 && (
+        <>
+          <p>{t('owner.hidden', { count: hidden })}</p>
+          <a href={href('settings')}>{t('accounts.goToSettings')}</a>
+        </>
+      )}
     </div>
   );
+}
+
+/** Con todo oculto no hay nada que leer: se dice eso, no «no hay cuentas» ni «todo bien». */
+export function AllHidden() {
+  const { t } = useTranslation();
+  return <Empty>{t('owner.allHidden')}</Empty>;
 }

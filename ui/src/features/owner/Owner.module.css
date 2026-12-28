@@ -37,3 +37,9 @@
   border-inline-start: var(--spine-width) solid var(--color-accent);
   background: var(--color-surface-raised);
 }
+
+.notice a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-size);
+}

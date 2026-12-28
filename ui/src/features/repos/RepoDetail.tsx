@@ -11,6 +11,7 @@ import { DetailPanel, GonePanel } from '../detail/DetailPanel';
 import { ItemDetail } from '../detail/ItemDetail';
 import { Facts, Section } from '../detail/parts';
 import type { Selection } from '../detail/selection';
+import { ItemDate } from '../today/ItemDate';
 import { itemKey, useItemText } from '../today/sections';
 import { SEVERITIES } from './RepoRow';
 import styles from './Repos.module.css';
@@ -24,7 +25,7 @@ function Pending({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
           ? `#${item.number} ${text}`
           : text}
       </Button>
-      {'createdAt' in item && <Age at={item.createdAt} />}
+      <ItemDate item={item} />
     </>
   );
 }

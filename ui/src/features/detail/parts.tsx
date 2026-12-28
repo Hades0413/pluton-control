@@ -2,10 +2,10 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '../../components/Button';
 import { Empty, ErrorState, Loading } from '../../components/States';
 import { errorCode } from '../../transport/transport';
 import styles from './Detail.module.css';
-import type { DetailResult } from './types';
 
 export function Facts({ items }: { items: readonly (readonly [string, ReactNode])[] }) {
   return (
@@ -34,23 +34,39 @@ export function Prose({ text }: { text: string }) {
   return <p className={styles['prose']}>{text}</p>;
 }
 
-/** Carga, fallo, sin permiso y ya no existe. */
+/** El permiso de solo lectura que pide cada detalle. */
+const PERMISSIONS = {
+  dependencyAlert: 'dependabotAlerts',
+  secretAlert: 'secretAlerts',
+  pullRequest: 'pullRequests',
+} as const;
+
+/** Carga y fallo de un detalle. «No existe» y «falta un permiso» se dicen con lo que hay que hacer. */
 export function Loaded<T>({
   query,
+  kind,
   children,
 }: {
-  query: UseQueryResult<DetailResult<T>>;
+  query: UseQueryResult<T>;
+  kind: keyof typeof PERMISSIONS;
   children: (data: T) => ReactNode;
 }) {
   const { t } = useTranslation();
   if (query.isError) {
-    return <ErrorState code={errorCode(query.error)} onRetry={() => void query.refetch()} />;
+    const code = errorCode(query.error);
+    const retry = () => void query.refetch();
+    if (code === 'notFound' || code === 'sourceUnavailable') {
+      // GitHub responde lo mismo si no existe que si el token no llega.
+      return <Empty>{t('detail.notFound')}</Empty>;
+    }
+    return code === 'forbidden' ? (
+      <div className={styles['note']} role="alert">
+        <p>{t('detail.forbidden', { permission: t(`resource.${PERMISSIONS[kind]}`) })}</p>
+        <Button onClick={retry}>{t('state.retry')}</Button>
+      </div>
+    ) : (
+      <ErrorState code={code} onRetry={retry} />
+    );
   }
-  if (!query.data) {
-    return <Loading />;
-  }
-  if (query.data.state !== 'ready') {
-    return <Empty>{t(`detail.${query.data.state}`)}</Empty>;
-  }
-  return children(query.data.data);
+  return query.data === undefined ? <Loading /> : children(query.data);
 }

@@ -9,6 +9,41 @@
   min-width: 0;
 }
 
+.box {
+  container-type: inline-size;
+}
+
+.toggle {
+  display: none;
+}
+
+.more {
+  display: contents;
+}
+
+/* El ancho se mide en rem: con letra grande se pliega antes. */
+@container (max-width: 30rem) {
+  .filters > .search,
+  .filters > .toggle,
+  .filters > .more {
+    grid-column: 1 / -1;
+  }
+
+  .toggle {
+    display: block;
+  }
+
+  .more {
+    display: none;
+  }
+
+  .more[data-open] {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(var(--field-width), 100%), 1fr));
+    gap: var(--space-2) var(--space-3);
+  }
+}
+
 .search {
   display: grid;
   gap: var(--space-1);

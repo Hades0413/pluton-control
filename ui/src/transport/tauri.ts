@@ -9,13 +9,17 @@ import {
   commandErrorSchema,
   connectedAccountSchema,
   dataStatusSchema,
+  dependencyAlertSchema,
   fontsSchema,
+  pullRequestSchema,
   removedAccountSchema,
   reposReportSchema,
   runUpdateSchema,
+  secretAlertSchema,
   settingsSchema,
   stepLogSchema,
   todayReportSchema,
+  updateStatusSchema,
 } from './schemas';
 import { TransportError, type Transport } from './transport';
 
@@ -83,6 +87,11 @@ export const tauriTransport: Transport = {
       );
     };
   },
+  dependencyAlert: (repoId, number) =>
+    call('get_dependency_alert', dependencyAlertSchema, { repoId, number }),
+  secretAlert: (repoId, number) => call('get_secret_alert', secretAlertSchema, { repoId, number }),
+  pullRequest: (repoId, number) => call('get_pull_request', pullRequestSchema, { repoId, number }),
+  checkUpdate: (force) => call('check_update', updateStatusSchema, { force }),
   syncNow: () => run('sync_now'),
   openLink: (url) => run('open_link', { url }),
   settings: () => call('get_settings', settingsSchema),

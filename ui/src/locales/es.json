@@ -121,7 +121,11 @@
     },
     "elsewhere_one": "Hay {{count}} más en otros propietarios.",
     "elsewhere_other": "Hay {{count}} más en otros propietarios.",
-    "nothingHere": "Nada pendiente en lo que estás viendo."
+    "nothingHere": "Nada pendiente en lo que estás viendo.",
+    "allGoodShown": "Todo bien en lo que se ve.",
+    "brokenFor": "rota desde",
+    "lastFailed": "último fallo",
+    "opened": "abierto"
   },
   "repos": {
     "empty": "No hay repositorios todavía.",
@@ -337,7 +341,10 @@
       "attention": "Lo urgente primero",
       "name": "Nombre",
       "activity": "Actividad reciente"
-    }
+    },
+    "more": "Filtros",
+    "moreActive_one": "Filtros ({{count}} puesto)",
+    "moreActive_other": "Filtros ({{count}} puestos)"
   },
   "accessAdvice": {
     "pendingApproval": "Un administrador de la organización tiene que aprobar el token; mientras, solo se ve lo público.",
@@ -424,8 +431,12 @@
     "all": "Todos los propietarios",
     "only": "Mostrando solo {{owner}}.",
     "showAll": "Ver todos",
-    "hidden": "Ocultos: {{list}}.",
-    "hide": "Ocultar {{owner}}"
+    "hide": "Ocultar {{owner}}",
+    "hidden_one": "{{count}} propietario oculto: no se ve ni se consulta.",
+    "hidden_other": "{{count}} propietarios ocultos: no se ven ni se consultan.",
+    "allHidden": "Todos los propietarios están ocultos. Vuelve a mostrar alguno en Ajustes.",
+    "hiddenBadge": "Oculto",
+    "hideHelp": "Ocultar un propietario hace que deje de verse y de consultarse; su cuenta y su token se conservan. Para borrarlos, usa «Desconectar»."
   },
   "pager": {
     "of": "Páginas de {{list}}",
@@ -440,11 +451,9 @@
     "next": "Elemento siguiente",
     "close": "Cerrar detalle",
     "hint": "Elige una fila para ver aquí su detalle. Con él abierto, ↑ y ↓ pasan de un elemento a otro y Esc lo cierra.",
-    "noPermission": "Sin permiso: el token de la cuenta no puede leer este detalle.",
     "gone": "Ya no existe o ya no está en la lista: puede que se haya resuelto.",
     "goneTitle": "Ya no está",
     "unknown": "No consta",
-    "notYet": "La aplicación todavía no lee el resto del detalle; de momento está en GitHub.",
     "todo": "Qué hacer",
     "description": "Descripción",
     "detected": "Detectado",
@@ -463,35 +472,115 @@
       "none": "Ninguna todavía",
       "manifest": "Manifiesto",
       "cve": "CVE / GHSA",
-      "cvss": "CVSS"
+      "cvss": "CVSS",
+      "transitiveAdvice": "Es transitiva: actualiza la dependencia directa que la trae, o fija la versión corregida.",
+      "relationship": {
+        "direct": "Dependencia directa",
+        "transitive": "Dependencia transitiva"
+      },
+      "scope": {
+        "runtime": "Se usa en producción",
+        "development": "Solo en desarrollo"
+      },
+      "dismissed": {
+        "fixStarted": "arreglo empezado",
+        "inaccurate": "no es correcta",
+        "noBandwidth": "sin tiempo para tratarla",
+        "notUsed": "el código vulnerable no se usa",
+        "tolerableRisk": "riesgo asumido",
+        "other": "otro motivo"
+      }
     },
     "secret": {
       "locations": "Dónde está",
       "noLocations": "No consta ninguna ubicación.",
       "commit": "commit {{sha}}",
       "more": "Hay más ubicaciones en GitHub.",
-      "hidden": "El valor del secreto no se enseña: así no acaba en la pantalla, en una captura ni en la memoria de la ventana. No hace falta verlo para anularlo.",
+      "hidden": "El valor del secreto no se pide a GitHub ni llega a esta ventana. No hace falta verlo para anularlo.",
       "step": {
         "rotate": "Rota: crea una credencial nueva y ponla donde se usa la antigua.",
         "revoke": "Revoca la antigua en el servicio que la emitió. Borrarla del código no basta: sigue en el historial.",
         "review": "Revisa los accesos de ese servicio desde que se expuso.",
         "close": "Cierra la alerta en GitHub indicando que se ha revocado."
+      },
+      "validity": {
+        "active": "Activa: sigue funcionando. Revócala ya.",
+        "inactive": "GitHub la da por inactiva",
+        "unknown": "No se sabe si sigue activa: trátala como activa"
+      },
+      "leaked": "Expuesta públicamente",
+      "notLeaked": "GitHub no la marca como expuesta públicamente",
+      "resolution": {
+        "falsePositive": "falso positivo",
+        "wontFix": "no se va a corregir",
+        "revoked": "revocada",
+        "usedInTests": "usada en pruebas",
+        "patternEdited": "patrón modificado",
+        "patternDeleted": "patrón borrado",
+        "hiddenByConfig": "oculta por configuración",
+        "other": "otro motivo"
+      },
+      "kind": {
+        "commit": "Commit",
+        "wikiCommit": "Commit de la wiki",
+        "issue": "Issue",
+        "discussion": "Debate",
+        "pullRequest": "Pull request",
+        "actionsLog": "Registro de Actions",
+        "other": "Otro lugar"
       }
     },
     "pull": {
       "author": "Autor",
       "branches": "Ramas",
-      "state": "Estado",
-      "draft": "Borrador",
-      "ready": "Lista para revisar",
       "changes": "Cambios",
-      "checks": "Comprobaciones de CI",
-      "noChecks": "No hay comprobaciones.",
       "changed": "Archivos cambiados",
       "noDescription": "Sin descripción.",
-      "green": "PR #{{number}} con la CI en verde. Se fusiona en GitHub: la aplicación solo lee.",
       "files_one": "{{count}} archivo",
-      "files_other": "{{count}} archivos"
+      "files_other": "{{count}} archivos",
+      "readOnly": "Se fusiona en GitHub: la aplicación solo lee.",
+      "merge": "¿Se puede fusionar?",
+      "verdict": {
+        "merged": "Ya fusionado",
+        "closed": "Cerrado",
+        "draft": "Todavía no",
+        "conflicts": "No",
+        "blocked": "Todavía no",
+        "behind": "Todavía no",
+        "unstable": "Sí, con avisos",
+        "clean": "Sí",
+        "unknown": "Sin saber"
+      },
+      "why": {
+        "merged": "No queda nada que hacer.",
+        "closed": "Se cerró sin fusionar.",
+        "draft": "Es un borrador: hay que marcarlo como listo.",
+        "conflicts": "Tiene conflictos con {{base}}.",
+        "blocked": "Lo bloquean las reglas de {{base}}: revisiones o comprobaciones obligatorias.",
+        "behind": "La rama está por detrás de {{base}}: hay que ponerla al día.",
+        "unstable": "No hay conflictos, pero alguna comprobación no está en verde.",
+        "clean": "GitHub no ve impedimentos.",
+        "unknown": "GitHub todavía no lo ha calculado; vuelve a abrirlo en un momento."
+      },
+      "ci": "CI del último commit",
+      "ciState": {
+        "passing": "En verde",
+        "failing": "Fallida",
+        "running": "En marcha",
+        "inconclusive": "Sin resultado claro (canceladas u omitidas)",
+        "noRuns": "Sin ejecuciones"
+      },
+      "onlyActions": "Solo ejecuciones de GitHub Actions; otras comprobaciones no se incluyen.",
+      "fileStatus": {
+        "added": "nuevo",
+        "removed": "borrado",
+        "modified": "cambiado",
+        "renamed": "renombrado",
+        "copied": "copiado",
+        "changed": "cambiado",
+        "unchanged": "sin cambios"
+      },
+      "moreFiles": "Hay más archivos en GitHub."
     },
     "ci": {
       "workflow": "Flujo",
@@ -518,6 +607,31 @@
       "pending": "Pendiente en «Hoy»",
       "nothing": "Nada de este repositorio en «Hoy»."
     },
-    "label": "Detalle"
+    "label": "Detalle",
+    "notFound": "Ya no existe o tu token no puede verlo.",
+    "forbidden": "Falta un permiso: añade «{{permission}}», de solo lectura, al token en GitHub.",
+    "truncated": "La descripción va recortada: está entera en GitHub.",
+    "state": {
+      "dismissed": "Ya está descartada en GitHub",
+      "fixed": "Ya está resuelta en GitHub"
+    }
+  },
+  "update": {
+    "title": "Versión",
+    "available": "Hay una versión nueva: {{version}}.",
+    "notes": "Novedades",
+    "truncated": "Las notas van recortadas: están enteras en la publicación.",
+    "open": "Ver la publicación",
+    "dismiss": "Descartar",
+    "daily": "Comprobar una vez al día si hay una versión nueva",
+    "about": "Se pregunta a GitHub sin token (GitHub ve tu dirección IP). No se descarga ni se instala nada.",
+    "check": "Buscar actualizaciones",
+    "checking": "Comprobando…",
+    "checkedAt": "Comprobado",
+    "result": {
+      "notChecked": "Todavía no se ha comprobado.",
+      "noReleases": "Todavía no hay ninguna versión publicada.",
+      "upToDate": "Tienes la última versión."
+    }
   }
 }

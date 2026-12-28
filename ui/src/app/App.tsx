@@ -6,6 +6,7 @@ import { DetailSlotContext } from '../features/detail/slot';
 import { OwnerNotice, OwnerSelect } from '../features/owner/OwnerSelect';
 import { OwnerContext, useOwnerState } from '../features/owner/scope';
 import { TodayPage } from '../features/today/TodayPage';
+import { UpdateBanner } from '../features/update/UpdateBanner';
 import { errorCode } from '../transport/transport';
 import styles from './App.module.css';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -61,7 +62,16 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
 
   const content = (
     <div className={styles['shell']}>
-      <button type="button" className={styles['skip']} onClick={() => main.current?.focus()}>
+      <button
+        type="button"
+        className={styles['skip']}
+        onClick={() => {
+          // En estrecho el panel tapa la lista (y el armazón deja de desplazarla): el contenido es el panel.
+          const covered = scroll.current && getComputedStyle(scroll.current).overflow === 'hidden';
+          const panel = covered ? slot?.querySelector<HTMLElement>('[data-panel]') : null;
+          (panel ?? main.current)?.focus();
+        }}
+      >
         {t('nav.skip')}
       </button>
       <header className={styles['header']}>
@@ -94,6 +104,7 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
                 </div>
               )}
               <h1 tabIndex={-1}>{title}</h1>
+              <UpdateBanner />
               {route !== 'settings' && !blocked && <OwnerNotice />}
               <ErrorBoundary key={route}>
                 <Suspense fallback={<Loading />}>

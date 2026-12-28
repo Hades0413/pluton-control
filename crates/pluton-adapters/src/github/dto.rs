@@ -50,7 +50,7 @@ macro_rules! inline_only {
     };
 }
 
-inline_only!(bool, u32, u64, usize, serde::de::IgnoredAny);
+inline_only!(bool, u32, u64, usize, f64, serde::de::IgnoredAny);
 
 retained! {
     User { id, login, kind }
@@ -60,7 +60,7 @@ retained! {
     Advisory { summary, severity }
     Vulnerability { severity }
     SecretAlert { number, state, secret_type, secret_type_display_name, html_url, created_at }
-    PullRequest { id, number, title, user, draft, head, html_url }
+    PullRequest { id, number, title, user, draft, head, html_url, created_at }
     Head { branch, sha }
     Runs { workflow_runs }
     Run {
@@ -150,6 +150,7 @@ pub(super) struct PullRequest {
     pub(super) draft: bool,
     pub(super) head: Head,
     pub(super) html_url: String,
+    pub(super) created_at: Option<String>,
 }
 
 #[derive(Deserialize)]

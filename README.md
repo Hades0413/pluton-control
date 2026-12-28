@@ -21,6 +21,7 @@ pluton account add example-user   # asks for the token without echoing it (or re
 pluton                            # same as `pluton today`
 pluton repos --json
 pluton ci --offline               # only reads the local cache
+pluton today --owner example-org  # one connected owner
 pluton account list
 pluton account remove example-user
 ```
@@ -48,8 +49,9 @@ argument or environment variable.
 Both files live in `$XDG_CONFIG_HOME/pluton-control` (usually `~/.config/pluton-control`). The desktop app creates them
 with commented examples; the command line only reads them.
 
-- `config.toml`: preferences (theme, language, density, text size and fonts). An invalid value is reported and the
-  default is used.
+- `config.toml`: preferences (theme, language, density, text size, fonts, `hidden_owners` and `check_updates`). An
+  invalid value is reported and the default is used. A hidden owner is neither shown nor synced, but keeps its token and
+  cache; to never store anything about it, exclude it in `labels.toml` instead.
 - `labels.toml`: labels and exclusions, by owner or `owner/repository`. It may hold private names: keep it out of public
   dotfiles. If anything in it cannot be understood, nothing is queried or shown until it is fixed.
 
@@ -119,6 +121,17 @@ quítala con `cargo uninstall pluton-cli`.
 2. En la aplicación, **Ajustes → Conectar cuenta**: escribe el propietario y pega el token. También vale
    `pluton account add <propietario>`, que lo pide sin mostrarlo.
 
+### Usar la aplicación
+
+- **Detalle.** Pulsa cualquier elemento y se abre al lado (o encima, en ventanas estrechas). ↑ y ↓ pasan al anterior y
+  al siguiente; Esc lo cierra. Las alertas dicen qué versión lo arregla; los secretos, si siguen activos y dónde están
+  (su valor no se pide a GitHub); los PR, si se pueden fusionar. Para cambiar algo hay que ir a GitHub.
+- **Listas largas.** Van por páginas; el tamaño (25, 50 o 100) se elige abajo.
+- **Propietarios.** Con dos o más, **Viendo**, en la cabecera, deja ver solo uno. En **Ajustes**, *Ocultar* hace que
+  un propietario deje de verse y de consultarse sin borrar su cuenta ni su token; para eso está **Desconectar**.
+- **Versión nueva.** Si la hay, aparece un aviso con sus novedades y el enlace a la publicación. En **Ajustes →
+  Versión** puedes buscarla a mano o apagar la comprobación diaria.
+
 ### Qué datos guarda y dónde
 
 | Qué | Dónde |
@@ -128,7 +141,8 @@ quítala con `cargo uninstall pluton-cli`.
 | Preferencias, etiquetas y exclusiones | `~/.config/pluton-control/` |
 | Datos del motor web (WebKitGTK) | `~/.local/share/io.github.hades0413.plutoncontrol/` |
 
-No hay telemetría. La aplicación solo se conecta a GitHub, con peticiones de lectura. Los
+No hay telemetría. La aplicación solo se conecta a GitHub, con peticiones de lectura. Como mucho una vez al día puede
+mirar si hay una versión nueva, sin token (GitHub ve tu dirección IP); se apaga con `check_updates = false`. Los
 registros de un trabajo los sirve GitHub desde su almacenamiento, en otro servidor, que nunca recibe el token. Si tienes
 un proxy configurado en el entorno, se usa.
 

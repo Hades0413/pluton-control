@@ -86,6 +86,12 @@ pub enum InboxItemDto {
         workflow: String,
         branch: String,
         url: String,
+        /// Desde cuándo está rota: la primera ejecución fallida de la racha. `null` si no se sabe.
+        #[ts(type = "number | null")]
+        broken_since: Option<i64>,
+        /// Cuándo empezó la última ejecución fallida.
+        #[ts(type = "number | null")]
+        last_failed_at: Option<i64>,
     },
     FailedDeployment {
         repo: RepoRefDto,
@@ -100,6 +106,9 @@ pub enum InboxItemDto {
         number: u32,
         title: String,
         url: String,
+        /// Cuándo se abrió el PR; `null` si aún no se sabe.
+        #[ts(type = "number | null")]
+        created_at: Option<i64>,
     },
     Token {
         account_id: String,
@@ -146,12 +155,16 @@ impl From<InboxItem> for InboxItemDto {
                 workflow,
                 branch,
                 url,
+                broken_since,
+                last_failed_at,
             } => Self::BrokenDefaultBranch {
                 repo: repo.into(),
                 run_id: run_id.0.to_string(),
                 workflow,
                 branch,
                 url: url.into_string(),
+                broken_since: broken_since.map(|at| at.0),
+                last_failed_at: last_failed_at.map(|at| at.0),
             },
             InboxItem::FailedDeployment {
                 repo,
@@ -171,11 +184,13 @@ impl From<InboxItem> for InboxItemDto {
                 number,
                 title,
                 url,
+                created_at,
             } => Self::GreenPullRequest {
                 repo: repo.into(),
                 number,
                 title,
                 url: url.into_string(),
+                created_at: created_at.map(|at| at.0),
             },
             InboxItem::Token {
                 account_id,

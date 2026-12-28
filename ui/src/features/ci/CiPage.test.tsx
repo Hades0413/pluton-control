@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp } from '../../test/render';
 import { REAL_SIZE, synthetic } from '../../test/synthetic';
 import { createFakeTransport } from '../../transport/fake';
+import { SETTLE_MS } from '../detail/remote';
 
 afterEach(() => {
   cleanup();
@@ -119,7 +120,25 @@ describe('runs', () => {
     fireEvent.click(second!);
 
     expect(screen.getAllByRole('complementary')).toHaveLength(1);
-    expect(view.transport.watching).toBe(1);
+    await waitFor(() => expect(view.transport.watching).toBe(1));
+    // La primera, por la que solo se pasó, no se llegó a mirar.
+    expect(view.transport.calls.filter((call) => call === 'watchRun')).toHaveLength(1);
+  });
+
+  it('does not start watching a run that is only passed by', async () => {
+    const view = open();
+    const [first, second] = await rows();
+    const watched = () => view.transport.calls.filter((call) => call === 'watchRun').length;
+    vi.useFakeTimers();
+
+    fireEvent.click(first!);
+    await act(() => vi.advanceTimersByTimeAsync(SETTLE_MS - 1));
+    expect(watched()).toBe(0);
+    fireEvent.click(second!);
+    await act(() => vi.advanceTimersByTimeAsync(SETTLE_MS));
+    vi.useRealTimers();
+
+    expect(watched()).toBe(1);
   });
 
   it.each([

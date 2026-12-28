@@ -1,6 +1,7 @@
-import { use, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAccounts, useAppInfo, useDataStatus } from '../../app/queries';
+import { useAccounts, useDataStatus, useSettings, useStoreSettings } from '../../app/queries';
+import { useSession } from '../../app/session';
 import type { AccessState } from '../../bindings/AccessState';
 import type { Account } from '../../bindings/Account';
 import { Age } from '../../components/Age';
@@ -15,9 +16,10 @@ import { Empty, ErrorState } from '../../components/States';
 import { errorCode, useTransport, type TransportErrorCode } from '../../transport/transport';
 import { ConnectDialog } from '../accounts/ConnectDialog';
 import { NEW_TOKEN_URL } from '../accounts/permissions';
-import { OwnerVisibilityContext, type OwnerVisibility } from '../owner/visibility';
+import { OWNER_KEY } from '../owner/scope';
 import { DisconnectDialog } from './DisconnectDialog';
 import { Preferences } from './Preferences';
+import { Updates } from './Updates';
 import styles from './Settings.module.css';
 import { Sources } from './Sources';
 
@@ -36,12 +38,12 @@ function AccountRow({
   onDisconnect: (account: Account) => void;
 }) {
   const { t } = useTranslation();
-  const visibility = use(OwnerVisibilityContext);
   return (
     <Row
       aside={
         <>
-          {visibility && <Hide visibility={visibility} account={account} />}
+          <Hide account={account} />
+          {account.hidden && <Badge tone="neutral">{t('owner.hiddenBadge')}</Badge>}
           <Badge tone={ACCESS_TONES[account.access]}>{t(`access.${account.access}`)}</Badge>
           {account.expiresAt !== null && (
             <span className={styles['muted']}>
@@ -72,21 +74,49 @@ function AccountRow({
   );
 }
 
-/** Solo cuando ocultar está conectado: sin quien lo guarde, no hay control. */
-function Hide({ visibility, account }: { visibility: OwnerVisibility; account: Account }) {
+/** Oculta o vuelve a enseñar un propietario. La preferencia es la lista completa. */
+function Hide({ account }: { account: Account }) {
   const { t } = useTranslation();
+  const transport = useTransport();
+  const session = useSession();
+  const store = useStoreSettings();
+  const settings = useSettings().data;
+  const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<TransportErrorCode | null>(null);
+
+  if (!settings) {
+    return null;
+  }
+  const change = (hide: boolean) => {
+    // GitHub no distingue mayúsculas en los propietarios.
+    const others = settings.preferences.hiddenOwners.filter(
+      (owner) => owner.toLowerCase() !== account.owner.toLowerCase(),
+    );
+    setSending(true);
+    setFailure(null);
+    transport
+      .setPreference({ key: 'hiddenOwners', value: hide ? [...others, account.owner] : others })
+      .then(
+        (next) => {
+          store(next);
+          // Oculto deja de estar elegido, también si después se vuelve a mostrar.
+          if (hide && session.get(OWNER_KEY) === account.owner) {
+            session.set(OWNER_KEY, '');
+          }
+          session.forget('detail.');
+        },
+        (error: unknown) => setFailure(errorCode(error)),
+      )
+      .finally(() => setSending(false));
+  };
+
   return (
     <>
       <Checkbox
         label={t('owner.hide', { owner: account.owner })}
-        checked={visibility.hidden.has(account.id)}
-        onChange={(hidden) => {
-          setFailure(null);
-          visibility
-            .setHidden(account.id, hidden)
-            .catch((error: unknown) => setFailure(errorCode(error)));
-        }}
+        checked={account.hidden}
+        disabled={sending}
+        onChange={change}
       />
       {failure && <ErrorState code={failure} />}
     </>
@@ -120,7 +150,6 @@ export function SettingsPage() {
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState<Account | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const info = useAppInfo();
   const accounts = useAccounts();
   const status = useDataStatus();
 
@@ -146,6 +175,7 @@ export function SettingsPage() {
             )
           }
         </QueryView>
+        <p className={styles['muted']}>{t('owner.hideHelp')}</p>
         <div className={styles['actions']}>
           <Button variant="primary" onClick={() => setConnecting(true)}>
             {t('accounts.connect')}
@@ -160,9 +190,7 @@ export function SettingsPage() {
         </QueryView>
         <SyncNow />
       </section>
-      {info.data && (
-        <p className={styles['muted']}>{t('app.version', { version: info.data.version })}</p>
-      )}
+      <Updates />
       {connecting && <ConnectDialog onClose={() => setConnecting(false)} />}
       {disconnecting && (
         <DisconnectDialog

@@ -206,13 +206,7 @@ pub fn latest_default_branch_runs<'a>(
         let RunStatus::Completed(conclusion) = run.status else {
             continue;
         };
-        let decisive = conclusion == Conclusion::Success || conclusion.is_broken();
-        if !decisive
-            || run.repo_id != repo.id
-            || run.branch != repo.default_branch
-            || run.event.starts_with("pull_request")
-            || run.is_dependency_update()
-        {
+        if !counts_for_default_branch(repo, run, conclusion) {
             continue;
         }
         let current = latest.entry(run.workflow.as_str()).or_insert(run);
@@ -221,6 +215,41 @@ pub fn latest_default_branch_runs<'a>(
         }
     }
     latest.into_values().collect()
+}
+
+/// Ejecución que dice si la rama principal está bien o rota.
+fn counts_for_default_branch(repo: &Repo, run: &Run, conclusion: Conclusion) -> bool {
+    (conclusion == Conclusion::Success || conclusion.is_broken())
+        && run.repo_id == repo.id
+        && run.branch == repo.default_branch
+        && !run.event.starts_with("pull_request")
+        && !run.is_dependency_update()
+}
+
+/// Cuándo empezó la racha actual de fallos del flujo en la rama principal: la primera ejecución fallida posterior a la
+/// última correcta. `None` si en `runs` no hay ninguna correcta anterior (no se sabe dónde empezó) o si la última no
+/// está rota.
+#[must_use]
+pub fn broken_since<'a>(
+    repo: &Repo,
+    runs: impl IntoIterator<Item = &'a Run>,
+    workflow: &str,
+) -> Option<Timestamp> {
+    let mut flow: Vec<(&Run, bool)> = runs
+        .into_iter()
+        .filter(|run| run.workflow == workflow)
+        .filter_map(|run| match run.status {
+            RunStatus::Completed(conclusion)
+                if counts_for_default_branch(repo, run, conclusion) =>
+            {
+                Some((run, conclusion.is_broken()))
+            }
+            _ => None,
+        })
+        .collect();
+    flow.sort_unstable_by_key(|&(run, _)| std::cmp::Reverse((run.started_at, run.id)));
+    let passed = flow.iter().position(|&(_, broken)| !broken)?;
+    flow.get(..passed)?.last()?.0.started_at
 }
 
 /// Estado de la CI de la rama principal.

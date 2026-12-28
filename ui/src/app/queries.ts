@@ -2,6 +2,7 @@
 import { QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import type { Settings } from '../bindings/Settings';
+import type { UpdateStatus } from '../bindings/UpdateStatus';
 import { useTransport, type Transport } from '../transport/transport';
 
 const CORE = 'core';
@@ -57,4 +58,25 @@ export function useStoreSettings(): (settings: Settings) => void {
 export function useFonts() {
   const transport = useTransport();
   return useQuery({ queryKey: ['fonts'], queryFn: () => transport.fonts() });
+}
+
+const UPDATE = ['update'];
+
+/**
+ * Si hay versión nueva. Se pide una vez, ya con la ventana pintada; el núcleo decide si toca preguntar a GitHub. No va
+ * bajo «core»: los cambios de datos no la mueven.
+ */
+export function useUpdate() {
+  const transport = useTransport();
+  return useQuery({
+    queryKey: UPDATE,
+    queryFn: () => transport.checkUpdate(false),
+    gcTime: Infinity,
+  });
+}
+
+/** Aplica lo que responde una comprobación pedida a mano. */
+export function useStoreUpdate(): (status: UpdateStatus) => void {
+  const client = useQueryClient();
+  return (status) => client.setQueryData(UPDATE, status);
 }

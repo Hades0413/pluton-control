@@ -11,6 +11,7 @@ import { Empty } from '../../components/States';
 import type { RepoDeployments } from '../../bindings/RepoDeployments';
 import { GonePanel } from '../detail/DetailPanel';
 import { useSelection } from '../detail/selection';
+import { AllHidden } from '../owner/OwnerSelect';
 import { useOwner } from '../owner/scope';
 import { DeploymentDetail, RunDetail } from './CiDetail';
 import { Deployments, useDeploymentRows } from './Deployments';
@@ -143,16 +144,20 @@ export function CiPage() {
   const { shows } = useOwner();
   return (
     <QueryView query={useCi()}>
-      {({ runs, deployments, data }) => (
-        <>
-          <DataNotice data={data} />
-          <Ci
-            runs={runs.filter(({ repo }) => shows(repo.owner))}
-            deployments={deployments.filter(({ repo }) => shows(repo.owner))}
-            readAt={data.generatedAt}
-          />
-        </>
-      )}
+      {({ runs, deployments, data }) =>
+        data.sources.length === 0 && data.hiddenOwners > 0 ? (
+          <AllHidden />
+        ) : (
+          <>
+            <DataNotice data={data} />
+            <Ci
+              runs={runs.filter(({ repo }) => shows(repo.owner))}
+              deployments={deployments.filter(({ repo }) => shows(repo.owner))}
+              readAt={data.generatedAt}
+            />
+          </>
+        )
+      }
     </QueryView>
   );
 }

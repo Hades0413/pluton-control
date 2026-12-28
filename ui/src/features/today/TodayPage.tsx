@@ -8,6 +8,7 @@ import { showIndex } from '../../components/pages';
 import { QueryView } from '../../components/QueryView';
 import { Loading } from '../../components/States';
 import { useSelection } from '../detail/selection';
+import { AllHidden } from '../owner/OwnerSelect';
 import { useOwner } from '../owner/scope';
 import { PrioritySection } from './PrioritySection';
 import { itemKey, scopeItems, sections } from './sections';
@@ -31,7 +32,7 @@ function Inbox({ report }: { report: TodayReport }) {
   const { items, priorities } = scopeItems(report.items, report.priorities, owner.shows);
   const found = sections(items, priorities);
   const others = report.items.length - items.length;
-  const filtering = owner.selected !== '' || owner.hidden.length > 0;
+  const filtering = owner.selected !== '';
 
   const all = found.flatMap(({ priority, groups }) =>
     groups.flatMap((group, groupIndex) =>
@@ -66,12 +67,15 @@ function Inbox({ report }: { report: TodayReport }) {
   let verdict: string;
   if (items.length > 0) {
     verdict = t('today.pending', { count: items.length });
-  } else if (!filtering) {
-    verdict = t(allGood ? 'today.allGood' : 'today.unknown');
   } else if (!data.complete) {
     verdict = t('today.unknown');
-  } else {
+  } else if (filtering) {
     verdict = t('today.nothingHere');
+  } else if (data.hiddenOwners > 0) {
+    // Con propietarios ocultos nunca un «todo bien» sin matiz.
+    verdict = t('today.allGoodShown');
+  } else {
+    verdict = t(allGood ? 'today.allGood' : 'today.unknown');
   }
 
   return (
@@ -108,7 +112,9 @@ export function TodayPage() {
     <>
       <QueryView query={useToday()}>
         {(report) =>
-          report.data.sources.length === 0 ? (
+          report.data.sources.length === 0 && report.data.hiddenOwners > 0 ? (
+            <AllHidden />
+          ) : report.data.sources.length === 0 ? (
             <Suspense fallback={<Loading />}>
               <Onboarding onConnect={() => setConnecting(true)} />
             </Suspense>

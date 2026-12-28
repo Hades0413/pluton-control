@@ -27,7 +27,7 @@ use crate::sync::{SyncData, SyncReport, SyncScope};
 
 /// Cada cuánto se mira qué toca, con la ventana visible y oculta.
 const TICK: Duration = Duration::from_secs(5);
-const HIDDEN_TICK: Duration = Duration::from_secs(15);
+const HIDDEN_TICK: Duration = Duration::from_secs(30);
 /// Datos pedidos como mucho en una pasada: con [`TICK`], no más de 360 por minuto aun al arrancar o al volver de una
 /// suspensión, cuando todo ha vencido a la vez. Un dato puede necesitar varias peticiones y GitHub admite 900 por minuto.
 const MAX_PER_PASS: usize = 30;
@@ -467,6 +467,8 @@ where
         let mut accounts = scope::accounts(data, &self.ctx).await?;
         // De todas las cuentas, también de las que ahora no se pueden consultar.
         let mut repos = scope::forget_excluded(data, &self.ctx, &accounts, &rules).await?;
+        let hidden = self.sync.config.preferences(&self.ctx).await?.hidden_owners;
+        accounts.retain(|account| !hidden.contains(&account.owner));
         {
             let pauses = lock(&self.pauses);
             accounts.retain(|account| {

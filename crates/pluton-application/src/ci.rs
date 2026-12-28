@@ -69,7 +69,7 @@ where
         only: Option<&[RepoId]>,
     ) -> Result<CiSnapshot, AppError> {
         let rules = self.config.label_rules(ctx).await?;
-        let accounts = scope::accounts(self.data, ctx).await?;
+        let accounts = scope::shown_accounts(self.data, self.config, ctx, &rules).await?;
         let repos = scope::repos(self.data, ctx, &accounts, &rules).await?;
         let mut recorder = Recorder::new(self.data, self.clock, ctx).await?;
         let mut keyring = None;
@@ -268,8 +268,7 @@ where
         repo: RepoId,
         run: RunId,
     ) -> Result<Loaded, AppError> {
-        let rules = self.config.label_rules(ctx).await?;
-        let (repo, account) = scope::repo(self.data, ctx, &rules, repo).await?;
+        let (repo, account) = scope::repo(self.data, self.config, ctx, repo).await?;
         let history = self.data.repo_runs(ctx, repo.id).await?;
         let run = history
             .iter()
@@ -363,8 +362,7 @@ where
     ///
     /// Si el repositorio no es visible, no hay token o falla la petición.
     pub async fn execute(&self, ctx: &Context, wanted: StepRef) -> Result<StepLog, AppError> {
-        let rules = self.config.label_rules(ctx).await?;
-        let (repo, account) = scope::repo(self.data, ctx, &rules, wanted.repo).await?;
+        let (repo, account) = scope::repo(self.data, self.config, ctx, wanted.repo).await?;
         let token = scope::token(self.secrets, ctx, &account).await?;
         let answer = self
             .ci

@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use pluton_application::ports::{DataRepository, RepoResource, SecretError, SecretStore};
 use pluton_application::{
-    AppError, ConnectAccount, ConnectedAccount, Context, GetDataStatus, GetRunDetail,
+    AppError, ConnectAccount, ConnectedAccount, Context, GetDataStatus, GetDetail, GetRunDetail,
     GetTodayInbox, ListDeployments, ListRepoHealth, ReadStepLog, Scheduler, SchedulerStatus,
     StepRef, SyncData, SyncScope, WatchCi,
 };
@@ -126,6 +126,14 @@ fn answer(path: &str, own: Listed, broken: bool) -> ResponseTemplate {
             }]}))
         }
         ["repos", .., "logs"] => ResponseTemplate::new(404),
+        ["repos", _, _, "dependabot" | "secret-scanning", "alerts", _] => ok(&json!({
+            "number": 1, "created_at": "2026-12-27T10:00:00Z",
+            "html_url": "https://github.com/example-user/example/security/1"
+        })),
+        ["repos", _, _, "pulls", _] => ok(&json!({
+            "number": 1, "title": "Example", "head": { "ref": "feature", "sha": "abc" },
+            "base": { "ref": "main" }, "html_url": "https://github.com/example-user/example/pull/1"
+        })),
         ["repos", ..] => ok(&json!([])),
         _ => ResponseTemplate::new(404),
     }
@@ -307,6 +315,8 @@ impl App {
             }
         }
 
+        self.look_at_details(&every).await;
+
         let today = GetTodayInbox {
             data,
             config,
@@ -320,6 +330,30 @@ impl App {
             .await
             .unwrap();
         self.watch_live(&every).await;
+    }
+
+    /// El detalle bajo demanda: solo del visible.
+    async fn look_at_details(&self, repos: &[RepoId]) {
+        let details = GetDetail {
+            github: &self.github,
+            secrets: &self.secrets,
+            data: &self.data,
+            config: &self.config,
+        };
+        for &repo in repos {
+            let dependency = details.dependency_alert(&self.ctx, repo, 1).await;
+            let secret = details.secret_alert(&self.ctx, repo, 1).await;
+            let pull = details.pull_request(&self.ctx, repo, 1).await;
+            if repo == VISIBLE {
+                assert!(dependency.is_ok(), "{dependency:?}");
+                assert!(secret.is_ok(), "{secret:?}");
+                assert!(pull.is_ok(), "{pull:?}");
+            } else {
+                assert_eq!(dependency.unwrap_err(), AppError::NotFound);
+                assert_eq!(secret.unwrap_err(), AppError::NotFound);
+                assert_eq!(pull.unwrap_err(), AppError::NotFound);
+            }
+        }
     }
 
     /// El planificador en marcha con alguien mirando cada ejecución.
@@ -433,4 +467,33 @@ async fn what_is_excluded_later_is_not_requested_again_even_with_retries_pending
 
     assert_nothing_hidden(&server).await;
     assert_eq!(app.cached_names().await, ["visible-repo"]);
+}
+
+/// Un propietario oculto en `config.toml` no se sincroniza ni se consulta, pero no se borra nada de él.
+#[tokio::test]
+async fn a_hidden_owner_is_not_requested_and_keeps_its_cache() {
+    let server = MockServer::start().await;
+    serve(&server, OWN, false).await;
+    let app = App::new(&server);
+    app.connect("example-user").await.unwrap();
+    app.connect("hidden-org").await.unwrap();
+    app.sync().execute(&app.ctx).await.unwrap();
+    fs::write(
+        app.dir.join("config.toml"),
+        "hidden_owners = [\"hidden-org\"]\n",
+    )
+    .unwrap();
+    serve(&server, OWN, false).await;
+
+    app.sync().execute(&app.ctx).await.unwrap();
+    let mut scheduler = Scheduler::new(app.sync(), app.ctx.clone());
+    scheduler.resume().await.unwrap();
+    while scheduler.refresh_step().await.is_some() {}
+
+    let sent = paths(&server).await;
+    assert!(
+        sent.iter().all(|path| !path.contains("hidden-org")),
+        "{sent:?}"
+    );
+    assert_eq!(app.cached_names().await.len(), 3);
 }
