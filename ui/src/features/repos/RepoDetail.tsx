@@ -5,6 +5,7 @@ import type { InboxItem } from '../../bindings/InboxItem';
 import type { RepoReport } from '../../bindings/RepoReport';
 import { Age } from '../../components/Age';
 import { Button } from '../../components/Button';
+import { OpenLink } from '../../components/OpenLink';
 import { List } from '../../components/List';
 import { Available } from '../../components/States';
 import { DetailPanel, GonePanel } from '../detail/DetailPanel';
@@ -15,6 +16,7 @@ import { ScopeRules } from '../rules/ScopeRules';
 import { ItemDate } from '../today/ItemDate';
 import { itemKey, useItemText } from '../today/sections';
 import { SEVERITIES } from './RepoRow';
+import { repoVerdict } from './verdict';
 import styles from './Repos.module.css';
 
 function Pending({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
@@ -52,43 +54,35 @@ function Content({ report }: { report: RepoReport }) {
       </>
     );
   }
+  const { reasons } = repoVerdict(report);
   return (
     <>
-      <Facts
-        items={[
-          [t('filters.visibility'), t(`visibility.${repo.visibility}`)],
-          [t('detail.repo.branch'), repo.defaultBranch],
-          [t('detail.repo.activity'), <Age key="age" at={repo.lastActivity} />],
-          [
-            t('repos.dependabot'),
-            <Available key="alerts" value={health.dependabot}>
-              {(counts) =>
-                SEVERITIES.map(
-                  (severity) => `${t(`repos.severity.${severity}`)} ${counts[severity]}`,
-                ).join(', ')
-              }
-            </Available>,
-          ],
-          [
-            t('repos.secrets'),
-            <Available key="secrets" value={health.secrets}>
-              {(count) => count}
-            </Available>,
-          ],
-          [
-            t('repos.pullRequests'),
-            <Available key="pulls" value={health.openPullRequests}>
-              {(count) => count}
-            </Available>,
-          ],
-          [
-            t('repos.ci'),
-            <Available key="ci" value={health.defaultBranchCi}>
-              {(status) => t(`ciStatus.${status}`)}
-            </Available>,
-          ],
-        ]}
-      />
+      <Section title={t('detail.repo.happening')}>
+        {reasons.length === 0 ? (
+          <p>{t('detail.repo.fine')}</p>
+        ) : (
+          <ul className={styles['reasons']}>
+            {reasons.map(({ key, count }) => (
+              <li key={key}>
+                <strong>{t(`verdict.reason.${key}`, { count })}</strong>
+                <span>{t(`verdict.why.${key}`)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {health.secrets.state === 'unavailable' && !repo.archived && (
+          <p>{t('detail.repo.secretsUnavailable')}</p>
+        )}
+        {health.dependabot.state === 'unavailable' && !repo.archived && repo.url !== null && (
+          <div>
+            <OpenLink
+              url={`${repo.url}/settings/security_analysis`}
+              label={t('detail.repo.enable')}
+              subject={`${repo.owner}/${repo.name}`}
+            />
+          </div>
+        )}
+      </Section>
       <Section title={t('detail.repo.pending')}>
         {items.length === 0 ? (
           <p>{t('detail.repo.nothing')}</p>
@@ -110,6 +104,43 @@ function Content({ report }: { report: RepoReport }) {
       </Section>
       <Section title={t('rules.local')}>
         <ScopeRules target={{ owner: repo.owner, repo: repo.name }} />
+      </Section>
+      <Section title={t('detail.technical')}>
+        <Facts
+          items={[
+            [t('filters.visibility'), t(`visibility.${repo.visibility}`)],
+            [t('detail.repo.branch'), repo.defaultBranch],
+            [t('detail.repo.activity'), <Age key="age" at={repo.lastActivity} />],
+            [
+              t('repos.dependabot'),
+              <Available key="alerts" value={health.dependabot}>
+                {(counts) =>
+                  SEVERITIES.filter((severity) => counts[severity] > 0)
+                    .map((severity) => `${t(`repos.severity.${severity}`)} ${counts[severity]}`)
+                    .join(', ') || t('detail.repo.noAlerts')
+                }
+              </Available>,
+            ],
+            [
+              t('repos.secrets'),
+              <Available key="secrets" value={health.secrets}>
+                {(count) => count}
+              </Available>,
+            ],
+            [
+              t('repos.pullRequests'),
+              <Available key="pulls" value={health.openPullRequests}>
+                {(count) => count}
+              </Available>,
+            ],
+            [
+              t('repos.ci'),
+              <Available key="ci" value={health.defaultBranchCi}>
+                {(status) => t(`ciStatus.${status}`)}
+              </Available>,
+            ],
+          ]}
+        />
       </Section>
     </>
   );

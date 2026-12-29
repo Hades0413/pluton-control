@@ -8,9 +8,33 @@
   padding: var(--space-1) var(--space-2);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius);
-  background: var(--color-surface);
+  background: var(--color-surface-raised);
   color: var(--color-text);
   font: inherit;
+}
+
+.select {
+  position: relative;
+  display: grid;
+  align-items: center;
+}
+
+.select > select {
+  width: 100%;
+  min-width: 0;
+  padding-inline-end: var(--space-8);
+  text-overflow: ellipsis;
+}
+
+.select > select:hover {
+  border-color: var(--color-accent);
+}
+
+.select > svg {
+  position: absolute;
+  inset-inline-end: var(--space-2);
+  color: var(--color-text-muted);
+  pointer-events: none;
 }
 
 .hint {
@@ -29,6 +53,37 @@
   min-height: var(--target-size);
 }
 
+/* La casilla con los colores del tema, no con el gris del sistema. */
 .check input {
-  accent-color: var(--color-accent);
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: var(--check-size);
+  height: var(--check-size);
+  margin: 0;
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.check input:checked {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+}
+
+.check input:checked::after {
+  width: var(--check-mark-width);
+  height: var(--check-mark-height);
+  border: solid var(--color-on-accent);
+  border-width: 0 var(--focus-width) var(--focus-width) 0;
+  transform: translateY(-15%) rotate(45deg);
+  content: '';
+}
+
+.check input:disabled {
+  opacity: 0.5;
+  cursor: default;
 }

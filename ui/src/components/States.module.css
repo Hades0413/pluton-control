@@ -4,8 +4,9 @@
 
 .empty {
   padding: var(--space-6);
-  border: var(--border-width) dashed var(--color-border);
-  border-radius: var(--radius);
+  border: var(--border-width) dashed var(--color-border-strong);
+  border-radius: var(--radius-large);
+  text-align: center;
   color: var(--color-text-muted);
 }
 

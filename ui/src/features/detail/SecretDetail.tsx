@@ -174,27 +174,12 @@ export function SecretDetail({ item }: { item: Item }) {
   );
   return (
     <>
-      <Section title={t('detail.secret.alert.title')}>
-        <p>
-          {t('detail.detected')} <Age at={item.createdAt} />
-        </p>
-        <Loaded query={query} kind="secretAlert">
-          {(data) => (
-            <>
-              <Urgency data={data} />
-              <AlertFacts data={data} />
-            </>
-          )}
-        </Loaded>
-        {/* Fuera de la carga: sirve aunque el detalle falle. */}
-        <div>
-          <OpenLink
-            url={item.url}
-            subject={`${item.repo.name} ${item.secretType}`}
-            label={t('detail.secret.alert.open')}
-          />
-        </div>
-      </Section>
+      <p>
+        {t('detail.detected')} <Age at={item.createdAt} />
+      </p>
+      <Loaded query={query} kind="secretAlert">
+        {(data) => <Urgency data={data} />}
+      </Loaded>
       <Section title={t('detail.todo')}>
         {/* Numerados porque el orden importa: primero deja de valer, después se cierra. */}
         <ol className={styles['steps']}>
@@ -204,6 +189,11 @@ export function SecretDetail({ item }: { item: Item }) {
         </ol>
       </Section>
       {query.data && <Locations item={item} data={query.data} />}
+      {query.data && (
+        <Section title={t('detail.secret.alert.title')}>
+          <AlertFacts data={query.data} />
+        </Section>
+      )}
       <p className={styles['note']}>{t('detail.secret.hidden')}</p>
     </>
   );

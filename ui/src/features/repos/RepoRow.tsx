@@ -1,25 +1,29 @@
 import { useTranslation } from 'react-i18next';
-import type { CiStatus } from '../../bindings/CiStatus';
 import type { RepoReport } from '../../bindings/RepoReport';
 import { Age } from '../../components/Age';
-import { Badge, type Tone } from '../../components/Badge';
+import { Glyph, type GlyphName } from '../../components/Icon';
+import { RepoName } from '../../components/RepoName';
 import { RowButton } from '../../components/RowButton';
-import { Available, Unknown } from '../../components/States';
 import styles from './Repos.module.css';
+import { repoVerdict, type Level } from './verdict';
 
 export const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
 
-const CI_TONES: Record<CiStatus, Tone> = { passing: 'ok', broken: 'danger', noRuns: 'neutral' };
+/** Una forma por nivel, además del color y del nombre. */
+export const LEVEL_GLYPHS: Record<Level, GlyphName> = {
+  critical: 'critical',
+  broken: 'ci',
+  high: 'warning',
+  unwatched: 'eyeOff',
+  unknown: 'unknown',
+  low: 'neutral',
+  ok: 'ok',
+};
 
 /** La fecha más antigua entre los datos de la fila. */
 function oldest({ health }: RepoReport): number | null {
   const dates = Object.values(health.updated).filter((at): at is number => at !== null);
   return dates.length > 0 ? Math.min(...dates) : null;
-}
-
-/** El nombre de la columna: a la vista en estrecho; en ancho ya está en la cabecera. */
-function Name({ text }: { text: string }) {
-  return <span className={styles['cellName']}>{text} </span>;
 }
 
 export function RepoRow({
@@ -33,63 +37,46 @@ export function RepoRow({
 }) {
   const { t } = useTranslation();
   const { repo, health } = report;
-  const name = `${repo.owner}/${repo.name}`;
+  const { level, reasons } = repoVerdict(report);
+  const [main, ...others] = reasons;
+  const pulls = health.openPullRequests.state === 'known' ? health.openPullRequests.value : 0;
+  const facts = [
+    ...others.map(({ key, count }) => t(`verdict.reason.${key}`, { count })),
+    ...(pulls > 0 ? [t('verdict.pulls', { count: pulls })] : []),
+  ];
   return (
     <div className={styles['row']} data-clickable="" data-selected={selected ? '' : undefined}>
+      <span className={`${styles['level']} ${styles[level]}`}>
+        <Glyph name={LEVEL_GLYPHS[level]} large />
+      </span>
       <div className={styles['repo']}>
         <RowButton rowKey={repo.id} selected={selected} onOpen={onOpen}>
-          <span className={styles['name']}>{name}</span>
+          <span className={styles['heading']}>
+            <span className={styles['name']}>
+              <RepoName owner={repo.owner} name={repo.name} />
+            </span>
+            <span className={styles['verdict']}>
+              <strong className={styles[level]}>{t(`verdict.level.${level}`)}</strong>
+              {main && `: ${t(`verdict.reason.${main.key}`, { count: main.count })}`}
+            </span>
+          </span>
         </RowButton>
-        <span className={styles['meta']}>
+        {facts.length > 0 && (
+          <ul className={styles['facts']}>
+            {facts.map((fact) => (
+              <li key={fact}>{fact}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className={styles['end']}>
+        <span>
           {[t(`visibility.${repo.visibility}`), ...repo.labels.map((label) => t(`label.${label}`))]
             .concat(repo.archived ? [t('repos.archived')] : [])
             .join(', ')}
         </span>
-      </div>
-      {health.dependabot.state === 'known' ? (
-        SEVERITIES.map((severity) => {
-          const count = health.dependabot.state === 'known' ? health.dependabot.value[severity] : 0;
-          return (
-            <span
-              key={severity}
-              className={`${styles['cell']} ${count > 0 ? styles[severity] : styles['none']}`}
-            >
-              <Name text={t(`repos.severity.${severity}`)} />
-              {count}
-            </span>
-          );
-        })
-      ) : (
-        <span className={styles['alerts']}>
-          <Name text={t('repos.dependabot')} />
-          <Unknown state={health.dependabot.state} />
-        </span>
-      )}
-      <span className={styles['cell']}>
-        <Name text={t('repos.secrets')} />
-        <Available value={health.secrets}>
-          {(count) =>
-            count > 0 ? (
-              <Badge tone="danger">{count}</Badge>
-            ) : (
-              <span className={styles['none']}>0</span>
-            )
-          }
-        </Available>
-      </span>
-      <span className={styles['cell']}>
-        <Name text={t('repos.pullRequests')} />
-        <Available value={health.openPullRequests}>{(count) => count}</Available>
-      </span>
-      <span className={styles['cell']}>
-        <Name text={t('repos.ci')} />
-        <Available value={health.defaultBranchCi}>
-          {(status) => <Badge tone={CI_TONES[status]}>{t(`ciStatus.${status}`)}</Badge>}
-        </Available>
-      </span>
-      <span className={styles['end']}>
         <Age at={oldest(report)} />
-      </span>
+      </div>
     </div>
   );
 }

@@ -34,7 +34,20 @@ function theme(name: string): (colour: string) => string {
 
 describe.each(['hades', 'light', 'dark'])('%s theme', (name) => {
   const colour = theme(name);
-  const surfaces = ['surface', 'surface-raised', 'hover', 'selected'];
+  const surfaces = ['surface', 'surface-raised', 'hover', 'selected', 'nav'];
+  // Los fondos suaves de estado llevan texto, texto atenuado y su propio color.
+  const soft = ['danger', 'warning', 'success', 'info', 'accent'];
+
+  it('reaches 4.5:1 on the soft state backgrounds', () => {
+    for (const state of soft) {
+      for (const text of ['text', 'text-strong', 'text-muted', 'accent', state]) {
+        expect(
+          contrast(colour(text), colour(`${state}-soft`)),
+          `${text} on ${state}-soft`,
+        ).toBeGreaterThan(4.5);
+      }
+    }
+  });
 
   it('reaches 4.5:1 for text (WCAG AA)', () => {
     for (const text of [

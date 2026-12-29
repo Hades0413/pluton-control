@@ -43,15 +43,17 @@ describe('repositories', () => {
       'listitem',
     );
 
-    expect(row!.textContent).toContain('Dependabot No disponible');
-    expect(row!.textContent).toContain('Secretos Sin permiso');
-    expect(row!.textContent).toContain('PR 0');
-    expect(row!.textContent).toContain('CI Sin consultar');
+    // El veredicto y su motivo; lo que no se sabe se dice y los ceros no se enseñan.
+    expect(row!.textContent).toContain('Sin vigilar: Dependabot está apagado');
+    expect(row!.textContent).toContain('secretos: sin permiso');
+    expect(row!.textContent).toContain('datos sin consultar');
+    expect(row!.textContent).not.toMatch(/PR abierto|0 alerta/);
   });
 
   it('keeps the filters when moving between screens, and clears them', async () => {
     open();
     fireEvent.change(await screen.findByLabelText('Buscar'), { target: { value: 'atlas' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Más filtros' }));
     fireEvent.change(screen.getByLabelText('Etiqueta'), { target: { value: 'work' } });
     const result = () => screen.getByText(/de 113 repositorios/).textContent;
     const filtered = result();

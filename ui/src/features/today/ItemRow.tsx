@@ -1,5 +1,6 @@
 import type { InboxItem } from '../../bindings/InboxItem';
 import { Row } from '../../components/Row';
+import { RepoName } from '../../components/RepoName';
 import { RowButton } from '../../components/RowButton';
 import type { Selection } from '../detail/selection';
 import { ItemDate } from './ItemDate';
@@ -13,7 +14,7 @@ export function ItemRow({
   selection,
 }: {
   item: InboxItem;
-  repo?: string;
+  repo?: { owner: string; name: string } | string;
   selection: Selection;
 }) {
   const text = useItemText(item);
@@ -33,7 +34,11 @@ export function ItemRow({
         selected={selection.selected === key}
         onOpen={() => selection.open(key)}
       >
-        {repo && <span className={styles['repo']}>{repo}</span>}
+        {repo && (
+          <span className={styles['repo']}>
+            {typeof repo === 'string' ? repo : <RepoName {...repo} />}
+          </span>
+        )}
         <span>{text}</span>
       </RowButton>
     </Row>

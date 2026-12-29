@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { currentFailures } from '../../app/DataNotice';
+import { currentFailures } from '../../app/dataState';
 import type { Account } from '../../bindings/Account';
 import type { DataStatus } from '../../bindings/DataStatus';
 import { Age } from '../../components/Age';

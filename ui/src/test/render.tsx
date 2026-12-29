@@ -4,9 +4,12 @@ import { I18nextProvider } from 'react-i18next';
 import { App } from '../app/App';
 import { createQueryClient } from '../app/queries';
 import { i18n } from '../i18n';
+import es from '../locales/es.json';
 import { createFakeTransport, type FakeTransport } from '../transport/fake';
 import { TransportContext } from '../transport/transport';
 import { fakeData } from './fixtures';
+
+i18n.addResourceBundle('es', 'translation', es);
 
 // Las pantallas se cargan al visitarlas: con el equipo ocupado, un segundo no siempre basta.
 configure({ asyncUtilTimeout: 5000 });

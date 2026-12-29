@@ -118,6 +118,7 @@ describe('states', () => {
     const transport = createFakeTransport(fakeData());
     transport.data.today.items = [];
     transport.data.today.data.complete = false;
+    transport.data.dataStatus.complete = false;
 
     renderApp(transport);
 
@@ -128,7 +129,7 @@ describe('states', () => {
 
   it('does not mark recent data as old', async () => {
     const transport = createFakeTransport(fakeData());
-    transport.data.today.data.updatedAt = Math.floor(Date.now() / 1000);
+    transport.data.dataStatus.updatedAt = Math.floor(Date.now() / 1000);
 
     renderApp(transport);
 
@@ -143,7 +144,8 @@ describe('states', () => {
     renderApp(transport, '#/repos');
 
     const list = await screen.findByRole('list', { name: 'Repos' });
-    expect(within(list).getByText('Sin permiso')).toBeDefined();
+    expect(list.textContent).toContain('secretos: sin permiso');
+    expect(list.textContent).not.toMatch(/0 claves? expuestas?/);
   });
 
   it('shows the error of a failed query and retries', async () => {

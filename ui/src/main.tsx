@@ -11,7 +11,7 @@ import { tauriTransport } from './transport/tauri';
 import { TransportContext } from './transport/transport';
 
 // La ventana ya trae el tema y el idioma guardados: que los primeros textos salgan en ese idioma.
-const texts = document.documentElement.lang === 'en' ? setLanguage('en') : Promise.resolve();
+const texts = setLanguage(document.documentElement.lang === 'en' ? 'en' : 'es');
 
 const root = document.getElementById('root');
 
@@ -20,7 +20,7 @@ if (!root) {
 }
 
 const app = createRoot(root);
-// Si los textos no cargan, se pinta en español antes que no pintar nada.
+// Si los textos no cargan, se pinta con las claves antes que no pintar nada.
 void texts.finally(() => {
   app.render(
     <StrictMode>

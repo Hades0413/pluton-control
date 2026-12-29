@@ -3,9 +3,11 @@ import type { CiRun } from '../../bindings/CiRun';
 import type { Job } from '../../bindings/Job';
 import { Age } from '../../components/Age';
 import { Badge } from '../../components/Badge';
+import { RepoName } from '../../components/RepoName';
 import { RowButton } from '../../components/RowButton';
 import { duration } from '../../format/format';
 import { Elapsed } from './Elapsed';
+import { describeEvent, describeRun } from './jargon';
 import styles from './Run.module.css';
 import { runLabel, runTone } from './status';
 
@@ -15,7 +17,7 @@ function Where({ jobs }: { jobs: readonly Job[] }) {
   const running = jobs.filter((job) => job.status.state === 'inProgress');
   const shown = running.length > 0 ? running : jobs;
   if (shown.length === 0) {
-    return <p className={styles['muted']}>{t('ci.noRunner')}</p>;
+    return null;
   }
   return (
     <ul className={styles['where']}>
@@ -38,14 +40,20 @@ function Where({ jobs }: { jobs: readonly Job[] }) {
 
 export const runKey = (runId: string) => `run:${runId}`;
 
+/**
+ * Una línea por flujo. `grouped`: va bajo el nombre de su repositorio, que solo se repite para el lector de pantalla.
+ * Lo que está en marcha enseña además quién, dónde y cuánto lleva.
+ */
 export function RunRow({
   item,
   readAt,
+  grouped = false,
   selected,
   onOpen,
 }: {
   item: CiRun;
   readAt: number;
+  grouped?: boolean;
   selected: boolean;
   onOpen: () => void;
 }) {
@@ -60,19 +68,29 @@ export function RunRow({
           <RowButton rowKey={runKey(run.id)} selected={selected} onOpen={onOpen}>
             <span className={styles['line']}>
               <Badge tone={runTone(run.status)}>{t(runLabel(run.status))}</Badge>
-              <span className={styles['title']}>{run.workflow}</span>
-              <span>{`${repo.owner}/${repo.name}`}</span>
+              <span className={styles['title']}>{describeRun(run.workflow, t)}</span>
+              {grouped ? (
+                <span className="visually-hidden">{`${repo.owner}/${repo.name}`}</span>
+              ) : (
+                <span>
+                  <RepoName owner={repo.owner} name={repo.name} />
+                </span>
+              )}
             </span>
           </RowButton>
-          <p className={styles['line']}>
-            <span className={styles['mono']}>{run.branch}</span>
-            <span className={styles['mono']}>{run.sha.slice(0, 7)}</span>
-            <span className={styles['muted']}>
-              {t('ci.by', { actor: run.actor, event: run.event })}
-            </span>
-          </p>
           {!finished && (
             <>
+              <p className={styles['line']}>
+                <span className={styles['mono']}>{run.branch}</span>
+                <span className={styles['mono']}>{run.sha.slice(0, 7)}</span>
+                <span className={styles['muted']}>
+                  {t('ci.by', { actor: run.actor, event: describeEvent(run.event, t) })}
+                </span>
+              </p>
+              {/* En cola no corre en ningún sitio todavía: no hay nada que decir. */}
+              {jobs.length === 0 && run.status.state === 'inProgress' && (
+                <p className={styles['muted']}>{t('ci.noRunner')}</p>
+              )}
               <Where jobs={jobs} />
               <Elapsed run={run} readAt={readAt} />
             </>
@@ -80,10 +98,14 @@ export function RunRow({
         </div>
         <div className={styles['actions']}>
           {finished && (
-            <span className={styles['muted']}>
-              {run.elapsedSecs !== null &&
-                t('ci.took', { time: duration(run.elapsedSecs, i18n.language) })}
-            </span>
+            <>
+              <span className={styles['mono']}>{run.branch}</span>
+              {run.elapsedSecs !== null && (
+                <span className={styles['muted']}>
+                  {t('ci.took', { time: duration(run.elapsedSecs, i18n.language) })}
+                </span>
+              )}
+            </>
           )}
           <Age at={run.startedAt} />
         </div>

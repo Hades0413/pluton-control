@@ -1,3 +1,74 @@
+.page {
+  container-type: inline-size;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-6);
+}
+
+.sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
+
+.sections > section {
+  padding: var(--space-6) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-large);
+  background: var(--color-surface-raised);
+  gap: var(--space-3);
+}
+
+.index ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  list-style: none;
+}
+
+.index button {
+  width: 100%;
+  min-height: var(--target-size);
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.index button[aria-current] {
+  box-shadow: inset var(--spine-width) 0 0 var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+
+.index button:hover {
+  background: var(--color-hover);
+  color: var(--color-text-strong);
+}
+
+@container (min-width: 46rem) {
+  .layout {
+    grid-template-columns: var(--column-width) minmax(0, 1fr);
+  }
+
+  .index {
+    position: sticky;
+    top: var(--space-4);
+  }
+
+  .index ul {
+    display: grid;
+  }
+}
+
 .section,
 .source {
   display: grid;

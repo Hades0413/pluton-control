@@ -21,7 +21,6 @@
   "data": {
     "updated": "Actualizado",
     "never": "nunca",
-    "stale": "Datos antiguos",
     "incomplete": "Datos incompletos",
     "pending_one": "Falta {{count}} repositorio por consultar",
     "pending_other": "Faltan {{count}} repositorios por consultar",
@@ -32,7 +31,27 @@
       "pullRequests": "pull requests",
       "runs": "ejecuciones",
       "deployments": "despliegues"
-    }
+    },
+    "progress": "{{done}} de {{total}} repositorios leídos",
+    "progressLabel": "Repositorios leídos",
+    "state": {
+      "requested": "Actualizando",
+      "offline": "Sin conexión",
+      "updating": "Actualizando",
+      "problem": "No se ha podido leer todo",
+      "never": "Todavía sin leer",
+      "stale": "Datos antiguos",
+      "ok": "Al día"
+    },
+    "why": {
+      "requested": "Pedido a GitHub. Los datos llegan por tandas en unos minutos.",
+      "offline": "Lo que ves es lo último que se leyó. Se reintenta solo en unos minutos.",
+      "never": "La primera lectura tarda unos minutos.",
+      "staleSource": "Lo más atrasado: {{resource}} de {{owner}}.",
+      "stale": "La aplicación solo lee mientras está abierta o en la bandeja."
+    },
+    "barLabel": "Estado de los datos",
+    "whyToggle": "Por qué"
   },
   "availability": {
     "noPermission": "Sin permiso",
@@ -96,10 +115,9 @@
   "today": {
     "allGood": "Todo bien.",
     "unknown": "Sin avisos, pero faltan datos: no se puede asegurar que todo vaya bien.",
-    "pending_one": "{{count}} cosa pide atención",
-    "pending_other": "{{count}} cosas piden atención",
+    "pending_one": "{{count}} aviso abierto en total",
+    "pending_other": "{{count}} avisos abiertos en total",
     "summary": "Resumen por prioridad",
-    "noFigure": "–",
     "noData": "sin datos",
     "inRepos_one": "en {{count}} repositorio",
     "inRepos_other": "en {{count}} repositorios",
@@ -137,7 +155,6 @@
   },
   "repos": {
     "empty": "No hay repositorios todavía.",
-    "repo": "Repositorio",
     "ci": "CI",
     "dependabot": "Dependabot",
     "secrets": "Secretos",
@@ -151,8 +168,10 @@
     },
     "shown_one": "{{shown}} de {{count}} repositorio",
     "shown_other": "{{shown}} de {{count}} repositorios",
-    "withoutDependabot_one": "{{count}} sin Dependabot activo",
-    "withoutDependabot_other": "{{count}} sin Dependabot activo"
+    "unwatched_one": "{{count}} repositorio sin vigilar: Dependabot está apagado o GitHub no lo ofrece en él",
+    "unwatched_other": "{{count}} repositorios sin vigilar: Dependabot está apagado o GitHub no lo ofrece en ellos",
+    "showUnwatched_one": "Ver el repositorio sin vigilar",
+    "showUnwatched_other": "Ver los {{count}} sin vigilar"
   },
   "ciStatus": {
     "passing": "En verde",
@@ -170,22 +189,18 @@
   },
   "ci": {
     "running": "En marcha y en cola",
-    "latest": "Última de cada flujo",
     "deployments": "Despliegues",
     "nothingRunning": "No hay nada en marcha.",
     "empty": "No hay ejecuciones terminadas.",
-    "noFailures": "Ninguna ejecución fallida.",
-    "onlyBroken": "Solo las fallidas",
-    "failures_one": "{{count}} fallida",
-    "failures_other": "{{count}} fallidas",
+    "noFailures": "Ningún flujo propio falla.",
     "log": "Registro",
     "logOf": "Registro: {{name}}",
     "wholeJob": "Registro del trabajo entero.",
     "truncated": "Solo se muestra el final.",
     "longRunning": "Más de 20 min",
-    "by": "lanzada por {{actor}} ({{event}})",
+    "by": "lanzada por {{actor}}, {{event}}",
     "step": "paso {{number}} de {{total}}: {{step}}",
-    "noRunner": "Todavía sin datos de dónde corre.",
+    "noRunner": "GitHub aún no ha dicho en qué equipo corre.",
     "noJobs": "Todavía no hay trabajos.",
     "live": "Se actualiza solo.",
     "elapsed": "lleva {{time}}",
@@ -210,6 +225,35 @@
       "unavailable": "No disponible",
       "notSynced": "Sin consultar",
       "none": "Sin despliegues"
+    },
+    "summary": {
+      "fine": "Ningún flujo tuyo falla.",
+      "failing_one": "{{count}} flujo tuyo falla.",
+      "failing_other": "{{count}} flujos tuyos fallan.",
+      "pending_one": "{{count}} en marcha o en cola.",
+      "pending_other": "{{count}} en marcha o en cola.",
+      "dependabot_one": "Además, {{count}} fallo es de Dependabot.",
+      "dependabot_other": "Además, {{count}} fallos son de Dependabot."
+    },
+    "failing": "Flujos que fallan",
+    "updates": "Fallos de Dependabot",
+    "rest": "Sin fallos",
+    "restCount_one": "{{count}} flujo sin fallos",
+    "restCount_other": "{{count}} flujos sin fallos",
+    "ofRepo": "Flujos de {{repo}}",
+    "tally": {
+      "failing_one": "{{count}} fallo",
+      "failing_other": "{{count}} fallos",
+      "dependabot_one": "{{count}} intento fallido",
+      "dependabot_other": "{{count}} intentos fallidos",
+      "rest_one": "{{count}} flujo",
+      "rest_other": "{{count}} flujos",
+      "checks_one": "{{count}} comprobación falla en sus PR",
+      "checks_other": "{{count}} comprobaciones fallan en sus PR"
+    },
+    "stuck": {
+      "queued": "En cola desde hace {{time}}: puede que no haya un runner disponible",
+      "waiting": "Esperando aprobación desde hace {{time}}: alguien tiene que aprobarla en GitHub"
     }
   },
   "runStatus": {
@@ -287,8 +331,7 @@
   },
   "sync": {
     "title": "Datos",
-    "now": "Sincronizar ahora",
-    "requested": "Sincronización pedida: los datos se actualizan por tandas.",
+    "now": "Actualizar ahora",
     "of": "Fuentes de {{owner}}",
     "source": "Fuente",
     "lastOk": "Última lectura correcta",
@@ -303,7 +346,7 @@
     "forbidden": "Añade el permiso de solo lectura al token en GitHub.",
     "server": "Es un fallo de GitHub; se reintenta solo.",
     "invalidResponse": "Se reintenta solo. Si no se quita, avisa del fallo en el repositorio de Plutón Control.",
-    "keyring": "Desbloquea el llavero y pulsa «Sincronizar ahora» en Ajustes."
+    "keyring": "Desbloquea el llavero y pulsa «Actualizar ahora»."
   },
   "priority": {
     "leakedSecret_one": "Secreto filtrado",
@@ -350,9 +393,18 @@
       "name": "Nombre",
       "activity": "Actividad reciente"
     },
-    "more": "Filtros",
-    "moreActive_one": "Filtros ({{count}} puesto)",
-    "moreActive_other": "Filtros ({{count}} puestos)"
+    "more": "Más filtros",
+    "moreActive_one": "Más filtros ({{count}} puesto)",
+    "moreActive_other": "Más filtros ({{count}} puestos)",
+    "quickLabel": "Filtros rápidos",
+    "quick": {
+      "all": "Todos",
+      "critical": "Críticos",
+      "broken": "CI rota",
+      "high": "Riesgo alto",
+      "unwatched": "Sin vigilar",
+      "ok": "Sin problemas"
+    }
   },
   "accessAdvice": {
     "pendingApproval": "Un administrador de la organización tiene que aprobar el token; mientras, solo se ve lo público.",
@@ -460,7 +512,6 @@
     "previous": "Elemento anterior",
     "next": "Elemento siguiente",
     "close": "Cerrar detalle",
-    "hint": "Elige una fila para ver aquí su detalle. Con él abierto, ↑ y ↓ pasan de un elemento a otro y Esc lo cierra.",
     "gone": "Ya no existe o ya no está en la lista: puede que se haya resuelto.",
     "goneTitle": "Ya no está",
     "unknown": "No consta",
@@ -630,7 +681,8 @@
       "workflow": "Flujo",
       "branch": "Rama",
       "commit": "Commit",
-      "started": "Empezó"
+      "started": "Empezó",
+      "event": "Evento"
     },
     "deployment": {
       "environment": "Entorno",
@@ -650,9 +702,13 @@
       "branch": "Rama principal",
       "activity": "Última actividad",
       "pending": "Pendiente en «Hoy»",
-      "nothing": "Nada de este repositorio en «Hoy»."
+      "nothing": "Nada de este repositorio en «Hoy».",
+      "happening": "Qué pasa",
+      "fine": "No hay nada que hacer en este repositorio.",
+      "enable": "Abrir sus ajustes de seguridad",
+      "noAlerts": "Ninguna alerta",
+      "secretsUnavailable": "Secretos sin vigilar: GitHub no está buscando claves en este repositorio. Se activa en sus ajustes de seguridad (Secret scanning); en repositorios privados puede requerir un plan de pago."
     },
-    "label": "Detalle",
     "notFound": "Ya no existe o tu token no puede verlo.",
     "forbidden": "Falta un permiso: añade «{{permission}}», de solo lectura, al token en GitHub.",
     "truncated": "La descripción va recortada: está entera en GitHub.",
@@ -660,7 +716,8 @@
       "dismissed": "Ya está descartada en GitHub",
       "fixed": "Ya está resuelta en GitHub",
       "open": "Abierta"
-    }
+    },
+    "technical": "Datos técnicos"
   },
   "update": {
     "title": "Versión",
@@ -713,7 +770,8 @@
     "recoverAll": "Recuperar todos",
     "returns": "Vuelve",
     "hidden": "Oculto hasta que cambie",
-    "unreadable": "No se pudo leer lo pospuesto: se muestra todo."
+    "unreadable": "No se pudo leer lo pospuesto: se muestra todo.",
+    "short": "Posponer"
   },
   "rules": {
     "title": "Etiquetas y exclusiones",
@@ -749,5 +807,198 @@
     "from": "Desde",
     "to": "Hasta",
     "quietHelp": "Al acabar llega, como mucho, un resumen."
+  },
+  "help": {
+    "mark": "?",
+    "show": "Mostrar explicaciones",
+    "showNote": "Frases que dicen por qué importa cada cosa y botones de ayuda. Vale hasta cerrar la aplicación.",
+    "pr": {
+      "ask": "¿Qué es un PR?",
+      "text": "Un PR (pull request) es una propuesta de cambio que espera a que alguien la revise y la una al código."
+    },
+    "ci": {
+      "ask": "¿Qué es la CI?",
+      "text": "La CI son las comprobaciones automáticas que se ejecutan con cada cambio: compilar, probar, revisar. Cada una de esas series es un flujo."
+    },
+    "dependabot": {
+      "ask": "¿Qué es Dependabot?",
+      "text": "Dependabot es el servicio de GitHub que avisa cuando una librería que usas tiene un fallo de seguridad conocido y propone actualizarla."
+    },
+    "runner": {
+      "ask": "¿Qué es un runner?",
+      "text": "El runner es el equipo que ejecuta las comprobaciones: uno de GitHub o uno tuyo."
+    },
+    "token": {
+      "ask": "¿Qué es un token?",
+      "text": "Un token es una contraseña limitada que creas en GitHub para que la aplicación pueda leer, sin darle la tuya."
+    },
+    "criticalAlert": {
+      "ask": "¿Qué es una alerta crítica?",
+      "text": "El nivel más alto de gravedad: un fallo conocido que suele permitir entrar, ejecutar código o robar datos con poco esfuerzo."
+    },
+    "secret": {
+      "ask": "¿Qué es un secreto filtrado?",
+      "text": "Una clave o contraseña que quedó escrita en el repositorio. Borrarla del archivo no basta: sigue en el historial."
+    },
+    "deployment": {
+      "ask": "¿Qué es un despliegue?",
+      "text": "Publicar una versión en un entorno donde se usa, por ejemplo producción."
+    }
+  },
+  "why": {
+    "leakedSecret": "Cualquiera que vea el código puede usar esa clave hasta que la revoques.",
+    "criticalAlert": "Son fallos conocidos y graves en librerías que usas; sin actualizar, se pueden aprovechar.",
+    "brokenDefaultBranch": "Mientras falle, no puedes saber si un cambio nuevo rompe algo más.",
+    "failedDeployment": "La última versión no llegó a publicarse: quien la usa sigue con la anterior o con nada.",
+    "highAlert": "Fallos conocidos y serios. No son lo primero, pero se acumulan.",
+    "greenPullRequest": "Ya pasan las comprobaciones: esperan tu revisión y, si se dejan, se quedan atrasados.",
+    "token": "Sin un token válido, los datos dejan de actualizarse sin que se note a primera vista.",
+    "ciFailing": "Un flujo que falla deja de avisar de los errores nuevos.",
+    "ciUpdates": "Dependabot no pudo preparar la actualización, o la propuso y sus comprobaciones fallan. La librería sigue como estaba.",
+    "runQueued": "No empezará hasta que haya un runner libre que pueda ejecutarlo.",
+    "deployments": "Qué versión está publicada en cada entorno.",
+    "dependabotOff": "Sin él, aquí no aparecerá ningún fallo de sus librerías aunque lo haya.",
+    "accounts": "De estas cuentas se lee todo. Solo se lee: no se cambia nada en GitHub.",
+    "sync": "Cuándo respondió bien cada fuente y, si falla, qué hacer.",
+    "ciPull": "Fallan las comprobaciones de un PR de Dependabot: no conviene unirlo así, y la librería sigue como estaba."
+  },
+  "plan": {
+    "title": "Empieza por esto",
+    "in_one": "en {{count}} repositorio",
+    "in_other": "en {{count}} repositorios",
+    "more_one": "y {{count}} más",
+    "more_other": "y {{count}} más",
+    "tokenRejected": {
+      "title_one": "Cambia el token que GitHub rechaza",
+      "title_other": "Cambia {{count}} tokens que GitHub rechaza",
+      "why": "Sus datos ya no se actualizan: lo demás puede estar peor de lo que ves.",
+      "button_one": "Ver qué hacer",
+      "button_other": "Ver qué hacer"
+    },
+    "secrets": {
+      "title_one": "Cambia y revoca {{count}} clave expuesta",
+      "title_other": "Cambia y revoca {{count}} claves expuestas",
+      "why": "Quien vea el código puede usarlas. Pon una nueva donde se usa y después revoca la antigua.",
+      "button_one": "Ver la clave",
+      "button_other": "Ver la primera"
+    },
+    "critical": {
+      "title_one": "Arregla {{count}} alerta crítica",
+      "title_other": "Arregla {{count}} alertas críticas",
+      "why": "Son fallos graves y conocidos en librerías que usas. Suele bastar con actualizarlas.",
+      "button_one": "Ver la alerta",
+      "button_other": "Ver la primera"
+    },
+    "brokenCi": {
+      "title_one": "Arregla {{count}} flujo roto en la rama principal",
+      "title_other": "Arregla {{count}} flujos rotos en la rama principal",
+      "why": "Mientras fallen, no sabrás si un cambio nuevo rompe algo.",
+      "button_one": "Ver el fallo",
+      "button_other": "Ver el primero"
+    },
+    "deployment": {
+      "title_one": "Revisa {{count}} despliegue fallido",
+      "title_other": "Revisa {{count}} despliegues fallidos",
+      "why": "La versión nueva no llegó a publicarse.",
+      "button_one": "Ver el fallo",
+      "button_other": "Ver el primero"
+    },
+    "token": {
+      "title_one": "Renueva o aprueba {{count}} token",
+      "title_other": "Renueva o aprueba {{count}} tokens",
+      "why": "Si caduca, los datos dejan de actualizarse.",
+      "button_one": "Ver qué hacer",
+      "button_other": "Ver qué hacer"
+    },
+    "high": {
+      "title_one": "Actualiza por {{count}} alerta alta",
+      "title_other": "Actualiza por {{count}} alertas altas",
+      "why": "Fallos serios y conocidos en librerías que usas.",
+      "button_one": "Ver la alerta",
+      "button_other": "Ver la primera"
+    },
+    "dependabot": {
+      "title_one": "Activa Dependabot en {{count}} repositorio",
+      "title_other": "Activa Dependabot en {{count}} repositorios",
+      "why": "Ahora nadie los vigila: un fallo grave en ellos no aparecería aquí.",
+      "button_one": "Ver cuál es",
+      "button_other": "Ver cuáles son"
+    },
+    "greenPr": {
+      "title_one": "Revisa {{count}} PR listo",
+      "title_other": "Revisa {{count}} PR listos",
+      "why": "Ya pasan las comprobaciones y solo esperan a alguien.",
+      "button_one": "Ver el PR",
+      "button_other": "Ver el primero"
+    }
+  },
+  "verdict": {
+    "level": {
+      "critical": "Crítico",
+      "broken": "CI rota",
+      "high": "Riesgo alto",
+      "unwatched": "Sin vigilar",
+      "unknown": "Faltan datos",
+      "low": "Leve",
+      "ok": "Sin avisos"
+    },
+    "reason": {
+      "secrets_one": "{{count}} clave expuesta",
+      "secrets_other": "{{count}} claves expuestas",
+      "critical_one": "{{count}} alerta crítica",
+      "critical_other": "{{count}} alertas críticas",
+      "broken_one": "la rama principal falla",
+      "broken_other": "la rama principal falla",
+      "high_one": "{{count}} alerta alta",
+      "high_other": "{{count}} alertas altas",
+      "unwatched_one": "Dependabot está apagado",
+      "unwatched_other": "Dependabot está apagado",
+      "alertsNoPermission_one": "alertas: sin permiso",
+      "alertsNoPermission_other": "alertas: sin permiso",
+      "secretsNoPermission_one": "secretos: sin permiso",
+      "secretsNoPermission_other": "secretos: sin permiso",
+      "ciNoPermission_one": "CI: sin permiso",
+      "ciNoPermission_other": "CI: sin permiso",
+      "notSynced_one": "datos sin consultar",
+      "notSynced_other": "datos sin consultar",
+      "minor_one": "{{count}} alerta media o baja",
+      "minor_other": "{{count}} alertas medias o bajas"
+    },
+    "why": {
+      "secrets": "Crea una nueva, ponla donde se usa la antigua y después revócala; borrarla del código no basta.",
+      "critical": "Actualiza esas librerías: son fallos graves que ya se conocen.",
+      "broken": "Arréglala antes de unir más cambios, o no sabrás cuál rompe qué.",
+      "high": "Planifica actualizarlas pronto.",
+      "unwatched": "Para activarlo, en GitHub: Settings, Advanced Security, Dependabot alerts, Enable.",
+      "alertsNoPermission": "Añade al token el permiso «Dependabot alerts» de solo lectura.",
+      "secretsNoPermission": "Añade al token el permiso «Secret scanning alerts» de solo lectura.",
+      "ciNoPermission": "Añade al token el permiso «Actions» de solo lectura.",
+      "notSynced": "Todavía no se ha leído; llegará en la próxima actualización.",
+      "minor": "Pueden esperar; actualízalas cuando toques ese código."
+    },
+    "pulls_one": "{{count}} PR abierto",
+    "pulls_other": "{{count}} PR abiertos"
+  },
+  "jargon": {
+    "update": "Actualizar {{packages}} ({{ecosystem}}, {{where}})",
+    "updateAll": "Actualizar dependencias ({{ecosystem}}, {{where}})",
+    "root": "carpeta principal",
+    "folder": "carpeta {{folder}}",
+    "pages": "Publicar el sitio web",
+    "event": {
+      "push": "al subir cambios",
+      "pull_request": "en un PR",
+      "pull_request_target": "en un PR",
+      "schedule": "programada",
+      "workflow_dispatch": "a mano",
+      "workflow_run": "tras otro flujo",
+      "dynamic": "automática de GitHub",
+      "release": "al publicar una versión",
+      "merge_group": "en la cola de fusión",
+      "other": "por «{{event}}»"
+    }
+  },
+  "settings": {
+    "index": "Secciones de Ajustes"
   }
 }

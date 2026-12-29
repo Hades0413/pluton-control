@@ -1,0 +1,70 @@
+/**
+ * El porqué de cada cosa, en el sitio. Se abre con un botón (teclado y pantalla táctil, no solo con el ratón) y todo
+ * ello se puede ocultar. La preferencia vive en la sesión: nada va al almacenamiento de la ventana.
+ */
+import { useId, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useSessionState } from '../../app/session';
+import styles from './Help.module.css';
+
+export const HELP_KEY = 'help.hidden';
+
+export const useHelpHidden = () => useSessionState(HELP_KEY, false);
+
+export const TERMS = [
+  'pr',
+  'ci',
+  'dependabot',
+  'runner',
+  'token',
+  'criticalAlert',
+  'secret',
+  'deployment',
+] as const;
+export type Term = (typeof TERMS)[number];
+
+/** La frase que dice por qué importa algo. */
+export function Why({ children }: { children: ReactNode }) {
+  const [hidden] = useHelpHidden();
+  return hidden ? null : <p className={styles['why']}>{children}</p>;
+}
+
+/** «¿Qué es un runner?»: se despliega debajo y se cierra con Escape. */
+export function Explain({ term }: { term: Term }) {
+  const { t } = useTranslation();
+  const [hidden] = useHelpHidden();
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  if (hidden) {
+    return null;
+  }
+  return (
+    <span
+      className={styles['explain']}
+      onKeyDown={(event) => {
+        if (open && event.key === 'Escape') {
+          event.preventDefault();
+          setOpen(false);
+        }
+      }}
+    >
+      <button
+        type="button"
+        className={styles['term']}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        <span className={styles['mark']} aria-hidden="true">
+          {t('help.mark')}
+        </span>
+        {t(`help.${term}.ask`)}
+      </button>
+      {open && (
+        <span id={id} className={styles['text']}>
+          {t(`help.${term}.text`)}
+        </span>
+      )}
+    </span>
+  );
+}
