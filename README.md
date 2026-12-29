@@ -127,8 +127,13 @@ quítala con `cargo uninstall pluton-cli`.
 ### Usar la aplicación
 
 - **Detalle.** Pulsa cualquier elemento y se abre al lado (o encima, en ventanas estrechas). ↑ y ↓ pasan al anterior y
-  al siguiente; Esc lo cierra. Las alertas dicen qué versión lo arregla; los secretos, si siguen activos y dónde están
-  (su valor no se pide a GitHub); los PR, si se pueden fusionar. Para cambiar algo hay que ir a GitHub.
+  al siguiente; Esc lo cierra. Las alertas dicen qué versión lo arregla; los PR, si se pueden fusionar. Para cambiar
+  algo hay que ir a GitHub.
+- **Secretos filtrados.** **La alerta** dice si sigue activo y lo que GitHub sabe de él; **El archivo** enseña las
+  líneas de alrededor, con **Ver más líneas**. El archivo se descarga (permiso Contents de lectura), la clave se tapa
+  antes de llegar a la ventana y no se guarda. Lo que la rodea se tapa por reglas (prefijos conocidos, cadenas de
+  aspecto aleatorio, valores de nombres como `password` o `token`, y todo valor en `.env` y claves), que pueden no
+  reconocer alguna otra credencial: una contraseña corta sin un nombre que la delate puede verse.
 - **Listas largas.** Van por páginas; el tamaño (25, 50 o 100) se elige abajo.
 - **Propietarios.** Con dos o más, **Viendo**, en la cabecera, deja ver solo uno. En **Ajustes**, *Ocultar* hace que
   un propietario deje de verse y de consultarse sin borrar su cuenta ni su token; para eso está **Desconectar**.

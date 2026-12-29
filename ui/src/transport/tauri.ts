@@ -16,6 +16,7 @@ import {
   reposReportSchema,
   runUpdateSchema,
   secretAlertSchema,
+  secretCodeSchema,
   settingsSchema,
   stepLogSchema,
   todayReportSchema,
@@ -91,6 +92,8 @@ export const tauriTransport: Transport = {
   dependencyAlert: (repoId, number) =>
     call('get_dependency_alert', dependencyAlertSchema, { repoId, number }),
   secretAlert: (repoId, number) => call('get_secret_alert', secretAlertSchema, { repoId, number }),
+  secretCode: (repoId, number, location, expand) =>
+    call('get_secret_code', secretCodeSchema, { repoId, number, location, expand }),
   pullRequest: (repoId, number) => call('get_pull_request', pullRequestSchema, { repoId, number }),
   checkUpdate: (force) => call('check_update', updateStatusSchema, { force }),
   syncNow: () => run('sync_now'),

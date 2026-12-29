@@ -958,8 +958,12 @@
         "createdAt": 1,
         "locations": [],
         "moreLocations": false,
+        "multiRepo": null,
         "number": 2,
+        "provider": null,
         "publiclyLeaked": null,
+        "pushProtectionBypassed": null,
+        "pushProtectionBypassedAt": null,
         "repo": {
           "id": "20",
           "name": "beta",
@@ -972,6 +976,19 @@
         "updatedAt": null,
         "url": "https://github.com/settings/personal-access-tokens",
         "validity": null
+      }
+    },
+    {
+      "args": {
+        "expand": 0,
+        "location": 0,
+        "number": 2,
+        "repoId": "20"
+      },
+      "command": "get_secret_code",
+      "response": {
+        "reason": "notACommit",
+        "state": "withheld"
       }
     },
     {

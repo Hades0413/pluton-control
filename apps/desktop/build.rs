@@ -23,6 +23,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "list_fonts",
             "get_dependency_alert",
             "get_secret_alert",
+            "get_secret_code",
             "get_pull_request",
             "check_update",
             "postpone_items",

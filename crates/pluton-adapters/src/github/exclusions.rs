@@ -23,6 +23,7 @@ use pluton_application::{
     GetTodayInbox, ListDeployments, ListRepoHealth, ReadStepLog, Scheduler, SchedulerStatus,
     StepRef, SyncData, SyncScope, WatchCi,
 };
+use pluton_domain::detail::SecretCode;
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::sync::Resource;
 use secrecy::{ExposeSecret, SecretString};
@@ -37,6 +38,9 @@ use crate::{LocalConfig, SqliteRepository, SystemClock};
 /// Lo que llevan en el nombre el repositorio y la organización que se excluyen.
 const HIDDEN: &str = "hidden";
 const EXCLUDE: &str = "exclude = [\"example-user/hidden-repo\", \"hidden-org\"]\n";
+
+/// Lo que hay en los archivos: no puede acabar en disco.
+const IN_FILE: &str = "DISK-SENTINEL";
 
 const VISIBLE: RepoId = RepoId(1);
 const SECRET: RepoId = RepoId(2);
@@ -126,6 +130,17 @@ fn answer(path: &str, own: Listed, broken: bool) -> ResponseTemplate {
             }]}))
         }
         ["repos", .., "logs"] => ResponseTemplate::new(404),
+        ["repos", _, _, "secret-scanning", "alerts", _, "locations"] => ok(&json!([{
+            "type": "commit", "details": {
+                "path": "a.txt", "start_line": 1, "end_line": 1, "start_column": 1, "end_column": 2,
+                "blob_sha": "1111111111111111111111111111111111111111",
+                "commit_sha": "2222222222222222222222222222222222222222"
+            }
+        }])),
+        ["repos", _, _, "git", "blobs", _] => {
+            ResponseTemplate::new(200).set_body_string(format!("greet(\"{IN_FILE}\")\n"))
+        }
+        ["repos", _, _, "git", "commits", _] => ok(&json!({})),
         ["repos", _, _, "dependabot" | "secret-scanning", "alerts", _] => ok(&json!({
             "number": 1, "created_at": "2026-12-27T10:00:00Z",
             "html_url": "https://github.com/example-user/example/security/1"
@@ -345,14 +360,17 @@ impl App {
             let dependency = details.dependency_alert(&self.ctx, repo, 1).await;
             let secret = details.secret_alert(&self.ctx, repo, 1).await;
             let pull = details.pull_request(&self.ctx, repo, 1).await;
+            let code = details.secret_code(&self.ctx, repo, 1, 0, 1).await;
             if repo == VISIBLE {
                 assert!(dependency.is_ok(), "{dependency:?}");
                 assert!(secret.is_ok(), "{secret:?}");
                 assert!(pull.is_ok(), "{pull:?}");
+                assert!(matches!(code, Ok(SecretCode::Shown(_))), "{code:?}");
             } else {
                 assert_eq!(dependency.unwrap_err(), AppError::NotFound);
                 assert_eq!(secret.unwrap_err(), AppError::NotFound);
                 assert_eq!(pull.unwrap_err(), AppError::NotFound);
+                assert_eq!(code.unwrap_err(), AppError::NotFound);
             }
         }
     }
@@ -446,6 +464,27 @@ async fn nothing_excluded_from_the_start_is_ever_requested_or_stored() {
 
     assert_nothing_hidden(&server).await;
     assert_eq!(app.cached_names().await, ["visible-repo"]);
+    // Tras mirar el código de un secreto, nada del archivo está en disco.
+    let mut pending = vec![app.dir.clone()];
+    let mut read = 0;
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            let bytes = fs::read(&path).unwrap();
+            read += 1;
+            assert!(
+                !bytes
+                    .windows(IN_FILE.len())
+                    .any(|w| w == IN_FILE.as_bytes()),
+                "{path:?}"
+            );
+        }
+    }
+    assert!(read > 1);
 }
 
 #[tokio::test]

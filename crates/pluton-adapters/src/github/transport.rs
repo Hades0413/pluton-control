@@ -1,5 +1,6 @@
 //! Lo único que habla con la red, y solo sabe `GET`: [`Session::fetch`] y [`Session::fetch_all`] para la API y
-//! [`Session::fetch_log`] para los registros. El método está fijado en [`Transport::get`].
+//! [`Session::fetch_log`] para los registros y [`Session::fetch_private`] para lo que no puede quedar guardado. El método
+//! está fijado en [`Transport::get`].
 
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
@@ -21,6 +22,7 @@ use secrecy::{ExposeSecret, SecretString};
 use serde::de::DeserializeOwned;
 use tokio::sync::Semaphore;
 use tokio::time::Instant;
+use zeroize::Zeroizing;
 
 use super::cache::{Cache, Entry, Key};
 use super::dto::Retained;
@@ -50,6 +52,9 @@ const FEATURE_OFF: [&str; 3] = [
 /// Ninguna cabecera puede bloquear el cliente más de esto.
 const MAX_BLOCK: Duration = Duration::from_hours(1);
 const MAX_ERROR_BODY: usize = 64 * 1024;
+pub(super) const JSON: &str = "application/vnd.github+json";
+/// El contenido tal cual, sin envolverlo en JSON ni en base64 (más copias que borrar).
+pub(super) const RAW: &str = "application/vnd.github.raw+json";
 /// Lo que ocupa una entrada de la caché aparte de sus textos (hueco del mapa, cabecera del `Arc`, dirección).
 const ENTRY_OVERHEAD: usize = 384;
 /// Tamaño de página que se pide al paginar.
@@ -333,10 +338,15 @@ impl Session<'_> {
     }
 
     /// Envía una petición a la API y respeta lo que diga de sus límites.
-    async fn send(&self, url: Url, etag: Option<&HeaderValue>) -> Result<Response, FetchError> {
+    async fn send(
+        &self,
+        url: Url,
+        accept: &'static str,
+        etag: Option<&HeaderValue>,
+    ) -> Result<Response, FetchError> {
         self.check_limit()?;
         let mut request = Transport::get(&self.transport.api, url)
-            .header(ACCEPT, "application/vnd.github+json")
+            .header(ACCEPT, accept)
             .header(API_VERSION.0, API_VERSION.1);
         if let Some(authorization) = &self.authorization {
             request = request.header(AUTHORIZATION, authorization.clone());
@@ -465,7 +475,7 @@ impl Session<'_> {
         // El semáforo nunca se cierra.
         let _permit = transport.permits.acquire().await.map_err(|_| invalid())?;
         let response = self
-            .send(url.clone(), stored.as_ref().map(|(etag, ..)| etag))
+            .send(url.clone(), JSON, stored.as_ref().map(|(etag, ..)| etag))
             .await?;
         let headers = response.headers();
         let expires_at = transport.expiry(headers);
@@ -533,6 +543,41 @@ impl Session<'_> {
         }
     }
 
+    /// Un contenido que puede llevar secretos (un archivo, el mensaje de un commit): nunca entra en la caché y sus bytes
+    /// se borran al soltarlos. `None` si pasa de `max`, sin leer el resto.
+    pub(super) async fn fetch_private(
+        &self,
+        url: Url,
+        accept: &'static str,
+        max: usize,
+    ) -> Result<Option<Zeroizing<Vec<u8>>>, FetchError> {
+        let _permit = self
+            .transport
+            .permits
+            .acquire()
+            .await
+            .map_err(|_| invalid())?;
+        let mut response = self.send(url, accept, None).await?;
+        if response.status() != StatusCode::OK {
+            return Err(self.refusal(response, Target::Lookup).await);
+        }
+        if response
+            .content_length()
+            .is_some_and(|len| len > max as u64)
+        {
+            return Ok(None);
+        }
+        // Reservado de una vez: al crecer quedarían copias sin borrar.
+        let mut body = Zeroizing::new(Vec::with_capacity(max));
+        while let Some(chunk) = response.chunk().await.map_err(network)? {
+            if body.len() + chunk.len() > max {
+                return Ok(None);
+            }
+            body.extend_from_slice(&chunk);
+        }
+        Ok(Some(body))
+    }
+
     /// Todas las páginas. Si hay más que el tope, es un error: datos a medias parecerían completos.
     ///
     /// `pinned` son parámetros que deben ir en todas las páginas, diga lo que diga `Link`.
@@ -565,7 +610,7 @@ impl Session<'_> {
     pub(super) async fn fetch_log(&self, url: Url) -> Result<LogTail, FetchError> {
         let transport = self.transport;
         let _permit = transport.permits.acquire().await.map_err(|_| invalid())?;
-        let response = self.send(url, None).await?;
+        let response = self.send(url, JSON, None).await?;
         let response = match response.status() {
             StatusCode::OK => response,
             status if status.is_redirection() => {

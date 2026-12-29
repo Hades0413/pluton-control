@@ -50,10 +50,10 @@ pub use ci::{
 };
 pub use deployment::{DeploymentDto, DeploymentStateDto, RepoDeploymentsDto};
 pub use detail::{
-    AlertStateDto, ChangedFileDto, CommitCiDto, DependencyAlertDetailDto, DependencyScopeDto,
-    DismissedReasonDto, FileStatusDto, LocationKindDto, MergeStateDto, MergeableDto,
-    PullRequestDetailDto, PullStateDto, RelationshipDto, ResolutionDto, SecretAlertDetailDto,
-    SecretLocationDto, ValidityDto,
+    AlertStateDto, ChangedFileDto, CodeLineDto, CommitCiDto, DependencyAlertDetailDto,
+    DependencyScopeDto, DismissedReasonDto, FileStatusDto, LocationKindDto, MergeStateDto,
+    MergeableDto, NoCodeDto, PullRequestDetailDto, PullStateDto, RelationshipDto, ResolutionDto,
+    SecretAlertDetailDto, SecretCodeDto, SecretLocationDto, ValidityDto,
 };
 pub use inbox::{
     IconColorDto, InboxItemDto, PostponeDto, PostponedItemDto, PriorityCountDto, PriorityDto,

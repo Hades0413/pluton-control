@@ -33,6 +33,8 @@ serde_json = { version = "1.0.157", default-features = false, features = ["std"]
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache"] }
 rusqlite_migration = { version = "2.9.0", default-features = false }
 secrecy = { version = "0.10.3", default-features = false }
+# Borrar de la memoria el archivo con secretos tras taparlo. Ya venía con `secrecy`.
+zeroize = { version = "1", default-features = false, features = ["alloc"] }
 # Comparar la versión instalada con la publicada; ya venía en el árbol por Tauri.
 semver = { version = "1", default-features = false, features = ["std"] }
 # Solo para que la CLI lea el token sin eco (`termios`) sin `unsafe`; ya venía en el árbol por el llavero.

@@ -12,6 +12,7 @@ import type { ReposReport } from '../bindings/ReposReport';
 import type { RunUpdate } from '../bindings/RunUpdate';
 import type { Scope } from '../bindings/Scope';
 import type { SecretAlertDetail } from '../bindings/SecretAlertDetail';
+import type { SecretCode } from '../bindings/SecretCode';
 import type { Settings } from '../bindings/Settings';
 import type { StepLog } from '../bindings/StepLog';
 import type { TodayReport } from '../bindings/TodayReport';
@@ -34,6 +35,8 @@ export interface FakeData {
   /** Sin dato, el detalle «ya no existe». */
   dependencyAlert?: DependencyAlertDetail;
   secretAlert?: SecretAlertDetail;
+  /** El mismo para cualquier ubicación y tramo. */
+  secretCode?: SecretCode;
   pullRequest?: PullRequestDetail;
   updateStatus?: UpdateStatus;
 }
@@ -219,6 +222,10 @@ export function createFakeTransport(data: FakeData): FakeTransport {
     dependencyAlert: (repoId) =>
       answer('dependencyAlert', () => detail(repoId, fake.data.dependencyAlert)),
     secretAlert: (repoId) => answer('secretAlert', () => detail(repoId, fake.data.secretAlert)),
+    secretCode: (repoId, _number, location, expand) => {
+      fake.calls.push(`secretCode@${location}+${expand}`);
+      return answer('secretCode', () => detail(repoId, fake.data.secretCode));
+    },
     pullRequest: (repoId) => answer('pullRequest', () => detail(repoId, fake.data.pullRequest)),
     checkUpdate: () =>
       answer('checkUpdate', () => {

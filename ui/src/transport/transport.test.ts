@@ -13,6 +13,7 @@ import type { PreferenceChange } from '../bindings/PreferenceChange';
 import type { PullRequestDetail } from '../bindings/PullRequestDetail';
 import type { Scope } from '../bindings/Scope';
 import type { SecretAlertDetail } from '../bindings/SecretAlertDetail';
+import type { SecretCode } from '../bindings/SecretCode';
 import type { UpdateStatus } from '../bindings/UpdateStatus';
 import { calls, fakeData, runUpdates } from '../test/fixtures';
 import { createFakeTransport } from './fake';
@@ -43,6 +44,8 @@ const operations: Record<string, (transport: Transport, args: Args) => Promise<u
   list_fonts: (t) => t.fonts(),
   get_dependency_alert: (t, a) => t.dependencyAlert(a['repoId']!, a['number']!),
   get_secret_alert: (t, a) => t.secretAlert(a['repoId']!, a['number']!),
+  get_secret_code: (t, a) =>
+    t.secretCode(a['repoId']!, a['number']!, Number(a['location']), Number(a['expand'])),
   get_pull_request: (t, a) => t.pullRequest(a['repoId']!, a['number']!),
   check_update: (t, a) => t.checkUpdate(Boolean(a['force'])),
   postpone_items: (t, a) => {
@@ -95,6 +98,7 @@ describe('fake transport', () => {
     ...fakeData(),
     dependencyAlert: answered<DependencyAlertDetail>('get_dependency_alert'),
     secretAlert: answered<SecretAlertDetail>('get_secret_alert'),
+    secretCode: answered<SecretCode>('get_secret_code'),
     pullRequest: answered<PullRequestDetail>('get_pull_request'),
     updateStatus: answered<UpdateStatus>('check_update'),
   });

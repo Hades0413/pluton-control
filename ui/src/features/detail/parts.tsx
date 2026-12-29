@@ -38,6 +38,7 @@ export function Prose({ text }: { text: string }) {
 const PERMISSIONS = {
   dependencyAlert: 'dependabotAlerts',
   secretAlert: 'secretAlerts',
+  secretCode: 'secretAlerts',
   pullRequest: 'pullRequests',
 } as const;
 

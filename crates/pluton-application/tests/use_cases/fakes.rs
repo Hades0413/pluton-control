@@ -30,7 +30,8 @@ use pluton_domain::alert::{Alert, AlertKind, AlertState, Severity};
 use pluton_domain::ci::{Conclusion, Job, Run, RunStatus, RunnerOrigin};
 use pluton_domain::deployment::Deployment;
 use pluton_domain::detail::{
-    DependencyAlertDetail, MergeState, Mergeable, PullRequestDetail, PullState, SecretAlertDetail,
+    DependencyAlertDetail, MergeState, Mergeable, NoCode, PullRequestDetail, PullState,
+    SecretAlertDetail, SecretCode,
 };
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::labels::LabelRules;
@@ -430,6 +431,18 @@ impl DetailSource for FakeGitHub {
         self.detail(call, token, secret_detail(number))
     }
 
+    async fn secret_code(
+        &self,
+        repo: &Repo,
+        number: u32,
+        location: u32,
+        expand: u32,
+        token: &SecretString,
+    ) -> Result<SecretCode, FetchError> {
+        let call = format!("secret_code:{}#{number}@{location}+{expand}", repo.name);
+        self.detail(call, token, SecretCode::Withheld(NoCode::NotACommit))
+    }
+
     async fn pull_request(
         &self,
         repo: &Repo,
@@ -486,6 +499,10 @@ pub fn secret_detail(number: u32) -> SecretAlertDetail {
         resolution: None,
         validity: None,
         publicly_leaked: None,
+        provider: None,
+        push_protection_bypassed: None,
+        push_protection_bypassed_at: None,
+        multi_repo: None,
         created_at: Timestamp(1),
         updated_at: None,
         resolved_at: None,

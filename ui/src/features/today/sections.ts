@@ -3,6 +3,7 @@
  * se corta y se junta lo del mismo repositorio. Ninguna regla de prioridad se decide en la interfaz.
  */
 import { useTranslation } from 'react-i18next';
+import { workflowName } from '../../format/format';
 import type { InboxItem } from '../../bindings/InboxItem';
 import type { Priority } from '../../bindings/Priority';
 import type { PriorityCount } from '../../bindings/PriorityCount';
@@ -47,7 +48,7 @@ export function useItemText(item: InboxItem): string {
     case 'dependencyAlert':
       return item.summary;
     case 'brokenDefaultBranch':
-      return t('today.broken', { workflow: item.workflow, branch: item.branch });
+      return t('today.broken', { workflow: workflowName(item.workflow), branch: item.branch });
     case 'failedDeployment':
       return t('today.deployment', { environment: item.environment });
     case 'greenPullRequest':

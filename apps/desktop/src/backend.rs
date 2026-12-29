@@ -17,8 +17,8 @@ use pluton_application::{
 use pluton_contract::{
     AccountDto, AccountsReportDto, CiReportDto, ConnectedAccountDto, DataStatusDto,
     DependencyAlertDetailDto, ErrorCodeDto, PullRequestDetailDto, RemovedAccountDto,
-    ReposReportDto, RunDetailDto, RunDto, RunUpdateDto, SecretAlertDetailDto, StepLogDto,
-    TodayReportDto, UpdateStatusDto, views,
+    ReposReportDto, RunDetailDto, RunDto, RunUpdateDto, SecretAlertDetailDto, SecretCodeDto,
+    StepLogDto, TodayReportDto, UpdateStatusDto, views,
 };
 use pluton_domain::account::{is_owner_name, is_token_shaped};
 use pluton_domain::id::{AccountId, RepoId};
@@ -74,6 +74,13 @@ pub trait Backend: Send + Sync {
     fn step_log(&self, step: StepRef) -> Reply<'_, StepLogDto>;
     fn dependency_alert(&self, repo: RepoId, number: u32) -> Reply<'_, DependencyAlertDetailDto>;
     fn secret_alert(&self, repo: RepoId, number: u32) -> Reply<'_, SecretAlertDetailDto>;
+    fn secret_code(
+        &self,
+        repo: RepoId,
+        number: u32,
+        location: u32,
+        expand: u32,
+    ) -> Reply<'_, SecretCodeDto>;
     fn pull_request(&self, repo: RepoId, number: u32) -> Reply<'_, PullRequestDetailDto>;
     fn check_update(&self, force: bool) -> Reply<'_, UpdateStatusDto>;
     fn postpone(&self, keys: Vec<String>, how: Postpone) -> Reply<'_, u32>;
@@ -338,6 +345,23 @@ impl<P: Ports> Backend for Core<P> {
                 .await
                 .map_err(code)?;
             Ok(SecretAlertDetailDto::new(&repo, detail))
+        })
+    }
+
+    fn secret_code(
+        &self,
+        repo: RepoId,
+        number: u32,
+        location: u32,
+        expand: u32,
+    ) -> Reply<'_, SecretCodeDto> {
+        Box::pin(async move {
+            let code = self
+                .details()
+                .secret_code(&Context::local(), repo, number, location, expand)
+                .await
+                .map_err(code)?;
+            Ok(code.into())
         })
     }
 

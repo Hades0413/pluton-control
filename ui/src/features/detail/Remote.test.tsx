@@ -6,11 +6,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DependencyAlertDetail } from '../../bindings/DependencyAlertDetail';
 import type { InboxItem } from '../../bindings/InboxItem';
 import type { PullRequestDetail } from '../../bindings/PullRequestDetail';
-import { alertDetail, availableUpdate, pullDetail, secretDetail } from '../../test/details';
+import {
+  alertDetail,
+  availableUpdate,
+  pullDetail,
+  secretCode,
+  secretDetail,
+} from '../../test/details';
 import { renderApp } from '../../test/render';
 import { REAL_SIZE, synthetic } from '../../test/synthetic';
 import { createFakeTransport, type FakeData, type FakeTransport } from '../../transport/fake';
-import { secretAlertSchema } from '../../transport/schemas';
+import { secretAlertSchema, secretCodeSchema } from '../../transport/schemas';
 import type { TransportErrorCode } from '../../transport/transport';
 import { verdict } from './PullDetail';
 import { SETTLE_MS } from './remote';
@@ -29,6 +35,7 @@ function data(change: (data: FakeData) => void = () => undefined): FakeData {
   fake.dependencyAlert = alertDetail(NOW);
   fake.secretAlert = secretDetail(NOW);
   fake.pullRequest = pullDetail(NOW);
+  fake.secretCode = secretCode(NOW);
   change(fake);
   return fake;
 }
@@ -116,7 +123,8 @@ describe('the detail from the core', () => {
     expect(await screen.findByText('Activa: sigue funcionando. Revócala ya.')).toBeDefined();
     expect(screen.getByText('Expuesta públicamente')).toBeDefined();
     expect(screen.getByText('config/example.env:3')).toBeDefined();
-    expect(screen.getByText('commit abcdef0')).toBeDefined();
+    expect(panel().textContent).toContain('Commit abcdef0');
+    expect(panel().textContent?.match(/commit/gi)).toHaveLength(1);
     expect(screen.getByText('Hay más ubicaciones en GitHub.')).toBeDefined();
     const text = panel().textContent;
     expect(text.indexOf('Activa')).toBeLessThan(text.indexOf('Qué hacer'));
@@ -142,6 +150,10 @@ describe('the detail from the core', () => {
     };
     // La puerta de la app real descarta lo que no está en el contrato.
     expect(JSON.stringify(secretAlertSchema.parse(leaky))).not.toContain(SENTINEL);
+    const shown = secretCode(NOW);
+    expect(
+      JSON.stringify(secretCodeSchema.parse({ ...shown, raw: SENTINEL, secret: SENTINEL })),
+    ).not.toContain(SENTINEL);
     // Y aunque llegara, la pantalla solo pinta los campos que conoce.
     const fake = data(oneOfEach);
     fake.secretAlert = leaky;
@@ -150,6 +162,91 @@ describe('the detail from the core', () => {
     await screen.findByText('config/example.env:3');
 
     expect(document.documentElement.outerHTML).not.toContain(SENTINEL);
+  });
+
+  it('shows the alert and the file apart, each with its own link to GitHub', async () => {
+    const fake = data(oneOfEach);
+    fake.secretAlert!.locations[0]!.url = 'https://github.com/example-org/project/blob/abc/x';
+    const transport = open(fake);
+    await openFirst();
+    await screen.findByRole('region', { name: 'Código de config/example.env' });
+
+    const alert = screen.getByRole('heading', { name: 'La alerta' }).parentElement!;
+    const file = screen.getByRole('heading', { name: 'El archivo' }).parentElement!;
+    expect(within(alert).getByRole('button', { name: /^Ver la alerta en GitHub/ })).toBeDefined();
+    expect(within(file).getByRole('button', { name: /^Ver el archivo en GitHub/ })).toBeDefined();
+    expect(within(panel()).queryByRole('button', { name: /^Ver en GitHub/ })).toBeNull();
+    // La ficha, sin nada vacío.
+    for (const fact of [
+      '#1',
+      'Abierta',
+      'Example API key',
+      'Example Cloud',
+      'Más de 2',
+      'Se saltó',
+    ]) {
+      expect(alert.textContent).toContain(fact);
+    }
+    expect(alert.textContent).not.toContain('Otros repositorios');
+    expect(alert.textContent).not.toContain('Resuelta');
+    expect(alert.textContent).not.toContain('detail.');
+
+    fireEvent.click(within(file).getByRole('button', { name: /^Ver el archivo en GitHub/ }));
+    await waitFor(() => expect(transport.calls).toContain('openLink'));
+  });
+
+  it('shows the masked code as text, marks the flagged line and asks for more on demand', async () => {
+    const transport = open(data(oneOfEach));
+    await openFirst();
+
+    const code = await screen.findByRole('region', { name: 'Código de config/example.env' });
+    expect(code.tabIndex).toBe(0);
+    expect(code.textContent).toContain('# <b>example</b>');
+    expect(code.querySelector('b')).toBeNull();
+    const [, flagged] = within(code).getAllByRole('listitem');
+    expect(flagged!.hasAttribute('data-flagged')).toBe(true);
+    expect(flagged!.textContent).toBe('3▶Línea señaladaAPI_KEY=••••••••');
+    expect(panel().textContent).toContain('Add example settings De Example Person');
+    expect(transport.calls.filter((call) => call.startsWith('secretCode@'))).toEqual([
+      'secretCode@0+0',
+    ]);
+    await expect(problems()).resolves.toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver más líneas' }));
+    await waitFor(() => expect(transport.calls).toContain('secretCode@0+1'));
+  }, 30_000);
+
+  it('asks for the code of the other locations only when told to', async () => {
+    const fake = data(oneOfEach);
+    const [first] = fake.secretAlert!.locations;
+    fake.secretAlert!.locations.push({ ...first!, startLine: 9, endLine: 9 });
+    const transport = open(fake);
+    await openFirst();
+    await screen.findByRole('region', { name: 'Código de config/example.env' });
+    expect(transport.calls).not.toContain('secretCode@2+0');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver el código' }));
+
+    await waitFor(() => expect(transport.calls).toContain('secretCode@2+0'));
+  });
+
+  it.each([
+    ['notACommit', /no hay código que enseñar/],
+    ['binary', /binario/],
+    ['tooLarge', /demasiado grande/],
+    ['noPermission', /permiso Contents/],
+    ['gone', /ya no tiene esta versión/],
+    ['mismatch', /no encaja/],
+  ] as const)('says why there is no code: %s', async (reason, message) => {
+    const fake = data(oneOfEach);
+    fake.secretCode = { state: 'withheld', reason };
+    open(fake);
+    await openFirst();
+
+    expect((await screen.findAllByText(message)).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('region', { name: /Código de/ })).toBeNull();
+    // El resto del detalle sigue.
+    expect(screen.getByText('config/example.env:3')).toBeDefined();
   });
 
   it('says whether a pull request can be merged, its CI from Actions and its files', async () => {

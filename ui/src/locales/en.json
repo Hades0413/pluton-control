@@ -502,11 +502,10 @@
       }
     },
     "secret": {
-      "locations": "Where it is",
+      "locations": "The file",
       "noLocations": "No location is given.",
-      "commit": "commit {{sha}}",
       "more": "There are more locations on GitHub.",
-      "hidden": "The secret value is not requested from GitHub and never reaches this window. You do not need to see it to revoke it.",
+      "hidden": "To show the code the file is downloaded and the key is masked before it reaches this window; it is not stored. The surroundings are masked by rules, which may miss some other credential. You do not need to see the value to revoke it.",
       "step": {
         "rotate": "Rotate: create a new credential and put it wherever the old one is used.",
         "revoke": "Revoke the old one in the service that issued it. Removing it from the code is not enough: it stays in history.",
@@ -538,6 +537,41 @@
         "pullRequest": "Pull request",
         "actionsLog": "Actions log",
         "other": "Other place"
+      },
+      "alert": {
+        "title": "The alert",
+        "open": "View the alert on GitHub",
+        "number": "Number",
+        "state": "State",
+        "type": "Type",
+        "provider": "Provider",
+        "places": "Locations",
+        "placesMore": "More than {{count}}",
+        "resolution": "Resolved as",
+        "resolved": "Resolved",
+        "protection": "Push protection",
+        "bypassed": "Bypassed",
+        "multiRepo": "Other repositories",
+        "inSeveral": "Found in several repositories"
+      },
+      "file": {
+        "open": "View the file on GitHub",
+        "openOther": "View the place on GitHub"
+      },
+      "code": {
+        "show": "Show the code",
+        "more": "Show more lines",
+        "flagged": "Flagged line",
+        "label": "Code from {{path}}",
+        "by": "By {{author}}",
+        "why": {
+          "notACommit": "It is not in a repository file, so there is no code to show.",
+          "binary": "No code: the file is binary or not UTF-8 text.",
+          "tooLarge": "No code: the file or the fragment is too large.",
+          "noPermission": "No code: add the read-only Contents permission to the token.",
+          "gone": "No code: GitHub no longer has this version of the file, or the token cannot reach it.",
+          "mismatch": "No code: the location does not match the file, so nothing is shown."
+        }
       }
     },
     "pull": {
@@ -624,7 +658,8 @@
     "truncated": "The description is cut short: the full text is on GitHub.",
     "state": {
       "dismissed": "Already dismissed on GitHub",
-      "fixed": "Already resolved on GitHub"
+      "fixed": "Already resolved on GitHub",
+      "open": "Open"
     }
   },
   "update": {

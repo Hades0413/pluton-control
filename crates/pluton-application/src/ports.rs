@@ -10,7 +10,9 @@ use pluton_domain::account::{Account, OwnerType};
 use pluton_domain::alert::Alert;
 use pluton_domain::ci::{Job, Run};
 use pluton_domain::deployment::Deployment;
-use pluton_domain::detail::{DependencyAlertDetail, PullRequestDetail, SecretAlertDetail};
+use pluton_domain::detail::{
+    DependencyAlertDetail, PullRequestDetail, SecretAlertDetail, SecretCode,
+};
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::labels::LabelRules;
 use pluton_domain::log::LogTail;
@@ -165,13 +167,28 @@ pub trait DetailSource: Send + Sync {
         token: &SecretString,
     ) -> impl Future<Output = Result<DependencyAlertDetail, FetchError>> + Send;
 
-    /// El adaptador nunca debe pedir ni devolver el valor del secreto ni el contenido de los archivos.
+    /// El adaptador nunca debe pedir ni devolver el valor del secreto. El contenido de los archivos solo sale por
+    /// [`Self::secret_code`].
     fn secret_alert(
         &self,
         repo: &Repo,
         number: u32,
         token: &SecretString,
     ) -> impl Future<Output = Result<SecretAlertDetail, FetchError>> + Send;
+
+    /// El fragmento del archivo de la ubicación número `location` (como en [`Self::secret_alert`]), **ya tapado**.
+    /// `expand` pide tramos de contexto de más.
+    ///
+    /// El adaptador nunca debe devolver, registrar ni guardar el texto sin tapar. Si no puede tapar con seguridad,
+    /// no hay fragmento.
+    fn secret_code(
+        &self,
+        repo: &Repo,
+        number: u32,
+        location: u32,
+        expand: u32,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<SecretCode, FetchError>> + Send;
 
     fn pull_request(
         &self,
