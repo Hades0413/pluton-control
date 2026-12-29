@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { href } from '../../app/router';
 import { Button } from '../../components/Button';
+import { Glyph } from '../../components/Icon';
 import { Empty } from '../../components/States';
 import { useOwner } from './scope';
 import styles from './Owner.module.css';
@@ -17,19 +18,22 @@ export function OwnerSelect() {
   return (
     <div className={styles['field']} data-active={selected === '' ? undefined : ''}>
       <label htmlFor={id}>{t('owner.label')}</label>
-      <select
-        id={id}
-        className={styles['select']}
-        value={selected}
-        onChange={(event) => select(event.target.value)}
-      >
-        <option value="">{t('owner.all')}</option>
-        {owners.map((owner) => (
-          <option key={owner} value={owner}>
-            {owner}
-          </option>
-        ))}
-      </select>
+      <span className={styles['box']}>
+        <select
+          id={id}
+          className={styles['select']}
+          value={selected}
+          onChange={(event) => select(event.target.value)}
+        >
+          <option value="">{t('owner.all')}</option>
+          {owners.map((owner) => (
+            <option key={owner} value={owner}>
+              {owner}
+            </option>
+          ))}
+        </select>
+        <Glyph name="chevron" />
+      </span>
     </div>
   );
 }

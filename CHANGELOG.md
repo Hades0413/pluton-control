@@ -16,6 +16,16 @@ versiones según [SemVer](https://semver.org/lang/es/).
   comentarios, y lo excluido se borra al momento.
 - `pluton today --all` incluye lo pospuesto.
 
+### Diseño nuevo
+
+- **Hoy** empieza por lo primero que conviene hacer: hasta tres acciones en orden, cada una con su porqué.
+- **Repos** dice en cada fila qué le pasa al repositorio y por qué, con filtros rápidos y su recuento.
+- **CI/CD** agrupa los fallos por repositorio, separa los de Dependabot y traduce la jerga; avisa de lo que lleva
+  demasiado tiempo en cola.
+- El estado de los datos está en un solo sitio, explica por qué son antiguos y permite actualizar al momento.
+- Ayuda breve para los términos (CI, runner, Dependabot, token…), con teclado y pantalla táctil.
+- Menú lateral con iconos, que pasa abajo en ventanas estrechas; se adapta desde 360 px.
+
 ### Cambios
 
 - Un token que GitHub rechaza aparece en «Hoy».

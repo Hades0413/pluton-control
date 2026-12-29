@@ -21,7 +21,6 @@
   "data": {
     "updated": "Updated",
     "never": "never",
-    "stale": "Old data",
     "incomplete": "Incomplete data",
     "pending_one": "{{count}} repository still to be read",
     "pending_other": "{{count}} repositories still to be read",
@@ -32,7 +31,27 @@
       "pullRequests": "pull requests",
       "runs": "runs",
       "deployments": "deployments"
-    }
+    },
+    "progress": "{{done}} of {{total}} repositories read",
+    "progressLabel": "Repositories read",
+    "state": {
+      "requested": "Updating",
+      "offline": "Offline",
+      "updating": "Updating",
+      "problem": "Not everything could be read",
+      "never": "Not read yet",
+      "stale": "Old data",
+      "ok": "Up to date"
+    },
+    "why": {
+      "requested": "Asked GitHub. Data arrives in batches over a few minutes.",
+      "offline": "You are seeing the last data read. It retries by itself in a few minutes.",
+      "never": "The first read takes a few minutes.",
+      "staleSource": "Furthest behind: {{resource}} of {{owner}}.",
+      "stale": "The app only reads while it is open or in the tray."
+    },
+    "barLabel": "Data status",
+    "whyToggle": "Why"
   },
   "availability": {
     "noPermission": "No permission",
@@ -96,10 +115,9 @@
   "today": {
     "allGood": "All good.",
     "unknown": "No warnings, but data is missing: there is no telling whether all is well.",
-    "pending_one": "{{count}} thing needs attention",
-    "pending_other": "{{count}} things need attention",
+    "pending_one": "{{count}} open notice in total",
+    "pending_other": "{{count}} open notices in total",
     "summary": "Summary by priority",
-    "noFigure": "–",
     "noData": "no data",
     "inRepos_one": "in {{count}} repository",
     "inRepos_other": "in {{count}} repositories",
@@ -137,7 +155,6 @@
   },
   "repos": {
     "empty": "No repositories yet.",
-    "repo": "Repository",
     "ci": "CI",
     "dependabot": "Dependabot",
     "secrets": "Secrets",
@@ -151,8 +168,10 @@
     },
     "shown_one": "{{shown}} of {{count}} repository",
     "shown_other": "{{shown}} of {{count}} repositories",
-    "withoutDependabot_one": "{{count}} without Dependabot",
-    "withoutDependabot_other": "{{count}} without Dependabot"
+    "unwatched_one": "{{count}} unwatched repository: Dependabot is off or GitHub does not offer it there",
+    "unwatched_other": "{{count}} unwatched repositories: Dependabot is off or GitHub does not offer it there",
+    "showUnwatched_one": "See the unwatched repository",
+    "showUnwatched_other": "See the {{count}} unwatched"
   },
   "ciStatus": {
     "passing": "Passing",
@@ -170,22 +189,18 @@
   },
   "ci": {
     "running": "Running and queued",
-    "latest": "Latest of each workflow",
     "deployments": "Deployments",
     "nothingRunning": "Nothing is running.",
     "empty": "No finished runs.",
-    "noFailures": "No failed runs.",
-    "onlyBroken": "Only failed",
-    "failures_one": "{{count}} failed",
-    "failures_other": "{{count}} failed",
+    "noFailures": "None of your workflows is failing.",
     "log": "Log",
     "logOf": "Log: {{name}}",
     "wholeJob": "Log of the whole job.",
     "truncated": "Only the end is shown.",
     "longRunning": "Over 20 min",
-    "by": "started by {{actor}} ({{event}})",
+    "by": "started by {{actor}}, {{event}}",
     "step": "step {{number}} of {{total}}: {{step}}",
-    "noRunner": "No data yet about where it runs.",
+    "noRunner": "GitHub has not said yet which machine runs it.",
     "noJobs": "No jobs yet.",
     "live": "Updates by itself.",
     "elapsed": "running for {{time}}",
@@ -210,6 +225,35 @@
       "unavailable": "Unavailable",
       "notSynced": "Not read yet",
       "none": "No deployments"
+    },
+    "summary": {
+      "fine": "None of your workflows is failing.",
+      "failing_one": "{{count}} of your workflows is failing.",
+      "failing_other": "{{count}} of your workflows are failing.",
+      "pending_one": "{{count}} running or queued.",
+      "pending_other": "{{count}} running or queued.",
+      "dependabot_one": "Also, {{count}} failure is from Dependabot.",
+      "dependabot_other": "Also, {{count}} failures are from Dependabot."
+    },
+    "failing": "Failing workflows",
+    "updates": "Dependabot failures",
+    "rest": "No failures",
+    "restCount_one": "{{count}} workflow without failures",
+    "restCount_other": "{{count}} workflows without failures",
+    "ofRepo": "Workflows of {{repo}}",
+    "tally": {
+      "failing_one": "{{count}} failure",
+      "failing_other": "{{count}} failures",
+      "dependabot_one": "{{count}} failed attempt",
+      "dependabot_other": "{{count}} failed attempts",
+      "rest_one": "{{count}} workflow",
+      "rest_other": "{{count}} workflows",
+      "checks_one": "{{count}} check fails on its PRs",
+      "checks_other": "{{count}} checks fail on its PRs"
+    },
+    "stuck": {
+      "queued": "Queued for {{time}}: there may be no runner available",
+      "waiting": "Waiting for approval for {{time}}: someone has to approve it on GitHub"
     }
   },
   "runStatus": {
@@ -287,8 +331,7 @@
   },
   "sync": {
     "title": "Data",
-    "now": "Sync now",
-    "requested": "Sync requested: data is updated in batches.",
+    "now": "Update now",
     "of": "Sources for {{owner}}",
     "source": "Source",
     "lastOk": "Last successful read",
@@ -303,7 +346,7 @@
     "forbidden": "Add the read-only permission to the token on GitHub.",
     "server": "GitHub is failing; it retries by itself.",
     "invalidResponse": "It retries by itself. If it persists, report it in the Plutón Control repository.",
-    "keyring": "Unlock the keyring and press “Sync now” in Settings."
+    "keyring": "Unlock the keyring and press “Update now”."
   },
   "priority": {
     "leakedSecret_one": "Leaked secret",
@@ -350,9 +393,18 @@
       "name": "Name",
       "activity": "Recent activity"
     },
-    "more": "Filters",
-    "moreActive_one": "Filters ({{count}} set)",
-    "moreActive_other": "Filters ({{count}} set)"
+    "more": "More filters",
+    "moreActive_one": "More filters ({{count}} set)",
+    "moreActive_other": "More filters ({{count}} set)",
+    "quickLabel": "Quick filters",
+    "quick": {
+      "all": "All",
+      "critical": "Critical",
+      "broken": "CI broken",
+      "high": "High risk",
+      "unwatched": "Unwatched",
+      "ok": "No problems"
+    }
   },
   "accessAdvice": {
     "pendingApproval": "An organization administrator has to approve the token; meanwhile only public data is visible.",
@@ -460,7 +512,6 @@
     "previous": "Previous item",
     "next": "Next item",
     "close": "Close detail",
-    "hint": "Choose a row to see its details here. While open, ↑ and ↓ move between items and Esc closes it.",
     "gone": "It no longer exists or is no longer listed: it may have been resolved.",
     "goneTitle": "No longer here",
     "unknown": "Not given",
@@ -630,7 +681,8 @@
       "workflow": "Workflow",
       "branch": "Branch",
       "commit": "Commit",
-      "started": "Started"
+      "started": "Started",
+      "event": "Event"
     },
     "deployment": {
       "environment": "Environment",
@@ -650,9 +702,13 @@
       "branch": "Default branch",
       "activity": "Last activity",
       "pending": "Pending in “Today”",
-      "nothing": "Nothing from this repository in “Today”."
+      "nothing": "Nothing from this repository in “Today”.",
+      "happening": "What is going on",
+      "fine": "Nothing to do in this repository.",
+      "enable": "Open its security settings",
+      "noAlerts": "No alerts",
+      "secretsUnavailable": "Secrets are not watched: GitHub is not looking for keys in this repository. Turn it on in its security settings (Secret scanning); private repositories may need a paid plan."
     },
-    "label": "Details",
     "notFound": "It no longer exists or your token cannot see it.",
     "forbidden": "A permission is missing: add read-only “{{permission}}” to the token on GitHub.",
     "truncated": "The description is cut short: the full text is on GitHub.",
@@ -660,7 +716,8 @@
       "dismissed": "Already dismissed on GitHub",
       "fixed": "Already resolved on GitHub",
       "open": "Open"
-    }
+    },
+    "technical": "Technical details"
   },
   "update": {
     "title": "Version",
@@ -713,7 +770,8 @@
     "recoverAll": "Bring all back",
     "returns": "Returns",
     "hidden": "Hidden until it changes",
-    "unreadable": "What you postponed could not be read: everything is shown."
+    "unreadable": "What you postponed could not be read: everything is shown.",
+    "short": "Postpone"
   },
   "rules": {
     "title": "Labels and exclusions",
@@ -749,5 +807,198 @@
     "from": "From",
     "to": "To",
     "quietHelp": "When they end you get one summary at most."
+  },
+  "help": {
+    "mark": "?",
+    "show": "Show explanations",
+    "showNote": "Sentences saying why each thing matters, and help buttons. Lasts until you quit the app.",
+    "pr": {
+      "ask": "What is a PR?",
+      "text": "A PR (pull request) is a proposed change waiting for someone to review it and merge it into the code."
+    },
+    "ci": {
+      "ask": "What is CI?",
+      "text": "CI is the set of automatic checks that run on every change: build, test, review. Each series of checks is a workflow."
+    },
+    "dependabot": {
+      "ask": "What is Dependabot?",
+      "text": "Dependabot is the GitHub service that warns when a library you use has a known security flaw, and proposes an update."
+    },
+    "runner": {
+      "ask": "What is a runner?",
+      "text": "The runner is the machine that runs the checks: one of GitHub’s or one of yours."
+    },
+    "token": {
+      "ask": "What is a token?",
+      "text": "A token is a limited password you create on GitHub so the app can read without having yours."
+    },
+    "criticalAlert": {
+      "ask": "What is a critical alert?",
+      "text": "The highest severity: a known flaw that usually lets someone get in, run code or steal data with little effort."
+    },
+    "secret": {
+      "ask": "What is a leaked secret?",
+      "text": "A key or password left written in the repository. Deleting it from the file is not enough: it stays in the history."
+    },
+    "deployment": {
+      "ask": "What is a deployment?",
+      "text": "Publishing a version to an environment where it is used, such as production."
+    }
+  },
+  "why": {
+    "leakedSecret": "Anyone who sees the code can use that key until you revoke it.",
+    "criticalAlert": "Known, serious flaws in libraries you use; until you update, they can be exploited.",
+    "brokenDefaultBranch": "While it fails, you cannot tell whether a new change breaks something else.",
+    "failedDeployment": "The latest version was never published: users still have the previous one, or nothing.",
+    "highAlert": "Known and serious flaws. Not the first thing, but they pile up.",
+    "greenPullRequest": "They already pass the checks: they are waiting for your review and fall behind if left.",
+    "token": "Without a valid token, data stops updating without it being obvious.",
+    "ciFailing": "A failing workflow stops warning about new errors.",
+    "ciUpdates": "Dependabot could not prepare the update, or proposed it and its checks fail. The library is unchanged.",
+    "runQueued": "It will not start until a runner able to run it is free.",
+    "deployments": "Which version is published in each environment.",
+    "dependabotOff": "Without it, no flaw in their libraries will show up here even if there is one.",
+    "accounts": "Everything is read from these accounts. It only reads: nothing changes on GitHub.",
+    "sync": "When each source last answered and, if it fails, what to do.",
+    "ciPull": "The checks of a Dependabot PR are failing: better not to merge it like this, and the library is unchanged."
+  },
+  "plan": {
+    "title": "Start here",
+    "in_one": "in {{count}} repository",
+    "in_other": "in {{count}} repositories",
+    "more_one": "and {{count}} more",
+    "more_other": "and {{count}} more",
+    "tokenRejected": {
+      "title_one": "Replace the token GitHub rejects",
+      "title_other": "Replace {{count}} tokens GitHub rejects",
+      "why": "Its data no longer updates: things may be worse than you see.",
+      "button_one": "See what to do",
+      "button_other": "See what to do"
+    },
+    "secrets": {
+      "title_one": "Rotate and revoke {{count}} exposed key",
+      "title_other": "Rotate and revoke {{count}} exposed keys",
+      "why": "Anyone who sees the code can use them. Put a new one where it is used, then revoke the old one.",
+      "button_one": "See the key",
+      "button_other": "See the first one"
+    },
+    "critical": {
+      "title_one": "Fix {{count}} critical alert",
+      "title_other": "Fix {{count}} critical alerts",
+      "why": "Known, serious flaws in libraries you use. Updating them is usually enough.",
+      "button_one": "See the alert",
+      "button_other": "See the first one"
+    },
+    "brokenCi": {
+      "title_one": "Fix {{count}} broken workflow on the main branch",
+      "title_other": "Fix {{count}} broken workflows on the main branch",
+      "why": "While they fail, you will not know whether a new change breaks something.",
+      "button_one": "See the failure",
+      "button_other": "See the first one"
+    },
+    "deployment": {
+      "title_one": "Check {{count}} failed deployment",
+      "title_other": "Check {{count}} failed deployments",
+      "why": "The new version was never published.",
+      "button_one": "See the failure",
+      "button_other": "See the first one"
+    },
+    "token": {
+      "title_one": "Renew or approve {{count}} token",
+      "title_other": "Renew or approve {{count}} tokens",
+      "why": "If it expires, data stops updating.",
+      "button_one": "See what to do",
+      "button_other": "See what to do"
+    },
+    "high": {
+      "title_one": "Update for {{count}} high alert",
+      "title_other": "Update for {{count}} high alerts",
+      "why": "Known, serious flaws in libraries you use.",
+      "button_one": "See the alert",
+      "button_other": "See the first one"
+    },
+    "dependabot": {
+      "title_one": "Turn on Dependabot in {{count}} repository",
+      "title_other": "Turn on Dependabot in {{count}} repositories",
+      "why": "Nobody is watching them: a serious flaw in them would not show up here.",
+      "button_one": "See which one",
+      "button_other": "See which ones"
+    },
+    "greenPr": {
+      "title_one": "Review {{count}} ready PR",
+      "title_other": "Review {{count}} ready PRs",
+      "why": "They already pass the checks and only wait for someone.",
+      "button_one": "See the PR",
+      "button_other": "See the first one"
+    }
+  },
+  "verdict": {
+    "level": {
+      "critical": "Critical",
+      "broken": "CI broken",
+      "high": "High risk",
+      "unwatched": "Unwatched",
+      "unknown": "Missing data",
+      "low": "Minor",
+      "ok": "No notices"
+    },
+    "reason": {
+      "secrets_one": "{{count}} exposed key",
+      "secrets_other": "{{count}} exposed keys",
+      "critical_one": "{{count}} critical alert",
+      "critical_other": "{{count}} critical alerts",
+      "broken_one": "the main branch is failing",
+      "broken_other": "the main branch is failing",
+      "high_one": "{{count}} high alert",
+      "high_other": "{{count}} high alerts",
+      "unwatched_one": "Dependabot is off",
+      "unwatched_other": "Dependabot is off",
+      "alertsNoPermission_one": "alerts: no permission",
+      "alertsNoPermission_other": "alerts: no permission",
+      "secretsNoPermission_one": "secrets: no permission",
+      "secretsNoPermission_other": "secrets: no permission",
+      "ciNoPermission_one": "CI: no permission",
+      "ciNoPermission_other": "CI: no permission",
+      "notSynced_one": "data not read yet",
+      "notSynced_other": "data not read yet",
+      "minor_one": "{{count}} medium or low alert",
+      "minor_other": "{{count}} medium or low alerts"
+    },
+    "why": {
+      "secrets": "Create a new one, put it where the old one is used, then revoke the old one; deleting it from the code is not enough.",
+      "critical": "Update those libraries: these are serious, known flaws.",
+      "broken": "Fix it before merging more changes, or you will not know which one breaks what.",
+      "high": "Plan to update them soon.",
+      "unwatched": "To turn it on, on GitHub: Settings, Advanced Security, Dependabot alerts, Enable.",
+      "alertsNoPermission": "Add the read-only “Dependabot alerts” permission to the token.",
+      "secretsNoPermission": "Add the read-only “Secret scanning alerts” permission to the token.",
+      "ciNoPermission": "Add the read-only “Actions” permission to the token.",
+      "notSynced": "Not read yet; it will arrive with the next update.",
+      "minor": "They can wait; update them when you touch that code."
+    },
+    "pulls_one": "{{count}} open PR",
+    "pulls_other": "{{count}} open PRs"
+  },
+  "jargon": {
+    "update": "Update {{packages}} ({{ecosystem}}, {{where}})",
+    "updateAll": "Update dependencies ({{ecosystem}}, {{where}})",
+    "root": "main folder",
+    "folder": "folder {{folder}}",
+    "pages": "Publish the website",
+    "event": {
+      "push": "on push",
+      "pull_request": "on a PR",
+      "pull_request_target": "on a PR",
+      "schedule": "scheduled",
+      "workflow_dispatch": "by hand",
+      "workflow_run": "after another workflow",
+      "dynamic": "GitHub automatic",
+      "release": "on release",
+      "merge_group": "in the merge queue",
+      "other": "by “{{event}}”"
+    }
+  },
+  "settings": {
+    "index": "Settings sections"
   }
 }

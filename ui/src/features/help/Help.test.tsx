@@ -1,0 +1,29 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { renderApp } from '../../test/render';
+
+afterEach(() => {
+  cleanup();
+  window.location.hash = '';
+});
+
+describe('explanations', () => {
+  it('open and close with a button, not only on hover', async () => {
+    renderApp(undefined, '#/ci');
+    const ask = await screen.findByRole('button', { name: /¿Qué es un runner\?/ });
+    expect(ask.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(ask);
+
+    expect(ask.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText(/El runner es el equipo/)).toBeDefined();
+  });
+
+  it('can be hidden from Settings', async () => {
+    renderApp(undefined, '#/settings');
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Mostrar explicaciones' }));
+
+    expect(screen.queryByRole('button', { name: /¿Qué es/ })).toBeNull();
+  });
+});

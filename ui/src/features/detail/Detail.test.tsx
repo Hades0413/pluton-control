@@ -89,7 +89,7 @@ describe('the detail panel', () => {
     open();
     await ready();
     const high = region(/^Alertas altas/);
-    const [group] = within(high).getAllByRole('button', { expanded: false });
+    const [group] = within(high).getAllByRole('button', { expanded: false, name: /alertas/ });
     fireEvent.click(group!);
     const inGroup = () => rowButtons(high);
     fireEvent.click(inGroup()[24]!);
@@ -199,17 +199,17 @@ describe('pages', () => {
     expect(await screen.findByText(/^1–25 de /)).toBeDefined();
   });
 
-  it('pages CI and returns to the first page when showing only failures', async () => {
+  it('pages CI by repository', async () => {
     open('#/ci');
-    const latest = await screen.findByRole('list', { name: 'Última de cada flujo' });
-    expect(latest.children).toHaveLength(25);
-    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
-    expect(screen.getByText('26–50 de 113')).toBeDefined();
+    fireEvent.click(await screen.findByRole('button', { name: /flujos? sin fallos/ }));
+    const rest = screen.getByRole('list', { name: 'Sin fallos' });
+    expect(rest.children).toHaveLength(25);
 
-    fireEvent.click(screen.getByLabelText('Solo las fallidas'));
-    fireEvent.click(screen.getByLabelText('Solo las fallidas'));
+    fireEvent.click(
+      within(rest.parentElement!).getAllByRole('button', { name: 'Siguiente' }).at(-1)!,
+    );
 
-    expect(screen.getByText('1–25 de 113')).toBeDefined();
+    expect(screen.getByText(/^26–50 de /)).toBeDefined();
   });
 });
 
@@ -220,12 +220,14 @@ describe('owner', () => {
   it('narrows Today, Repos and CI, and says it is doing so', async () => {
     open();
     await ready();
-    const total = screen.getByText('136 cosas piden atención');
+    const total = screen.getByText('136 avisos abiertos en total');
     expect(total).toBeDefined();
 
     choose('example-org');
 
-    const pending = Number(/^\d+/.exec(screen.getByText(/cosas? piden? atención/).textContent)![0]);
+    const pending = Number(
+      /^\d+/.exec(screen.getByText(/avisos? abiertos? en total/).textContent)![0],
+    );
     const elsewhere = Number(
       /Hay (\d+) más/.exec(screen.getByText(/en otros propietarios/).textContent)![1],
     );
@@ -244,8 +246,8 @@ describe('owner', () => {
     );
     expect(screen.getByText('38 de 38 repositorios')).toBeDefined();
     go('#/ci');
-    const latest = await screen.findByRole('list', { name: 'Última de cada flujo' });
-    expect(rowButtons(latest).every((each) => each.textContent.includes('example-org/'))).toBe(
+    const failing = await screen.findByRole('list', { name: 'Flujos que fallan' });
+    expect([...failing.children].every((each) => each.textContent.includes('example-org/'))).toBe(
       true,
     );
     expect(screen.getByText('Mostrando solo example-org.')).toBeDefined();

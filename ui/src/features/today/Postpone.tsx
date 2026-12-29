@@ -67,7 +67,7 @@ export function PostponeChoices({
   );
 }
 
-/** El grupo de un repositorio, plegado para no estorbar. */
+/** Apartar el grupo entero: una acción discreta en su encabezado, que despliega las opciones debajo. */
 export function PostponeGroup({
   repo,
   keys,
@@ -81,11 +81,17 @@ export function PostponeGroup({
   const [open, setOpen] = useState(false);
   const label = t('postpone.group', { repo });
   return (
-    <div className={styles['group']}>
-      <DisclosureButton open={open} onClick={() => setOpen(!open)}>
-        {label}
-      </DisclosureButton>
-      {open && <PostponeChoices keys={keys} secret={secret} label={label} titled={false} />}
-    </div>
+    <>
+      <span className={styles['group']}>
+        <DisclosureButton open={open} aria-label={label} onClick={() => setOpen(!open)}>
+          {t('postpone.short')}
+        </DisclosureButton>
+      </span>
+      {open && (
+        <div className={styles['choicesRow']}>
+          <PostponeChoices keys={keys} secret={secret} label={label} titled={false} />
+        </div>
+      )}
+    </>
   );
 }

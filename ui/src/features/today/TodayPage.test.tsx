@@ -25,7 +25,12 @@ const go = (hash: string) =>
   });
 
 const summary = () => screen.findByRole('navigation', { name: 'Resumen por prioridad' });
-const headings = () => screen.getAllByRole('heading', { level: 2 }).map((each) => each.textContent);
+// Sin el de «Empieza por esto», que no es una prioridad.
+const headings = () =>
+  screen
+    .getAllByRole('heading', { level: 2 })
+    .filter((each) => each.id !== 'plan')
+    .map((each) => each.textContent);
 
 describe('today with an account of real size', () => {
   it('counts every priority, in the fixed order of the specification', async () => {
@@ -51,7 +56,7 @@ describe('today with an account of real size', () => {
       'PR en verde 25',
       'Token 1',
     ]);
-    expect(screen.getByText('136 cosas piden atención')).toBeDefined();
+    expect(screen.getByText('136 avisos abiertos en total')).toBeDefined();
   });
 
   it('groups by repository so that no list floods the page', async () => {
@@ -59,7 +64,7 @@ describe('today with an account of real size', () => {
     await summary();
 
     const high = screen.getByRole('region', { name: /^Alertas altas/ });
-    const groups = within(high).getAllByRole('button', { expanded: false });
+    const groups = within(high).getAllByRole('button', { expanded: false, name: /alertas/ });
     expect(groups).toHaveLength(4);
     expect(within(high).queryByText(/denial of service/)).toBeNull();
     expect(within(high).getByText('en 4 repositorios')).toBeDefined();
@@ -134,7 +139,7 @@ describe('today with an account of real size', () => {
     setup();
     await summary();
     const high = screen.getByRole('region', { name: /^Alertas altas/ });
-    fireEvent.click(within(high).getAllByRole('button', { expanded: false })[0]!);
+    fireEvent.click(within(high).getAllByRole('button', { expanded: false, name: /alertas/ })[0]!);
 
     const { violations } = await axe.run(document.body, {
       rules: { 'color-contrast': { enabled: false } },

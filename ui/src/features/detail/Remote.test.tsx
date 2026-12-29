@@ -173,7 +173,8 @@ describe('the detail from the core', () => {
 
     const alert = screen.getByRole('heading', { name: 'La alerta' }).parentElement!;
     const file = screen.getByRole('heading', { name: 'El archivo' }).parentElement!;
-    expect(within(alert).getByRole('button', { name: /^Ver la alerta en GitHub/ })).toBeDefined();
+    // La de la alerta es la acción principal, arriba del panel.
+    expect(within(panel()).getByRole('button', { name: /^Ver la alerta en GitHub/ })).toBeDefined();
     expect(within(file).getByRole('button', { name: /^Ver el archivo en GitHub/ })).toBeDefined();
     expect(within(panel()).queryByRole('button', { name: /^Ver en GitHub/ })).toBeNull();
     // La ficha, sin nada vacío.
@@ -641,13 +642,13 @@ describe('narrow windows', () => {
 
   it('folds the repository filters behind a button that says how many are set', async () => {
     open(data(), '#/repos');
-    const toggle = await screen.findByRole('button', { name: 'Filtros' });
+    const toggle = await screen.findByRole('button', { name: 'Más filtros' });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
 
     fireEvent.click(toggle);
     fireEvent.change(screen.getByLabelText('Etiqueta'), { target: { value: 'work' } });
 
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(within(screen.getByRole('search')).getByText('Filtros (1 puesto)')).toBeDefined();
+    expect(within(screen.getByRole('search')).getByText('Más filtros (1 puesto)')).toBeDefined();
   });
 });

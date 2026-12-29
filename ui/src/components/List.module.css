@@ -7,7 +7,7 @@
 
 .list {
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-large);
   background: var(--color-surface-raised);
   overflow: hidden;
 }

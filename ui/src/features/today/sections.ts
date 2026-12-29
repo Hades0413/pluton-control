@@ -3,11 +3,11 @@
  * se corta y se junta lo del mismo repositorio. Ninguna regla de prioridad se decide en la interfaz.
  */
 import { useTranslation } from 'react-i18next';
-import { workflowName } from '../../format/format';
+import { describeRun } from '../ci/jargon';
 import type { InboxItem } from '../../bindings/InboxItem';
 import type { Priority } from '../../bindings/Priority';
 import type { PriorityCount } from '../../bindings/PriorityCount';
-import type { Tone } from '../../components/Icon';
+import type { GlyphName, Tone } from '../../components/Icon';
 
 export const PRIORITY_TONES: Record<Priority, Tone> = {
   leakedSecret: 'danger',
@@ -19,9 +19,21 @@ export const PRIORITY_TONES: Record<Priority, Tone> = {
   token: 'warning',
 };
 
+export const PRIORITY_GLYPHS: Record<Priority, GlyphName> = {
+  leakedSecret: 'key',
+  criticalAlert: 'critical',
+  brokenDefaultBranch: 'ci',
+  failedDeployment: 'rocket',
+  highAlert: 'warning',
+  greenPullRequest: 'ok',
+  token: 'token',
+};
+
 export interface Group {
   key: string;
   name: string;
+  /** `null` en los avisos de token, que no son de un repositorio. */
+  repo: { owner: string; name: string } | null;
   items: InboxItem[];
   /** Desde cuándo espera lo más viejo, si se sabe. */
   oldest: number | null;
@@ -48,7 +60,7 @@ export function useItemText(item: InboxItem): string {
     case 'dependencyAlert':
       return item.summary;
     case 'brokenDefaultBranch':
-      return t('today.broken', { workflow: workflowName(item.workflow), branch: item.branch });
+      return t('today.broken', { workflow: describeRun(item.workflow, t), branch: item.branch });
     case 'failedDeployment':
       return t('today.deployment', { environment: item.environment });
     case 'greenPullRequest':
@@ -88,7 +100,8 @@ function group(items: readonly InboxItem[]): Group[] {
   for (const item of items) {
     const key = item.kind === 'token' ? `account ${item.accountId}` : item.repo.id;
     const name = item.kind === 'token' ? item.owner : `${item.repo.owner}/${item.repo.name}`;
-    const found = groups.get(key) ?? { key, name, items: [], oldest: null };
+    const repo = item.kind === 'token' ? null : item.repo;
+    const found = groups.get(key) ?? { key, name, repo, items: [], oldest: null };
     found.items.push(item);
     const since = sinceWhen(item);
     if (since !== null) {

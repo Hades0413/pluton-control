@@ -2,6 +2,7 @@
 import type { Label } from '../../bindings/Label';
 import type { RepoReport } from '../../bindings/RepoReport';
 import type { Visibility } from '../../bindings/Visibility';
+import { matchesQuick, type Quick } from './verdict';
 
 export const SEVERITY_FILTERS = ['any', 'critical', 'high', 'medium', 'low', 'secrets'] as const;
 export const DEPENDABOT_FILTERS = [
@@ -14,6 +15,7 @@ export const DEPENDABOT_FILTERS = [
 export const ORDERS = ['attention', 'name', 'activity'] as const;
 
 export interface Filters {
+  quick: Quick;
   search: string;
   label: Label | '';
   severity: (typeof SEVERITY_FILTERS)[number];
@@ -23,6 +25,7 @@ export interface Filters {
 }
 
 export const NO_FILTERS: Filters = {
+  quick: 'all',
   search: '',
   label: '',
   severity: 'any',
@@ -90,6 +93,7 @@ export function filterRepos(repos: readonly RepoReport[], filters: Filters): Rep
   return repos
     .filter(
       (report) =>
+        matchesQuick(report, filters.quick) &&
         (!search || fold(fullName(report)).includes(search)) &&
         (!filters.label || report.repo.labels.includes(filters.label)) &&
         (!filters.visibility || report.repo.visibility === filters.visibility) &&

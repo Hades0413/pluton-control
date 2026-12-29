@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import type { PriorityCount } from '../../bindings/PriorityCount';
-import { Icon } from '../../components/Icon';
-import { PRIORITY_TONES, sectionId } from './sections';
+import { Glyph } from '../../components/Icon';
+import { PRIORITY_GLYPHS, PRIORITY_TONES, sectionId } from './sections';
 import styles from './Today.module.css';
 
-/** El parte: las siete prioridades en su orden, siempre las mismas y con su recuento a la vista. */
+/** Atajos a cada prioridad, en su orden. Un cero no se enseña; sin datos completos, se dice que no se sabe. */
 export function Ledger({
   priorities,
   complete,
@@ -14,11 +14,11 @@ export function Ledger({
 }) {
   const { t } = useTranslation();
   return (
-    <nav className={styles['ledger']} aria-label={t('today.summary')}>
+    <nav aria-label={t('today.summary')}>
       <ol className={styles['entries']}>
-        {priorities.map(({ priority, count }) => (
-          <li key={priority}>
-            {count > 0 ? (
+        {priorities.map(({ priority, count }) =>
+          count > 0 ? (
+            <li key={priority}>
               <button
                 type="button"
                 className={`${styles['entry']} ${styles[PRIORITY_TONES[priority]]}`}
@@ -28,29 +28,19 @@ export function Ledger({
                   heading?.scrollIntoView?.({ block: 'start' });
                 }}
               >
+                <Glyph name={PRIORITY_GLYPHS[priority]} />
                 <span className={styles['count']}>{count}</span>
-                <Icon tone={PRIORITY_TONES[priority]} />
                 <span>{t(`priority.${priority}`, { count })}</span>
               </button>
-            ) : (
-              // Sin datos completos, un cero no es un cero.
-              <span className={styles['zero']}>
-                <span className={styles['count']}>
-                  {complete ? (
-                    0
-                  ) : (
-                    <>
-                      <span aria-hidden="true">{t('today.noFigure')}</span>
-                      <span className="visually-hidden">{t('today.noData')}</span>
-                    </>
-                  )}
-                </span>
-                <Icon tone="neutral" />
-                <span>{t(`priority.${priority}`, { count: 0 })}</span>
-              </span>
-            )}
-          </li>
-        ))}
+            </li>
+          ) : complete ? null : (
+            <li key={priority} className={styles['zero']}>
+              <Glyph name="unknown" />
+              <span>{t(`priority.${priority}`, { count: 0 })}</span>
+              <span>{t('today.noData')}</span>
+            </li>
+          ),
+        )}
       </ol>
     </nav>
   );

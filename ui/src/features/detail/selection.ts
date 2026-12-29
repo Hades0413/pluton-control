@@ -19,10 +19,26 @@ export function useSelection(
   const [selected, setSelected] = useSessionState<string | null>(`detail.${id}`, null);
   // El foco entra al panel cuando se abre a mano, no al volver a la pantalla con él abierto.
   const enter = useRef(false);
+  // Lo que abrió el detalle cuando no fue una fila: allí vuelve el foco al cerrar.
+  const opener = useRef<HTMLButtonElement | null>(null);
   const index = selected === null ? -1 : order.indexOf(selected);
 
   const close = () => {
     const key = selected;
+    const from = opener.current;
+    opener.current = null;
+    if (from?.isConnected) {
+      // En estrecho la lista está oculta bajo el panel: hay que quitarlo antes de poder enfocar.
+      const scroller = from.closest('[data-scroll]');
+      const top = from.getBoundingClientRect().top;
+      flushSync(() => setSelected(null));
+      // El botón se queda donde estaba aunque la lista cambie de ancho.
+      if (scroller) {
+        scroller.scrollTop += from.getBoundingClientRect().top - top;
+      }
+      from.focus();
+      return;
+    }
     flushSync(() => {
       if (key !== null && order.includes(key)) {
         reveal(key);
@@ -50,6 +66,9 @@ export function useSelection(
         close();
         return;
       }
+      const active = document.activeElement;
+      opener.current =
+        active instanceof HTMLButtonElement && !active.matches('[data-row]') ? active : null;
       enter.current = true;
       setSelected(key);
     },

@@ -1,6 +1,5 @@
 import { useDeferredValue } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DataNotice } from '../../app/DataNotice';
 import { useRepos } from '../../app/queries';
 import { useSession, useSessionState } from '../../app/session';
 import type { RepoReport } from '../../bindings/RepoReport';
@@ -14,7 +13,10 @@ import { useOwner } from '../owner/scope';
 import { RepoDetail } from './RepoDetail';
 import { FilterBar } from './FilterBar';
 import { filterRepos, NO_FILTERS } from './filters';
-import { RepoRow, SEVERITIES } from './RepoRow';
+import { Button } from '../../components/Button';
+import { Explain, Why } from '../help/Help';
+import { RepoRow } from './RepoRow';
+import { matchesQuick, QUICK_FILTERS, type Quick } from './verdict';
 import styles from './Repos.module.css';
 
 const itemKey = ({ repo }: RepoReport) => repo.id;
@@ -32,11 +34,32 @@ function Repos({ repos }: { repos: readonly RepoReport[] }) {
       shown.findIndex((report) => itemKey(report) === key),
     ),
   );
-  const without = repos.filter(({ health }) => health.dependabot.state === 'unavailable').length;
+  const counts = Object.fromEntries(
+    QUICK_FILTERS.map((quick) => [
+      quick,
+      repos.filter((report) => matchesQuick(report, quick)).length,
+    ]),
+  ) as Record<Quick, number>;
   return (
     <>
+      {counts.unwatched > 0 && (
+        <div className={styles['notice']}>
+          <p>{t('repos.unwatched', { count: counts.unwatched })}</p>
+          <Why>{t('why.dependabotOff')}</Why>
+          <Button
+            onClick={() => {
+              session.set('page.repos', 0);
+              setFilters({ ...NO_FILTERS, order: filters.order, quick: 'unwatched' });
+            }}
+          >
+            {t('repos.showUnwatched', { count: counts.unwatched })}
+          </Button>
+          <Explain term="dependabot" />
+        </div>
+      )}
       <FilterBar
         filters={filters}
+        counts={counts}
         onChange={(next) => {
           // Filtrar u ordenar vuelve a la primera página.
           session.set('page.repos', 0);
@@ -44,27 +67,11 @@ function Repos({ repos }: { repos: readonly RepoReport[] }) {
         }}
       >
         <p role="status">{t('repos.shown', { shown: shown.length, count: repos.length })}</p>
-        {without > 0 && (
-          <p className={styles['meta']}>{t('repos.withoutDependabot', { count: without })}</p>
-        )}
       </FilterBar>
       {shown.length === 0 ? (
         <Empty>{t('filters.noMatch')}</Empty>
       ) : (
-        <div className={styles['table']}>
-          {/* Cada celda lleva su nombre: esta cabecera es solo para la vista. */}
-          <div className={styles['head']} aria-hidden="true">
-            <span>{t('repos.repo')}</span>
-            {SEVERITIES.map((severity) => (
-              <span key={severity} className={styles['cell']}>
-                {t(`repos.severity.${severity}`)}
-              </span>
-            ))}
-            <span className={styles['cell']}>{t('repos.secrets')}</span>
-            <span className={styles['cell']}>{t('repos.pullRequests')}</span>
-            <span className={styles['cell']}>{t('repos.ci')}</span>
-            <span />
-          </div>
+        <div className={styles['list']}>
           <List id="repos" label={t('nav.repos')} items={shown} itemKey={itemKey}>
             {(report) => (
               <RepoRow
@@ -93,7 +100,6 @@ export function ReposPage() {
     <QueryView query={useRepos()}>
       {({ repos, data }) => (
         <>
-          <DataNotice data={data} />
           {data.sources.length === 0 && data.hiddenOwners > 0 ? (
             <AllHidden />
           ) : repos.length === 0 ? (

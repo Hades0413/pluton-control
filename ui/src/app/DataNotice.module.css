@@ -1,25 +1,144 @@
 .notice {
   display: grid;
-  gap: var(--space-2);
+  flex: 1 1 var(--column-width);
+  gap: var(--space-1);
+  min-width: 0;
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
+  container-type: inline-size;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'glyph line action' 'glyph why action';
+  align-items: center;
+  column-gap: var(--space-3);
+}
+
+.row > svg {
+  grid-area: glyph;
+  color: var(--color-text-muted);
+}
+
+.row > button {
+  grid-area: action;
+}
+
+.line {
+  grid-area: line;
+}
+
+.toggle {
+  display: none;
+}
+
+.why {
+  grid-area: why;
 }
 
 .line,
-.failure {
+.failure,
+.progressLine {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-3);
 }
 
+.line strong {
+  color: var(--color-text-strong);
+  font-size: var(--font-size-body);
+}
+
+.stale .line strong,
+.problem .line strong,
+.offline .line strong {
+  color: var(--color-warning);
+}
+
+.stale .row > svg,
+.problem .row > svg,
+.offline .row > svg {
+  color: var(--color-warning);
+}
+
+.ok .row > svg {
+  color: var(--color-success);
+}
+
+.progress {
+  width: var(--meter-width);
+  height: var(--bar-height);
+  border: 0;
+  border-radius: var(--radius-round);
+  background: var(--color-border);
+  appearance: none;
+}
+
+.progress::-webkit-progress-bar {
+  border-radius: var(--radius-round);
+  background: var(--color-border);
+}
+
+.progress::-webkit-progress-value {
+  border-radius: var(--radius-round);
+  background: var(--color-info);
+}
+
+.why:empty {
+  display: none;
+}
+
 .failures {
   display: grid;
   gap: var(--space-1);
-  margin: 0;
   padding: var(--space-2) var(--space-3);
   border: var(--border-width) solid var(--color-danger);
   border-radius: var(--radius);
+  background: var(--color-danger-soft);
   color: var(--color-text);
   list-style: none;
+}
+
+/* Estrecho: una línea, el motivo bajo demanda y el botón solo con su icono (el nombre sigue ahí). */
+@container (max-width: 36rem) {
+  .toggle {
+    display: inline;
+  }
+
+  .why:not([data-open]) {
+    display: none;
+  }
+
+  .line {
+    column-gap: var(--space-2);
+  }
+
+  /* «Por qué» sube junto al estado y la antigüedad queda debajo: dos líneas, no tres. */
+  .line > :not(strong, .toggle) {
+    order: 1;
+  }
+}
+
+@container (max-width: 28rem) {
+  .buttonText {
+    position: absolute;
+    width: var(--border-width);
+    height: var(--border-width);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Ventana baja (la mínima son 360 px de alto): el motivo también se pide. */
+@media (max-height: 30rem) {
+  .toggle {
+    display: inline;
+  }
+
+  .why:not([data-open]) {
+    display: none;
+  }
 }

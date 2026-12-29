@@ -4,6 +4,7 @@ import type { Run } from '../../bindings/Run';
 import { Badge } from '../../components/Badge';
 import { duration } from '../../format/format';
 import { useNow } from '../../format/now';
+import { STUCK_SECS } from './groups';
 import styles from './Run.module.css';
 
 const TICK_MS = 1000;
@@ -18,6 +19,17 @@ export function Elapsed({ run, readAt }: { run: Run; readAt: number }) {
   const elapsed = run.elapsedSecs + Math.max(0, now - readAt);
   const long = run.longRunningAfter !== null && now >= run.longRunningAfter;
   const estimate = run.estimatedSecs;
+  const { state } = run.status;
+  // En cola no avanza nada: ni barra ni estimación, sino lo que puede estar pasando.
+  if ((state === 'queued' || state === 'waiting') && elapsed >= STUCK_SECS) {
+    return (
+      <p className={styles['timing']}>
+        <Badge tone="warning">
+          {t(`ci.stuck.${state}`, { time: duration(elapsed, i18n.language) })}
+        </Badge>
+      </p>
+    );
+  }
   return (
     <p className={styles['timing']}>
       <span className={styles['figures']}>
@@ -29,11 +41,12 @@ export function Elapsed({ run, readAt }: { run: Run; readAt: number }) {
               time: duration(estimate, i18n.language),
             })}
       </span>
-      {estimate !== null && estimate > 0 && (
+      {/* Pasado lo estimado, una barra llena parecería «casi hecho». */}
+      {state === 'inProgress' && estimate !== null && elapsed < estimate && (
         <progress
           className={styles['progress']}
           max={estimate}
-          value={Math.min(elapsed, estimate)}
+          value={elapsed}
           aria-label={t('ci.progress', { name: run.workflow })}
         />
       )}
