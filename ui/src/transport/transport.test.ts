@@ -7,8 +7,11 @@ import { emit } from '@tauri-apps/api/event';
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DependencyAlertDetail } from '../bindings/DependencyAlertDetail';
+import type { Label } from '../bindings/Label';
+import type { Postpone } from '../bindings/Postpone';
 import type { PreferenceChange } from '../bindings/PreferenceChange';
 import type { PullRequestDetail } from '../bindings/PullRequestDetail';
+import type { Scope } from '../bindings/Scope';
 import type { SecretAlertDetail } from '../bindings/SecretAlertDetail';
 import type { SecretCode } from '../bindings/SecretCode';
 import type { UpdateStatus } from '../bindings/UpdateStatus';
@@ -45,6 +48,19 @@ const operations: Record<string, (transport: Transport, args: Args) => Promise<u
     t.secretCode(a['repoId']!, a['number']!, Number(a['location']), Number(a['expand'])),
   get_pull_request: (t, a) => t.pullRequest(a['repoId']!, a['number']!),
   check_update: (t, a) => t.checkUpdate(Boolean(a['force'])),
+  postpone_items: (t, a) => {
+    const { keys, how } = a as unknown as { keys: string[]; how: Postpone };
+    return t.postpone(keys, how);
+  },
+  restore_items: (t, a) => t.restore((a as unknown as { keys: string[] }).keys),
+  set_exclusion: (t, a) => {
+    const { target, excluded } = a as unknown as { target: Scope; excluded: boolean };
+    return t.setExclusion(target, excluded);
+  },
+  set_labels: (t, a) => {
+    const { target, labels } = a as unknown as { target: Scope; labels: Label[] };
+    return t.setLabels(target, labels);
+  },
 };
 
 afterEach(() => clearMocks());

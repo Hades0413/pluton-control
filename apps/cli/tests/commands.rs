@@ -18,7 +18,7 @@ use clap::Parser;
 use fakes::{SENTINEL, World, critical, job, leaked, repo, run, success};
 use pluton_adapters::SqliteRepository;
 use pluton_application::ports::{DataRepository, FetchError, RepoResource, SecretError};
-use pluton_application::{Context, SecretString};
+use pluton_application::{Context, PostponeItems, SecretString};
 use pluton_cli::{App, Cli, Input, InputError, Streams, exit, parse_error_message, run as execute};
 use pluton_domain::access::AccessState;
 use pluton_domain::ci::{Conclusion, RunStatus, Step};
@@ -28,6 +28,7 @@ use pluton_domain::link::GitHubUrl;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::sync::SyncError;
 use pluton_domain::time::Timestamp;
+use pluton_domain::triage::Postpone;
 
 fn step(number: u32, name: &str, running: bool) -> Step {
     Step {
@@ -112,7 +113,9 @@ fn pluton_with<D: DataRepository>(
         .enable_time()
         .build()
         .unwrap();
+    let state = pluton_adapters::LocalState::default();
     let app = App {
+        state: &state,
         github: &world.github,
         secrets: &world.secrets,
         data,
@@ -844,4 +847,66 @@ fn ci_warns_when_the_jobs_cannot_be_read_and_asks_no_more() {
         1,
         "{calls:?}"
     );
+}
+
+/// Como si la aplicación lo hubiera pospuesto: la CLI lo respeta, lo cuenta y lo enseña si se pide.
+#[test]
+fn respects_what_was_postponed_and_can_include_it() {
+    let world = World::synced();
+    world.remote().alerts = vec![critical(10, 1), critical(10, 2)];
+    world.advance(3600);
+    pluton(&world, &["today"]);
+    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("postponed-{}", std::process::id()));
+    let state = pluton_adapters::LocalState::new(Some(folder.clone()));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    let ctx = Context::local();
+    let postpone = PostponeItems {
+        data: &world.data,
+        config: &world.config,
+        clock: &world.clock,
+        triage: &state,
+    };
+    let keys = vec!["alert:10:1".to_owned()];
+    runtime
+        .block_on(postpone.execute(&ctx, &keys, Postpone::Week))
+        .unwrap();
+    let show = |args: &[&str]| {
+        let app = App {
+            state: &state,
+            github: &world.github,
+            secrets: &world.secrets,
+            data: &world.data,
+            config: &world.config,
+            clock: &world.clock,
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        execute(
+            &app,
+            &command(args),
+            &runtime,
+            &mut Keyboard::default(),
+            &mut Streams {
+                out: &mut out,
+                err: &mut err,
+            },
+            std::future::pending::<()>,
+        );
+        String::from_utf8(out).unwrap()
+    };
+
+    let shown = show(&["today", "--offline"]);
+    assert_eq!(shown.matches("Alerta crítica").count(), 1, "{shown}");
+    assert!(shown.contains("Pospuestos u ocultos: 1 "), "{shown}");
+    let all = show(&["today", "--offline", "--all"]);
+    assert_eq!(all.matches("Alerta crítica").count(), 2, "{all}");
+    assert!(all.contains("vuelve en"), "{all}");
+    let listed = show(&["today", "--offline", "--json"]);
+    let report: serde_json::Value = serde_json::from_str(&listed).unwrap();
+    assert_eq!(report["postponedCount"], 1);
+    assert_eq!(report["postponed"], serde_json::json!([]));
+    fs::remove_dir_all(folder).unwrap();
 }

@@ -106,6 +106,7 @@
         "items": [
           {
             "createdAt": 1,
+            "key": "secret:20:2",
             "kind": "leakedSecret",
             "number": 2,
             "repo": {
@@ -118,6 +119,7 @@
           },
           {
             "createdAt": 1,
+            "key": "alert:10:1",
             "kind": "dependencyAlert",
             "number": 1,
             "repo": {
@@ -130,6 +132,9 @@
             "url": "https://github.com/settings/personal-access-tokens"
           }
         ],
+        "postponed": [],
+        "postponedCount": 0,
+        "postponedReadable": true,
         "priorities": [
           {
             "count": 1,
@@ -711,6 +716,10 @@
           "otherExecutable": false
         },
         "configDir": "~/.config/pluton-control",
+        "labelRules": {
+          "excluded": [],
+          "labels": []
+        },
         "labelsProblem": null,
         "preferences": {
           "checkUpdates": true,
@@ -720,6 +729,12 @@
           "fontUi": null,
           "hiddenOwners": [],
           "language": "es",
+          "notices": {
+            "enabled": true,
+            "muted": [],
+            "quiet": null,
+            "repoNames": false
+          },
           "theme": "hades"
         },
         "systemScheme": null,
@@ -742,6 +757,10 @@
           "otherExecutable": false
         },
         "configDir": "~/.config/pluton-control",
+        "labelRules": {
+          "excluded": [],
+          "labels": []
+        },
         "labelsProblem": null,
         "preferences": {
           "checkUpdates": true,
@@ -751,6 +770,12 @@
           "fontUi": null,
           "hiddenOwners": [],
           "language": "es",
+          "notices": {
+            "enabled": true,
+            "muted": [],
+            "quiet": null,
+            "repoNames": false
+          },
           "theme": "system"
         },
         "systemScheme": null,
@@ -768,6 +793,10 @@
           "otherExecutable": false
         },
         "configDir": "~/.config/pluton-control",
+        "labelRules": {
+          "excluded": [],
+          "labels": []
+        },
         "labelsProblem": null,
         "preferences": {
           "checkUpdates": true,
@@ -777,6 +806,12 @@
           "fontUi": null,
           "hiddenOwners": [],
           "language": "es",
+          "notices": {
+            "enabled": true,
+            "muted": [],
+            "quiet": null,
+            "repoNames": false
+          },
           "theme": "hades"
         },
         "systemScheme": null,
@@ -797,6 +832,10 @@
           "otherExecutable": false
         },
         "configDir": "~/.config/pluton-control",
+        "labelRules": {
+          "excluded": [],
+          "labels": []
+        },
         "labelsProblem": null,
         "preferences": {
           "checkUpdates": true,
@@ -806,6 +845,12 @@
           "fontUi": null,
           "hiddenOwners": [],
           "language": "es",
+          "notices": {
+            "enabled": true,
+            "muted": [],
+            "quiet": null,
+            "repoNames": false
+          },
           "theme": "hades"
         },
         "systemScheme": null,
@@ -826,6 +871,10 @@
           "otherExecutable": false
         },
         "configDir": "~/.config/pluton-control",
+        "labelRules": {
+          "excluded": [],
+          "labels": []
+        },
         "labelsProblem": null,
         "preferences": {
           "checkUpdates": true,
@@ -835,6 +884,12 @@
           "fontUi": null,
           "hiddenOwners": [],
           "language": "es",
+          "notices": {
+            "enabled": true,
+            "muted": [],
+            "quiet": null,
+            "repoNames": false
+          },
           "theme": "hades"
         },
         "systemScheme": null,
@@ -997,6 +1052,411 @@
           "url": "https://github.com/settings/personal-access-tokens",
           "version": "9.0.0"
         }
+      }
+    },
+    {
+      "args": {
+        "how": "day",
+        "keys": [
+          "alert:10:1"
+        ]
+      },
+      "command": "postpone_items",
+      "response": 1
+    },
+    {
+      "args": {},
+      "command": "get_today",
+      "response": {
+        "allGood": false,
+        "data": {
+          "complete": true,
+          "generatedAt": 10000000,
+          "hiddenOwners": 0,
+          "pendingRepos": 0,
+          "sources": [
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "repos"
+            },
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "dependabotAlerts"
+            },
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "secretAlerts"
+            },
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "pullRequests"
+            },
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "runs"
+            },
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "deployments"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "repos"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "dependabotAlerts"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "secretAlerts"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "pullRequests"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "runs"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "deployments"
+            }
+          ],
+          "updatedAt": 10000000
+        },
+        "icon": "red",
+        "items": [
+          {
+            "createdAt": 1,
+            "key": "secret:20:2",
+            "kind": "leakedSecret",
+            "number": 2,
+            "repo": {
+              "id": "20",
+              "name": "beta",
+              "owner": "example-org"
+            },
+            "secretType": "example",
+            "url": "https://github.com/settings/personal-access-tokens"
+          }
+        ],
+        "postponed": [
+          {
+            "item": {
+              "createdAt": 1,
+              "key": "alert:10:1",
+              "kind": "dependencyAlert",
+              "number": 1,
+              "repo": {
+                "id": "10",
+                "name": "alpha",
+                "owner": "example-user"
+              },
+              "severity": "critical",
+              "summary": "example",
+              "url": "https://github.com/settings/personal-access-tokens"
+            },
+            "until": 10086400
+          }
+        ],
+        "postponedCount": 1,
+        "postponedReadable": true,
+        "priorities": [
+          {
+            "count": 1,
+            "priority": "leakedSecret"
+          },
+          {
+            "count": 0,
+            "priority": "criticalAlert"
+          },
+          {
+            "count": 0,
+            "priority": "brokenDefaultBranch"
+          },
+          {
+            "count": 0,
+            "priority": "failedDeployment"
+          },
+          {
+            "count": 0,
+            "priority": "highAlert"
+          },
+          {
+            "count": 0,
+            "priority": "greenPullRequest"
+          },
+          {
+            "count": 0,
+            "priority": "token"
+          }
+        ]
+      }
+    },
+    {
+      "args": {
+        "keys": [
+          "alert:10:1"
+        ]
+      },
+      "command": "restore_items",
+      "response": null
+    },
+    {
+      "args": {
+        "how": "untilChange",
+        "keys": [
+          "secret:20:2"
+        ]
+      },
+      "command": "postpone_items",
+      "error": {
+        "code": "secretNeedsDate"
+      }
+    },
+    {
+      "args": {
+        "labels": [
+          "work"
+        ],
+        "target": {
+          "owner": "example-user",
+          "repo": null
+        }
+      },
+      "command": "set_labels",
+      "response": {
+        "autostart": {
+          "available": true,
+          "mode": "off",
+          "otherExecutable": false
+        },
+        "configDir": "~/.config/pluton-control",
+        "labelRules": {
+          "excluded": [],
+          "labels": [
+            {
+              "label": "work",
+              "scope": {
+                "owner": "example-user",
+                "repo": null
+              }
+            }
+          ]
+        },
+        "labelsProblem": null,
+        "preferences": {
+          "checkUpdates": true,
+          "density": "comfortable",
+          "fontMono": null,
+          "fontSize": 14,
+          "fontUi": null,
+          "hiddenOwners": [],
+          "language": "es",
+          "notices": {
+            "enabled": true,
+            "muted": [],
+            "quiet": null,
+            "repoNames": false
+          },
+          "theme": "hades"
+        },
+        "systemScheme": null,
+        "trayAvailable": false,
+        "warnings": []
+      }
+    },
+    {
+      "args": {
+        "excluded": true,
+        "target": {
+          "owner": "example-org",
+          "repo": "beta"
+        }
+      },
+      "command": "set_exclusion",
+      "response": {
+        "autostart": {
+          "available": true,
+          "mode": "off",
+          "otherExecutable": false
+        },
+        "configDir": "~/.config/pluton-control",
+        "labelRules": {
+          "excluded": [
+            {
+              "owner": "example-org",
+              "repo": "beta"
+            }
+          ],
+          "labels": [
+            {
+              "label": "work",
+              "scope": {
+                "owner": "example-user",
+                "repo": null
+              }
+            }
+          ]
+        },
+        "labelsProblem": null,
+        "preferences": {
+          "checkUpdates": true,
+          "density": "comfortable",
+          "fontMono": null,
+          "fontSize": 14,
+          "fontUi": null,
+          "hiddenOwners": [],
+          "language": "es",
+          "notices": {
+            "enabled": true,
+            "muted": [],
+            "quiet": null,
+            "repoNames": false
+          },
+          "theme": "hades"
+        },
+        "systemScheme": null,
+        "trayAvailable": false,
+        "warnings": []
+      }
+    },
+    {
+      "args": {},
+      "command": "get_settings",
+      "response": {
+        "autostart": {
+          "available": true,
+          "mode": "off",
+          "otherExecutable": false
+        },
+        "configDir": "~/.config/pluton-control",
+        "labelRules": {
+          "excluded": [
+            {
+              "owner": "example-org",
+              "repo": "beta"
+            }
+          ],
+          "labels": [
+            {
+              "label": "work",
+              "scope": {
+                "owner": "example-user",
+                "repo": null
+              }
+            }
+          ]
+        },
+        "labelsProblem": null,
+        "preferences": {
+          "checkUpdates": true,
+          "density": "comfortable",
+          "fontMono": null,
+          "fontSize": 14,
+          "fontUi": null,
+          "hiddenOwners": [],
+          "language": "es",
+          "notices": {
+            "enabled": true,
+            "muted": [],
+            "quiet": null,
+            "repoNames": false
+          },
+          "theme": "hades"
+        },
+        "systemScheme": null,
+        "trayAvailable": false,
+        "warnings": []
+      }
+    },
+    {
+      "args": {
+        "excluded": false,
+        "target": {
+          "owner": "example-org",
+          "repo": "beta"
+        }
+      },
+      "command": "set_exclusion",
+      "response": {
+        "autostart": {
+          "available": true,
+          "mode": "off",
+          "otherExecutable": false
+        },
+        "configDir": "~/.config/pluton-control",
+        "labelRules": {
+          "excluded": [],
+          "labels": [
+            {
+              "label": "work",
+              "scope": {
+                "owner": "example-user",
+                "repo": null
+              }
+            }
+          ]
+        },
+        "labelsProblem": null,
+        "preferences": {
+          "checkUpdates": true,
+          "density": "comfortable",
+          "fontMono": null,
+          "fontSize": 14,
+          "fontUi": null,
+          "hiddenOwners": [],
+          "language": "es",
+          "notices": {
+            "enabled": true,
+            "muted": [],
+            "quiet": null,
+            "repoNames": false
+          },
+          "theme": "hades"
+        },
+        "systemScheme": null,
+        "trayAvailable": false,
+        "warnings": []
+      }
+    },
+    {
+      "args": {
+        "excluded": true,
+        "target": {
+          "owner": "example-org",
+          "repo": "../x"
+        }
+      },
+      "command": "set_exclusion",
+      "error": {
+        "code": "invalidOwner"
       }
     },
     {

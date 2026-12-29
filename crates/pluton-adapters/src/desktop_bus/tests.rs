@@ -13,8 +13,9 @@ use zbus::{Connection, connection, interface};
 use zbus::{OwnedVariant, Variant};
 
 use super::{
-    PORTAL, PORTAL_PATH, Patience, SETTINGS, WATCHER, WATCHER_PATH, color_scheme, follow,
-    follow_color_scheme, follow_tray_host, retrying, screen_locked, tray_host_available,
+    NOTIFICATIONS, NOTIFICATIONS_PATH, Notifications, PORTAL, PORTAL_PATH, Patience, SETTINGS,
+    WATCHER, WATCHER_PATH, color_scheme, follow, follow_color_scheme, follow_tray_host, retrying,
+    screen_locked, tray_host_available,
 };
 
 /// Un bus sin servicios que arranquen solos: con la configuración del sistema, preguntar por el portal activaría el
@@ -397,4 +398,85 @@ async fn retries_with_growing_waits_and_gives_up() {
 
     assert_eq!(found, None);
     assert_eq!(at, [0, 1, 6]);
+}
+
+/// Un servicio de avisos falso: apunta lo que le llega.
+struct FakeNotifications(mpsc::Sender<(String, String, Vec<String>)>);
+
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "la firma de la interfaz D-Bus"
+)]
+#[interface(name = "org.freedesktop.Notifications")]
+impl FakeNotifications {
+    #[expect(clippy::too_many_arguments, reason = "la firma de la interfaz D-Bus")]
+    fn notify(
+        &self,
+        app: &str,
+        replaces: u32,
+        icon: &str,
+        summary: String,
+        body: String,
+        actions: Vec<String>,
+        hints: std::collections::HashMap<String, OwnedVariant>,
+        timeout: i32,
+    ) -> u32 {
+        let _ = (app, replaces, icon, timeout);
+        assert!(hints.contains_key("desktop-entry"));
+        self.0.try_send((summary, body, actions)).unwrap();
+        7
+    }
+}
+
+#[tokio::test]
+async fn sends_plain_text_and_follows_the_click() {
+    let bus = Bus::start();
+    let (send, mut got) = mpsc::channel(8);
+    let service = bus.connect().await;
+    service
+        .object_server()
+        .at(NOTIFICATIONS_PATH, FakeNotifications(send))
+        .await
+        .unwrap();
+    service.request_name(NOTIFICATIONS).await.unwrap();
+    let notifications = Notifications::new(&bus.connect().await).await.unwrap();
+
+    let id = notifications.send("Title", "a <b> & c\nd", "Open").await;
+
+    assert_eq!(id, Some(7));
+    let (summary, body, actions) = received(&mut got).await;
+    assert_eq!(summary, "Title");
+    assert_eq!(body, "a &lt;b&gt; &amp; c\nd");
+    assert_eq!(actions, ["default", "Open"]);
+
+    let (clicked, mut seen) = mpsc::channel(8);
+    let listener = notifications.clone();
+    let following = tokio::spawn(async move {
+        listener
+            .follow_clicks(|id| clicked.try_send(id).unwrap())
+            .await;
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    for (id, action) in [(9_u32, "other"), (7, "default")] {
+        service
+            .emit_signal(
+                None::<&str>,
+                NOTIFICATIONS_PATH,
+                NOTIFICATIONS,
+                "ActionInvoked",
+                &(id, action),
+            )
+            .await
+            .unwrap();
+    }
+    assert_eq!(received(&mut seen).await, 7);
+    following.abort();
+}
+
+#[tokio::test]
+async fn without_a_notification_service_nothing_is_sent() {
+    let bus = Bus::start();
+    let notifications = Notifications::new(&bus.connect().await).await.unwrap();
+
+    assert_eq!(notifications.send("Title", "Body", "Open").await, None);
 }

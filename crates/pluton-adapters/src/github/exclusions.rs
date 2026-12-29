@@ -336,6 +336,7 @@ impl App {
             data,
             config,
             clock: &SystemClock,
+            triage: &crate::LocalState::default(),
         };
         today.execute(ctx, Duration::from_hours(1)).await.unwrap();
         ListRepoHealth { data, config }.execute(ctx).await.unwrap();

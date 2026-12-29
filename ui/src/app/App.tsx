@@ -4,10 +4,10 @@ import { useAppearance } from './appearance';
 import { ErrorState, Loading } from '../components/States';
 import { DetailSlotContext } from '../features/detail/slot';
 import { OwnerNotice, OwnerSelect } from '../features/owner/OwnerSelect';
-import { OwnerContext, useOwnerState } from '../features/owner/scope';
+import { OWNER_KEY, OwnerContext, useOwnerState } from '../features/owner/scope';
 import { TodayPage } from '../features/today/TodayPage';
 import { UpdateBanner } from '../features/update/UpdateBanner';
-import { errorCode } from '../transport/transport';
+import { errorCode, useTransport } from '../transport/transport';
 import styles from './App.module.css';
 import { ErrorBoundary } from './ErrorBoundary';
 import { ConfigBlocked } from './ConfigBlocked';
@@ -31,6 +31,24 @@ const PAGES: Record<Route, () => React.ReactNode> = {
   settings: () => <SettingsPage />,
 };
 
+/** Al pulsar un aviso: «Hoy», y en él el elemento si era de uno solo. */
+function useOpenFromNotice(): void {
+  const transport = useTransport();
+  const session = useSession();
+  useEffect(
+    () =>
+      transport.onOpenToday((key) => {
+        session.forget('detail.');
+        session.forget('page.');
+        // Con otro propietario elegido el elemento no se vería.
+        session.set(OWNER_KEY, '');
+        session.set('detail.today', key);
+        window.location.hash = href('today');
+      }),
+    [transport, session],
+  );
+}
+
 function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
   const { t } = useTranslation();
   const route = useRoute();
@@ -42,6 +60,7 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const session = useSession();
   const owner = useOwnerState();
+  useOpenFromNotice();
   const previous = useRef(route);
   const title = t(`nav.${route}`);
 

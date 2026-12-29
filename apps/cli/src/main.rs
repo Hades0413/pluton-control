@@ -8,8 +8,8 @@ use std::process::ExitCode;
 use clap::Parser;
 use clap::error::ErrorKind;
 use pluton_adapters::{
-    CacheError, GitHubClient, LocalConfig, SecretServiceStore, SqliteRepository, SystemClock,
-    cache_path, config_dir,
+    CacheError, GitHubClient, LocalConfig, LocalState, SecretServiceStore, SqliteRepository,
+    SystemClock, cache_path, config_dir, state_dir,
 };
 use pluton_cli::{App, Cli, StdinInput, Streams, describe, exit, parse_error_message, run};
 use tokio::signal::unix::{SignalKind, signal};
@@ -85,6 +85,10 @@ fn start(cli: &Cli, err: &mut dyn Write) -> Result<u8, &'static str> {
         home.as_deref(),
     ));
     report_config(&config, err);
+    let state = LocalState::new(state_dir(
+        directory("XDG_STATE_HOME").as_deref(),
+        home.as_deref(),
+    ));
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_io()
         .enable_time()
@@ -97,6 +101,7 @@ fn start(cli: &Cli, err: &mut dyn Write) -> Result<u8, &'static str> {
         data: &data,
         config: &config,
         clock: &SystemClock,
+        state: &state,
     };
     let code = run(
         &app,

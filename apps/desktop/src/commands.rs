@@ -3,15 +3,18 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use pluton_adapters::BuildInfo;
+use pluton_adapters::{BuildInfo, LabelsEdit};
 use pluton_application::{GetAppInfo, SecretString, StepRef};
 use pluton_contract::{
     AccountsReportDto, AppInfoDto, AppStatusDto, CiReportDto, CommandErrorDto, ConnectedAccountDto,
-    DataStatusDto, DependencyAlertDetailDto, ErrorCodeDto, FontsDto, PreferenceChangeDto,
-    PullRequestDetailDto, RemovedAccountDto, ReposReportDto, RunUpdateDto, SecretAlertDetailDto,
-    SecretCodeDto, SettingsDto, StepLogDto, TodayReportDto, UpdateStatusDto,
+    DataStatusDto, DependencyAlertDetailDto, ErrorCodeDto, FontsDto, LabelDto, PostponeDto,
+    PreferenceChangeDto, PullRequestDetailDto, RemovedAccountDto, ReposReportDto, RunUpdateDto,
+    ScopeDto, SecretAlertDetailDto, SecretCodeDto, SettingsDto, StepLogDto, TodayReportDto,
+    UpdateStatusDto,
 };
+use pluton_domain::account::is_owner_name;
 use pluton_domain::id::{JobId, RepoId, RunId};
+use pluton_domain::labels::Scope;
 use serde::{Deserialize, Deserializer};
 use tauri::ipc::{Channel, Invoke};
 use tauri::{Runtime, State};
@@ -23,6 +26,8 @@ type Answer<T> = Result<T, CommandErrorDto>;
 type App<'a> = State<'a, Arc<Session>>;
 type Preferences<'a> = State<'a, Arc<Desktop>>;
 
+/// El nombre de repositorio más largo que admite GitHub.
+const MAX_REPO_NAME: usize = 100;
 /// Si `fc-list` tarda más, la lista se queda vacía.
 const FONTS: Duration = Duration::from_secs(5);
 
@@ -53,6 +58,10 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         get_secret_code,
         get_pull_request,
         check_update,
+        postpone_items,
+        restore_items,
+        set_exclusion,
+        set_labels,
     ]
 }
 
@@ -178,6 +187,64 @@ pub async fn get_pull_request(
     let repo = RepoId(parse_id(&repo_id)?);
     let backend = Arc::clone(&session.running().await?.backend);
     Ok(backend.pull_request(repo, number).await?)
+}
+
+/// Solo local: GitHub no se entera.
+#[tauri::command]
+pub async fn postpone_items(session: App<'_>, keys: Vec<String>, how: PostponeDto) -> Answer<u32> {
+    Ok(session.postpone(keys, how.into()).await?)
+}
+
+#[tauri::command]
+pub async fn restore_items(session: App<'_>, keys: Vec<String>) -> Answer<()> {
+    Ok(session.restore(keys).await?)
+}
+
+/// Un propietario o repositorio bien escrito.
+fn scope(target: ScopeDto) -> Answer<Scope> {
+    let repo_ok = target.repo.as_deref().is_none_or(|name| {
+        !name.is_empty()
+            && name.len() <= MAX_REPO_NAME
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+    });
+    if !is_owner_name(&target.owner) || !repo_ok {
+        return Err(ErrorCodeDto::InvalidOwner.into());
+    }
+    Ok(target.into())
+}
+
+#[tauri::command]
+pub async fn set_exclusion(
+    desktop: Preferences<'_>,
+    session: App<'_>,
+    target: ScopeDto,
+    excluded: bool,
+) -> Answer<SettingsDto> {
+    let target = scope(target)?;
+    let change = if excluded {
+        LabelsEdit::Exclude(target)
+    } else {
+        LabelsEdit::Include(target)
+    };
+    let settings = on_disk(desktop.inner(), move |desktop| desktop.edit_labels(&change)).await?;
+    session.labels_changed().await?;
+    Ok(settings)
+}
+
+#[tauri::command]
+pub async fn set_labels(
+    desktop: Preferences<'_>,
+    session: App<'_>,
+    target: ScopeDto,
+    labels: Vec<LabelDto>,
+) -> Answer<SettingsDto> {
+    let labels = labels.into_iter().map(Into::into).collect();
+    let change = LabelsEdit::SetLabels(scope(target)?, labels);
+    let settings = on_disk(desktop.inner(), move |desktop| desktop.edit_labels(&change)).await?;
+    session.changed();
+    Ok(settings)
 }
 
 /// Con `force` lo pide la persona; sin él se pregunta como mucho una vez al día.

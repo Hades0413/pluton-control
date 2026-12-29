@@ -32,6 +32,9 @@ fn report(icon: IconColorDto, updated_at: Option<i64>, now: i64) -> TodayReportD
             pending_repos: 0,
             sources: vec![],
         },
+        postponed: vec![],
+        postponed_count: 0,
+        postponed_readable: true,
     }
 }
 
@@ -80,7 +83,7 @@ fn the_shapes_differ_without_colour() {
 fn every_state_has_a_description_in_both_languages() {
     for language in [Language::Spanish, Language::English] {
         for state in ALL {
-            let texts = texts(language, state);
+            let texts = texts(language, state, 0);
 
             // Sin traducción saldría la clave.
             assert!(texts.status.contains(' '), "{state:?}: {}", texts.status);
@@ -89,8 +92,8 @@ fn every_state_has_a_description_in_both_languages() {
         }
     }
     assert_ne!(
-        texts(Language::Spanish, Status::Ok).status,
-        texts(Language::English, Status::Ok).status
+        texts(Language::Spanish, Status::Ok, 0).status,
+        texts(Language::English, Status::Ok, 0).status
     );
 }
 
@@ -131,4 +134,13 @@ fn a_window_is_never_left_without_a_way_back() {
     rescue.tray(false, true, false, later(200));
     assert!(rescue.surface(false, later(205)));
     assert_eq!(rescue.deadline(), None);
+}
+
+#[test]
+fn what_is_postponed_does_not_change_the_icon_but_the_text_says_it() {
+    let one = texts(Language::Spanish, Status::Ok, 1).status;
+    let many = texts(Language::English, Status::Urgent, 3).status;
+
+    assert!(one.ends_with("· 1 pospuesto"), "{one}");
+    assert!(many.ends_with("· 3 postponed"), "{many}");
 }

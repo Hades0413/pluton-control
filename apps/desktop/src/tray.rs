@@ -130,8 +130,9 @@ pub struct Texts {
     pub quit: String,
 }
 
-/// Los textos salen de los mismos archivos de traducción que la interfaz.
-pub fn texts(language: Language, status: Status) -> Texts {
+/// Los textos salen de los mismos archivos de traducción que la interfaz. Lo pospuesto no cambia el icono, pero el
+/// estado lo dice.
+pub fn texts(language: Language, status: Status, postponed: u32) -> Texts {
     let file = match language {
         Language::Spanish => include_str!("../../../ui/src/locales/es.json"),
         Language::English => include_str!("../../../ui/src/locales/en.json"),
@@ -146,8 +147,18 @@ pub fn texts(language: Language, status: Status) -> Texts {
         Status::Config => "config",
         Status::Unavailable => "unavailable",
     };
+    let mut state = text("status", key);
+    if postponed > 0 {
+        let form = if postponed == 1 {
+            "postponed_one"
+        } else {
+            "postponed_other"
+        };
+        let note = text("status", form).replace("{{count}}", &postponed.to_string());
+        state = format!("{state} · {note}");
+    }
     Texts {
-        status: text("status", key),
+        status: state,
         open: text("menu", "open"),
         quit: text("menu", "quit"),
     }
@@ -197,7 +208,7 @@ struct Tray {
     status: MenuItem<Wry>,
     open: MenuItem<Wry>,
     quit: MenuItem<Wry>,
-    shown: Option<(Status, Language)>,
+    shown: Option<(Status, Language, u32)>,
 }
 
 impl Tray {
@@ -225,11 +236,11 @@ impl Tray {
         })
     }
 
-    fn show(&mut self, status: Status, language: Language) {
-        if self.shown == Some((status, language)) {
+    fn show(&mut self, status: Status, language: Language, postponed: u32) {
+        if self.shown == Some((status, language, postponed)) {
             return;
         }
-        let texts = texts(language, status);
+        let texts = texts(language, status, postponed);
         let shown = self
             .icon
             .set_icon(Some(Image::new_owned(pixels(status), SIZE, SIZE)))
@@ -237,7 +248,7 @@ impl Tray {
             .and_then(|()| self.open.set_text(&texts.open))
             .and_then(|()| self.quit.set_text(&texts.quit));
         match shown {
-            Ok(()) => self.shown = Some((status, language)),
+            Ok(()) => self.shown = Some((status, language, postponed)),
             Err(error) => tracing::warn!(%error, "the tray icon could not be updated"),
         }
     }
@@ -313,8 +324,9 @@ pub async fn run(app: AppHandle, refresh: Arc<Notify>, start_hidden: bool) {
             if let Ok(report) = &report {
                 wait = until_stale(report);
             }
+            let postponed = report.as_ref().map_or(0, |report| report.postponed_count);
             let status = status(report.as_ref().map_err(|&code| code));
-            tray.show(status, desktop.preferences().language);
+            tray.show(status, desktop.preferences().language, postponed);
         }
         let surface = rescue.deadline();
         tokio::select! {

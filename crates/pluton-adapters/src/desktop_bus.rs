@@ -1,6 +1,8 @@
-//! Lo que se pregunta al escritorio por D-Bus: el esquema de color (portal) y si hay dónde poner un icono de bandeja.
+//! Lo que se habla con el escritorio por D-Bus: el esquema de color (portal), si hay dónde poner un icono de bandeja
+//! y los avisos.
 //! Nada de esto es imprescindible: sin bus, sin portal o sin respuesta a tiempo se contesta «no».
 
+use std::collections::HashMap;
 use std::future::{Future, poll_fn};
 use std::pin::{Pin, pin};
 use std::time::Duration;
@@ -262,6 +264,69 @@ pub async fn follow_tray_host(bus: &Connection, on_change: impl Fn(bool)) {
         };
         if !changed {
             return on_change(false);
+        }
+    }
+}
+
+const NOTIFICATIONS: &str = "org.freedesktop.Notifications";
+const NOTIFICATIONS_PATH: &str = "/org/freedesktop/Notifications";
+/// El nombre del `.desktop`: con él el escritorio agrupa los avisos y deja configurarlos.
+const DESKTOP_ENTRY: &str = "Pluton Control";
+/// La acción de pulsar el propio aviso.
+const DEFAULT_ACTION: &str = "default";
+
+/// El servicio de avisos del escritorio (`org.freedesktop.Notifications`).
+#[derive(Clone)]
+pub struct Notifications {
+    proxy: Proxy<'static>,
+}
+
+impl Notifications {
+    /// Hace falta que el servicio exista para que [`Self::send`] sirva de algo, no para crearlo.
+    pub async fn new(bus: &Connection) -> Option<Self> {
+        let proxy = within(Proxy::new(
+            bus,
+            NOTIFICATIONS,
+            NOTIFICATIONS_PATH,
+            NOTIFICATIONS,
+        ))
+        .await?;
+        Some(Self { proxy })
+    }
+
+    /// Enseña un aviso y devuelve su identificador; `None` si no hay servicio o no contesta. `body` es texto plano:
+    /// se escapa lo que el servicio podría tomar por marcado.
+    pub async fn send(&self, title: &str, body: &str, open: &str) -> Option<u32> {
+        let body = body
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
+        let hints = HashMap::from([("desktop-entry", Variant::from(DESKTOP_ENTRY))]);
+        let actions = [DEFAULT_ACTION, open];
+        let notice = (
+            "Plutón Control",
+            0_u32,
+            "pluton-control",
+            title,
+            body.as_str(),
+            actions.as_slice(),
+            hints,
+            -1_i32,
+        );
+        within(self.proxy.call("Notify", &notice)).await
+    }
+
+    /// Llama a `on_open` con el identificador de cada aviso pulsado, hasta que el bus se cierre.
+    pub async fn follow_clicks(&self, on_open: impl Fn(u32)) {
+        let Some(mut clicks) = within(self.proxy.receive_signal("ActionInvoked")).await else {
+            return;
+        };
+        while let Some(message) = next(&mut clicks).await {
+            if let Ok((id, action)) = message.body().deserialize::<(u32, &str)>()
+                && action == DEFAULT_ACTION
+            {
+                on_open(id);
+            }
         }
     }
 }

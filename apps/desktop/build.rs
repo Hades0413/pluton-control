@@ -26,6 +26,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "get_secret_code",
             "get_pull_request",
             "check_update",
+            "postpone_items",
+            "restore_items",
+            "set_exclusion",
+            "set_labels",
         ]),
     ))?;
     Ok(())

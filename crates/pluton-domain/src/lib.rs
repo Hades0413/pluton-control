@@ -14,6 +14,7 @@ pub mod inbox;
 pub mod labels;
 pub mod link;
 pub mod log;
+pub mod notice;
 pub mod preferences;
 pub mod pull_request;
 pub mod release;
@@ -22,6 +23,7 @@ pub mod status;
 pub mod sync;
 pub mod text;
 pub mod time;
+pub mod triage;
 
 /// Identidad de la aplicación en ejecución.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -3,7 +3,24 @@
 Lo que cambia en cada versión para quien usa Plutón Control. Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/);
 versiones según [SemVer](https://semver.org/lang/es/).
 
-## [0.1.0] - sin publicar
+## Sin publicar
+
+### Qué puedes hacer
+
+- Recibir **avisos del escritorio** de lo que aparece nuevo: secreto filtrado, alerta crítica, rama principal que se
+  rompe, despliegue fallido y token por caducar o rechazado. Llegan agrupados, con un horario de silencio opcional, y
+  cada clase se puede apagar. Vienen activados y sin nombres de repositorio; el primer llenado no avisa de nada.
+- **Posponer** un elemento de «Hoy», o lo de un repositorio, 1 día, 1 semana o 1 mes, u ocultarlo hasta que cambie
+  (los secretos filtrados no se ocultan sin fecha). Es solo local, se deshace y se recupera desde «Hoy».
+- **Etiquetar y excluir** propietarios y repositorios desde la aplicación; se escribe en `labels.toml` conservando tus
+  comentarios, y lo excluido se borra al momento.
+- `pluton today --all` incluye lo pospuesto.
+
+### Cambios
+
+- Un token que GitHub rechaza aparece en «Hoy».
+
+## [0.1.0] - 2026-12-28
 
 Primera versión, para Ubuntu 24.04 (x86-64).
 

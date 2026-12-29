@@ -11,6 +11,7 @@ import { DetailPanel, GonePanel } from '../detail/DetailPanel';
 import { ItemDetail } from '../detail/ItemDetail';
 import { Facts, Section } from '../detail/parts';
 import type { Selection } from '../detail/selection';
+import { ScopeRules } from '../rules/ScopeRules';
 import { ItemDate } from '../today/ItemDate';
 import { itemKey, useItemText } from '../today/sections';
 import { SEVERITIES } from './RepoRow';
@@ -106,6 +107,9 @@ function Content({ report }: { report: RepoReport }) {
             )}
           </List>
         )}
+      </Section>
+      <Section title={t('rules.local')}>
+        <ScopeRules target={{ owner: repo.owner, repo: repo.name }} />
       </Section>
     </>
   );

@@ -66,7 +66,10 @@
     "contract": "The application returned data the interface does not understand.",
     "unknown": "Something went wrong.",
     "configNotSaved": "Not saved: config.toml has an error or cannot be written.",
-    "autostartFailed": "Autostart could not be changed."
+    "autostartFailed": "Autostart could not be changed.",
+    "coveredByOwner": "An entry for the whole owner in labels.toml excludes it. Remove that one first.",
+    "secretNeedsDate": "A leaked secret can be postponed, but not hidden without a date.",
+    "stateNotSaved": "What you postponed could not be saved."
   },
   "syncError": {
     "network": "No network",
@@ -87,7 +90,8 @@
   },
   "token": {
     "pendingApproval": "Waiting for an administrator to approve it",
-    "expiring": "The token has expired or is about to"
+    "expiring": "The token has expired or is about to",
+    "rejected": "GitHub rejects the token: its data is no longer updated"
   },
   "today": {
     "allGood": "All good.",
@@ -125,7 +129,11 @@
     "allGoodShown": "All good in what is shown.",
     "brokenFor": "broken since",
     "lastFailed": "last failure",
-    "opened": "opened"
+    "opened": "opened",
+    "only_postponed_one": "Nothing else in view: {{count}} is postponed.",
+    "only_postponed_other": "Nothing else in view: {{count}} are postponed.",
+    "postponed_one": "{{count}} postponed or hidden, not counted.",
+    "postponed_other": "{{count}} postponed or hidden, not counted."
   },
   "repos": {
     "empty": "No repositories yet.",
@@ -365,7 +373,9 @@
       "urgent": "Something is urgent",
       "incomplete": "Data is incomplete or out of date",
       "config": "Configuration error",
-      "unavailable": "State not known yet"
+      "unavailable": "State not known yet",
+      "postponed_one": "{{count}} postponed",
+      "postponed_other": "{{count}} postponed"
     },
     "menu": {
       "open": "Open Plutón Control",
@@ -632,7 +642,8 @@
     },
     "token": {
       "pendingApproval": "Ask an organization administrator to approve the token. Until then only public data is visible.",
-      "expiring": "Create a new read-only token and connect the account again in Settings."
+      "expiring": "Create a new read-only token and connect the account again in Settings.",
+      "rejected": "Create a new read-only token and connect the account again in Settings."
     },
     "repo": {
       "back": "Back to the repository",
@@ -668,5 +679,75 @@
       "noReleases": "No version has been published yet.",
       "upToDate": "You have the latest version."
     }
+  },
+  "notice": {
+    "title": "Plutón Control",
+    "open": "Open",
+    "more": "{{count}} more",
+    "secrets_one": "{{count}} leaked secret",
+    "secrets_other": "{{count}} leaked secrets",
+    "critical_one": "{{count}} critical alert",
+    "critical_other": "{{count}} critical alerts",
+    "ci_one": "{{count}} broken default branch",
+    "ci_other": "{{count}} broken default branches",
+    "deployments_one": "{{count}} failed deployment",
+    "deployments_other": "{{count}} failed deployments",
+    "tokens_one": "{{count}} token expiring or rejected",
+    "tokens_other": "{{count}} tokens expiring or rejected"
+  },
+  "postpone": {
+    "title": "Postpone",
+    "day": "1 day",
+    "week": "1 week",
+    "month": "1 month",
+    "untilChange": "Hide until it changes",
+    "note": "On this computer only: nothing changes on GitHub. It comes back when the time is up or if it gets worse.",
+    "group": "Postpone everything in {{repo}}",
+    "done_one": "{{count}} postponed. Nothing changed on GitHub.",
+    "done_other": "{{count}} postponed. Nothing changed on GitHub.",
+    "undo": "Undo",
+    "list": "Postponed or hidden ({{count}})",
+    "listLabel": "Postponed or hidden",
+    "recover": "Bring back",
+    "recoverOf": "Bring back {{name}}",
+    "recoverAll": "Bring all back",
+    "returns": "Returns",
+    "hidden": "Hidden until it changes",
+    "unreadable": "What you postponed could not be read: everything is shown."
+  },
+  "rules": {
+    "title": "Labels and exclusions",
+    "help": "Stored in labels.toml. Excluding deletes what was stored and stops asking GitHub for it.",
+    "ownersLabel": "Owners",
+    "labelsOf": "Labels of {{name}}",
+    "fromOwner": "Set for the whole owner.",
+    "exclude": "Exclude",
+    "excludeOf": "Exclude {{name}}",
+    "excludeRepo": "Exclude repository",
+    "confirmTitle": "Exclude {{name}}?",
+    "confirm": "What was stored is deleted at once and Plutón Control stops asking GitHub for it. This is not the same as hiding (it is only out of view) or postponing (it comes back by itself). You can remove the exclusion in Settings.",
+    "excluded": "Excluded",
+    "none": "Nothing is excluded.",
+    "wholeOwner": "{{owner}} (everything)",
+    "include": "Remove exclusion",
+    "includeOf": "Remove exclusion: {{name}}",
+    "local": "On this computer",
+    "excludeRepoOf": "Exclude repository {{name}}"
+  },
+  "noticeSettings": {
+    "title": "Desktop notifications",
+    "help": "Only about what is new, grouped. Nothing is sent while this window is in front.",
+    "enabled": "Notify about new items",
+    "classes": "What to notify about",
+    "leakedSecret": "Leaked secrets",
+    "criticalAlert": "Critical alerts",
+    "brokenCi": "A default branch breaking",
+    "failedDeployment": "Failed deployments",
+    "token": "Tokens expiring or rejected",
+    "repoNames": "Include the repository name (it can be read on a locked screen)",
+    "quiet": "Quiet hours",
+    "from": "From",
+    "to": "To",
+    "quietHelp": "When they end you get one summary at most."
   }
 }

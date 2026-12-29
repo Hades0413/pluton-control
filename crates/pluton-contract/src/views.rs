@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use pluton_application::ports::{
-    CachedJobs, CiSource, Clock, ConfigRepository, DataRepository, SecretStore,
+    CachedJobs, CiSource, Clock, ConfigRepository, DataRepository, SecretStore, TriageStore,
 };
 use pluton_application::{
     AppError, Context, DataStatus, GetTodayInbox, ListDeployments, ListRepoHealth, WatchCi,
@@ -53,10 +53,11 @@ impl DataStatusDto {
 /// # Errors
 ///
 /// Si fallan la configuración o la caché.
-pub async fn today_report<D, C, K>(
+pub async fn today_report<D, C, K, T>(
     data: &D,
     config: &C,
     clock: &K,
+    triage: &T,
     ctx: &Context,
     status: DataStatusDto,
 ) -> Result<TodayReportDto, AppError>
@@ -64,16 +65,24 @@ where
     D: DataRepository,
     C: ConfigRepository,
     K: Clock,
+    T: TriageStore,
 {
     let inbox = GetTodayInbox {
         data,
         config,
         clock,
+        triage,
     }
     .execute(ctx, MAX_AGE)
     .await?;
     let today = TodayDto::new(inbox.items, &inbox.sources, clock.now(), MAX_AGE);
-    Ok(TodayReportDto::new(today, status))
+    let postponed = inbox.postponed.into_iter().map(Into::into).collect();
+    Ok(TodayReportDto::new(
+        today,
+        status,
+        postponed,
+        inbox.triage_readable,
+    ))
 }
 
 /// La salud de cada repositorio, con sus etiquetas.

@@ -25,6 +25,7 @@ import {
 import { TransportError, type Transport } from './transport';
 
 const DATA_CHANGED = 'data-changed';
+const OPEN_TODAY = 'open-today';
 const nothing = z.null();
 
 async function call<T>(command: string, schema: z.ZodType<T>, args?: InvokeArgs): Promise<T> {
@@ -102,6 +103,22 @@ export const tauriTransport: Transport = {
   resetPreferences: () => call('reset_preferences', settingsSchema),
   setAutostart: (enabled, hidden) => call('set_autostart', settingsSchema, { enabled, hidden }),
   fonts: () => call('list_fonts', fontsSchema),
+  postpone: (keys, how) => call('postpone_items', z.number(), { keys, how }),
+  restore: (keys) => run('restore_items', { keys }),
+  setExclusion: (target, excluded) => call('set_exclusion', settingsSchema, { target, excluded }),
+  setLabels: (target, labels) => call('set_labels', settingsSchema, { target, labels }),
+  onOpenToday: (listener) => {
+    const subscription = listen(OPEN_TODAY, ({ payload }) => {
+      const key = z.string().nullable().safeParse(payload);
+      listener(key.success ? key.data : null);
+    });
+    return () => {
+      void subscription.then(
+        (unlisten) => unlisten(),
+        () => undefined,
+      );
+    };
+  },
   onDataChanged: (listener) => {
     const subscription = listen(DATA_CHANGED, () => listener());
     // Lo que cambiara antes de estar suscrito se recoge ahora.

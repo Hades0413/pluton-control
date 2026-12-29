@@ -8,6 +8,7 @@ mod deployments;
 mod details;
 mod error;
 mod live;
+mod notices;
 mod pause;
 pub mod ports;
 mod repos;
@@ -16,6 +17,7 @@ mod scope;
 mod status;
 mod sync;
 mod today;
+mod triage;
 mod updates;
 
 pub use accounts::{ConnectAccount, ConnectedAccount, DisconnectAccount, ListAccounts};
@@ -25,6 +27,7 @@ pub use deployments::{ListDeployments, RepoDeployments};
 pub use details::GetDetail;
 pub use error::AppError;
 pub use live::{LiveRun, LiveRuns};
+pub use notices::{AnnounceNews, Announcement, Conditions, Digest};
 pub use pluton_domain::log::{LogTail, StepLog};
 pub use repos::{ListRepoHealth, RepoOverview};
 pub use schedule::{
@@ -34,6 +37,7 @@ pub use secrecy::SecretString;
 pub use status::{DataStatus, GetDataStatus};
 pub use sync::{SourceFailure, SyncData, SyncReport, SyncScope};
 pub use today::{GetTodayInbox, TodayInbox};
+pub use triage::{ForgetExcluded, PostponeItems, restore_items};
 pub use updates::{CheckForUpdate, UpdateStatus};
 
 use pluton_domain::{AppInfo, AppInfoSource};

@@ -3,6 +3,7 @@
 use std::ops::RangeInclusive;
 
 use crate::account::is_owner_name;
+use crate::notice::{NoticeClass, QuietHours};
 
 /// Tamaños de letra admitidos, en píxeles.
 pub const FONT_SIZES: RangeInclusive<u8> = 12..=20;
@@ -27,6 +28,28 @@ impl HiddenOwners {
     #[must_use]
     pub fn is_valid(&self) -> bool {
         self.0.len() <= MAX_HIDDEN_OWNERS && self.0.iter().all(|owner| is_owner_name(owner))
+    }
+}
+
+/// Los avisos del escritorio.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoticePreferences {
+    pub enabled: bool,
+    /// Clases que no se quieren.
+    pub muted: Vec<NoticeClass>,
+    /// Decir el repositorio: el aviso puede verse con la pantalla bloqueada.
+    pub repo_names: bool,
+    pub quiet: Option<QuietHours>,
+}
+
+impl Default for NoticePreferences {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            muted: Vec::new(),
+            repo_names: false,
+            quiet: None,
+        }
     }
 }
 
@@ -72,6 +95,7 @@ pub struct Preferences {
     pub hidden_owners: HiddenOwners,
     /// Mirar una vez al día si hay una versión nueva.
     pub check_updates: bool,
+    pub notices: NoticePreferences,
 }
 
 impl Default for Preferences {
@@ -85,6 +109,7 @@ impl Default for Preferences {
             font_mono: None,
             hidden_owners: HiddenOwners::default(),
             check_updates: true,
+            notices: NoticePreferences::default(),
         }
     }
 }
@@ -100,6 +125,11 @@ pub enum PreferenceChange {
     FontMono(Option<String>),
     HiddenOwners(HiddenOwners),
     CheckUpdates(bool),
+    Notices(bool),
+    /// La lista entera de clases calladas.
+    MutedNotices(Vec<NoticeClass>),
+    NoticeRepoNames(bool),
+    QuietHours(Option<QuietHours>),
 }
 
 impl PreferenceChange {
@@ -110,7 +140,14 @@ impl PreferenceChange {
             Self::FontSize(size) => FONT_SIZES.contains(size),
             Self::FontUi(name) | Self::FontMono(name) => name.as_deref().is_none_or(is_font_name),
             Self::HiddenOwners(owners) => owners.is_valid(),
-            Self::Theme(_) | Self::Language(_) | Self::Density(_) | Self::CheckUpdates(_) => true,
+            Self::MutedNotices(muted) => muted.len() <= NoticeClass::ALL.len(),
+            Self::QuietHours(quiet) => quiet.is_none_or(QuietHours::is_valid),
+            Self::Theme(_)
+            | Self::Language(_)
+            | Self::Density(_)
+            | Self::CheckUpdates(_)
+            | Self::Notices(_)
+            | Self::NoticeRepoNames(_) => true,
         }
     }
 }

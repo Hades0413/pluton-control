@@ -41,6 +41,12 @@ pub enum ErrorCodeDto {
     /// El cambio de una preferencia no se ha podido guardar.
     ConfigNotSaved,
     AutostartFailed,
+    /// Lo pedido lo cubre una entrada de todo el propietario en `labels.toml`.
+    CoveredByOwner,
+    /// Un secreto filtrado no se oculta sin fecha.
+    SecretNeedsDate,
+    /// No se ha podido guardar lo pospuesto.
+    StateNotSaved,
     Internal,
 }
 

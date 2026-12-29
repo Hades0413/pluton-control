@@ -15,8 +15,9 @@ use std::time::Duration;
 use pluton_application::ports::{
     AlertSource, CachedJobs, CiSource, Clock, ConfigError, ConfigRepository, DataError,
     DataRepository, DeploymentSource, DetailSource, FetchError, Identity, IdentityProvider,
-    PullRequestSource, ReleaseSource, RepoDataState, RepoDataStatus, RepoFailure, RepoResource,
-    RepoSource, RepoUpdate, RunActivity, SecretError, SecretStore, UpdateStore,
+    NoticeStore, PullRequestSource, ReleaseSource, RepoDataState, RepoDataStatus, RepoFailure,
+    RepoResource, RepoSource, RepoUpdate, RunActivity, SecretError, SecretStore, TriageStore,
+    UpdateStore,
 };
 use pluton_application::{
     AppError, ConnectAccount, ConnectedAccount, Context, DisconnectAccount, GetRunDetail,
@@ -35,12 +36,14 @@ use pluton_domain::detail::{
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::labels::LabelRules;
 use pluton_domain::link::GitHubUrl;
+use pluton_domain::notice::NoticeMemory;
 use pluton_domain::preferences::Preferences;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::release::{Release, UpdateRecord};
 use pluton_domain::repo::{Repo, Visibility};
 use pluton_domain::sync::{Resource, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
+use pluton_domain::triage::Triage;
 use secrecy::ExposeSecret;
 
 /// Valor centinela: no debe aparecer fuera del llavero.
@@ -937,6 +940,56 @@ impl Clock for FakeClock {
     }
 }
 
+/// Lo decidido y lo avisado, en memoria. Con `broken` no se puede leer ni escribir.
+#[derive(Default)]
+pub struct FakeLocal {
+    pub triage: Mutex<Triage>,
+    pub memory: Mutex<NoticeMemory>,
+    pub broken: Mutex<bool>,
+}
+
+impl FakeLocal {
+    fn check(&self) -> Result<(), DataError> {
+        if *lock(&self.broken) {
+            return Err(DataError);
+        }
+        Ok(())
+    }
+}
+
+impl TriageStore for FakeLocal {
+    async fn triage(&self, _ctx: &Context) -> Result<Triage, DataError> {
+        self.check()?;
+        Ok(lock(&self.triage).clone())
+    }
+
+    async fn update_triage<T: Send>(
+        &self,
+        _ctx: &Context,
+        change: impl FnOnce(&mut Triage) -> T + Send,
+    ) -> Result<T, DataError> {
+        self.check()?;
+        Ok(change(&mut lock(&self.triage)))
+    }
+}
+
+impl NoticeStore for FakeLocal {
+    async fn notice_memory(&self, _ctx: &Context) -> Result<NoticeMemory, DataError> {
+        self.check()?;
+        Ok(lock(&self.memory).clone())
+    }
+
+    async fn save_notice_memory(
+        &self,
+        _ctx: &Context,
+        memory: &NoticeMemory,
+    ) -> Result<(), DataError> {
+        self.check()?;
+        memory.clone_into(&mut lock(&self.memory));
+        Ok(())
+    }
+}
+
 /// La aplicación completa montada sobre los falsos.
 pub struct World {
     pub ctx: Context,
@@ -945,6 +998,7 @@ pub struct World {
     pub data: FakeData,
     pub config: FakeConfig,
     pub clock: FakeClock,
+    pub local: FakeLocal,
 }
 
 impl World {
@@ -956,6 +1010,7 @@ impl World {
             data: FakeData::default(),
             config: FakeConfig::default(),
             clock: FakeClock(Mutex::new(10_000_000)),
+            local: FakeLocal::default(),
         }
     }
 
@@ -1079,6 +1134,7 @@ impl World {
 
     pub fn today(&self, ctx: &Context) -> Result<TodayInbox, AppError> {
         let use_case = GetTodayInbox {
+            triage: &self.local,
             data: &self.data,
             config: &self.config,
             clock: &self.clock,

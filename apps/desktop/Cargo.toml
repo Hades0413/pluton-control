@@ -16,6 +16,8 @@ tauri-build.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+# Hora local.
+glib.workspace = true
 pluton-adapters.workspace = true
 pluton-application.workspace = true
 pluton-contract.workspace = true

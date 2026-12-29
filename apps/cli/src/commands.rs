@@ -4,6 +4,7 @@ use std::future::Future;
 use std::io::{ErrorKind, Write};
 use std::pin::pin;
 
+use pluton_adapters::LocalState;
 use pluton_application::ports::{
     AlertSource, CiSource, Clock, ConfigRepository, DataRepository, DeploymentSource, FetchError,
     IdentityProvider, PullRequestSource, RepoSource, SecretError, SecretStore,
@@ -38,6 +39,8 @@ pub struct App<'a, G, S, D, C, K> {
     pub data: &'a D,
     pub config: &'a C,
     pub clock: &'a K,
+    /// Lo pospuesto desde la aplicación; la CLI solo lo lee.
+    pub state: &'a LocalState,
 }
 
 pub struct Streams<'a> {
@@ -144,9 +147,10 @@ fn describe(error: AppError) -> (&'static str, u8) {
             "No hay token guardado para esa cuenta: vuelve a añadirla.",
             exit::ACCESS,
         ),
-        AppError::AccountRequired | AppError::AccountNotFound | AppError::NotFound => {
-            ("No se ha encontrado.", exit::FAILURE)
-        }
+        AppError::AccountRequired
+        | AppError::AccountNotFound
+        | AppError::NotFound
+        | AppError::SecretNeedsDate => ("No se ha encontrado.", exit::FAILURE),
     }
 }
 
@@ -175,7 +179,22 @@ where
 {
     let ctx = Context::local();
     match &cli.command {
-        None | Some(Command::Today) => view(app, cli, View::Today, runtime, streams, interrupt),
+        None => view(
+            app,
+            cli,
+            View::Today { all: false },
+            runtime,
+            streams,
+            interrupt,
+        ),
+        Some(Command::Today { all }) => view(
+            app,
+            cli,
+            View::Today { all: *all },
+            runtime,
+            streams,
+            interrupt,
+        ),
         Some(Command::Repos) => view(app, cli, View::Repos, runtime, streams, interrupt),
         Some(Command::Ci) => view(app, cli, View::Ci, runtime, streams, interrupt),
         Some(Command::Account(AccountCommand::List)) => {
@@ -206,7 +225,7 @@ async fn unless_interrupted<T>(
 
 #[derive(Clone, Copy)]
 enum View {
-    Today,
+    Today { all: bool },
     Repos,
     Ci,
 }
@@ -429,7 +448,7 @@ where
     K: Clock,
 {
     let resources: &[Resource] = match view {
-        View::Today => &Resource::ALL,
+        View::Today { .. } => &Resource::ALL,
         View::Repos => &views::REPO_VIEW,
         View::Ci => &views::CI_VIEW,
     };
@@ -477,8 +496,15 @@ where
     };
 
     match view {
-        View::Today => {
-            let report = views::today_report(app.data, app.config, app.clock, ctx, data).await?;
+        View::Today { .. } => {
+            let mut report =
+                views::today_report(app.data, app.config, app.clock, app.state, ctx, data).await?;
+            if !report.postponed_readable {
+                streams.note("No se pudo leer lo pospuesto: se muestra todo, sin apartar nada.");
+            }
+            if let View::Today { all: false } = view {
+                report.postponed.clear();
+            }
             Ok(streams.report(json, &report, render::today, code))
         }
         View::Repos => {

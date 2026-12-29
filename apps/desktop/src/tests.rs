@@ -17,7 +17,9 @@ use fakes::{
     FakeClock, FakeConfig, FakeGitHub, FakeSecrets, SENTINEL, World, critical, job, leaked, repo,
     run, success,
 };
-use pluton_adapters::{Autostart, FontFamilies, LocalConfig, SqliteRepository, config_dir};
+use pluton_adapters::{
+    Autostart, FontFamilies, LocalConfig, LocalState, SqliteRepository, config_dir,
+};
 use pluton_application::{
     Context, GetRunDetail, LiveRuns, RefreshRequests, SecretString, SyncData,
 };
@@ -167,6 +169,7 @@ fn seeded() -> (Core<Fakes>, Folder) {
         secrets: world.secrets,
         config: world.config,
         clock: world.clock,
+        state: LocalState::new(Some(folder.0.join("state"))),
         cache_recreated: false,
     };
     block_on(async {
@@ -331,6 +334,33 @@ fn cases() -> Vec<(&'static str, Value)> {
         ("get_pull_request", json!({ "repoId": "10", "number": 3 })),
         ("get_pull_request", json!({ "repoId": "999", "number": 3 })),
         ("check_update", json!({ "force": false })),
+        (
+            "postpone_items",
+            json!({ "keys": ["alert:10:1"], "how": "day" }),
+        ),
+        ("get_today", json!({})),
+        ("restore_items", json!({ "keys": ["alert:10:1"] })),
+        (
+            "postpone_items",
+            json!({ "keys": ["secret:20:2"], "how": "untilChange" }),
+        ),
+        (
+            "set_labels",
+            json!({ "target": { "owner": "example-user", "repo": null }, "labels": ["work"] }),
+        ),
+        (
+            "set_exclusion",
+            json!({ "target": { "owner": "example-org", "repo": "beta" }, "excluded": true }),
+        ),
+        ("get_settings", json!({})),
+        (
+            "set_exclusion",
+            json!({ "target": { "owner": "example-org", "repo": "beta" }, "excluded": false }),
+        ),
+        (
+            "set_exclusion",
+            json!({ "target": { "owner": "example-org", "repo": "../x" }, "excluded": true }),
+        ),
         (
             "set_preference",
             json!({ "change": { "key": "fontSize", "value": 40 } }),
@@ -713,6 +743,65 @@ fn edits_by_hand_are_noticed_once() {
 
     assert!(settings.files_changed());
     assert!(!settings.files_changed());
+}
+
+#[test]
+fn excluding_writes_the_file_and_forgets_at_once() {
+    let app = app();
+    let file = app.folder.0.join(".config/pluton-control/labels.toml");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, "# lo mío\nexclude = [\"example-org\"]\n").unwrap();
+    // Las reglas que lee el núcleo son las del falso.
+    app.core.config.rules.lock().unwrap().excluded = vec![pluton_domain::labels::Scope::Owner(
+        "example-user".to_owned(),
+    )];
+    app.call(
+        "postpone_items",
+        &json!({ "keys": ["secret:20:2"], "how": "week" }),
+    )
+    .unwrap();
+
+    // Cubierto por el propietario entero: no se reescribe el patrón.
+    let one = json!({ "target": { "owner": "example-org", "repo": "beta" }, "excluded": false });
+    assert_eq!(app.code("set_exclusion", &one), "coveredByOwner");
+
+    let other = json!({ "target": { "owner": "example-user", "repo": "alpha" }, "excluded": true });
+    let settings = app.call("set_exclusion", &other).unwrap();
+    assert_eq!(
+        settings["labelRules"]["excluded"].as_array().unwrap().len(),
+        2
+    );
+    let written = fs::read_to_string(&file).unwrap();
+    assert!(written.starts_with("# lo mío\n"), "{written}");
+    assert!(written.contains("example-user/alpha"), "{written}");
+    // Borrado de la caché, no solo filtrado: sin reglas tampoco vuelve.
+    app.core.config.rules.lock().unwrap().excluded.clear();
+    let repos = app.call("list_repos", &json!({})).unwrap();
+    assert!(!repos.to_string().contains("alpha"), "{repos}");
+
+    fs::write(&file, "exclude = [\n").unwrap();
+    assert_eq!(app.code("set_exclusion", &other), "config");
+    assert_eq!(fs::read_to_string(&file).unwrap(), "exclude = [\n");
+}
+
+#[test]
+fn what_is_postponed_is_kept_on_disk_and_forgotten_with_the_account() {
+    let app = app();
+    app.call(
+        "postpone_items",
+        &json!({ "keys": ["secret:20:2"], "how": "week" }),
+    )
+    .unwrap();
+    let file = app.folder.0.join("state/triage.json");
+    assert!(fs::read_to_string(&file).unwrap().contains("secret:20:2"));
+    let today = app.call("get_today", &json!({})).unwrap();
+    assert_eq!(today["postponedCount"], 1);
+    assert_eq!(today["allGood"], false);
+
+    app.call("disconnect_account", &json!({ "accountId": "2" }))
+        .unwrap();
+
+    assert!(!fs::read_to_string(&file).unwrap().contains("secret:20:2"));
 }
 
 fn parse(text: &str) -> Value {

@@ -18,6 +18,8 @@ pluton-domain = { path = "crates/pluton-domain" }
 
 anyhow = "1.0.105"
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+# Solo la hora local, para el horario de silencio. Ya la compila GTK (vía Tauri): no añade código al árbol.
+glib = { version = "0.22", default-features = false }
 keyring-core = "1.1.1"
 # Solo TLS con rustls: sin HTTP/2, cookies ni descompresión. El proxy del entorno (`HTTPS_PROXY`) se respeta a
 # propósito (redes corporativas): el TLS va de extremo a extremo.

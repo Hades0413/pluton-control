@@ -51,12 +51,14 @@ pub enum TokenIssueDto {
         #[ts(type = "number")]
         expires_at: i64,
     },
+    Rejected,
 }
 
 impl From<TokenIssue> for TokenIssueDto {
     fn from(issue: TokenIssue) -> Self {
         match issue {
             TokenIssue::PendingApproval => Self::PendingApproval,
+            TokenIssue::Rejected => Self::Rejected,
             TokenIssue::Expiring { expires_at } => Self::Expiring {
                 expires_at: expires_at.0,
             },

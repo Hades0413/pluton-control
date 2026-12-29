@@ -58,6 +58,8 @@ pub enum TokenIssue {
     Expiring {
         expires_at: Timestamp,
     },
+    /// GitHub ya no lo acepta: sus datos dejan de actualizarse.
+    Rejected,
 }
 
 impl Account {
@@ -67,9 +69,16 @@ impl Account {
         if self.access == AccessState::PendingApproval {
             return Some(TokenIssue::PendingApproval);
         }
-        self.expires_at
+        let expiring = self
+            .expires_at
             .filter(|expires_at| expires_at.since(now) < TOKEN_EXPIRY_WARNING)
-            .map(|expires_at| TokenIssue::Expiring { expires_at })
+            .map(|expires_at| TokenIssue::Expiring { expires_at });
+        // Caducado se dice como tal; rechazado sin estarlo, es otra cosa.
+        let expired = self.expires_at.is_some_and(|expires_at| expires_at <= now);
+        if self.access == AccessState::Unauthorized && !expired {
+            return Some(TokenIssue::Rejected);
+        }
+        expiring
     }
 }
 

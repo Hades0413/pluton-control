@@ -2,6 +2,7 @@
 
 use pluton_domain::account::is_owner_name;
 use pluton_domain::config::{ConfigFile, ConfigProblem, ProblemKind};
+use pluton_domain::notice::{NoticeClass, QuietHours};
 use pluton_domain::preferences::{
     Density, FONT_SIZES, HiddenOwners, Language, PreferenceChange, Preferences, Theme, is_font_name,
 };
@@ -25,9 +26,15 @@ pub const TEMPLATE: &str = r#"# Preferencias de Plutón Control. Lo comentado us
 # hidden_owners = ["example-org"]
 #
 # check_updates = true      # mirar como mucho una vez al día si hay una versión nueva (sin token)
+#
+# Avisos del escritorio: solo de lo que aparece nuevo.
+# notifications = true
+# muted_notices = []        # "secrets", "critical", "ci", "deployments", "tokens"
+# notice_repo_names = false # el aviso puede verse con la pantalla bloqueada
+# quiet_hours = ""          # p. ej. "22:00-08:00", en hora local; "" es sin silencio
 "#;
 
-const KEYS: [&str; 8] = [
+const KEYS: [&str; 12] = [
     "theme",
     "language",
     "density",
@@ -36,6 +43,10 @@ const KEYS: [&str; 8] = [
     "font_mono",
     "hidden_owners",
     "check_updates",
+    "notifications",
+    "muted_notices",
+    "notice_repo_names",
+    "quiet_hours",
 ];
 
 const THEMES: [(&str, Theme); 4] = [
@@ -49,6 +60,65 @@ const DENSITIES: [(&str, Density); 2] = [
     ("comfortable", Density::Comfortable),
     ("compact", Density::Compact),
 ];
+
+const NOTICES: [(&str, NoticeClass); 5] = [
+    ("secrets", NoticeClass::LeakedSecret),
+    ("critical", NoticeClass::CriticalAlert),
+    ("ci", NoticeClass::BrokenCi),
+    ("deployments", NoticeClass::FailedDeployment),
+    ("tokens", NoticeClass::Token),
+];
+
+/// Las clases que se entienden se quedan calladas aunque haya otras que no.
+fn muted(item: &Item, target: &mut Vec<NoticeClass>) -> Option<()> {
+    let listed = item.as_array()?;
+    *target = listed
+        .iter()
+        .filter_map(|value| {
+            let text = value.as_str()?;
+            let found = NOTICES.iter().find(|(name, _)| *name == text);
+            found.map(|&(_, class)| class)
+        })
+        .collect();
+    let understood = target.len() == listed.len();
+    target.sort_unstable();
+    target.dedup();
+    understood.then_some(())
+}
+
+/// `"HH:MM"` en minutos desde la medianoche.
+fn minute(text: &str) -> Option<u16> {
+    let (hours, minutes) = text.split_once(':')?;
+    let part = |text: &str, limit: u16| {
+        (text.len() == 2 && text.bytes().all(|byte| byte.is_ascii_digit()))
+            .then(|| text.parse::<u16>().ok())
+            .flatten()
+            .filter(|&value| value < limit)
+    };
+    Some(part(hours, 24)? * 60 + part(minutes, 60)?)
+}
+
+fn quiet(item: &Item, target: &mut Option<QuietHours>) -> Option<()> {
+    let text = item.as_str()?;
+    if text.is_empty() {
+        *target = None;
+        return Some(());
+    }
+    let (from, to) = text.split_once('-')?;
+    let hours = QuietHours {
+        from: minute(from)?,
+        to: minute(to)?,
+    };
+    *target = Some(hours).filter(|hours| hours.is_valid());
+    target.map(|_| ())
+}
+
+fn written_quiet(quiet: Option<QuietHours>) -> String {
+    let clock = |minute: u16| format!("{:02}:{:02}", minute / 60, minute % 60);
+    quiet.map_or_else(String::new, |hours| {
+        format!("{}-{}", clock(hours.from), clock(hours.to))
+    })
+}
 
 fn named<T: Copy>(table: &[(&str, T)], item: &Item) -> Option<T> {
     let text = item.as_str()?;
@@ -123,6 +193,14 @@ pub fn parse(text: &str) -> LoadedPreferences {
             "check_updates" => item
                 .as_bool()
                 .map(|check| preferences.check_updates = check),
+            "notifications" => item
+                .as_bool()
+                .map(|enabled| preferences.notices.enabled = enabled),
+            "muted_notices" => muted(item, &mut preferences.notices.muted),
+            "notice_repo_names" => item
+                .as_bool()
+                .map(|names| preferences.notices.repo_names = names),
+            "quiet_hours" => quiet(item, &mut preferences.notices.quiet),
             _ => Some(()),
         };
         let kind = if !KEYS.contains(&key) {
@@ -160,6 +238,17 @@ fn entry(change: &PreferenceChange) -> (&'static str, Value) {
                 .into(),
         ),
         PreferenceChange::CheckUpdates(check) => ("check_updates", (*check).into()),
+        PreferenceChange::Notices(enabled) => ("notifications", (*enabled).into()),
+        PreferenceChange::MutedNotices(classes) => (
+            "muted_notices",
+            classes
+                .iter()
+                .map(|class| name_of(&NOTICES, class))
+                .collect::<Array>()
+                .into(),
+        ),
+        PreferenceChange::NoticeRepoNames(names) => ("notice_repo_names", (*names).into()),
+        PreferenceChange::QuietHours(hours) => ("quiet_hours", written_quiet(*hours).into()),
     }
 }
 
@@ -192,8 +281,8 @@ pub fn apply(text: &str, changes: &[PreferenceChange]) -> Result<String, ConfigW
     Ok(document.to_string())
 }
 
-/// Devuelve la apariencia a sus valores por defecto; los propietarios ocultos y el aviso de versiones no lo son y se
-/// quedan. Solo lo que está escrito: lo comentado ya es el valor por defecto. No se quita ninguna clave, porque con ella se
+/// Devuelve la apariencia a sus valores por defecto; los propietarios ocultos, los avisos y la comprobación de
+/// versiones no lo son y se quedan. Solo lo que está escrito: lo comentado ya es el valor por defecto. No se quita ninguna clave, porque con ella se
 /// iría el comentario que tuviera encima.
 pub fn reset(text: &str) -> Result<String, ConfigWriteError> {
     let written = document(text)?;

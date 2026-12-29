@@ -7,6 +7,7 @@ import { List } from '../../components/List';
 import type { Selection } from '../detail/selection';
 import type { Priority } from '../../bindings/Priority';
 import { ItemRow } from './ItemRow';
+import { LazyGroup } from './lazy';
 import { itemKey, PRIORITY_TONES, sectionId, type Group, type Section } from './sections';
 import styles from './Today.module.css';
 
@@ -54,6 +55,11 @@ function RepoGroup({
           >
             {(item) => <ItemRow item={item} selection={selection} />}
           </List>
+          <LazyGroup
+            repo={group.name}
+            keys={group.items.map(itemKey)}
+            secret={priority === 'leakedSecret'}
+          />
         </div>
       )}
     </>

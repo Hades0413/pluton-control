@@ -61,3 +61,33 @@
   padding-inline-start: var(--space-4);
   color: var(--color-warning);
 }
+
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.group legend {
+  padding: 0 0 var(--space-1);
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+
+.time {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.time input {
+  min-height: var(--target-size);
+  padding-inline: var(--space-2);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+}

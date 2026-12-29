@@ -8,13 +8,20 @@ mod github;
 mod local;
 #[cfg(unix)]
 mod sqlite;
+#[cfg(unix)]
+mod state;
+
+#[cfg(unix)]
+pub use state::{LocalState, state_dir};
 
 #[cfg(unix)]
 pub use sqlite::{CacheError, SqliteRepository, cache_path};
 
 #[cfg(unix)]
 pub use autostart::{Autostart, HIDDEN_ARGUMENT};
-pub use config::{ConfigWriteError, LoadedPreferences, LocalConfig, config_dir};
+pub use config::{
+    ConfigWriteError, EditRefused, LabelsEdit, LoadedPreferences, LocalConfig, config_dir,
+};
 pub use fonts::{FontFamilies, installed_fonts};
 pub use github::{ClientError, GitHubClient};
 pub use local::SystemClock;
