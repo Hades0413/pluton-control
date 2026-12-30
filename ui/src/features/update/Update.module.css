@@ -54,3 +54,9 @@
   overflow-wrap: anywhere;
   user-select: all;
 }
+
+@container (max-width: 30rem) {
+  .actions > button {
+    width: 100%;
+  }
+}

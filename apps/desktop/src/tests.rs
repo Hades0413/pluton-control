@@ -803,6 +803,24 @@ fn one_scheduler_runs_in_the_background_and_stops_cleanly() {
 }
 
 #[test]
+fn a_window_that_is_not_seen_is_told_once_when_it_comes_back() {
+    let session = Session::new(record_link);
+
+    assert!(session.news_for_window());
+    assert!(session.activity_for_window());
+    assert!(!session.take_news());
+
+    assert!(session.set_visible(false));
+    assert!(!session.news_for_window());
+    assert!(!session.news_for_window());
+    assert!(!session.activity_for_window());
+
+    assert!(session.set_visible(true));
+    assert!(session.take_news());
+    assert!(!session.take_news());
+}
+
+#[test]
 fn watched_runs_are_bounded_and_released() {
     let app = app();
     block_on(async {

@@ -1,12 +1,15 @@
 .badge {
   display: inline-flex;
-  align-items: center;
+  /* La línea base es la del texto, no la del icono: así se alinea con la frase que lo acompaña. */
+  align-items: baseline;
   gap: var(--space-1);
   font-size: var(--font-size-small);
   white-space: nowrap;
 }
 
 .icon {
+  flex: none;
+  align-self: center;
   width: var(--icon-size);
   height: var(--icon-size);
   fill: none;

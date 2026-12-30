@@ -8,7 +8,6 @@ import type { Trends } from '../../bindings/Trends';
 import { Pager } from '../../components/Pager';
 import { usePage } from '../../components/pages';
 import { QueryView } from '../../components/QueryView';
-import { Select } from '../../components/Select';
 import { Empty } from '../../components/States';
 import { useTransport } from '../../transport/transport';
 import { Chart } from './Chart';
@@ -25,6 +24,27 @@ import {
   type Series,
 } from './series';
 import styles from './Trends.module.css';
+
+/** Si subir es bueno o malo; los PR abiertos no son ni una cosa ni otra. */
+const tone = (metric: Metric, difference: number) =>
+  difference === 0 || metric === 'pullRequests' ? 'even' : difference > 0 ? 'bad' : 'good';
+
+/** ▲, ▼ o igual: la forma acompaña al texto y al color. */
+function Arrow({ difference }: { difference: number }) {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path
+        d={
+          difference > 0
+            ? 'M8 3l6 10H2z'
+            : difference < 0
+              ? 'M8 13L2 3h12z'
+              : 'M3 5h10v2H3zM3 9h10v2H3z'
+        }
+      />
+    </svg>
+  );
+}
 
 function Figure({
   metric,
@@ -47,8 +67,9 @@ function Figure({
   const date = (day: number) => dayLabel(day, i18n.language);
   const partial = latest && latest.point.counted < latest.point.total ? latest.point : null;
   let change = '';
+  let difference = 0;
   if (latest && since) {
-    const difference = latest.point.value - since.point.value;
+    difference = latest.point.value - since.point.value;
     change = t(difference === 0 ? 'trends.same' : difference > 0 ? 'trends.up' : 'trends.down', {
       count: Math.abs(difference),
       day: date(since.day),
@@ -74,13 +95,21 @@ function Figure({
           <span>{t('trends.noData')}</span>
         )}
       </p>
-      {change && <p className={styles['muted']}>{change}</p>}
+      {change && (
+        <p className={styles['difference']} data-tone={tone(metric, difference)}>
+          <Arrow difference={difference} />
+          <span>{change}</span>
+        </p>
+      )}
       {partial && (
         <p className={styles['muted']}>
           {t('trends.partial', { counted: partial.counted, total: partial.total })}
         </p>
       )}
-      <Chart label={label} days={days} points={points} top={top} changes={changes} />
+      {/* Con un solo dato no hay evolución que dibujar. */}
+      {points.filter(Boolean).length > 1 && (
+        <Chart label={label} days={days} points={points} top={top} changes={changes} />
+      )}
       <p className={styles['meaning']}>{t(`trends.metric.${metric}.meaning`)}</p>
     </section>
   );
@@ -168,20 +197,26 @@ function History({ trends }: { trends: Trends }) {
   const gaps = days.filter((day) => !found.has(day)).length;
   return (
     <>
-      <div className={styles['controls']}>
-        <Select
-          label={t('trends.range')}
-          value={range}
-          options={RANGES.map((each) => [each, t('trends.days', { count: Number(each) })])}
-          onChange={setRange}
-        />
+      <div className={styles['range']} role="group" aria-label={t('trends.range')}>
+        {RANGES.map((each) => (
+          <button
+            key={each}
+            type="button"
+            aria-pressed={each === range}
+            onClick={() => setRange(each)}
+          >
+            {t('trends.days', { count: Number(each) })}
+          </button>
+        ))}
       </div>
       {days.length === 0 ? (
-        <Empty>{t('trends.noneInRange')}</Empty>
+        <Empty glyph="trends">{t('trends.noneInRange')}</Empty>
       ) : (
         <>
           <ul className={styles['notes']}>
-            {days.length === 1 && <li>{t('trends.oneDay')}</li>}
+            {all.every(([, data]) => data.points.filter(Boolean).length < 2) && (
+              <li>{t('trends.oneDay')}</li>
+            )}
             {gaps > 0 && <li>{t('trends.gaps', { count: gaps })}</li>}
             {changes.map((index) => (
               <li key={index}>
@@ -217,14 +252,14 @@ export function TrendsPage() {
   return (
     <QueryView query={query}>
       {(trends) => (
-        <>
+        <div className={styles['page']}>
           <p className={styles['about']}>{t('trends.about', { count: trends.retentionDays })}</p>
           {trends.days.length === 0 ? (
-            <Empty>{t('trends.empty')}</Empty>
+            <Empty glyph="trends">{t('trends.empty')}</Empty>
           ) : (
             <History trends={trends} />
           )}
-        </>
+        </div>
       )}
     </QueryView>
   );

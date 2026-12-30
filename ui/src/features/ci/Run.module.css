@@ -2,12 +2,71 @@
   padding: var(--space-2) var(--space-3);
 }
 
-.verdict {
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+/* Con la letra al máximo en un móvil, dos no caben. */
+@container (max-width: 17rem) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (min-width: 38rem) {
+  .cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-large);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.card:hover {
+  background: var(--color-hover);
+}
+
+.card[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-accent);
   color: var(--color-text-strong);
-  font-size: var(--font-size-title);
+  font-weight: 700;
+}
+
+.card[data-tone='failing'] > svg {
+  color: var(--color-danger);
+}
+
+.card[data-tone='running'] > svg {
+  color: var(--color-info);
+}
+
+.card[data-tone='passing'] > svg {
+  color: var(--color-success);
+}
+
+.figure {
+  grid-column: 1 / -1;
+  color: var(--color-text-strong);
+  font-size: var(--font-size-hero);
   font-weight: 600;
-  line-height: 1.3;
-  text-wrap: balance;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
 
 .lines {
@@ -26,12 +85,12 @@
 
 .section {
   gap: var(--space-2);
+  container-type: inline-size;
 }
 
 .summary {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
   justify-content: space-between;
   align-items: center;
   gap: var(--space-1) var(--space-4);
@@ -65,8 +124,17 @@
   font-weight: 600;
 }
 
-.total,
 .figures {
+  font-variant-numeric: tabular-nums;
+}
+
+/* El total como contador, no como parte del título. */
+.total {
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-round);
+  color: var(--color-text-strong);
+  font-size: var(--font-size-body);
   font-variant-numeric: tabular-nums;
 }
 
@@ -112,31 +180,6 @@
 .progress::-webkit-progress-value {
   border-radius: var(--radius);
   background: var(--color-info);
-}
-
-.job {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
-  padding-left: var(--space-3);
-  border-left: var(--border-width) solid var(--color-border-strong);
-}
-
-.log {
-  flex-basis: 100%;
-  min-width: 0;
-}
-
-.text {
-  max-height: var(--log-height);
-  margin: 0;
-  padding: var(--space-2);
-  overflow: auto;
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface-raised);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-small);
 }
 
 .without {
@@ -187,126 +230,78 @@ div.actions {
   max-width: var(--dialog-width);
 }
 
-.outcome,
-.fold,
-.annotation,
-.annotations {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
-  overflow-wrap: anywhere;
-}
-
-.job h4 {
-  margin: 0;
-}
-
-.what {
-  max-width: var(--measure);
-  color: var(--color-text-strong);
-  font-size: var(--font-size-heading);
-  font-weight: 600;
-}
-
-.annotations {
-  gap: var(--space-3);
-  list-style: none;
-}
-
-.annotation {
-  padding-left: var(--space-3);
-  border-left: var(--border-width) solid var(--color-border-strong);
-}
-
-/* Tira de ejecuciones: cada marca lleva su icono; la que se mira y las señaladas, además, borde. */
-.strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.tick {
-  display: grid;
-  place-items: center;
-  width: var(--target-size);
-  height: var(--target-size);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius);
-}
-
-.tick[data-tone='ok'] {
-  color: var(--color-success);
-}
-
-.tick[data-tone='danger'] {
-  color: var(--color-danger);
-}
-
-.tick[data-tone='warning'] {
-  color: var(--color-warning);
-}
-
-.tick[data-marked] {
-  border-color: var(--color-text-strong);
-}
-
-.tick[data-current] {
-  box-shadow: inset 0 calc(-1 * var(--spine-width)) 0 var(--color-accent);
-}
-
-.tick > svg {
-  width: var(--icon-size);
-  height: var(--icon-size);
-}
-
-.source {
-  max-height: var(--log-height);
-  margin: 0;
-  padding: var(--space-2) 0;
-  overflow: auto;
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface-raised);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-small);
-  list-style: none;
-}
-
-.source li {
-  display: grid;
-  grid-template-columns: var(--step-size) minmax(0, 1fr);
-  gap: 0 var(--space-2);
-  padding: 0 var(--space-2);
-}
-
-.source code {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.number {
-  color: var(--color-text-muted);
-  text-align: end;
-}
-
-.source li[data-error] {
-  background: var(--color-danger-soft);
-  box-shadow: inset var(--spine-width) 0 0 var(--color-danger);
-}
-
-.note {
-  grid-column: 2;
-  color: var(--color-danger);
-  font-family: var(--font-ui);
-}
-
 /* El título del commit: una línea; entero en el detalle. */
 .commit {
   overflow: hidden;
   color: var(--color-text-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Columnas de una ejecución: estado, flujo y repositorio, rama, duración y fecha, a la misma altura en todas. */
+.head,
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@container (min-width: 34rem) {
+  .head {
+    display: grid;
+    grid-template-columns: var(--col-short) minmax(0, 1fr);
+    width: 100%;
+  }
+
+  /* Lo que cuelga de una ejecución empieza en la columna del flujo. */
+  .facts > :not(button) {
+    padding-inline-start: calc(var(--col-short) + var(--space-3));
+  }
+}
+
+@container (min-width: 56rem) {
+  .summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+  }
+
+  .meta {
+    display: grid;
+    grid-template-columns: var(--col-branch) var(--col-short) var(--col-date);
+  }
+
+  .branch {
+    grid-column: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .took {
+    grid-column: 2;
+  }
+
+  .when {
+    grid-column: 3;
+    grid-row: 1;
+    text-align: end;
+  }
+}
+
+@container (min-width: 46rem) {
+  .environment {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) var(--col-date);
+    align-items: center;
+  }
+
+  .environment .when {
+    grid-column: auto;
+    grid-row: auto;
+    text-align: end;
+  }
 }

@@ -4,7 +4,8 @@ import type { RepoAudit } from '../../bindings/RepoAudit';
 import { CopyButton } from '../../components/CopyButton';
 import { OpenLink } from '../../components/OpenLink';
 import { DetailPanel, GonePanel } from '../detail/DetailPanel';
-import { Section } from '../detail/parts';
+import { Section, Status } from '../detail/parts';
+import parts from '../detail/Detail.module.css';
 import type { Selection } from '../detail/selection';
 import { SETTINGS_PAGE, snippetOf } from './audit';
 import styles from './Audit.module.css';
@@ -20,7 +21,7 @@ function Failed({ check, audit }: { check: Check; audit: RepoAudit }) {
   const name = `${audit.repo.owner}/${audit.repo.name}`;
   const title = t(`audit.rule.${rule}.title`);
   return (
-    <li className={styles['check']}>
+    <li className={parts['card']}>
       <div className={styles['ruleHead']}>
         <h4>{title}</h4>
         <LevelBadge level={check.level} />
@@ -79,16 +80,41 @@ export function RepoAuditPanel({
   const unknown = of('unknown');
   const passed = of('pass');
   const skipped = of('notApplicable');
+  const important = failed.some((check) => check.level === 'important');
   return (
     <DetailPanel
       selection={selection}
       title={name}
-      context={<StateBadge audit={audit} />}
+      context={t('audit.views.audit')}
       link={{ url: audit.url, subject: name }}
     >
+      <Status
+        tone={
+          failed.length > 0
+            ? important
+              ? 'danger'
+              : 'warning'
+            : passed.length > 0
+              ? 'ok'
+              : 'neutral'
+        }
+        title={
+          failed.length > 0
+            ? t('audit.headline.fail', { count: failed.length })
+            : t('audit.headline.fine')
+        }
+        figures={[
+          [t('audit.outcome.fail'), failed.length],
+          [t('audit.outcome.pass'), passed.length],
+          [t('audit.outcome.unknown'), unknown.length],
+          [t('audit.outcome.notApplicable'), skipped.length],
+        ]}
+      >
+        <StateBadge audit={audit} />
+      </Status>
       {failed.length > 0 && (
-        <Section title={t('audit.outcome.fail')}>
-          <ul className={styles['checks']}>
+        <Section title={t('audit.outcome.fail')} count={failed.length}>
+          <ul className={parts['checks']}>
             {failed.map((check) => (
               <Failed key={check.rule} check={check} audit={audit} />
             ))}
@@ -96,20 +122,20 @@ export function RepoAuditPanel({
         </Section>
       )}
       {unknown.length > 0 && (
-        <Section title={t('audit.outcome.unknown')}>
-          <ul className={styles['plain']}>
+        <Section title={t('audit.outcome.unknown')} count={unknown.length}>
+          <ul className={parts['rows']}>
             {unknown.map(({ rule, outcome }) => (
               <li key={rule}>
                 <strong>{t(`audit.rule.${rule}.title`)}</strong>
-                {outcome.state === 'unknown' && ` — ${t(`audit.unknown.${outcome.reason}`)}`}
+                {outcome.state === 'unknown' && `: ${t(`audit.unknown.${outcome.reason}`)}`}
               </li>
             ))}
           </ul>
         </Section>
       )}
       {passed.length > 0 && (
-        <Section title={t('audit.outcome.pass')}>
-          <ul className={styles['plain']}>
+        <Section title={t('audit.outcome.pass')} count={passed.length}>
+          <ul className={parts['rows']}>
             {passed.map(({ rule }) => (
               <li key={rule}>{t(`audit.rule.${rule}.title`)}</li>
             ))}
@@ -117,12 +143,12 @@ export function RepoAuditPanel({
         </Section>
       )}
       {skipped.length > 0 && (
-        <Section title={t('audit.outcome.notApplicable')}>
-          <ul className={styles['plain']}>
+        <Section title={t('audit.outcome.notApplicable')} count={skipped.length}>
+          <ul className={parts['rows']}>
             {skipped.map(({ rule, outcome }) => (
               <li key={rule}>
                 {t(`audit.rule.${rule}.title`)}
-                {outcome.state === 'notApplicable' && ` — ${t(`audit.na.${outcome.reason}`)}`}
+                {outcome.state === 'notApplicable' && `: ${t(`audit.na.${outcome.reason}`)}`}
               </li>
             ))}
           </ul>

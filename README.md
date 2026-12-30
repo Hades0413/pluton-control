@@ -314,7 +314,7 @@ buscando `pluton-control`. Un token borrado aquí sigue siendo válido en GitHub
   exclusión. La aplicación indica la línea.
 - El icono de bandeja necesita una extensión de AppIndicator (Ubuntu la trae activada). Sin ella, cerrar la ventana
   cierra la aplicación.
-- Tras 10 minutos oculta en la bandeja, la ventana se cierra por dentro para liberar memoria. Abrirla de nuevo tarda como
+- Tras 5 minutos oculta en la bandeja, la ventana se cierra por dentro para liberar memoria. Abrirla de nuevo tarda como
   al arrancar y vuelve a donde estabas.
 - El registro de un paso en marcha no está disponible en GitHub hasta que el paso termina.
 - Con funciones de seguridad desactivadas en un repositorio, sus alertas aparecen como «no disponible».

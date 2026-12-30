@@ -1,8 +1,9 @@
 .open {
   display: inline-flex;
   align-items: center;
+  flex: none;
   gap: var(--space-2);
-  min-height: var(--target-size);
+  min-height: var(--control-height);
   padding-inline: var(--space-3);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius);
@@ -26,8 +27,20 @@
 }
 
 /* Estrecho: queda el icono y la palabra. */
-@container (max-width: 30rem) {
+@container (max-width: 56rem) {
   .open kbd {
     display: none;
+  }
+}
+
+/* Muy estrecho: solo la lupa; el nombre lo sigue diciendo el botón. */
+@container (max-width: 34rem) {
+  .open > span {
+    position: absolute;
+    width: var(--border-width);
+    height: var(--border-width);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }

@@ -75,7 +75,9 @@ export function RepoRow({
             .concat(repo.archived ? [t('repos.archived')] : [])
             .join(', ')}
         </span>
-        <Age at={oldest(report)} />
+        <span className={styles['when']}>
+          <Age at={oldest(report)} />
+        </span>
       </div>
     </div>
   );

@@ -170,7 +170,9 @@ describe('advice for a Firebase key', () => {
     expect(within(detail).queryByRole('heading', { name: 'La alerta' })).toBeNull();
     expect(within(detail).getByText(/, Secreto filtrado, #1$/)).toBeDefined();
     await waitFor(() =>
-      expect(detail.textContent).toMatch(/Commit «Version9», de Ana Ejemplo, anteayer/),
+      expect(detail.textContent).toMatch(
+        /Commit «Version9», de Ana Ejemplo, \d+ \p{L}+(?: \d{4})?, hace 2 días/u,
+      ),
     );
   });
 
@@ -189,7 +191,7 @@ describe('advice for a Firebase key', () => {
     }
   });
 
-  it('has a single main button in view with a detail open', async () => {
+  it('keeps the first of the plan highlighted with a detail open', async () => {
     open(firebase());
     await counters();
     const primary = () =>
@@ -199,8 +201,9 @@ describe('advice for a Firebase key', () => {
     fireEvent.click(rows()[0]!);
     await panel();
 
-    await waitFor(() => expect(primary()).toHaveLength(1));
-    expect(region(/^Empieza por esto/).contains(primary()[0]!)).toBe(false);
+    await waitFor(() =>
+      expect(primary().some((each) => region(/^Empieza por esto/).contains(each))).toBe(true),
+    );
   });
 });
 

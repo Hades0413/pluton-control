@@ -62,6 +62,7 @@
 
 .graph {
   display: grid;
+  container-type: inline-size;
   grid-template-columns: auto minmax(0, 1fr);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-large);
@@ -88,14 +89,61 @@
   list-style: none;
 }
 
-/* Alto fijo: cada texto queda a la altura de su punto. */
-.commit {
+/* Altos fijos: cada texto queda a la altura de su punto. */
+.row {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
-  gap: var(--space-1);
   height: var(--graph-row);
   padding: 0 var(--space-3);
   overflow: hidden;
+  /* En estrecho son tres líneas: apretadas, para que se vea dónde acaba cada cambio. */
+  line-height: 1.25;
+}
+
+/* El área que se pulsa es la fila entera; el botón solo necesita no bajar de 24 px. */
+.row > button {
+  min-height: var(--space-6);
+}
+
+.month {
+  height: var(--graph-gap);
+  padding: 0 var(--space-3);
+  overflow: hidden;
+  border-bottom: var(--border-width) solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  line-height: var(--graph-gap);
+  white-space: nowrap;
+}
+
+.month::first-letter {
+  text-transform: uppercase;
+}
+
+.row[data-broke]:not([data-selected], :hover) {
+  background: var(--color-danger-soft);
+}
+
+.date {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+@container (min-width: 36rem) {
+  .row {
+    line-height: var(--line-height);
+    grid-template-columns: minmax(0, 1fr) var(--graph-date);
+    column-gap: var(--space-3);
+  }
+
+  .date {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+    text-align: end;
+  }
 }
 
 .message,
@@ -107,6 +155,7 @@
 
 .message {
   display: block;
+  max-width: 100%;
   color: var(--color-text-strong);
   font-weight: 600;
 }

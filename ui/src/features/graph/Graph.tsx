@@ -7,6 +7,7 @@ import { useSession, useSessionState } from '../../app/session';
 import type { BranchGraph } from '../../bindings/BranchGraph';
 import type { GraphCommit } from '../../bindings/GraphCommit';
 import { Age } from '../../components/Age';
+import { Badge } from '../../components/Badge';
 import { Pager } from '../../components/Pager';
 import { showIndex, usePage } from '../../components/pages';
 import { RowButton } from '../../components/RowButton';
@@ -77,10 +78,16 @@ function CommitRow({
   merges,
   dimmed,
   selected,
+  month,
+  broke,
   onOpen,
 }: {
   commit: GraphCommit;
   row: LaneRow;
+  /** El mes que empieza en esta fila. */
+  month: string | null;
+  /** En este cambio empezó a fallar una rama. */
+  broke: boolean;
   /** Qué une, si es una fusión. */
   merges: string | null;
   dimmed: boolean;
@@ -89,37 +96,62 @@ function CommitRow({
 }) {
   const { t } = useTranslation();
   return (
-    <li
-      className={styles['commit']}
-      data-clickable=""
-      data-selected={selected ? '' : undefined}
-      data-dimmed={dimmed || undefined}
-    >
-      <RowButton rowKey={row.sha} selected={selected} onOpen={onOpen}>
-        <span className={styles['message']}>{commit.message}</span>
-      </RowButton>
-      <span className={styles['meta']}>
-        {/* El estado va primero: en estrecho se recorta el final de la línea. */}
-        {commit.ci && commit.ci.status !== 'noRuns' && <CiState status={commit.ci.status} />}
-        {commit.branches.map((name) => (
-          <span key={name} className={styles['branch']}>
-            <span className="visually-hidden">{t('ci.graph.branch')} </span>
-            {name}
-          </span>
-        ))}
-        {commit.pullRequest && (
-          <span>{t('ci.graph.pr', { number: commit.pullRequest.number })}</span>
-        )}
-        {merges && <span>{merges}</span>}
-        {commit.author && <span>{commit.author}</span>}
-        <Age at={commit.date} />
-      </span>
+    <li className={styles['commit']} data-dimmed={dimmed || undefined}>
+      {month && <p className={styles['month']}>{month}</p>}
+      <div
+        className={styles['row']}
+        data-clickable=""
+        data-selected={selected ? '' : undefined}
+        data-broke={broke || undefined}
+      >
+        <RowButton rowKey={row.sha} selected={selected} onOpen={onOpen}>
+          <span className={styles['message']}>{commit.message}</span>
+        </RowButton>
+        <span className={styles['meta']}>
+          {/* El estado va primero: en estrecho se recorta el final de la línea. */}
+          {broke && <Badge tone="danger">{t('ci.graph.broke')}</Badge>}
+          {commit.ci && commit.ci.status !== 'noRuns' && <CiState status={commit.ci.status} />}
+          {commit.branches.map((name) => (
+            <span key={name} className={styles['branch']}>
+              <span className="visually-hidden">{t('ci.graph.branch')} </span>
+              {name}
+            </span>
+          ))}
+          {commit.pullRequest && (
+            <span>{t('ci.graph.pr', { number: commit.pullRequest.number })}</span>
+          )}
+          {merges && <span>{merges}</span>}
+          {commit.author && <span>{commit.author}</span>}
+        </span>
+        <span className={styles['date']}>
+          <Age at={commit.date} />
+        </span>
+      </div>
     </li>
   );
 }
 
+/** El nombre del mes en las filas donde se pasa a uno anterior. */
+function monthStarts(commits: readonly GraphCommit[], locale: string): (string | null)[] {
+  const format = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' });
+  let shown = Infinity;
+  return commits.map(({ date }) => {
+    if (date === null) {
+      return null;
+    }
+    const day = new Date(date * 1000);
+    const month = day.getFullYear() * 12 + day.getMonth();
+    // El orden es el del grafo, no el de las fechas: un mes ya puesto no se repite.
+    if (month >= shown) {
+      return null;
+    }
+    shown = month;
+    return format.format(day);
+  });
+}
+
 function Drawn({ graph }: { graph: BranchGraph }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const session = useSession();
   const { pageSize } = useInterface();
   const { repo, commits, branches } = graph;
@@ -132,6 +164,8 @@ function Drawn({ graph }: { graph: BranchGraph }) {
   const first = page * size;
   const shown = lanes.rows.slice(first, first + size);
   const order = commits.map((commit) => commit.sha);
+  const months = monthStarts(commits.slice(first, first + size), i18n.language);
+  const broken = new Set(failureStarts(graph).map(({ commit }) => commit.sha));
   const selection = useSelection('graph', order, (sha) =>
     showIndex(session, listId, order.indexOf(sha), pageSize),
   );
@@ -210,7 +244,12 @@ function Drawn({ graph }: { graph: BranchGraph }) {
       <div className={styles['graph']}>
         {/* Con más carriles de los que caben, se desplaza solo el dibujo. */}
         <div className={styles['lanes']}>
-          <GraphDrawing rows={shown} width={lanes.width} dimmed={dimmed} />
+          <GraphDrawing
+            rows={shown}
+            width={lanes.width}
+            dimmed={dimmed}
+            gaps={months.map((month) => month !== null)}
+          />
         </div>
         <ul
           ref={list}
@@ -228,6 +267,8 @@ function Drawn({ graph }: { graph: BranchGraph }) {
                 merges={merges(row, commit)}
                 dimmed={dimmed(row)}
                 selected={selection.selected === row.sha}
+                month={months[index]!}
+                broke={broken.has(row.sha)}
                 onOpen={() => selection.open(row.sha)}
               />
             );

@@ -48,36 +48,40 @@ function Candidates({
   const { t } = useTranslation();
   const reason = useReason();
   return (
-    <List id={id} label={label} items={items} itemKey={({ repo }) => repo.id}>
-      {({ repo, url, reasons }) => {
-        const name = `${repo.owner}/${repo.name}`;
-        const action = t(kept ? 'cleanup.suggestAgain' : 'cleanup.keep');
-        return (
-          <Row
-            aside={
-              <>
-                <OpenLink url={url} subject={name} />
-                <Button
-                  aria-label={t('link.of', { action, subject: name })}
-                  onClick={() => onKeep(repo.id)}
-                >
-                  {action}
-                </Button>
-              </>
-            }
-          >
-            <span className={styles['name']}>
-              <RepoName owner={repo.owner} name={repo.name} />
-            </span>
-            <ul className={styles['reasons']}>
-              {reasons.map((each) => (
-                <li key={each.kind}>{reason(each)}</li>
-              ))}
-            </ul>
-          </Row>
-        );
-      }}
-    </List>
+    <div className={styles['byRepo']}>
+      <List id={id} label={label} items={items} itemKey={({ repo }) => repo.id}>
+        {({ repo, url, reasons }) => {
+          const name = `${repo.owner}/${repo.name}`;
+          const action = t(kept ? 'cleanup.suggestAgain' : 'cleanup.keep');
+          return (
+            <Row
+              aside={
+                <>
+                  <OpenLink url={url} subject={name} />
+                  <Button
+                    aria-label={t('link.of', { action, subject: name })}
+                    onClick={() => onKeep(repo.id)}
+                  >
+                    {action}
+                  </Button>
+                </>
+              }
+            >
+              <div className={styles['candidate']}>
+                <span className={styles['name']}>
+                  <RepoName owner={repo.owner} name={repo.name} />
+                </span>
+                <ul className={styles['reasons']}>
+                  {reasons.map((each) => (
+                    <li key={each.kind}>{reason(each)}</li>
+                  ))}
+                </ul>
+              </div>
+            </Row>
+          );
+        }}
+      </List>
+    </div>
   );
 }
 
@@ -108,7 +112,7 @@ function Cleanup({ inventory }: { inventory: Inventory }) {
       {failure && <ErrorState code={failure} />}
       <p role="status">{t('cleanup.count', { count: suggested.length })}</p>
       {suggested.length === 0 ? (
-        <Empty>{t('cleanup.empty')}</Empty>
+        <Empty glyph="ok">{t('cleanup.empty')}</Empty>
       ) : (
         <Candidates
           id="cleanup"

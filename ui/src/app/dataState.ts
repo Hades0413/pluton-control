@@ -6,7 +6,7 @@ import type { DataStatus } from '../bindings/DataStatus';
 import type { SyncError } from '../bindings/SyncError';
 
 /** La cadencia más lenta y un margen, como `STALE_SECS` del núcleo. */
-export const STALE_SECS = 65 * 60;
+export const STALE_SECS = 75 * 60;
 
 export interface SourceFailure {
   error: SyncError;

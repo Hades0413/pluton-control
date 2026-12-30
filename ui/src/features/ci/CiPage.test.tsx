@@ -208,6 +208,18 @@ describe('runs', () => {
 });
 
 describe('tabs and filters', () => {
+  it('filters from the summary cards and takes the filter off on a second press', async () => {
+    open();
+    await running();
+    const cards = screen.getByRole('group', { name: 'Filtros rápidos' });
+    const failing = within(cards).getByRole('button', { name: /Fallan/ });
+
+    fireEvent.click(failing);
+    expect(failing.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(failing);
+    expect(failing.getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('remembers the tab and sums up in one line', async () => {
     const data = synthetic({ ...REAL_SIZE, now: Math.floor(Date.now() / 1000) });
     const broken = data.ci.runs.find(

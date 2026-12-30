@@ -1,8 +1,103 @@
-.heading {
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  container-type: inline-size;
+}
+
+.entry {
+  display: grid;
+  grid-template-columns: var(--col-date-block) minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+}
+
+.date {
+  display: grid;
+  justify-items: center;
+  align-self: start;
+  padding: var(--space-1);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius);
+  line-height: 1.2;
+}
+
+.day {
+  color: var(--color-text-strong);
+  font-size: var(--font-size-title);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.about {
+  display: grid;
+  min-width: 0;
+}
+
+.left {
+  display: grid;
+  grid-column: 2;
+  justify-items: start;
+  gap: var(--space-1);
+}
+
+.left progress {
+  width: 100%;
+  max-width: var(--column-width);
+  height: var(--bar-height);
+  border: 0;
+  border-radius: var(--radius-round);
+  background: var(--color-hover);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.left progress::-webkit-progress-bar {
+  border-radius: var(--radius-round);
+  background: var(--color-hover);
+}
+
+.left progress::-webkit-progress-value {
+  border-radius: var(--radius-round);
+  background: var(--color-info);
+}
+
+.soon progress::-webkit-progress-value {
+  background: var(--color-warning);
+}
+
+.expired progress::-webkit-progress-value {
+  background: var(--color-danger);
+}
+
+.actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-2);
+  min-width: var(--action-width);
+}
+
+@container (min-width: 48rem) {
+  .entry {
+    grid-template-columns: var(--col-date-block) minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .left {
+    grid-column: 3;
+  }
+}
+
+@container (max-width: 30rem) {
+  .actions {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .actions > button {
+    flex: 1;
+  }
 }
 
 .name {
@@ -36,6 +131,36 @@
   gap: var(--space-3);
 }
 
+.export {
+  gap: var(--space-2);
+}
+
+/* El botón queda a la altura del campo, no de su ayuda. */
 .exportForm {
-  max-width: var(--dialog-width);
+  grid-template-columns: minmax(0, var(--dialog-width)) auto;
+  justify-content: start;
+  align-items: start;
+}
+
+.exportForm > :last-child {
+  padding-top: calc(var(--font-size-body) * var(--line-height) + var(--space-1));
+}
+
+.add {
+  display: flex;
+}
+
+@container (max-width: 34rem) {
+  .exportForm {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .exportForm > :last-child {
+    padding-top: 0;
+  }
+
+  .exportForm button,
+  .add button {
+    width: 100%;
+  }
 }

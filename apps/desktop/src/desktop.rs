@@ -36,8 +36,12 @@ pub fn follow_visibility<R: Runtime>(app: AppHandle<R>, session: Arc<Session>) {
                 let visible = window.is_visible();
                 wait = recheck(&visible);
                 hidden = matches!(visible, Ok(false));
-                if !session.set_visible(shown(visible, window.is_minimized())) {
+                let shown = shown(visible, window.is_minimized());
+                if !session.set_visible(shown) {
                     break;
+                }
+                if shown && session.take_news() {
+                    crate::tell_new_data(&app);
                 }
             } else if !session.set_visible(false) {
                 break;

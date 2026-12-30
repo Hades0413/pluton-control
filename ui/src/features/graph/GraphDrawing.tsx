@@ -6,6 +6,8 @@ import type { LaneRow, Line } from './lanes';
 const ROW = 64;
 const LANE = 20;
 const MIDDLE = ROW / 2;
+/** El hueco del nombre del mes. */
+const GAP = 28;
 
 const x = (lane: number) => lane * LANE + LANE / 2;
 const color = (lane: number) => styles[`lane${lane % 6}`];
@@ -34,13 +36,19 @@ export function GraphDrawing({
   rows,
   width,
   dimmed,
+  gaps,
 }: {
   rows: readonly LaneRow[];
   width: number;
   /** Las filas que no son de la rama resaltada. */
   dimmed: (row: LaneRow) => boolean;
+  /** Qué filas llevan encima el nombre de un mes. */
+  gaps: readonly boolean[];
 }) {
-  const height = rows.length * ROW;
+  const tops = rows.map(
+    (_, index) => index * ROW + gaps.slice(0, index + 1).filter(Boolean).length * GAP,
+  );
+  const height = (tops.at(-1) ?? -ROW) + ROW;
   return (
     <svg
       className={styles['drawing']}
@@ -53,9 +61,14 @@ export function GraphDrawing({
       {rows.map((row, index) => (
         <g
           key={row.sha}
-          transform={`translate(0 ${index * ROW})`}
+          transform={`translate(0 ${tops[index]})`}
           className={dimmed(row) ? styles['faint'] : undefined}
         >
+          {/* Lo que viene de arriba cruza el hueco sin cortarse. */}
+          {gaps[index] &&
+            [...row.through, ...row.into.map(({ lane }) => lane)].map((lane) => (
+              <path key={`g${lane}`} className={color(lane)} d={link(lane, -GAP, lane, 0)} />
+            ))}
           {row.through.map((lane) => (
             <path key={`t${lane}`} className={color(lane)} d={link(lane, 0, lane, ROW)} />
           ))}

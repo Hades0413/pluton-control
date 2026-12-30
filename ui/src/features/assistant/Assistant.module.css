@@ -9,9 +9,51 @@
   overflow-wrap: anywhere;
 }
 
+/* En estrecho, primero la presentación; en ancho, la conversación a la izquierda y ella a un lado. */
 .page {
   gap: var(--space-4);
-  max-width: var(--measure);
+}
+
+.aside,
+.main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.aside {
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-large);
+  background: var(--color-surface-raised);
+}
+
+.textarea {
+  width: 100%;
+}
+
+@container (min-width: 60rem) {
+  .page {
+    grid-template-columns: minmax(0, 1fr) minmax(0, var(--panel-min));
+  }
+
+  .main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .aside {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+@container (max-width: 30rem) {
+  .actions > button {
+    width: 100%;
+  }
 }
 
 .stack {

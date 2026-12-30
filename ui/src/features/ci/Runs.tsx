@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSessionState } from '../../app/session';
 import type { CiRun } from '../../bindings/CiRun';
-import { Chips } from '../../components/Chips';
+import { Button } from '../../components/Button';
 import { DisclosureButton } from '../../components/Disclosure';
 import { List } from '../../components/List';
 import { SearchField } from '../../components/SearchField';
@@ -19,6 +19,14 @@ import { runTone } from './status';
 
 export const RUN_FILTERS = ['all', 'failing', 'running', 'dependabot', 'passing'] as const;
 export type RunFilter = (typeof RUN_FILTERS)[number];
+
+/** Las tarjetas de arriba: cuentan y filtran. */
+export const SUMMARY_CARDS = [
+  { filter: 'failing', glyph: 'danger' },
+  { filter: 'running', glyph: 'running' },
+  { filter: 'dependabot', glyph: 'package' },
+  { filter: 'passing', glyph: 'ok' },
+] as const;
 
 const shows = (filter: RunFilter, ...wanted: RunFilter[]) =>
   filter === 'all' || wanted.includes(filter);
@@ -95,12 +103,11 @@ export function Runs({
     <>
       <div className={styles['find']} role="search">
         <SearchField label={t('ci.search')} value={search} onChange={setSearch} />
-        <Chips
-          label={t('filters.quickLabel')}
-          value={filter}
-          options={RUN_FILTERS.map((each) => [each, t(`ci.filter.${each}`), counts[each]] as const)}
-          onChange={setFilter}
-        />
+        {filter !== 'all' && (
+          <Button onClick={() => setFilter('all')}>
+            {t('ci.filter.all')} {counts.all}
+          </Button>
+        )}
       </div>
       {nothing && <Empty>{t('ci.noMatch')}</Empty>}
       {shows(filter, 'running') &&

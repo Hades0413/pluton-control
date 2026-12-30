@@ -16,6 +16,7 @@
 
 .filters {
   display: grid;
+  container-type: inline-size;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
@@ -36,7 +37,7 @@
 }
 
 .fields > :first-child {
-  flex: 1 1 var(--dialog-width);
+  flex: 1 1 var(--column-width);
   max-width: var(--dialog-wide);
 }
 
@@ -181,4 +182,46 @@
 
 .reasons strong {
   color: var(--color-text-strong);
+}
+
+/* Muy ancho: tabla con una columna por dato (nombre, estado, detalles, tipo y antigüedad). */
+@container (min-width: 80rem) {
+  .row {
+    grid-template-columns: auto minmax(0, 1fr) var(--col-short) var(--col-date);
+  }
+
+  .repo {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: center;
+  }
+
+  .heading {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .end {
+    display: grid;
+    grid-column: 3 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+  }
+
+  .when {
+    text-align: end;
+  }
+
+  .end > span {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-small);
+  }
+}
+
+@container (max-width: 30rem) {
+  .notice > button {
+    width: 100%;
+  }
 }

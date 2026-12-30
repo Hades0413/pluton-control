@@ -107,4 +107,12 @@ describe('trends page', () => {
     expect(await screen.findByText(/^Todavía no hay ninguna foto/)).toBeDefined();
     expect(screen.queryByRole('img')).toBeNull();
   });
+
+  it('with a single day shows the figures and says when the chart will come', async () => {
+    open([day(0, 6)]);
+
+    expect(await screen.findByText(/^Todavía hay una sola foto/)).toBeDefined();
+    expect(figure('Alertas críticas').textContent).toContain('6');
+    expect(screen.queryByRole('img')).toBeNull();
+  });
 });

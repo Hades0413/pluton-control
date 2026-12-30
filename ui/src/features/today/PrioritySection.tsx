@@ -62,18 +62,20 @@ function RepoGroup({
   return (
     <div className={styles['group']}>
       <DisclosureButton open={open} onClick={() => setOpen(!open)}>
-        <span className={styles['repo']}>
-          {group.repo ? <RepoName {...group.repo} /> : group.name}
-        </span>
-        <span className={styles['tally']}>
-          {t(`today.tally.${priority}`, { count: group.items.length })}
-          {group.byPackage && ` ${t('today.inRepos', { count: repoCount(group.items) })}`}
-        </span>
-        {group.oldest !== null && (
-          <span className={styles['oldest']}>
-            {t('today.oldest')} <Age at={group.oldest} />
+        <span className={styles['cells']}>
+          <span className={styles['repo']}>
+            {group.repo ? <RepoName {...group.repo} /> : group.name}
           </span>
-        )}
+          <span className={styles['tally']}>
+            {t(`today.tally.${priority}`, { count: group.items.length })}
+            {group.byPackage && ` ${t('today.inRepos', { count: repoCount(group.items) })}`}
+          </span>
+          {group.oldest !== null && (
+            <span className={styles['oldest']}>
+              {t('today.oldest')} <Age at={group.oldest} />
+            </span>
+          )}
+        </span>
       </DisclosureButton>
       <LazyGroup
         name={group.name}

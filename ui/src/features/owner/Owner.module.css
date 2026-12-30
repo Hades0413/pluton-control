@@ -2,6 +2,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  min-height: var(--control-height);
   gap: var(--space-2);
   min-width: 0;
   margin-inline-start: auto;
@@ -13,7 +14,7 @@
   width: var(--header-field-width);
   max-width: 100%;
   min-width: 0;
-  min-height: var(--target-size);
+  min-height: var(--control-height);
   padding: 0 var(--space-2);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius);
@@ -63,8 +64,8 @@
   pointer-events: none;
 }
 
-/* En una barra estrecha el desplegable va al lado del estado; su etiqueta se oye pero no se ve. */
-@container (max-width: 36rem) {
+/* En una barra estrecha el desplegable va sin su etiqueta a la vista (se sigue oyendo). */
+@container (max-width: 56rem) {
   .field > label {
     position: absolute;
     width: var(--border-width);
@@ -76,5 +77,21 @@
 
   .field .select {
     width: var(--header-field-narrow);
+  }
+}
+
+@container (max-width: 34rem) {
+  .box {
+    flex: 1;
+  }
+
+  .field .select {
+    width: 100%;
+  }
+}
+
+@container (max-width: 30rem) {
+  .notice > button {
+    width: 100%;
   }
 }

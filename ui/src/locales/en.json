@@ -392,7 +392,12 @@
       "label_other": "Last {{count}} runs, oldest to newest",
       "lastGood": "Last passing",
       "firstBad": "First failing",
-      "compare": "Compare the changes on GitHub"
+      "compare": "Compare the changes on GitHub",
+      "since": "Failing since {{date}}",
+      "only": "There is only one run of this workflow on the branch: {{state}}.",
+      "older": "Older",
+      "newer": "Newer",
+      "key": "What each mark means"
     },
     "file": {
       "title": "Workflow file",
@@ -452,7 +457,8 @@
       "loading": "Reading branches and changes from GitHub. It takes several requests, so it may take a moment.",
       "truncated": "These are the most recent changes.",
       "onlyBehind_one": "{{branch}} is missing {{count}} change from {{main}}.",
-      "onlyBehind_other": "{{branch}} is missing {{count}} changes from {{main}}."
+      "onlyBehind_other": "{{branch}} is missing {{count}} changes from {{main}}.",
+      "broke": "The failure started here"
     },
     "stage": "Stage {{number}}",
     "noMatch": "No run matches.",
@@ -699,7 +705,7 @@
     "all": "All owners",
     "only": "Showing only {{owner}}.",
     "showAll": "Show all",
-    "hide": "Hide {{owner}}",
+    "hideShort": "Hide",
     "hidden_one": "{{count}} hidden owner: not shown or queried.",
     "hidden_other": "{{count}} hidden owners: not shown or queried.",
     "allHidden": "All owners are hidden. Show one again in Settings.",
@@ -756,7 +762,10 @@
         "notUsed": "vulnerable code is not used",
         "tolerableRisk": "tolerable risk",
         "other": "other reason"
-      }
+      },
+      "published": "Published",
+      "relationshipLabel": "Type",
+      "scopeLabel": "Use"
     },
     "secret": {
       "locations": "The file",
@@ -841,28 +850,27 @@
           "rules": "Check your Firebase security rules: they are what protect the data.",
           "close": "Close the alert on GitHub, stating the reason."
         }
-      }
+      },
+      "exposure": "Exposure"
     },
     "pull": {
       "author": "Author",
       "branches": "Branches",
-      "changes": "Changes",
       "changed": "Changed files",
       "noDescription": "No description.",
       "files_one": "{{count}} file",
       "files_other": "{{count}} files",
       "readOnly": "It is merged on GitHub: this app only reads.",
-      "merge": "Can it be merged?",
       "verdict": {
         "merged": "Already merged",
-        "closed": "Closed",
-        "draft": "Not yet",
-        "conflicts": "No",
-        "blocked": "Not yet",
-        "behind": "Not yet",
-        "unstable": "Yes, with warnings",
-        "clean": "Yes",
-        "unknown": "Unknown"
+        "closed": "Closed without merging",
+        "draft": "It is a draft: not yet",
+        "conflicts": "It cannot be merged",
+        "blocked": "It cannot be merged yet",
+        "behind": "It cannot be merged yet",
+        "unstable": "It can be merged, with warnings",
+        "clean": "It can be merged",
+        "unknown": "Not yet known whether it can be merged"
       },
       "why": {
         "merged": "Nothing left to do.",
@@ -893,7 +901,16 @@
         "changed": "changed",
         "unchanged": "unchanged"
       },
-      "moreFiles": "There are more files on GitHub."
+      "moreFiles": "There are more files on GitHub.",
+      "into": "into",
+      "opened": "Opened",
+      "updated": "Last change",
+      "filesLabel": "Files",
+      "lines": "Lines",
+      "linesAdded_one": "{{count}} line added",
+      "linesAdded_other": "{{count}} lines added",
+      "linesRemoved_one": "{{count}} line removed",
+      "linesRemoved_other": "{{count}} lines removed"
     },
     "ci": {
       "workflow": "Workflow",
@@ -902,9 +919,11 @@
       "started": "Started",
       "event": "Event",
       "number": "Run",
-      "attempt": "#{{number}}, attempt {{attempt}}",
       "file": "Workflow path",
-      "author": "Author"
+      "author": "Author",
+      "duration": "Duration",
+      "attemptLabel": "Attempt",
+      "numberValue": "#{{number}}"
     },
     "deployment": {
       "environment": "Environment",
@@ -939,7 +958,21 @@
       "fixed": "Already resolved on GitHub",
       "open": "Open"
     },
-    "technical": "Technical details"
+    "technical": "Technical details",
+    "more": "See all",
+    "less": "See less",
+    "md": {
+      "code": "Code",
+      "table": "Table",
+      "cut": "The text continues on GitHub.",
+      "linkFailed": "The link could not be opened.",
+      "done": "Done:",
+      "pending": "To do:"
+    },
+    "copy": {
+      "version": "Copy version",
+      "path": "Copy path"
+    }
   },
   "update": {
     "title": "Version",
@@ -1558,14 +1591,14 @@
     "about_other": "One snapshot a day of every visible owner, postponed items included. Kept only on this computer, numbers only, for {{count}} days.",
     "empty": "No snapshot yet. The first one is taken after the next read from GitHub.",
     "noneInRange": "No snapshots in this period. Choose a longer one.",
-    "oneDay": "With two days or more you can see how it changes.",
+    "oneDay": "There is only one snapshot so far: the trend shows from tomorrow, when there are two.",
     "gaps_one": "{{count}} day is missing: it shows as a shaded band, not as zero. It happens when the app was closed or could not read GitHub.",
     "gaps_other": "{{count}} days are missing: they show as shaded bands, not as zero. It happens when the app was closed or could not read GitHub.",
     "changed": "On {{day}} what is counted changed (exclusions, hidden owners or accounts). Earlier days are not recalculated: do not compare across that line.",
     "changedCell": "(what is counted changed)",
     "range": "Period",
-    "days_one": "Last {{count}} day",
-    "days_other": "Last {{count}} days",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
     "on": "on {{day}}",
     "noData": "No data",
     "same": "Same as on {{day}}",
@@ -1664,6 +1697,8 @@
     "updates": "Updates",
     "free": "{{free}} free of {{total}}",
     "used": "Used space on {{name}}",
+    "share": "{{share}} used",
+    "what": "What My PC reads",
     "low": "Running low",
     "unknown": "It cannot be known on this computer.",
     "rebootYes": "A restart is needed",
@@ -1692,8 +1727,10 @@
     "empty": "No repositories to check. Connect an account in Settings.",
     "missing": "What is missing most",
     "nothingMissing": "Nothing is missing among what could be checked.",
-    "missingIn_one": "without it: {{failing}} of {{count}} repository",
-    "missingIn_other": "without it: {{failing}} of {{count}} repositories",
+    "passingIn_one": "{{passing}} of {{count}} repository passes",
+    "passingIn_other": "{{passing}} of {{count}} repositories pass",
+    "passingRules_one": "passes {{passing}} of {{count}} rule",
+    "passingRules_other": "passes {{passing}} of {{count}} rules",
     "unknownIn_one": "cannot tell for {{count}}",
     "unknownIn_other": "cannot tell for {{count}}",
     "howTo": "How to fix it:",
@@ -1827,6 +1864,11 @@
       "workflowPermissions": "permissions:\n  contents: read\n",
       "jobTimeouts": "jobs:\n  test:\n    timeout-minutes: 20\n",
       "securityPolicy": "# Security\n\nIf you find a security flaw, please do not open a public issue.\nUse “Report a vulnerability” on the Security tab of this repository.\n\nWe will answer as soon as we can.\n"
+    },
+    "headline": {
+      "fail_one": "{{count}} thing missing",
+      "fail_other": "{{count}} things missing",
+      "fine": "Nothing known missing"
     }
   },
   "cleanup": {
@@ -1873,6 +1915,11 @@
     "save": "Save",
     "cancel": "Cancel",
     "tokenOf": "GitHub token for {{owner}}",
+    "group": {
+      "expired": "Overdue",
+      "soon": "Soon",
+      "later": "Later"
+    },
     "renewToken": "Renew in Settings",
     "advice": "Renew it where it belongs and update the date in the calendar.",
     "open": "Open Expiries",

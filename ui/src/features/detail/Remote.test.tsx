@@ -109,7 +109,9 @@ describe('the detail from the core', () => {
     expect(text).toContain(
       'Actualiza example-package a la versión 2.4.1 o posterior en web/pnpm-lock.yaml.',
     );
-    expect(text.indexOf('2.4.1 o posterior')).toBeLessThan(text.indexOf('Versiones afectadas'));
+    // La versión que lo arregla es la primera cifra de la banda.
+    expect(text.indexOf('La arregla2.4.1')).toBeGreaterThan(-1);
+    expect(text.indexOf('La arregla2.4.1')).toBeLessThan(text.indexOf('Versiones afectadas'));
     expect(text).toContain('Dependencia transitiva');
     expect(text).toContain('Se usa en producción');
     expect(text).toContain('La descripción va recortada');
@@ -205,8 +207,8 @@ describe('the detail from the core', () => {
     const [, flagged] = within(code).getAllByRole('listitem');
     expect(flagged!.hasAttribute('data-flagged')).toBe(true);
     expect(flagged!.textContent).toBe('3▶Línea señaladaAPI_KEY=••••••••');
-    expect(panel().textContent).toContain(
-      'Commit «Add example settings», de Example Person, anteayer',
+    expect(panel().textContent).toMatch(
+      /Commit «Add example settings», de Example Person, \d+ \p{L}+, hace 2 días/u,
     );
     expect(transport.calls.filter((call) => call.startsWith('secretCode@'))).toEqual([
       'secretCode@0+0',
@@ -402,9 +404,9 @@ describe('dates in the list', () => {
 
     const [since, last, neither] = rows().map((row) => row.closest('li')!.textContent);
 
-    expect(since).toContain('rota desde hace 5 días');
+    expect(since).toMatch(/rota desde \d+ \p{L}+(?: \d{4})?, hace 5 días/u);
     expect(since).not.toContain('último fallo');
-    expect(last).toContain('último fallo hace 3 días');
+    expect(last).toMatch(/último fallo \d+ \p{L}+(?: \d{4})?, hace 3 días/u);
     expect(last).not.toContain('rota desde');
     expect(neither).not.toMatch(/rota desde|último fallo|hace/);
   });
@@ -424,7 +426,7 @@ describe('dates in the list', () => {
 
     const [dated, unknown] = rows().map((row) => row.closest('li')!.textContent);
 
-    expect(dated).toContain('abierto hace 4 días');
+    expect(dated).toMatch(/abierto \d+ \p{L}+(?: \d{4})?, hace 4 días/u);
     expect(unknown).not.toMatch(/abierto|nunca/);
   });
 });

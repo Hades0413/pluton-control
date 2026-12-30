@@ -37,6 +37,16 @@ export function LevelBadge({ level }: { level: RuleLevel }) {
   );
 }
 
+/** Cuántos cumplen, en palabras y en una barra. */
+function Proportion({ text, passing, total }: { text: string; passing: number; total: number }) {
+  return (
+    <span className={styles['proportion']}>
+      <span>{text}</span>
+      <progress max={total} value={passing} aria-label={text} />
+    </span>
+  );
+}
+
 function Missing({
   summary,
   repos,
@@ -55,11 +65,17 @@ function Missing({
         <DisclosureButton open={open} onClick={() => setOpen(!open)}>
           {t(`audit.rule.${rule}.title`)}
         </DisclosureButton>
-        <LevelBadge level={summary.level} />
-        <span>{t('audit.missingIn', { failing, count: failing + passing })}</span>
-        {unknown > 0 && (
-          <span className={styles['muted']}>{t('audit.unknownIn', { count: unknown })}</span>
-        )}
+        <span>
+          <LevelBadge level={summary.level} />
+        </span>
+        <Proportion
+          text={t('audit.passingIn', { passing, count: failing + passing })}
+          passing={passing}
+          total={failing + passing}
+        />
+        <span className={styles['muted']}>
+          {unknown > 0 && t('audit.unknownIn', { count: unknown })}
+        </span>
       </div>
       {open && (
         <div className={styles['ruleBody']}>
@@ -115,16 +131,29 @@ function AuditRow({ audit, selection }: { audit: RepoAudit; selection: Selection
   const state = repoState(audit);
   const unknown = 'unknown' in state ? state.unknown : 0;
   const selected = selection.selected === audit.repo.id;
+  const passing = audit.checks.filter(({ outcome }) => outcome.state === 'pass').length;
+  const judged = passing + audit.checks.filter(({ outcome }) => outcome.state === 'fail').length;
   return (
     <Row
       clickable
       selected={selected}
       aside={
         <>
-          {unknown > 0 && (
-            <span className={styles['muted']}>{t('audit.state.unknown', { count: unknown })}</span>
-          )}
-          <StateBadge audit={audit} />
+          <span className={`${styles['muted']} ${styles['unknownCell']}`}>
+            {unknown > 0 && t('audit.state.unknown', { count: unknown })}
+          </span>
+          <span className={styles['stateCell']}>
+            <StateBadge audit={audit} />
+          </span>
+          <span className={styles['shareCell']}>
+            {judged > 0 && (
+              <Proportion
+                text={t('audit.passingRules', { passing, count: judged })}
+                passing={passing}
+                total={judged}
+              />
+            )}
+          </span>
         </>
       }
     >
@@ -226,12 +255,12 @@ function Audit({ report }: { report: AuditReport }) {
       )}
       {failure && <ErrorState code={failure} />}
       {repos.length === 0 ? (
-        <Empty>{t('audit.empty')}</Empty>
+        <Empty glyph="repos">{t('audit.empty')}</Empty>
       ) : (
         <>
           <h2>{t('audit.missing')}</h2>
           {missing.length === 0 ? (
-            <Empty>{t('audit.nothingMissing')}</Empty>
+            <Empty glyph="ok">{t('audit.nothingMissing')}</Empty>
           ) : (
             <ul className={styles['rules']}>
               {missing.map((summary) => (
@@ -245,9 +274,16 @@ function Audit({ report }: { report: AuditReport }) {
             </ul>
           )}
           <h2>{t('audit.byRepo')}</h2>
-          <List id="audit" label={t('audit.byRepo')} items={repos} itemKey={({ repo }) => repo.id}>
-            {(audit) => <AuditRow audit={audit} selection={selection} />}
-          </List>
+          <div className={styles['byRepo']}>
+            <List
+              id="audit"
+              label={t('audit.byRepo')}
+              items={repos}
+              itemKey={({ repo }) => repo.id}
+            >
+              {(audit) => <AuditRow audit={audit} selection={selection} />}
+            </List>
+          </div>
         </>
       )}
       <Rules

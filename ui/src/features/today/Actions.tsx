@@ -48,12 +48,9 @@ export function useActions(items: readonly InboxItem[]): Action[] {
 
 export function Actions({
   actions,
-  detailOpen,
   onOpen,
 }: {
   actions: readonly Action[];
-  /** Con un detalle abierto, el botón principal es el suyo. */
-  detailOpen: boolean;
   onOpen: (key: string) => void;
 }) {
   const { t } = useTranslation();
@@ -94,7 +91,7 @@ export function Actions({
                 <Where action={action} />
               </div>
               <Button
-                variant={index === 0 && !detailOpen ? 'primary' : 'secondary'}
+                variant={index === 0 ? 'primary' : 'secondary'}
                 // Empieza por el texto visible, para quien maneja la pantalla con la voz.
                 aria-label={`${button}: ${title}`}
                 onClick={() => start(action)}

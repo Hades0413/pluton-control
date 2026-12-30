@@ -6,7 +6,7 @@
 }
 
 .view {
-  min-height: var(--target-size);
+  min-height: var(--control-height);
   max-width: 100%;
   padding: var(--space-1) var(--space-3);
   overflow-wrap: anywhere;

@@ -26,5 +26,5 @@ export function uptime(seconds: number, locale: string): string {
   return hours > 0 ? `${part(hours, 'hour')} ${part(minutes, 'minute')}` : part(minutes, 'minute');
 }
 
-/** Menos de una décima libre. */
-export const isLow = (available: number, total: number) => total > 0 && available / total < 0.1;
+/** Menos de un 15 % libre. */
+export const isLow = (available: number, total: number) => total > 0 && available / total < 0.15;

@@ -24,14 +24,27 @@ function cached<T>(cache: Map<string, T>, key: string, create: () => T): T {
 
 /** «hace 3 minutos», «dentro de 2 días» o «ahora». */
 export function relativeTime(seconds: number, nowMs: number, locale: string): string {
-  const format = cached(
-    relative,
-    locale,
-    () => new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }),
-  );
   const delta = seconds - Math.floor(nowMs / 1000);
   const unit = UNITS.find(([, size]) => Math.abs(delta) >= size);
+  // Con número siempre («hace 1 mes», no «el mes pasado»); solo «ahora» va sin él.
+  const numeric = unit ? 'always' : 'auto';
+  const format = cached(
+    relative,
+    `${locale}/${numeric}`,
+    () => new Intl.RelativeTimeFormat(locale, { numeric }),
+  );
   return unit ? format.format(Math.trunc(delta / unit[1]), unit[0]) : format.format(0, 'second');
+}
+
+/** «26 dic», o «29 nov 2025» si no es de este año. */
+export function shortDate(seconds: number, nowMs: number, locale: string): string {
+  const date = new Date(seconds * 1000);
+  const year = date.getFullYear() === new Date(nowMs).getFullYear() ? undefined : 'numeric';
+  return cached(
+    absolute,
+    `${locale}/${year}`,
+    () => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year }),
+  ).format(date);
 }
 
 export function dateTime(seconds: number, locale: string): string {

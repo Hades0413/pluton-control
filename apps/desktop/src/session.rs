@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::Duration;
@@ -67,6 +68,8 @@ pub struct Session {
     pub window_changed: Notify,
     watches: Mutex<Watches>,
     on_change: OnceLock<Notifier>,
+    /// Hay datos que la ventana aún no sabe que han cambiado.
+    unseen: AtomicBool,
     on_activity: OnceLock<Notifier>,
     opener: Opener,
     /// Conectar y desconectar van de uno en uno.
@@ -89,6 +92,7 @@ impl Session {
             window_changed: Notify::new(),
             watches: Mutex::default(),
             on_change: OnceLock::new(),
+            unseen: AtomicBool::new(false),
             on_activity: OnceLock::new(),
             opener,
             accounts: tokio::sync::Mutex::default(),
@@ -106,6 +110,33 @@ impl Session {
         if let Some(notify) = self.on_change.get() {
             notify();
         }
+    }
+
+    /// Hay algo nuevo que enseñar. Dice si hay que avisar ya a la ventana: oculta no lo pintaría y volvería a pedirlo
+    /// todo en cada vuelta, así que se le dice al volver a verse, una vez.
+    pub fn news_for_window(&self) -> bool {
+        self.unseen.store(true, Ordering::SeqCst);
+        self.is_visible() && self.take_news()
+    }
+
+    /// Igual con el estado de la sincronización, que al volver a verse se pide con todo lo demás.
+    pub fn activity_for_window(&self) -> bool {
+        if self.is_visible() {
+            return true;
+        }
+        self.news_for_window()
+    }
+
+    /// Se llama después de [`Self::set_visible`]: en ese orden no se pierde un cambio que llegue a la vez.
+    pub fn take_news(&self) -> bool {
+        self.unseen.swap(false, Ordering::SeqCst)
+    }
+
+    fn is_visible(&self) -> bool {
+        lock(&self.window)
+            .visible
+            .as_ref()
+            .is_some_and(|visible| *visible.borrow())
     }
 
     /// A quién avisar cuando empieza o acaba una sincronización. Solo cuenta la primera vez.
@@ -409,6 +440,7 @@ async fn schedule<P: Ports>(
     session.changed();
     let (status, mut passes) = watch::channel(SchedulerStatus::default());
     let mut activity = scheduler.refresh_requests().subscribe();
+    let mut refreshes = scheduler.refresh_requests().subscribe();
     // La nota va en su propia tarea, una sola: una carpeta que no contesta no retrasa el sondeo ni acumula esperas.
     let due = Arc::new(Notify::new());
     let waiting = Arc::clone(&due);
@@ -429,13 +461,22 @@ async fn schedule<P: Ports>(
         backend_for_audit,
     ));
     let polling = async {
-        tokio::join!(scheduler.run(visible, status), async {
-            // Solo se avisa: la interfaz vuelve a pedir lo que esté mostrando.
-            while passes.changed().await.is_ok() {
-                session.changed();
-                due.notify_one();
-            }
-        });
+        // Al cerrar acaba el planificador; los avisos no esperan a su siguiente turno.
+        tokio::select! {
+            () = scheduler.run(visible, status) => {}
+            () = async {
+                // Solo se avisa: la interfaz vuelve a pedir lo que esté mostrando. La primera vuelta, al momento;
+                // mientras llegan más, cada `SETTLED`: cada aviso rehace la pantalla, la bandeja y los del escritorio.
+                while passes.changed().await.is_ok() {
+                    session.changed();
+                    due.notify_one();
+                    tokio::select! {
+                        () = tokio::time::sleep(SETTLED) => {}
+                        () = served(&mut refreshes) => {}
+                    }
+                }
+            } => {}
+        }
     };
     tokio::select! {
         () = polling => {}
@@ -448,6 +489,22 @@ async fn schedule<P: Ports>(
     }
     notes.abort();
     audits.abort();
+}
+
+/// Cuánto se agrupan los avisos de datos nuevos.
+const SETTLED: Duration = Duration::from_secs(10);
+
+/// Acaba de atenderse un «Actualizar ahora»: el resultado se enseña sin esperar.
+async fn served(activity: &mut watch::Receiver<SyncActivity>) {
+    for refreshing in [true, false] {
+        if activity
+            .wait_for(|activity| activity.refreshing == refreshing)
+            .await
+            .is_err()
+        {
+            return std::future::pending().await;
+        }
+    }
 }
 
 /// Más que elementos puede tener una bandeja real.

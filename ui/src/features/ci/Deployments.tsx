@@ -63,8 +63,9 @@ function Environments({ item, selection }: { item: RepoDeployments; selection: S
               </Badge>
             </RowButton>
             <span className={styles['mono']}>{deployment.version}</span>
-            <span className={styles['muted']}>
-              {deployment.actor}, <Age at={deployment.createdAt} />
+            <span className={styles['muted']}>{deployment.actor}</span>
+            <span className={styles['when']}>
+              <Age at={deployment.createdAt} />
             </span>
           </li>
         ))}

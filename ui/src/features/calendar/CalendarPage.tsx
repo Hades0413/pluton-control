@@ -24,6 +24,28 @@ const TONES = { expired: 'danger', soon: 'warning', later: 'neutral' } as const;
 const keyOf = (entry: Expiration) =>
   entry.id === null ? `token-${entry.accountId}` : `entry-${entry.id}`;
 
+/** A partir de estos días la barra de tiempo está vacía. */
+const HORIZON_DAYS = 90;
+const GROUPS = ['expired', 'soon', 'later'] as const;
+
+/** El día en grande, para recorrer la lista de un vistazo. */
+function DateBlock({ date, language }: { date: string; language: string }) {
+  const at = new Date(`${date}T00:00:00Z`);
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(language, { ...options, timeZone: 'UTC' }).format(at);
+  return (
+    <time className={styles['date']} dateTime={date} title={formatDay(date, language)}>
+      {!Number.isNaN(at.getTime()) && (
+        <>
+          <span className={styles['day']}>{part({ day: 'numeric' })}</span>
+          <span>{part({ month: 'short' })}</span>
+          <span className={styles['muted']}>{part({ year: 'numeric' })}</span>
+        </>
+      )}
+    </time>
+  );
+}
+
 function Entry({
   entry,
   onEdit,
@@ -39,37 +61,51 @@ function Entry({
   return (
     <Row
       aside={
-        entry.id === null ? (
-          <a className={styles['link']} href={href('settings')}>
-            {t('calendar.renewToken')}
-          </a>
-        ) : (
-          <>
-            <Button
-              aria-label={t('link.of', { action: t('calendar.editShort'), subject: name })}
-              onClick={onEdit}
-            >
-              {t('calendar.editShort')}
-            </Button>
-            <Button
-              aria-label={t('link.of', { action: t('calendar.remove'), subject: name })}
-              onClick={onRemove}
-            >
-              {t('calendar.remove')}
-            </Button>
-          </>
-        )
+        <span className={styles['actions']}>
+          {entry.id === null ? (
+            <a className={styles['link']} href={href('settings')}>
+              {t('calendar.renewToken')}
+            </a>
+          ) : (
+            <>
+              <Button
+                aria-label={t('link.of', { action: t('calendar.editShort'), subject: name })}
+                onClick={onEdit}
+              >
+                {t('calendar.editShort')}
+              </Button>
+              <Button
+                aria-label={t('link.of', { action: t('calendar.remove'), subject: name })}
+                onClick={onRemove}
+              >
+                {t('calendar.remove')}
+              </Button>
+            </>
+          )}
+        </span>
       }
     >
-      <div className={styles['heading']}>
-        <span className={styles['name']}>{name}</span>
-        <Badge tone={TONES[entry.status]}>{t(key, { count })}</Badge>
+      <div className={styles['entry']}>
+        <DateBlock date={entry.date} language={i18n.language} />
+        <div className={styles['about']}>
+          <span className={styles['name']}>{name}</span>
+          {entry.purpose && <span>{entry.purpose}</span>}
+          {entry.renewAt && (
+            <span className={styles['muted']}>
+              {t('calendar.renewsAt', { where: entry.renewAt })}
+            </span>
+          )}
+        </div>
+        <div className={`${styles['left']} ${styles[entry.status]}`}>
+          <Badge tone={TONES[entry.status]}>{t(key, { count })}</Badge>
+          {/* Cuanto más llena, más cerca: repite lo que ya dice el texto. */}
+          <progress
+            aria-hidden="true"
+            max={HORIZON_DAYS}
+            value={HORIZON_DAYS - Math.min(HORIZON_DAYS, Math.max(0, entry.daysLeft))}
+          />
+        </div>
       </div>
-      <span className={styles['muted']}>{formatDay(entry.date, i18n.language)}</span>
-      {entry.purpose && <span>{entry.purpose}</span>}
-      {entry.renewAt && (
-        <span className={styles['muted']}>{t('calendar.renewsAt', { where: entry.renewAt })}</span>
-      )}
     </Row>
   );
 }
@@ -124,27 +160,44 @@ function Entries({ calendar }: { calendar: Calendar }) {
     setFailure(null);
     transport.deleteExpiration(id).catch((error: unknown) => setFailure(errorCode(error)));
   };
+  const add = (
+    <Button variant="primary" onClick={() => setEditing(null)}>
+      {t('calendar.add')}
+    </Button>
+  );
+  // Lo más próximo primero.
+  const sorted = [...calendar.entries].sort((x, y) => x.date.localeCompare(y.date));
   return (
     <>
       <Why>{t('calendar.intro')}</Why>
-      <div>
-        <Button variant="primary" onClick={() => setEditing(null)}>
-          {t('calendar.add')}
-        </Button>
-      </div>
+      {calendar.entries.length > 0 && <div className={styles['add']}>{add}</div>}
       {failure && <ErrorState code={failure} />}
       {calendar.entries.length === 0 ? (
-        <Empty>{t('calendar.empty')}</Empty>
+        <Empty glyph="calendar" action={add}>
+          {t('calendar.empty')}
+        </Empty>
       ) : (
-        <List id="calendar" label={t('nav.calendar')} items={calendar.entries} itemKey={keyOf}>
-          {(entry) => (
-            <Entry
-              entry={entry}
-              onEdit={() => setEditing(entry)}
-              onRemove={() => setRemoving(entry)}
-            />
-          )}
-        </List>
+        GROUPS.map((group) => {
+          const items = sorted.filter((entry) => entry.status === group);
+          if (items.length === 0) {
+            return null;
+          }
+          const title = t(`calendar.group.${group}`);
+          return (
+            <section key={group} className={styles['group']} aria-labelledby={`due-${group}`}>
+              <h2 id={`due-${group}`}>{title}</h2>
+              <List id={`calendar.${group}`} label={title} items={items} itemKey={keyOf}>
+                {(entry) => (
+                  <Entry
+                    entry={entry}
+                    onEdit={() => setEditing(entry)}
+                    onRemove={() => setRemoving(entry)}
+                  />
+                )}
+              </List>
+            </section>
+          );
+        })
       )}
       {calendar.entries.length > 0 && <Export />}
       {editing !== undefined && (

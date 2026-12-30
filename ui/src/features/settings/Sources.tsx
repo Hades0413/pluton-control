@@ -14,7 +14,7 @@ export function Sources({ data, accounts }: { data: DataStatus; accounts: readon
   }
   const ids = [...new Set(data.sources.map((source) => source.accountId))];
   return (
-    <>
+    <div className={styles['sources']}>
       {ids.map((id) => {
         const owner = accounts.find((account) => account.id === id)?.owner ?? id;
         const sources = data.sources.filter((source) => source.accountId === id);
@@ -61,6 +61,6 @@ export function Sources({ data, accounts }: { data: DataStatus; accounts: readon
           </div>
         );
       })}
-    </>
+    </div>
   );
 }

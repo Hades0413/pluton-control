@@ -2,12 +2,13 @@ import { useTranslation } from 'react-i18next';
 import type { CommitCi } from '../../bindings/CommitCi';
 import type { InboxItem } from '../../bindings/InboxItem';
 import type { PullRequestDetail } from '../../bindings/PullRequestDetail';
+import type { ChangedFile } from '../../bindings/ChangedFile';
 import { Age } from '../../components/Age';
 import { Badge, type Tone } from '../../components/Badge';
 import { List } from '../../components/List';
 import { useTransport } from '../../transport/transport';
 import styles from './Detail.module.css';
-import { Facts, Loaded, Prose, Section } from './parts';
+import { Branches, Facts, Folded, Loaded, Prose, Section, Status } from './parts';
 import { useDetailQuery } from './remote';
 
 type Item = Extract<InboxItem, { kind: 'greenPullRequest' }>;
@@ -46,35 +47,83 @@ export function verdict({ state, draft, mergeable, mergeState }: PullRequestDeta
   return { key: 'unknown', tone: 'neutral' } as const;
 }
 
+/** Lo que cambia un archivo: cifras en columnas y una barra con la proporción, a la escala del mayor. */
+function FileRow({ file, largest }: { file: ChangedFile; largest: number }) {
+  const { t } = useTranslation();
+  const { additions, deletions } = file;
+  const added = (additions / largest) * 100;
+  return (
+    <div className={styles['file']}>
+      <code className={styles['path']}>
+        {file.previousPath ? `${file.previousPath} → ${file.path}` : file.path}
+      </code>
+      <span className={styles['added']}>
+        <span aria-hidden="true">+{additions}</span>
+        <span className="visually-hidden">{t('detail.pull.linesAdded', { count: additions })}</span>
+      </span>
+      <span className={styles['removed']}>
+        <span aria-hidden="true">−{deletions}</span>
+        <span className="visually-hidden">
+          {t('detail.pull.linesRemoved', { count: deletions })}
+        </span>
+      </span>
+      <span className={styles['fileMeta']}>{t(`detail.pull.fileStatus.${file.status}`)}</span>
+      <svg
+        className={styles['ratio']}
+        viewBox="0 0 100 4"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <rect width={added} height="4" />
+        <rect x={added} width={(deletions / largest) * 100} height="4" />
+      </svg>
+    </div>
+  );
+}
+
 function Content({ data }: { data: PullRequestDetail }) {
   const { t } = useTranslation();
   const merge = verdict(data);
+  const largest = Math.max(1, ...data.files.map((file) => file.additions + file.deletions));
   return (
     <>
-      <Section title={t('detail.pull.merge')}>
-        <p>
-          <Badge tone={merge.tone}>{t(`detail.pull.verdict.${merge.key}`)}</Badge>
-        </p>
+      <Status
+        tone={merge.tone}
+        title={t(`detail.pull.verdict.${merge.key}`)}
+        figures={[
+          [
+            t('detail.pull.ci'),
+            <Badge key="ci" tone={CI_TONES[data.ci]}>
+              {t(`detail.pull.ciState.${data.ci}`)}
+            </Badge>,
+          ],
+          [t('detail.pull.filesLabel'), data.changedFiles],
+          [t('detail.pull.lines'), `+${data.additions} −${data.deletions}`],
+          ...(data.createdAt === null
+            ? []
+            : ([[t('detail.pull.opened'), <Age key="age" at={data.createdAt} />]] as const)),
+        ]}
+      >
         <p>{t(`detail.pull.why.${merge.key}`, { base: data.baseBranch })}</p>
-      </Section>
-      <Section title={t('detail.pull.ci')}>
-        <p>
-          <Badge tone={CI_TONES[data.ci]}>{t(`detail.pull.ciState.${data.ci}`)}</Badge>
-        </p>
         <p className={styles['muted']}>{t('detail.pull.onlyActions')}</p>
-      </Section>
+      </Status>
       <Facts
         items={[
           [t('detail.pull.author'), data.author],
-          [t('detail.pull.branches'), `${data.headBranch} → ${data.baseBranch}`],
           [
-            t('detail.pull.changes'),
-            `${t('detail.pull.files', { count: data.changedFiles })}, +${data.additions} −${data.deletions}`,
+            t('detail.pull.branches'),
+            <Branches key="branches" head={data.headBranch} base={data.baseBranch} />,
           ],
+          ...(data.updatedAt === null
+            ? []
+            : ([
+                [t('detail.pull.updated'), <Age key="age" at={data.updatedAt} variant="full" />],
+              ] as const)),
         ]}
       />
       {data.files.length > 0 && (
-        <Section title={t('detail.pull.changed')}>
+        <Section title={t('detail.pull.changed')} count={data.changedFiles}>
           <List
             id={`files.${data.repo.id}.${data.number}`}
             label={t('detail.pull.changed')}
@@ -82,24 +131,16 @@ function Content({ data }: { data: PullRequestDetail }) {
             itemKey={(file) => file.path}
             bare
           >
-            {(file) => (
-              <div className={styles['file']}>
-                <code className={styles['path']}>
-                  {file.previousPath ? `${file.previousPath} → ${file.path}` : file.path}
-                </code>
-                <span className={styles['muted']}>
-                  {t(`detail.pull.fileStatus.${file.status}`)}
-                  {`, +${file.additions} −${file.deletions}`}
-                </span>
-              </div>
-            )}
+            {(file) => <FileRow file={file} largest={largest} />}
           </List>
           {data.moreFiles && <p>{t('detail.pull.moreFiles')}</p>}
         </Section>
       )}
       <Section title={t('detail.description')}>
         {data.description ? (
-          <Prose text={data.description} />
+          <Folded>
+            <Prose text={data.description} breaks />
+          </Folded>
         ) : (
           <p>{t('detail.pull.noDescription')}</p>
         )}
@@ -117,17 +158,10 @@ export function PullDetail({ item }: { item: Item }) {
   );
   return (
     <>
-      <p className={styles['dated']}>
-        {item.createdAt !== null && (
-          <>
-            {t('today.opened')} <Age at={item.createdAt} />.{' '}
-          </>
-        )}
-        {t('detail.pull.readOnly')}
-      </p>
       <Loaded query={query} kind="pullRequest">
         {(data) => <Content data={data} />}
       </Loaded>
+      <p className={styles['muted']}>{t('detail.pull.readOnly')}</p>
     </>
   );
 }

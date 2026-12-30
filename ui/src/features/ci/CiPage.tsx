@@ -8,6 +8,7 @@ import type { RepoDeployments } from '../../bindings/RepoDeployments';
 import { showIndex } from '../../components/pages';
 import { QueryView } from '../../components/QueryView';
 import { Loading } from '../../components/States';
+import { Glyph } from '../../components/Icon';
 import { Tabs } from '../../components/Tabs';
 import { GonePanel } from '../detail/DetailPanel';
 import { useSelection } from '../detail/selection';
@@ -19,7 +20,7 @@ import { countRuns, groupRuns } from './groups';
 import { openKey } from './RepoRunGroups';
 import styles from './Run.module.css';
 import { runKey, RunRow } from './RunRow';
-import { Runs, useRunGroups } from './Runs';
+import { Runs, SUMMARY_CARDS, useRunGroups } from './Runs';
 import { CI_VIEW_KEY, CI_VIEWS, type CiView } from './views';
 
 // El grafo solo se carga si se abre su pestaña.
@@ -95,10 +96,36 @@ function Ci({
   return (
     <>
       {/* Primero lo propio; lo de Dependabot no es una alarma del mismo tamaño. */}
-      <p className={styles['verdict']}>
+      <p className="visually-hidden">
         {failures === 0 ? t('ci.summary.fine') : t('ci.summary.failing', { count: failures })}
         {updates > 0 && `, ${t('ci.summary.dependabot', { count: updates })}`}
       </p>
+      {/* El resumen con cifras es también el filtro: pulsar la puesta lo quita. */}
+      <div className={styles['cards']} role="group" aria-label={t('filters.quickLabel')}>
+        {SUMMARY_CARDS.map(({ filter, glyph }) => {
+          const pressed = view === 'runs' && groups.filter === filter;
+          return (
+            <button
+              key={filter}
+              type="button"
+              className={styles['card']}
+              data-tone={groups.counts[filter] > 0 ? filter : undefined}
+              aria-pressed={pressed}
+              onClick={() => {
+                if (view !== 'runs') {
+                  session.forget('detail.ci');
+                  setView('runs');
+                }
+                groups.setFilter(pressed ? 'all' : filter);
+              }}
+            >
+              <Glyph name={glyph} />
+              <span>{t(`ci.filter.${filter}`)}</span>
+              <span className={styles['figure']}>{groups.counts[filter]}</span>
+            </button>
+          );
+        })}
+      </div>
       <Tabs
         label={t('ci.views.label')}
         value={view}
