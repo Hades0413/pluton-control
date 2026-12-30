@@ -29,7 +29,7 @@
 /* La primera línea mide lo que un control: el icono y los de la derecha se centran en ella. */
 .line {
   grid-area: line;
-  min-height: var(--target-size);
+  min-height: var(--control-height);
 }
 
 /* Los fallos empiezan donde el título del estado, no donde su icono. */

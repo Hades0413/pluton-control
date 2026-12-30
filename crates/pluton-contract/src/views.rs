@@ -20,8 +20,9 @@ use crate::{
     ReposReportDto, RunDto, TodayDto, TodayReportDto,
 };
 
-/// A partir de esta antigüedad los datos se consideran caducados: la cadencia más lenta y un margen.
-pub const STALE_SECS: i64 = 65 * 60;
+/// A partir de esta antigüedad los datos se consideran caducados: la cadencia más lenta y un margen para
+/// repartir en tandas lo que vence a la vez.
+pub const STALE_SECS: i64 = 75 * 60;
 const MAX_AGE: Duration = Duration::from_secs(STALE_SECS.unsigned_abs());
 
 /// Fuentes de las que depende cada vista.

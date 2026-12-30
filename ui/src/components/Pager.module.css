@@ -20,7 +20,7 @@
 }
 
 .select {
-  min-height: var(--target-size);
+  min-height: var(--control-height);
   padding: 0 var(--space-2);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius);

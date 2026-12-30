@@ -54,8 +54,8 @@ fn the_colour_comes_from_the_core_and_failures_are_never_green() {
 fn it_looks_again_when_the_data_would_go_stale() {
     let after = |updated_at, now| until_stale(&report(IconColorDto::Green, updated_at, now));
 
-    // 65 minutos, como el núcleo: los repositorios parados se consultan cada hora.
-    assert_eq!(after(Some(0), 65 * 60 - 30), Duration::from_secs(31));
+    // Como el núcleo: los repositorios parados se consultan cada hora, y hay margen para las tandas.
+    assert_eq!(after(Some(0), 75 * 60 - 30), Duration::from_secs(31));
     assert_eq!(after(Some(0), 0), Duration::from_secs(300));
     assert_eq!(after(Some(0), 10_000), Duration::from_secs(300));
     assert_eq!(after(None, 0), Duration::from_secs(300));

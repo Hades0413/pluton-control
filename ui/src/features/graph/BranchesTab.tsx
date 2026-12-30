@@ -15,6 +15,7 @@ import { GRAPH_REPO_KEY } from '../ci/openGraph';
 import { runTone } from '../ci/status';
 import { useOwner } from '../owner/scope';
 import { Graph } from './Graph';
+import picker from './BranchesTab.module.css';
 import styles from './Graph.module.css';
 
 const fullName = ({ repo }: RepoReport) => `${repo.owner}/${repo.name}`;
@@ -58,7 +59,7 @@ function Picker({ repos, runs }: { repos: readonly RepoReport[]; runs: readonly 
               name={fullName}
             >
               {(report) => (
-                <span className={styles['pick']}>
+                <span className={picker['pick']}>
                   <Button
                     aria-pressed={report.repo.id === chosen}
                     onClick={() => {

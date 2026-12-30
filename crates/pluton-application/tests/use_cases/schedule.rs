@@ -141,8 +141,53 @@ async fn a_hidden_window_slows_down_but_does_not_stop() {
     rig.tick_for(&mut scheduler, 120, false).await;
 
     let calls = rig.calls("Runs:running");
-    assert!((9..=10).contains(&calls), "{calls}");
-    assert_eq!(rig.calls("Runs:active"), 4);
+    assert!((4..=5).contains(&calls), "{calls}");
+    assert!((1..=2).contains(&rig.calls("Runs:active")));
+}
+
+/// Abrir la ventana con una pasada a medias no la deja al ritmo de oculta.
+#[tokio::test(start_paused = true)]
+async fn opening_the_window_during_a_pass_is_noticed_when_it_ends() {
+    let world = three_levels();
+    world.remote().hang = true;
+    let rig = Rig::new(world);
+    let (window, visible) = watch::channel(false);
+    let (status, _seen) = watch::channel(SchedulerStatus::default());
+    let _task = tokio::spawn(rig.scheduler().run(visible, status));
+    settle().await;
+    window.send(true).unwrap();
+    settle().await;
+    rig.world.remote().hang = false;
+    // La pasada colgada se corta a los dos minutos.
+    wait(121).await;
+    rig.forget_calls();
+    wait(25).await;
+
+    assert!(rig.calls("Runs:running") >= 2);
+}
+
+/// Con la ventana oculta, lo que vence a la vez se pide seguido y después se duerme.
+#[tokio::test(start_paused = true)]
+async fn a_hidden_window_catches_up_in_one_go() {
+    let world = World::new();
+    world.add_owner(1, "example-user");
+    world.remote().repos = (1..=60)
+        .map(|id| repo(id, 1, "example-user", &format!("project-{id}")))
+        .collect();
+    world.connect("example-user").unwrap();
+    let rig = Rig::new(world);
+    let (_window, visible) = watch::channel(false);
+    let (status, seen) = watch::channel(SchedulerStatus::default());
+    let _task = tokio::spawn(rig.scheduler().run(visible, status));
+    settle().await;
+
+    // 60 repositorios caben en un minuto y pico, no en una hora de tandas cada dos minutos.
+    wait(90).await;
+    let done = seen.borrow().passes;
+    assert!(done > 5, "{done}");
+    rig.forget_calls();
+    wait(100).await;
+    assert_eq!(seen.borrow().passes, done);
 }
 
 /// Cuántas peticiones de datos hace la siguiente pasada.
@@ -289,9 +334,14 @@ async fn runs_in_its_own_task_follows_the_window_and_stops_when_dropped() {
     window.send(false).unwrap();
     rig.forget_calls();
     wait(180).await;
-    // Uno por minuto en lugar de uno cada 10 segundos.
+    // Uno cada dos minutos en lugar de uno cada 10 segundos.
     let hidden = rig.calls("Runs:running");
-    assert!((2..=3).contains(&hidden), "{hidden}");
+    assert!((1..=2).contains(&hidden), "{hidden}");
+    // Al volver a verse se mira en el acto, sin esperar a la siguiente vuelta.
+    rig.forget_calls();
+    window.send(true).unwrap();
+    settle().await;
+    assert_eq!(rig.calls("Runs:running"), 1);
 
     drop(window);
     settle().await;
@@ -405,6 +455,21 @@ async fn a_network_blip_on_discovery_clears_with_the_next_discovery() {
     // Sin pedir nada antes de su plazo.
     assert_eq!(rig.calls("PullRequests:resting"), 0);
     assert_eq!(rig.calls("Runs:resting"), 0);
+}
+
+/// Arrancar en la bandeja antes de que haya red no deja la lista de repositorios sin pedir un cuarto de hora.
+#[tokio::test(start_paused = true)]
+async fn a_failed_discovery_is_retried_soon_with_the_window_hidden() {
+    let rig = Rig::new(three_levels());
+    rig.world.remote().identity_error = Some(FetchError::Failed(SyncError::Network));
+    let mut scheduler = rig.scheduler();
+    scheduler.tick(false).await;
+    rig.world.remote().identity_error = None;
+    rig.forget_calls();
+
+    rig.tick_for(&mut scheduler, 62, false).await;
+
+    assert_eq!(rig.calls("identify:example-user"), 1);
 }
 
 #[tokio::test(start_paused = true)]

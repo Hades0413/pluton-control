@@ -87,39 +87,20 @@ function Conversation({ assistant }: { assistant: Assistant }) {
 
   return (
     <div className={styles['page']}>
-      <p>{t('assistant.intro')}</p>
-      {lacks ? (
-        <div className={styles['callout']}>
-          <p>{t(`errors.${lacks}`)}</p>
-          <Button variant="primary" onClick={() => openSettings(session, 'assistant')}>
-            {t('assistant.openSettings')}
-          </Button>
-        </div>
-      ) : (
-        <p className={styles['muted']}>
-          {t('assistant.destination', { host: assistant.host, model: assistant.model })}
-        </p>
-      )}
-
-      {mine.length > 0 && (
-        <ol className={styles['thread']} aria-label={t('assistant.conversation')}>
-          {mine.map((turn) => (
-            <li key={turn.id}>
-              {turn.fresh && (
-                <p className={styles['divider']}>{t(`assistant.fresh.${turn.fresh}`)}</p>
-              )}
-              <p className={styles['question']}>
-                <span className="visually-hidden">{t('assistant.you')} </span>
-                {turn.question ?? t('assistant.summary')}
-              </p>
-              <Exchange turn={turn} />
-            </li>
-          ))}
-        </ol>
-      )}
-      <Announce turn={mine.at(-1)} />
-
-      <div className={styles['composer']}>
+      <div className={styles['aside']}>
+        <p>{t('assistant.intro')}</p>
+        {lacks ? (
+          <div className={styles['callout']}>
+            <p>{t(`errors.${lacks}`)}</p>
+            <Button variant="primary" onClick={() => openSettings(session, 'assistant')}>
+              {t('assistant.openSettings')}
+            </Button>
+          </div>
+        ) : (
+          <p className={styles['muted']}>
+            {t('assistant.destination', { host: assistant.host, model: assistant.model })}
+          </p>
+        )}
         <div className={styles['actions']}>
           <Button
             variant={mine.length === 0 ? 'primary' : 'secondary'}
@@ -135,57 +116,80 @@ function Conversation({ assistant }: { assistant: Assistant }) {
             {t('assistant.ask.inspect')}
           </Button>
         </div>
-        <form className={styles['stack']} onSubmit={submit} noValidate>
-          <label htmlFor={id}>{t('assistant.question')}</label>
-          <textarea
-            id={id}
-            name="question"
-            className={styles['textarea']}
-            rows={3}
-            aria-invalid={problem ? true : undefined}
-            aria-describedby={problem ? `${id}-error` : `${id}-hint`}
-            disabled={lacks !== null}
-          />
-          <p id={`${id}-hint`} className={styles['muted']}>
-            {t('assistant.questionHint')}
-          </p>
-          {problem && (
-            <p id={`${id}-error`} className={styles['danger']} role="alert">
-              {t(`assistant.questionError.${problem}`)}
-            </p>
-          )}
-          <div className={styles['actions']}>
-            <Button
-              type="submit"
-              variant="primary"
-              aria-disabled={busy || lacks !== null || undefined}
-            >
-              {t('assistant.send')}
-            </Button>
-            <Button
-              type="submit"
-              data-inspect=""
-              aria-disabled={busy || lacks !== null || undefined}
-            >
-              {t('assistant.sendInspect')}
-            </Button>
-          </div>
-        </form>
+      </div>
+
+      <div className={styles['main']}>
         {mine.length > 0 && (
-          <div>
-            <Button
-              variant="danger"
-              onClick={() => {
-                setFailure(null);
-                chat.reset().catch((error: unknown) => setFailure(errorCode(error)));
-                document.querySelector('h1')?.focus();
-              }}
-            >
-              {t('assistant.clear')}
-            </Button>
-          </div>
+          <ol className={styles['thread']} aria-label={t('assistant.conversation')}>
+            {mine.map((turn) => (
+              <li key={turn.id}>
+                {turn.fresh && (
+                  <p className={styles['divider']}>{t(`assistant.fresh.${turn.fresh}`)}</p>
+                )}
+                <p className={styles['question']}>
+                  <span className="visually-hidden">{t('assistant.you')} </span>
+                  {turn.question ?? t('assistant.summary')}
+                </p>
+                <Exchange turn={turn} />
+              </li>
+            ))}
+          </ol>
         )}
-        {failure && <ErrorState code={failure} />}
+        <Announce turn={mine.at(-1)} />
+
+        <div className={styles['composer']}>
+          <form className={styles['stack']} onSubmit={submit} noValidate>
+            <label htmlFor={id}>{t('assistant.question')}</label>
+            <textarea
+              id={id}
+              name="question"
+              className={styles['textarea']}
+              rows={3}
+              aria-invalid={problem ? true : undefined}
+              aria-describedby={problem ? `${id}-error` : `${id}-hint`}
+              disabled={lacks !== null}
+            />
+            <p id={`${id}-hint`} className={styles['muted']}>
+              {t('assistant.questionHint')}
+            </p>
+            {problem && (
+              <p id={`${id}-error`} className={styles['danger']} role="alert">
+                {t(`assistant.questionError.${problem}`)}
+              </p>
+            )}
+            <div className={styles['actions']}>
+              <Button
+                type="submit"
+                variant="primary"
+                aria-disabled={busy || lacks !== null || undefined}
+              >
+                {t('assistant.send')}
+              </Button>
+              <Button
+                type="submit"
+                data-inspect=""
+                aria-disabled={busy || lacks !== null || undefined}
+              >
+                {t('assistant.sendInspect')}
+              </Button>
+            </div>
+          </form>
+          {mine.length > 0 && (
+            <div>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  setFailure(null);
+                  chat.reset().catch((error: unknown) => setFailure(errorCode(error)));
+                  document.querySelector('h1')?.focus();
+                }}
+              >
+                {t('assistant.clear')}
+              </Button>
+            </div>
+          )}
+          {failure && <ErrorState code={failure} />}
+        </div>
       </div>
     </div>
   );

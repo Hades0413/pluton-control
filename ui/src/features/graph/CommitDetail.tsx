@@ -9,10 +9,9 @@ import { useLiveRun } from '../ci/useLiveRun';
 import { describeOutcome, stillReading } from '../ci/outcome';
 import { FailureCause } from '../ci/Why';
 import { DetailPanel } from '../detail/DetailPanel';
-import { Facts, Section } from '../detail/parts';
+import { Facts, Section, Status, Todo } from '../detail/parts';
 import type { Selection } from '../detail/selection';
-import { CiState } from './CiState';
-import styles from './Graph.module.css';
+import { CI_TONES } from './CiState';
 
 function Failure({ repoId, runId }: { repoId: string; runId: string }) {
   const { t } = useTranslation();
@@ -32,8 +31,9 @@ function Failure({ repoId, runId }: { repoId: string; runId: string }) {
   return (
     <>
       <p>
-        <strong>{what}</strong> {todo}
+        <strong>{what}</strong>
       </p>
+      {todo && <Todo steps={[todo]} />}
       {detail.info === null ? (
         <p role="status">{t(stillReading(detail) ? 'ci.reading' : 'ci.unread')}</p>
       ) : (
@@ -74,12 +74,32 @@ export function CommitDetail({
       context={name}
       link={{ url: commit.url, subject: `${name} ${commit.sha.slice(0, 7)}` }}
     >
+      <Status
+        tone={commit.ci ? CI_TONES[commit.ci.status] : 'neutral'}
+        title={t(`ci.graph.state.${commit.ci?.status ?? 'noRuns'}`)}
+        figures={[
+          [t('ci.graph.when'), <Age key="age" at={commit.date} variant="full" />],
+          [t('ci.graph.author'), commit.author ?? t('detail.unknown')],
+          [t('detail.ci.commit'), <code key="sha">{commit.sha.slice(0, 7)}</code>],
+        ]}
+      >
+        {!commit.ci && <p>{t('ci.graph.noChecks')}</p>}
+      </Status>
+      {commit.ci?.status === 'failing' && (
+        <Section title={t('ci.graph.checks')}>
+          <Failure key={commit.ci.runId} repoId={repo.id} runId={commit.ci.runId} />
+        </Section>
+      )}
       <Facts
         items={[
-          [t('ci.graph.author'), commit.author ?? t('detail.unknown')],
-          [t('ci.graph.when'), <Age key="age" at={commit.date} />],
-          [t('ci.graph.branches'), branches.join(', ') || t('detail.unknown')],
-          [t('detail.ci.commit'), <code key="sha">{commit.sha.slice(0, 7)}</code>],
+          [
+            t('ci.graph.branches'),
+            branches.length > 0 ? (
+              <code key="branches">{branches.join(', ')}</code>
+            ) : (
+              t('detail.unknown')
+            ),
+          ],
         ]}
       />
       {commit.pullRequest && (
@@ -91,18 +111,6 @@ export function CommitDetail({
           />
         </div>
       )}
-      <Section title={t('ci.graph.checks')}>
-        {commit.ci ? (
-          <p className={styles['labels']}>
-            <CiState status={commit.ci.status} />
-          </p>
-        ) : (
-          <p>{t('ci.graph.noChecks')}</p>
-        )}
-        {commit.ci?.status === 'failing' && (
-          <Failure key={commit.ci.runId} repoId={repo.id} runId={commit.ci.runId} />
-        )}
-      </Section>
     </DetailPanel>
   );
 }

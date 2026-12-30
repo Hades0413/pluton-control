@@ -392,7 +392,12 @@
       "label_other": "Últimas {{count}} ejecuciones, de la más antigua a la más reciente",
       "lastGood": "Última correcta",
       "firstBad": "Primera fallida",
-      "compare": "Comparar los cambios en GitHub"
+      "compare": "Comparar los cambios en GitHub",
+      "since": "Falla desde el {{date}}",
+      "only": "Solo hay una ejecución de este flujo en la rama: {{state}}.",
+      "older": "Más antigua",
+      "newer": "Más reciente",
+      "key": "Qué significa cada marca"
     },
     "file": {
       "title": "Archivo del flujo",
@@ -452,7 +457,8 @@
       "loading": "Leyendo ramas y cambios en GitHub. Son varias peticiones: puede tardar un poco.",
       "truncated": "Se ven los cambios más recientes.",
       "onlyBehind_one": "A {{branch}} le falta {{count}} cambio de {{main}}.",
-      "onlyBehind_other": "A {{branch}} le faltan {{count}} cambios de {{main}}."
+      "onlyBehind_other": "A {{branch}} le faltan {{count}} cambios de {{main}}.",
+      "broke": "Aquí empezó el fallo"
     },
     "stage": "Etapa {{number}}",
     "noMatch": "Ninguna ejecución coincide.",
@@ -699,7 +705,7 @@
     "all": "Todos los propietarios",
     "only": "Mostrando solo {{owner}}.",
     "showAll": "Ver todos",
-    "hide": "Ocultar {{owner}}",
+    "hideShort": "Ocultar",
     "hidden_one": "{{count}} propietario oculto: no se ve ni se consulta.",
     "hidden_other": "{{count}} propietarios ocultos: no se ven ni se consultan.",
     "allHidden": "Todos los propietarios están ocultos. Vuelve a mostrar alguno en Ajustes.",
@@ -756,7 +762,10 @@
         "notUsed": "el código vulnerable no se usa",
         "tolerableRisk": "riesgo asumido",
         "other": "otro motivo"
-      }
+      },
+      "published": "Publicado",
+      "relationshipLabel": "Tipo",
+      "scopeLabel": "Uso"
     },
     "secret": {
       "locations": "El archivo",
@@ -841,28 +850,27 @@
           "rules": "Comprueba las reglas de seguridad de Firebase: son las que protegen los datos.",
           "close": "Cierra la alerta en GitHub indicando el motivo."
         }
-      }
+      },
+      "exposure": "Exposición"
     },
     "pull": {
       "author": "Autor",
       "branches": "Ramas",
-      "changes": "Cambios",
       "changed": "Archivos cambiados",
       "noDescription": "Sin descripción.",
       "files_one": "{{count}} archivo",
       "files_other": "{{count}} archivos",
       "readOnly": "Se fusiona en GitHub: la aplicación solo lee.",
-      "merge": "¿Se puede fusionar?",
       "verdict": {
-        "merged": "Ya fusionado",
-        "closed": "Cerrado",
-        "draft": "Todavía no",
-        "conflicts": "No",
-        "blocked": "Todavía no",
-        "behind": "Todavía no",
-        "unstable": "Sí, con avisos",
-        "clean": "Sí",
-        "unknown": "Sin saber"
+        "merged": "Ya está fusionado",
+        "closed": "Cerrado sin fusionar",
+        "draft": "Es un borrador: todavía no",
+        "conflicts": "No se puede fusionar",
+        "blocked": "Todavía no se puede fusionar",
+        "behind": "Todavía no se puede fusionar",
+        "unstable": "Se puede fusionar, con avisos",
+        "clean": "Se puede fusionar",
+        "unknown": "Todavía no se sabe si se puede fusionar"
       },
       "why": {
         "merged": "No queda nada que hacer.",
@@ -893,7 +901,16 @@
         "changed": "cambiado",
         "unchanged": "sin cambios"
       },
-      "moreFiles": "Hay más archivos en GitHub."
+      "moreFiles": "Hay más archivos en GitHub.",
+      "into": "hacia",
+      "opened": "Abierto",
+      "updated": "Último cambio",
+      "filesLabel": "Archivos",
+      "lines": "Líneas",
+      "linesAdded_one": "{{count}} línea añadida",
+      "linesAdded_other": "{{count}} líneas añadidas",
+      "linesRemoved_one": "{{count}} línea quitada",
+      "linesRemoved_other": "{{count}} líneas quitadas"
     },
     "ci": {
       "workflow": "Flujo",
@@ -902,9 +919,11 @@
       "started": "Empezó",
       "event": "Evento",
       "number": "Ejecución",
-      "attempt": "n.º {{number}}, intento {{attempt}}",
       "file": "Ruta del flujo",
-      "author": "Autor"
+      "author": "Autor",
+      "duration": "Duración",
+      "attemptLabel": "Intento",
+      "numberValue": "n.º {{number}}"
     },
     "deployment": {
       "environment": "Entorno",
@@ -939,7 +958,21 @@
       "fixed": "Ya está resuelta en GitHub",
       "open": "Abierta"
     },
-    "technical": "Datos técnicos"
+    "technical": "Datos técnicos",
+    "more": "Ver todo",
+    "less": "Ver menos",
+    "md": {
+      "code": "Código",
+      "table": "Tabla",
+      "cut": "El texto sigue en GitHub.",
+      "linkFailed": "No se pudo abrir el enlace.",
+      "done": "Hecho:",
+      "pending": "Pendiente:"
+    },
+    "copy": {
+      "version": "Copiar versión",
+      "path": "Copiar ruta"
+    }
   },
   "update": {
     "title": "Versión",
@@ -1558,14 +1591,14 @@
     "about_other": "Una foto al día de todos los propietarios visibles, incluido lo pospuesto. Se guarda solo en este equipo, solo números, durante {{count}} días.",
     "empty": "Todavía no hay ninguna foto. La primera se toma tras la próxima lectura de GitHub.",
     "noneInRange": "No hay fotos en este periodo. Elige uno más largo.",
-    "oneDay": "Con dos días o más se ve cómo cambia.",
+    "oneDay": "Todavía hay una sola foto: la evolución se verá a partir de mañana, cuando haya dos.",
     "gaps_one": "Falta {{count}} día: se ve como una franja sombreada, no como cero. Pasa cuando la aplicación no estaba abierta o no pudo leer GitHub.",
     "gaps_other": "Faltan {{count}} días: se ven como franjas sombreadas, no como cero. Pasa cuando la aplicación no estaba abierta o no pudo leer GitHub.",
     "changed": "El {{day}} cambió lo que se cuenta (exclusiones, propietarios ocultos o cuentas). Lo anterior no se recalcula: no compares a través de esa raya.",
     "changedCell": "(cambió lo que se cuenta)",
     "range": "Periodo",
-    "days_one": "Último {{count}} día",
-    "days_other": "Últimos {{count}} días",
+    "days_one": "{{count}} día",
+    "days_other": "{{count}} días",
     "on": "el {{day}}",
     "noData": "Sin datos",
     "same": "Igual que el {{day}}",
@@ -1664,6 +1697,8 @@
     "updates": "Actualizaciones",
     "free": "{{free}} libres de {{total}}",
     "used": "Ocupado en {{name}}",
+    "share": "{{share}} ocupado",
+    "what": "Qué lee Mi PC",
     "low": "Queda poco",
     "unknown": "No se puede saber en este equipo.",
     "rebootYes": "Hace falta reiniciar",
@@ -1692,8 +1727,10 @@
     "empty": "No hay repositorios que revisar. Conecta una cuenta en Ajustes.",
     "missing": "Qué falta en más repositorios",
     "nothingMissing": "No falta nada de lo que se ha podido comprobar.",
-    "missingIn_one": "sin esto: {{failing}} de {{count}} repositorio",
-    "missingIn_other": "sin esto: {{failing}} de {{count}} repositorios",
+    "passingIn_one": "cumple {{passing}} de {{count}} repositorio",
+    "passingIn_other": "cumplen {{passing}} de {{count}} repositorios",
+    "passingRules_one": "cumple {{passing}} de {{count}} regla",
+    "passingRules_other": "cumple {{passing}} de {{count}} reglas",
     "unknownIn_one": "en {{count}} no se puede saber",
     "unknownIn_other": "en {{count}} no se puede saber",
     "howTo": "Cómo arreglarlo:",
@@ -1827,6 +1864,11 @@
       "workflowPermissions": "permissions:\n  contents: read\n",
       "jobTimeouts": "jobs:\n  test:\n    timeout-minutes: 20\n",
       "securityPolicy": "# Seguridad\n\nSi encuentras un fallo de seguridad, no abras una incidencia pública.\nUsa «Report a vulnerability» en la pestaña Security de este repositorio.\n\nResponderemos en cuanto podamos.\n"
+    },
+    "headline": {
+      "fail_one": "Falta {{count}} cosa",
+      "fail_other": "Faltan {{count}} cosas",
+      "fine": "No falta nada conocido"
     }
   },
   "cleanup": {
@@ -1873,6 +1915,11 @@
     "save": "Guardar",
     "cancel": "Cancelar",
     "tokenOf": "Token de GitHub de {{owner}}",
+    "group": {
+      "expired": "Vencidas",
+      "soon": "Pronto",
+      "later": "Más adelante"
+    },
     "renewToken": "Renovar en Ajustes",
     "advice": "Renuévalo donde corresponda y actualiza la fecha en el calendario.",
     "open": "Abrir Caducidades",

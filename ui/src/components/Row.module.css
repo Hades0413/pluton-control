@@ -10,6 +10,7 @@
 
 .main {
   display: grid;
+  flex: 1 1 var(--column-width);
   gap: var(--space-1);
   min-width: 0;
   overflow-wrap: anywhere;

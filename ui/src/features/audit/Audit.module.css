@@ -6,6 +6,46 @@
   gap: var(--space-1) var(--space-3);
 }
 
+.rules {
+  container-type: inline-size;
+}
+
+/* Cada dato de una regla en su columna: nivel y recuento no bailan con el largo del nombre. */
+@container (min-width: 48rem) {
+  .ruleHead {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) var(--col-short) minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+.proportion {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--meter-width);
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.proportion progress {
+  width: 100%;
+  height: var(--bar-height);
+  border: 0;
+  border-radius: var(--radius-round);
+  background: var(--color-hover);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.proportion progress::-webkit-progress-bar {
+  border-radius: var(--radius-round);
+  background: var(--color-hover);
+}
+
+.proportion progress::-webkit-progress-value {
+  border-radius: var(--radius-round);
+  background: var(--color-success);
+}
+
 /* El botón que abre una regla deja sitio a su nivel y a su recuento en la misma línea. */
 .ruleHead > button {
   width: auto;
@@ -111,4 +151,45 @@
 
 .narrow {
   max-width: var(--field-width);
+}
+
+.byRepo {
+  container-type: inline-size;
+}
+
+@container (min-width: 46rem) {
+  .unknownCell {
+    min-width: var(--col-short);
+  }
+
+  .stateCell {
+    min-width: var(--col-branch);
+  }
+
+  .shareCell {
+    min-width: var(--column-width);
+  }
+
+  .candidate {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+    gap: var(--space-3);
+  }
+}
+
+.candidate,
+.proportion {
+  min-width: 0;
+}
+
+.candidate {
+  display: grid;
+  gap: var(--space-1);
+}
+
+@container (max-width: 30rem) {
+  .toolbar > button {
+    width: 100%;
+  }
 }

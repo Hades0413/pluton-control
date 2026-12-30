@@ -7,7 +7,7 @@ import { Select } from '../../components/Select';
 import { ErrorState, Loading } from '../../components/States';
 import { errorCode } from '../../transport/transport';
 import { useWorkflowFile } from './queries';
-import styles from './Run.module.css';
+import styles from './RunDetail.module.css';
 
 function Source({
   repoId,

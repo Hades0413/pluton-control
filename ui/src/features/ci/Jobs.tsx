@@ -10,7 +10,7 @@ import { duration } from '../../format/format';
 import { Took } from './Elapsed';
 import { placeJobs } from './flow';
 import styles from './Jobs.module.css';
-import runStyles from './Run.module.css';
+import runStyles from './RunDetail.module.css';
 import { runLabel, runTone } from './status';
 import { StepLog } from './StepLog';
 
@@ -35,12 +35,17 @@ function Steps({ job, repoId, runId }: { job: Job; repoId: string; runId: string
         {job.steps.map((step) => (
           <li
             key={step.number}
-            className={runStyles['line']}
+            className={runStyles['step']}
             aria-current={job.currentStep === step.number ? 'step' : undefined}
           >
             <Badge tone={runTone(step.status)}>{t(runLabel(step.status))}</Badge>
-            <span>{step.name}</span>
-            <Took from={step.status.state === 'queued' ? null : step.startedAt} to={step.endedAt} />
+            <span className={runStyles['stepName']}>{step.name}</span>
+            <span className={runStyles['stepTime']}>
+              <Took
+                from={step.status.state === 'queued' ? null : step.startedAt}
+                to={step.endedAt}
+              />
+            </span>
             {(step.status.state === 'completed' || step.status.state === 'inProgress') && (
               <StepLog
                 // Al terminar el paso se cierra: lo leído a medias ya no vale.

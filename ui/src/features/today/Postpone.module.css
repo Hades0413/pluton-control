@@ -30,6 +30,11 @@
   background: var(--color-surface-raised);
 }
 
+.group button {
+  min-width: var(--action-width);
+  font-variant-numeric: tabular-nums;
+}
+
 .group {
   padding-inline-end: var(--space-2);
   color: var(--color-text-muted);
@@ -43,4 +48,20 @@
 
 .group button[aria-expanded='true'] svg {
   transform: rotate(180deg);
+}
+
+@container (max-width: 30rem) {
+  .group {
+    grid-column: 1 / -1;
+    padding: 0 var(--space-3) var(--space-2);
+  }
+
+  .group button {
+    width: 100%;
+  }
+
+  .choices {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }

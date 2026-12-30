@@ -1,0 +1,160 @@
+.markdown {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  max-width: var(--measure);
+  overflow-wrap: anywhere;
+}
+
+.plain {
+  max-width: var(--measure);
+  white-space: pre-wrap;
+}
+
+.markdown :is(h4, h5, h6) {
+  margin: 0;
+  color: var(--color-text-strong);
+  line-height: 1.3;
+}
+
+.markdown h4 {
+  font-size: var(--font-size-heading);
+}
+
+.markdown :is(h5, h6) {
+  font-size: var(--font-size-body);
+}
+
+.markdown :is(p, pre, blockquote, ul, ol) {
+  margin: 0;
+}
+
+.markdown :is(ul, ol) {
+  display: grid;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-6);
+}
+
+.markdown li:has(> .task) {
+  list-style: none;
+}
+
+.markdown :is(strong, b) {
+  color: var(--color-text-strong);
+}
+
+.markdown blockquote {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--spine-width) solid var(--color-border-strong);
+}
+
+.markdown :is(code, kbd) {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+}
+
+.markdown :not(pre) > :is(code, kbd) {
+  padding: 0 var(--space-1);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.markdown pre {
+  overflow-x: auto;
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  overflow-wrap: normal;
+}
+
+.markdown hr {
+  width: 100%;
+  border: 0;
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.markdown details {
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.markdown details[open] > * {
+  margin-block-end: var(--space-2);
+}
+
+.markdown summary {
+  min-height: var(--target-size);
+  align-content: center;
+  color: var(--color-text-strong);
+  cursor: pointer;
+}
+
+.table {
+  overflow-x: auto;
+  overflow-wrap: normal;
+}
+
+.table table {
+  border-collapse: collapse;
+}
+
+.table :is(th, td) {
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.table [data-align='center'] {
+  text-align: center;
+}
+
+.table [data-align='right'] {
+  text-align: end;
+}
+
+.link {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.host,
+.cut,
+.alt {
+  color: var(--color-text-muted);
+}
+
+.alt {
+  font-style: italic;
+}
+
+.failed {
+  color: var(--color-danger);
+}
+
+.task svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  margin-inline-end: var(--space-1);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  vertical-align: middle;
+}
+
+.markdown > br {
+  display: none;
+}

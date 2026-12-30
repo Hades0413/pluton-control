@@ -5,8 +5,8 @@ import type { Annotation } from '../../bindings/Annotation';
 import type { Diagnosis } from '../../bindings/Diagnosis';
 import { Badge, type Tone } from '../../components/Badge';
 import { DisclosureButton } from '../../components/Disclosure';
-import { Prose, Section } from '../detail/parts';
-import styles from './Run.module.css';
+import { Plain, Section } from '../detail/parts';
+import styles from './RunDetail.module.css';
 
 const SHOWN = 5;
 const TONES: Record<Annotation['level'], Tone> = {
@@ -48,7 +48,7 @@ export function FailureCause({
       <Section title={t('ci.cause')}>
         <div className={styles['annotation']}>
           <Place path={diagnosis.path} line={diagnosis.line} />
-          <Prose text={diagnosis.message} />
+          <Plain text={diagnosis.message} />
         </div>
       </Section>
     );
@@ -67,7 +67,7 @@ export function FailureCause({
               <Place path={each.path} line={each.line} />
               <span className={styles['muted']}>{jobs.get(each.jobId)}</span>
             </p>
-            <Prose text={each.message} />
+            <Plain text={each.message} />
           </li>
         ))}
       </ul>

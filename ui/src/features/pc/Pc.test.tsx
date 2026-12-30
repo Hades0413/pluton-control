@@ -97,4 +97,19 @@ describe('this computer', () => {
     await screen.findByRole('heading', { level: 1, name: 'Hoy' });
     expect(transport.calls).not.toContain('pc');
   });
+
+  it('warns below 15 % free and keeps the explanation folded', async () => {
+    const disks = [
+      { mount: '/bajo', total: 100e9, available: 14e9 },
+      { mount: '/holgado', total: 100e9, available: 20e9 },
+    ];
+    open(true, { ...status, disks });
+    await screen.findByText('Hace falta reiniciar');
+
+    expect(screen.getByText('86 % ocupado')).toBeDefined();
+    expect(screen.getAllByText('Queda poco')).toHaveLength(1);
+    const what = screen.getByRole('button', { name: 'Qué lee Mi PC' });
+    expect(what.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText(/reboot-required/)).toBeNull();
+  });
 });

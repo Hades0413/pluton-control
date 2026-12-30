@@ -1,12 +1,46 @@
-.muted {
+/* El hueco queda reservado mientras carga: el contenido no salta al llegar. Sin animación: nada se redibuja. */
+.loading {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-height: calc(var(--space-8) * 5);
   color: var(--color-text-muted);
 }
 
+.loading::before,
+.loading::after {
+  height: var(--space-8);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+  content: '';
+}
+
+.loading::after {
+  width: 60%;
+}
+
 .empty {
-  padding: var(--space-6);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-4);
   border: var(--border-width) dashed var(--color-border-strong);
   border-radius: var(--radius-large);
   text-align: center;
+  color: var(--color-text-muted);
+}
+
+.empty > svg {
+  width: var(--glyph-large);
+  height: var(--glyph-large);
+}
+
+.empty > p {
+  max-width: var(--measure);
+}
+
+.muted {
   color: var(--color-text-muted);
 }
 

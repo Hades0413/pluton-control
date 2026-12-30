@@ -26,9 +26,12 @@ use crate::ports::{
 use crate::scope;
 use crate::sync::{SyncData, SyncReport, SyncScope};
 
-/// Cada cuánto se mira qué toca, con la ventana visible y oculta.
+/// Cada cuánto se mira qué toca con algo en marcha a la vista o con datos vencidos que no cupieron en la pasada.
 const TICK: Duration = Duration::from_secs(5);
-const HIDDEN_TICK: Duration = Duration::from_secs(30);
+/// Con la ventana a la vista y sin prisa: el plazo más corto es entonces de minutos.
+const CALM_TICK: Duration = Duration::from_secs(20);
+/// Con la ventana oculta. Al volver a verse se mira en el acto.
+const HIDDEN_TICK: Duration = Duration::from_mins(2);
 /// Datos pedidos como mucho en una pasada: con [`TICK`], no más de 360 por minuto aun al arrancar o al volver de una
 /// suspensión, cuando todo ha vencido a la vez. Un dato puede necesitar varias peticiones y GitHub admite 900 por minuto.
 const MAX_PER_PASS: usize = 30;
@@ -38,6 +41,7 @@ const PASS_TIMEOUT: Duration = Duration::from_mins(2);
 const RETRY: Duration = Duration::from_mins(5);
 /// Token, propietario y lista de repositorios.
 const DISCOVERY: Duration = Duration::from_mins(5);
+const HIDDEN_DISCOVERY: Duration = Duration::from_mins(15);
 /// Con actividad en este plazo, un repositorio es activo.
 const ACTIVE: Duration = days(7);
 /// Entre dos «sincronizar ahora» que se atienden: pulsar muchas veces no multiplica las peticiones.
@@ -140,17 +144,20 @@ pub enum Activity {
     Resting,
 }
 
-/// Plazo entre dos consultas de un dato. Los despliegues van con las alertas y los PR. Con la ventana oculta se frena
-/// el sondeo de lo que está en marcha; el resto ya es lento.
+/// Plazo entre dos consultas de un dato. Los despliegues van con las alertas y los PR. Con la ventana oculta solo hacen
+/// falta los avisos, que admiten unos minutos: se pide menos y se despierta menos.
 #[must_use]
 pub fn period(activity: Activity, resource: RepoResource, visible: bool) -> Duration {
-    match (resource, activity) {
-        (RepoResource::Runs, Activity::Running) if visible => Duration::from_secs(10),
-        (RepoResource::Runs, Activity::Running) => Duration::from_mins(1),
-        (RepoResource::Runs, Activity::Active) => Duration::from_mins(2),
-        (RepoResource::Runs, Activity::Resting) => Duration::from_mins(15),
-        (_, Activity::Running | Activity::Active) => Duration::from_mins(5),
-        (_, Activity::Resting) => Duration::from_hours(1),
+    match (resource, activity, visible) {
+        (RepoResource::Runs, Activity::Running, true) => Duration::from_secs(10),
+        (RepoResource::Runs, Activity::Running, false)
+        | (RepoResource::Runs, Activity::Active, true) => Duration::from_mins(2),
+        (RepoResource::Runs, Activity::Active, false)
+        | (_, Activity::Running | Activity::Active, true) => Duration::from_mins(5),
+        (RepoResource::Runs, Activity::Resting, true)
+        | (_, Activity::Running | Activity::Active, false) => Duration::from_mins(15),
+        (RepoResource::Runs, Activity::Resting, false) => Duration::from_mins(30),
+        (_, Activity::Resting, _) => Duration::from_hours(1),
     }
 }
 
@@ -218,6 +225,16 @@ pub struct RefreshStep {
     pub remaining: usize,
 }
 
+/// Cómo quedó la última pasada, para saber cuánto esperar.
+#[derive(Debug, Clone, Copy)]
+enum Ended {
+    /// Salió bien y hay, o puede haber, más que pedir ya.
+    More,
+    /// Falló entera, casi siempre por un archivo de configuración: arreglado, se nota enseguida.
+    Broken,
+    Settled,
+}
+
 /// El único muestreador: se crea uno por contexto. Las ejecuciones que se estén mirando ([`Self::live_runs`]) se
 /// actualizan dentro de la misma tarea y con las mismas pausas.
 pub struct Scheduler<'a, I, G, S, D, C, K> {
@@ -225,7 +242,7 @@ pub struct Scheduler<'a, I, G, S, D, C, K> {
     ctx: Context,
     /// Último intento de cada dato. Los aciertos ya quedan en la caché; esto evita repetir enseguida lo que falla.
     attempts: HashMap<(RepoId, RepoResource), Attempt>,
-    discovered: HashMap<AccountId, Timestamp>,
+    discovered: HashMap<AccountId, Attempt>,
     /// Compartidas con el detalle en vivo.
     pauses: Arc<Mutex<Pauses>>,
     live: LiveRuns,
@@ -234,6 +251,9 @@ pub struct Scheduler<'a, I, G, S, D, C, K> {
     forced: Option<Timestamp>,
     /// Queda por atender un «actualizar ahora».
     serving: bool,
+    ended: Ended,
+    /// Hay alguna ejecución en cola o en marcha.
+    running: bool,
     /// Puesta al día de una sola vez: cada dato se pide como mucho una vez.
     once: bool,
     /// Cuentas en las que no tiene sentido seguir durante la puesta al día.
@@ -261,6 +281,8 @@ where
             requests: RefreshRequests::default(),
             forced: None,
             serving: false,
+            ended: Ended::Settled,
+            running: false,
             once: false,
             stopped: HashSet::new(),
         }
@@ -318,7 +340,13 @@ where
                 }
             };
             publish(&status, outcome);
-            let wait = if shown { TICK } else { HIDDEN_TICK };
+            // La ventana se ha abierto durante la pasada, que iba al ritmo de oculta: se mira ya.
+            if !shown && *visible.borrow_and_update() {
+                shown = true;
+                lock(&self.pauses).release_keyring();
+                continue;
+            }
+            let wait = self.pace(shown);
             tokio::select! {
                 () = tokio::time::sleep(wait) => {}
                 () = requests.0.wake.notified() => self.force(),
@@ -331,6 +359,18 @@ where
                 lock(&self.pauses).release_keyring();
             }
             shown = now_shown;
+        }
+    }
+
+    /// Cuánto esperar tras una pasada. Lo que no cupo se pide enseguida también con la ventana oculta: es menos rato
+    /// despierto, y a tandas lentas lo que vence a la vez acabaría pareciendo antiguo.
+    fn pace(&self, visible: bool) -> Duration {
+        match self.ended {
+            Ended::More => TICK,
+            Ended::Broken if visible => TICK,
+            _ if visible && self.running => TICK,
+            _ if visible => CALM_TICK,
+            _ => HIDDEN_TICK,
         }
     }
 
@@ -347,8 +387,16 @@ where
     pub async fn tick(&mut self, visible: bool) -> Option<PassOutcome> {
         let done = self.pass(visible).await;
         // Atendido cuando no queda nada por pedir, o cuando insistir ahora no sirve.
-        let more = matches!(&done, Some((plan, PassOutcome::Done(_))) if plan.remaining > 0);
-        if self.serving && !more {
+        let pending = matches!(&done, Some((plan, PassOutcome::Done(_))) if plan.remaining > 0);
+        self.ended = match &done {
+            // Tras descubrir puede haber repositorios nuevos, aún sin datos.
+            Some((plan, PassOutcome::Done(_))) if pending || !plan.scope.discover.is_empty() => {
+                Ended::More
+            }
+            Some((_, PassOutcome::Failed(_))) => Ended::Broken,
+            _ => Ended::Settled,
+        };
+        if self.serving && !pending {
             self.serving = false;
             self.requests.update(|activity| activity.refreshing = false);
         }
@@ -367,7 +415,11 @@ where
                 && state.last_attempt_succeeded()
                 && let Some(last_ok) = state.last_ok
             {
-                self.discovered.insert(state.account_id, last_ok);
+                let attempt = Attempt {
+                    at: last_ok,
+                    failed: false,
+                };
+                self.discovered.insert(state.account_id, attempt);
             }
         }
         Ok(())
@@ -541,12 +593,14 @@ where
         }
         for &account in &plan.scope.discover {
             if !limited.contains(&account) {
-                self.discovered.insert(account, now);
+                let failed = matches!(outcome, PassOutcome::TimedOut | PassOutcome::Failed(_))
+                    || failed.contains(&(account, Resource::Repos));
+                self.discovered.insert(account, Attempt { at: now, failed });
             }
         }
     }
 
-    async fn plan(&self, now: Timestamp, visible: bool) -> Result<Plan, AppError> {
+    async fn plan(&mut self, now: Timestamp, visible: bool) -> Result<Plan, AppError> {
         let data = self.sync.data;
         let rules = self.sync.config.label_rules(&self.ctx).await?;
         let mut accounts = scope::accounts(data, &self.ctx).await?;
@@ -574,10 +628,21 @@ where
             .filter_map(|status| Some(((status.repo, status.resource), status.updated_at?)))
             .collect();
 
+        let discovery = if visible { DISCOVERY } else { HIDDEN_DISCOVERY };
+        self.running = false;
         let mut plan = Plan::default();
         plan.scope.discover = accounts
             .iter()
-            .filter(|account| is_due(self.discovered.get(&account.id).copied(), now, DISCOVERY))
+            .filter(|account| {
+                self.discovered.get(&account.id).is_none_or(|attempt| {
+                    let wait = if attempt.failed {
+                        discovery.min(RETRY)
+                    } else {
+                        discovery
+                    };
+                    is_due(Some(attempt.at), now, wait)
+                })
+            })
             .map(|account| account.id)
             .collect();
 
@@ -590,6 +655,7 @@ where
                 .max(runs.and_then(|runs| runs.latest_start))
                 .is_some_and(|at| now.since(at) <= ACTIVE);
             let level = if runs.is_some_and(|runs| runs.running) {
+                self.running = true;
                 Activity::Running
             } else if recent {
                 Activity::Active
@@ -645,15 +711,19 @@ mod tests {
         let pulls = RepoResource::PullRequests;
 
         assert_eq!(secs(Activity::Running, runs, true), 10);
-        assert_eq!(secs(Activity::Running, runs, false), 60);
+        assert_eq!(secs(Activity::Running, runs, false), 120);
         assert_eq!(secs(Activity::Active, runs, true), 120);
-        assert_eq!(secs(Activity::Resting, runs, false), 900);
+        assert_eq!(secs(Activity::Active, runs, false), 300);
+        assert_eq!(secs(Activity::Resting, runs, true), 900);
+        assert_eq!(secs(Activity::Resting, runs, false), 1800);
         assert_eq!(secs(Activity::Running, pulls, true), 300);
         assert_eq!(
             secs(Activity::Active, RepoResource::SecretAlerts, true),
             300
         );
+        assert_eq!(secs(Activity::Active, pulls, false), 900);
         assert_eq!(secs(Activity::Resting, pulls, true), 3600);
+        assert_eq!(secs(Activity::Resting, pulls, false), 3600);
     }
 
     #[test]

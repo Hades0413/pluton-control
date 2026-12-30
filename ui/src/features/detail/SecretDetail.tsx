@@ -6,11 +6,13 @@ import type { SecretLocation } from '../../bindings/SecretLocation';
 import { Age } from '../../components/Age';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
+import { CopyButton } from '../../components/CopyButton';
 import { OpenLink } from '../../components/OpenLink';
 import { useTransport } from '../../transport/transport';
 import { isAppKey } from './appKey';
+import { Detected } from './Detected';
 import styles from './Detail.module.css';
-import { Facts, Loaded, Section } from './parts';
+import { Facts, Loaded, Section, Status, Todo } from './parts';
 import { useDetailQuery } from './remote';
 import { SecretCodeView } from './SecretCodeView';
 
@@ -20,40 +22,48 @@ const STEPS = ['rotate', 'revoke', 'review', 'close'] as const;
 const APP_KEY_STEPS = ['check', 'limit', 'replace', 'rules', 'close'] as const;
 
 /** Lo que decide la prisa: si sigue valiendo y si se ha visto fuera. */
-function Urgency({ data, appKey }: { data: SecretAlertDetail; appKey: boolean }) {
+function Urgency({
+  data,
+  appKey,
+  detectedAt,
+}: {
+  data: SecretAlertDetail;
+  appKey: boolean;
+  detectedAt: number | null;
+}) {
   const { t } = useTranslation();
+  const detected = [t('detail.detected'), <Age key="age" at={detectedAt} />] as const;
   if (data.state !== 'open') {
-    return null;
+    return <Status tone="neutral" title={t(`detail.state.${data.state}`)} figures={[detected]} />;
   }
   // Sin respuesta de GitHub se trata como activa: nunca se presenta como inofensiva.
   const validity = data.validity ?? 'unknown';
+  const tone =
+    validity === 'inactive' ? 'neutral' : validity === 'active' && !appKey ? 'danger' : 'warning';
   return (
-    <ul className={styles['tags']}>
-      <li>
-        <Badge
-          tone={
-            validity === 'inactive'
-              ? 'neutral'
-              : validity === 'active' && !appKey
-                ? 'danger'
-                : 'warning'
-          }
-        >
-          {t(
-            `detail.secret.validity.${validity === 'active' && appKey ? 'activeAppKey' : validity}`,
-          )}
-        </Badge>
-      </li>
-      {data.publiclyLeaked !== null && (
-        <li>
-          {data.publiclyLeaked ? (
-            <Badge tone="danger">{t('detail.secret.leaked')}</Badge>
-          ) : (
-            t('detail.secret.notLeaked')
-          )}
-        </li>
+    <Status
+      tone={tone}
+      title={t(
+        `detail.secret.validity.${validity === 'active' && appKey ? 'activeAppKey' : validity}`,
       )}
-    </ul>
+      figures={[
+        detected,
+        ...(data.publiclyLeaked === null
+          ? []
+          : ([
+              [
+                t('detail.secret.exposure'),
+                data.publiclyLeaked ? (
+                  <Badge key="leaked" tone="danger">
+                    {t('detail.secret.leaked')}
+                  </Badge>
+                ) : (
+                  t('detail.secret.notLeaked')
+                ),
+              ],
+            ] as const)),
+      ]}
+    />
   );
 }
 
@@ -80,14 +90,16 @@ function AlertFacts({ data }: { data: SecretAlertDetail }) {
     add(t('detail.secret.alert.resolution'), t(`detail.secret.resolution.${data.resolution}`));
   }
   if (data.resolvedAt !== null) {
-    add(t('detail.secret.alert.resolved'), <Age at={data.resolvedAt} />);
+    add(t('detail.secret.alert.resolved'), <Age at={data.resolvedAt} variant="full" />);
   }
   if (data.pushProtectionBypassed) {
     add(
       t('detail.secret.alert.protection'),
       <>
         {t('detail.secret.alert.bypassed')}{' '}
-        {data.pushProtectionBypassedAt !== null && <Age at={data.pushProtectionBypassedAt} />}
+        {data.pushProtectionBypassedAt !== null && (
+          <Age at={data.pushProtectionBypassedAt} variant="full" />
+        )}
       </>,
     );
   }
@@ -129,12 +141,13 @@ function Location({
   const kind = t(`detail.secret.kind.${location.kind}`);
   const inFile = location.kind === 'commit';
   return (
-    <li className={styles['location']}>
+    <li className={`${styles['location']} ${styles['card']}`}>
       <div className={styles['locationHead']}>
         <span className={styles['muted']}>
           {kind} {location.commit && <code>{location.commit.slice(0, 7)}</code>}
         </span>
         {where && <code className={styles['path']}>{where}</code>}
+        {location.path && <CopyButton text={location.path} label={t('detail.copy.path')} />}
       </div>
       {location.url && (
         <OpenLink
@@ -187,30 +200,28 @@ export function SecretDetail({ item }: { item: Item }) {
   const appKey = isAppKey(item.secretType, item.path);
   return (
     <>
-      <p>
-        {t('detail.detected')} <Age at={item.createdAt} />
-      </p>
+      {!query.data && <Detected at={item.createdAt} />}
       <Loaded query={query} kind="secretAlert">
-        {(data) => <Urgency data={data} appKey={appKey} />}
+        {(data) => <Urgency data={data} appKey={appKey} detectedAt={item.createdAt} />}
       </Loaded>
-      <Section title={t('detail.todo')}>
-        {appKey && (
-          <>
-            <p>
-              <strong>{t('detail.secret.appKey.check')}</strong>
-            </p>
-            <p>{t('detail.secret.appKey.about')}</p>
-          </>
-        )}
-        {/* Numerados porque el orden importa. */}
-        <ol className={styles['steps']}>
-          {appKey
-            ? APP_KEY_STEPS.map((step) => (
-                <li key={step}>{t(`detail.secret.appKey.step.${step}`)}</li>
-              ))
-            : STEPS.map((step) => <li key={step}>{t(`detail.secret.step.${step}`)}</li>)}
-        </ol>
-      </Section>
+      {/* Numerados porque el orden importa. */}
+      <Todo
+        steps={
+          appKey
+            ? APP_KEY_STEPS.map((step) => t(`detail.secret.appKey.step.${step}`))
+            : STEPS.map((step) => t(`detail.secret.step.${step}`))
+        }
+        before={
+          appKey && (
+            <>
+              <p>
+                <strong>{t('detail.secret.appKey.check')}</strong>
+              </p>
+              <p>{t('detail.secret.appKey.about')}</p>
+            </>
+          )
+        }
+      />
       {query.data && <Locations item={item} data={query.data} />}
       {query.data && <AlertFacts data={query.data} />}
       <p className={styles['note']}>{t('detail.secret.hidden')}</p>

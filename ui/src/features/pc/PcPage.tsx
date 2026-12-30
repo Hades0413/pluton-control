@@ -27,20 +27,27 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Cuánto queda, en palabras y en una barra. */
+/** Cuánto está ocupado, bien a la vista, y cuánto queda. */
 function Room({ name, available, total }: { name: string; available: number; total: number }) {
   const { t, i18n } = useTranslation();
-  const free = t('pc.free', {
-    free: bytes(available, i18n.language),
-    total: bytes(total, i18n.language),
-  });
+  const low = isLow(available, total);
+  const share = new Intl.NumberFormat(i18n.language, {
+    style: 'percent',
+    maximumFractionDigits: 0,
+  }).format(total > 0 ? (total - available) / total : 0);
   return (
-    <div className={styles['room']}>
+    <div className={styles['room']} data-low={low ? '' : undefined}>
       <span className={styles['name']}>{name}</span>
-      {isLow(available, total) && <Badge tone="warning">{t('pc.low')}</Badge>}
-      <span>{free}</span>
+      {low && <Badge tone="warning">{t('pc.low')}</Badge>}
+      <span className={styles['share']}>{t('pc.share', { share })}</span>
       {/* La barra es lo ocupado. */}
       <progress max={total} value={total - available} aria-label={t('pc.used', { name })} />
+      <span className={styles['muted']}>
+        {t('pc.free', {
+          free: bytes(available, i18n.language),
+          total: bytes(total, i18n.language),
+        })}
+      </span>
     </div>
   );
 }

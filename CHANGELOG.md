@@ -42,13 +42,26 @@ versiones según [SemVer](https://semver.org/lang/es/).
   un dato» en vez de llamarlo todo falta de red.
 - CI/CD se reparte en **Ejecuciones**, **Ramas** y **Despliegues**, con buscador y filtros, y cada ejecución enseña el
   título de su commit o PR.
-- Con la ventana 10 minutos oculta en la bandeja se libera su memoria. Al abrirla vuelve a donde estaba; los avisos y la
+- Con la ventana 5 minutos oculta en la bandeja se libera su memoria. Al abrirla vuelve a donde estaba; los avisos y la
   sincronización siguen. Se queda como está si hay algo a medias.
+- Las pantallas aprovechan todo el ancho, con columnas, botones y campos alineados, y se adaptan desde un móvil hasta una
+  ventana de 2560 px.
+- Los detalles de alertas, claves, PR y ejecuciones empiezan por su estado, los datos clave y qué hacer.
+- Las descripciones de PR y alertas se ven con su formato (títulos, listas, tablas, código). No cargan imágenes y solo se
+  abren enlaces de GitHub.
+- Las fechas de hace más de un día se dicen («26 dic, hace 3 días») en vez de «ayer» o «el mes pasado».
+- «Tendencias», «Caducidades» y «Mi PC», con las cifras a la vista; CI/CD empieza por cuántos flujos fallan, están en
+  marcha o van bien.
+- Menos consumo con la ventana oculta: se consulta a GitHub con menos frecuencia (cada 5 a 15 minutos en los repositorios
+  con actividad) y la ventana no trabaja hasta que vuelve a verse, que se pone al día en el acto. Un aviso puede tardar
+  unos minutos más.
+- Mientras se sincroniza, la pantalla se rehace como mucho cada 10 segundos en vez de con cada tanda.
 - La auditoría lee los archivos y la rama principal de cada repositorio una vez al día, poco a poco. Usa los permisos
   de lectura que ya se pedían (Contents y Metadata): no hay que cambiar el token.
 
 ### Arreglos
 
+- Al volver de la bandeja ya no sale «Datos antiguos» solo porque muchos repositorios tocaban a la vez.
 - Las duraciones imposibles («2160 h») de ejecuciones antiguas ya no salen.
 - El consejo para las claves de Firebase ya no pide revocarlas sin más: explica cuándo son públicas por diseño.
 - Conectar de nuevo un propietario que cambió de nombre ya no deja el token antiguo en el llavero. Si otra cuenta se

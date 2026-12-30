@@ -11,13 +11,18 @@ import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { DisclosureButton } from '../../components/Disclosure';
 import { ErrorState, Loading } from '../../components/States';
+import { shortDate, workflowName } from '../../format/format';
+import { useNow } from '../../format/now';
 import { AskSlot } from '../assistant/AskSlot';
-import { Facts, Section } from '../detail/parts';
+import { Facts, Section, Status, Todo } from '../detail/parts';
+import { describeEvent } from './jargon';
+import { Took } from './Elapsed';
+import { useRunHistory } from './queries';
 import { History } from './History';
 import { Jobs } from './Jobs';
 import { openGraph } from './openGraph';
 import { describeOutcome, stillReading } from './outcome';
-import styles from './Run.module.css';
+import styles from './RunDetail.module.css';
 import { runLabel, runTone } from './status';
 import { useLiveRun } from './useLiveRun';
 import { FailureCause } from './Why';
@@ -27,6 +32,7 @@ function Technical({ detail }: { detail: RunDetail }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const { run, info } = detail;
+  const path = info?.workflowPath ?? null;
   return (
     <div className={styles['fold']}>
       <DisclosureButton open={open} onClick={() => setOpen(!open)}>
@@ -35,15 +41,16 @@ function Technical({ detail }: { detail: RunDetail }) {
       {open && (
         <Facts
           items={[
-            [t('detail.ci.workflow'), run.workflow],
+            // Sin `name`, GitHub llama al flujo como a su archivo: se dice una sola vez.
+            ...(path === run.workflow
+              ? []
+              : ([[t('detail.ci.workflow'), workflowName(run.workflow)]] as const)),
+            ...(path === null ? [] : ([[t('detail.ci.file'), mono(path)]] as const)),
             [t('detail.ci.event'), run.event],
-            [t('detail.ci.branch'), run.branch],
-            [t('detail.ci.commit'), run.sha.slice(0, 7)],
-            [t('detail.ci.started'), <Age key="age" at={run.startedAt} />],
+            [t('detail.ci.commit'), mono(run.sha.slice(0, 7))],
             ...(info
               ? ([
-                  [t('detail.ci.number'), t('detail.ci.attempt', info)],
-                  [t('detail.ci.file'), info.workflowPath ?? t('detail.unknown')],
+                  [t('detail.ci.number'), t('detail.ci.numberValue', info)],
                   [t('detail.ci.author'), info.author ?? t('detail.unknown')],
                 ] as const)
               : []),
@@ -54,6 +61,60 @@ function Technical({ detail }: { detail: RunDetail }) {
   );
 }
 
+const mono = (text: string) => <code className={styles['mono']}>{text}</code>;
+
+/** El veredicto de la ejecución con lo que hace falta para situarla. */
+function Band({ detail, since }: { detail: RunDetail; since?: number | null }) {
+  const { t, i18n } = useTranslation();
+  const now = useNow();
+  const { run, info } = detail;
+  const { what } = describeOutcome(detail, t);
+  const ended = run.status.state === 'completed';
+  return (
+    <Status
+      tone={runTone(run.status)}
+      title={
+        since
+          ? t('ci.history.since', { date: shortDate(since, now, i18n.language) })
+          : t(runLabel(run.status))
+      }
+      figures={[
+        ...(run.startedAt === null || (ended && run.endedAt === null)
+          ? []
+          : ([
+              [
+                t('detail.ci.duration'),
+                <span key="took" className={styles['took']}>
+                  <Took from={run.startedAt} to={ended ? run.endedAt : null} />
+                </span>,
+              ],
+            ] as const)),
+        ...(run.branch === '' ? [] : ([[t('detail.ci.branch'), mono(run.branch)]] as const)),
+        ...(info ? ([[t('detail.ci.attemptLabel'), info.attempt]] as const) : []),
+        [t('detail.ci.started'), <Age key="age" at={run.startedAt} variant="full" />],
+      ]}
+    >
+      {/* En marcha ya lo dice el título. */}
+      {run.status.state !== 'inProgress' && <p className={styles['what']}>{what}</p>}
+      {info && (
+        <p>
+          {info.title}
+          {info.pullRequest && ` (PR #${info.pullRequest.number})`}
+        </p>
+      )}
+      <p className={styles['muted']}>
+        {t('ci.by', { actor: run.actor, event: describeEvent(run.event, t) })}
+      </p>
+    </Status>
+  );
+}
+
+/** La fecha de la primera que falló sale del historial: solo se pide si falla. */
+function FailedBand({ detail }: { detail: RunDetail }) {
+  const history = useRunHistory(detail.repo.id, detail.run.id);
+  return <Band detail={detail} since={history.data?.firstBad?.startedAt ?? null} />;
+}
+
 function Loaded({ detail, onGraph }: { detail: RunDetail; onGraph: () => void }) {
   const { t } = useTranslation();
   const { run, repo, jobs, jobsUpdatedAt, error, finished, info, diagnosis } = detail;
@@ -62,20 +123,12 @@ function Loaded({ detail, onGraph }: { detail: RunDetail; onGraph: () => void })
       .filter((step) => step.status.state === 'completed' && runTone(step.status) === 'danger')
       .map((step) => ({ jobId: job.id, step: step.number, name: `${job.name}: ${step.name}` })),
   );
-  const { what, todo } = describeOutcome(detail, t);
+  const { todo } = describeOutcome(detail, t);
   const failed = runTone(run.status) === 'danger';
   return (
     <>
-      <div className={styles['outcome']}>
-        <p className={styles['what']}>{what}</p>
-        {todo && <p>{todo}</p>}
-        {info && (
-          <p className={styles['muted']}>
-            {info.title}
-            {info.pullRequest && ` (PR #${info.pullRequest.number})`}
-          </p>
-        )}
-      </div>
+      {failed ? <FailedBand detail={detail} /> : <Band detail={detail} />}
+      {todo && <Todo steps={[todo]} />}
       {info === null ? (
         <p className={styles['muted']} role="status">
           {t(stillReading(detail) ? 'ci.reading' : 'ci.unread')}
@@ -115,7 +168,7 @@ function Loaded({ detail, onGraph }: { detail: RunDetail; onGraph: () => void })
         />
       )}
       {run.branch !== '' && (
-        <div>
+        <div className={styles['action']}>
           <Button onClick={onGraph}>{t('ci.showInGraph')}</Button>
         </div>
       )}

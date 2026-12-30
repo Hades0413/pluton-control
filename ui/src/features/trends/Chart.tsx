@@ -36,12 +36,20 @@ export function Chart({
   const y = (value: number) => PAD + (HEIGHT - 2 * PAD) * (1 - value / top);
 
   let line = '';
+  let area = '';
+  let from = 0;
   let drawing = false;
+  const close = (to: number) => {
+    if (drawing) {
+      area += `L${x(to)} ${y(0)}L${x(from)} ${y(0)}Z`;
+    }
+  };
   let dots = '';
   let hollow = '';
   const gaps: [number, number][] = [];
   points.forEach((point, index) => {
     if (!point) {
+      close(index - 1);
       drawing = false;
       const last = gaps.at(-1);
       if (last?.[1] === index - 1) {
@@ -52,6 +60,10 @@ export function Chart({
       return;
     }
     line += `${drawing ? 'L' : 'M'}${x(index)} ${y(point.value)}`;
+    area += `${drawing ? 'L' : 'M'}${x(index)} ${y(point.value)}`;
+    if (!drawing) {
+      from = index;
+    }
     drawing = true;
     // Un trazo casi nulo con punta redonda es un punto redondo aunque el SVG se estire.
     const dot = `M${x(index)} ${y(point.value)}h0.01`;
@@ -60,6 +72,7 @@ export function Chart({
       hollow += dot;
     }
   });
+  close(points.length - 1);
 
   const move = (event: PointerEvent<SVGSVGElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -108,13 +121,17 @@ export function Chart({
           <path key={index} className={styles['change']} d={`M${x(index)} 0V${HEIGHT}`} />
         ))}
         {shown !== null && <path className={styles['cursor']} d={`M${x(shown)} 0V${HEIGHT}`} />}
+        <path className={styles['area']} d={area} />
         <path className={styles['line']} data-line="" d={line} />
         <path className={styles['dots']} d={dots} />
         <path className={styles['hollow']} data-partial="" d={hollow} />
       </svg>
       <div className={styles['axis']} aria-hidden="true">
-        <span>{dayLabel(days[0] ?? 0, i18n.language)}</span>
-        <span>{days.length > 1 && dayLabel(days.at(-1) ?? 0, i18n.language)}</span>
+        {[0, Math.floor((days.length - 1) / 2), days.length - 1]
+          .filter((index, at, all) => all.indexOf(index) === at)
+          .map((index) => (
+            <span key={index}>{dayLabel(days[index] ?? 0, i18n.language)}</span>
+          ))}
       </div>
       <p className={styles['readout']} aria-hidden="true">
         {shown === null

@@ -25,9 +25,9 @@ export function ItemRow({
       clickable
       selected={selection.selected === key}
       aside={
-        <>
+        <span className={styles['when']}>
           <ItemDate item={item} />
-        </>
+        </span>
       }
     >
       <RowButton
@@ -35,13 +35,15 @@ export function ItemRow({
         selected={selection.selected === key}
         onOpen={() => selection.open(key)}
       >
-        {repo && (
-          <span className={styles['repo']}>
-            {typeof repo === 'string' ? repo : <RepoName {...repo} />}
-          </span>
-        )}
-        <span>{text}</span>
-        {item.kind === 'leakedSecret' && <SecretPlace item={item} />}
+        <span className={styles['item']} data-repo={repo ? '' : undefined}>
+          {repo && (
+            <span className={styles['repo']}>
+              {typeof repo === 'string' ? repo : <RepoName {...repo} />}
+            </span>
+          )}
+          <span>{text}</span>
+          {item.kind === 'leakedSecret' && <SecretPlace item={item} />}
+        </span>
       </RowButton>
     </Row>
   );

@@ -38,6 +38,14 @@
   /* Objetivo mínimo de puntero: 24 px (WCAG 2.2), también con la letra a 12 px. */
   --target-size: max(1.75rem, 24px);
   --icon-size: 0.875rem;
+  /* El alto de todo control que comparte fila: botón, desplegable, campo y chip. */
+  --control-height: max(2rem, 24px);
+  /* Columnas de las listas: fijas, para que cada dato caiga a la misma altura en todas las filas. */
+  --col-short: 8rem;
+  --col-date: 12rem;
+  --col-branch: 13rem;
+  --col-date-block: 4.5rem;
+  --action-width: 12rem;
   --content-width: 72rem;
   /* Las pantallas de lista aprovechan una ventana ancha; el texto corrido se acota con `--measure`. */
   --content-wide: 112rem;
@@ -61,6 +69,13 @@
   --job-gap-y: 0.75rem;
   --graph-row: 4rem;
   --graph-lane: 1.25rem;
+  /* Las columnas de los detalles y el alto a partir del cual un texto se pliega (unas 20 líneas). */
+  --label-width: 9rem;
+  --figure-width: 9rem;
+  --delta-width: 4rem;
+  --fold-height: 26rem;
+  --graph-gap: 1.75rem;
+  --graph-date: 13rem;
 }
 
 :root[data-density='compact'] {
@@ -73,6 +88,7 @@
   --line-height: 1.3;
   /* Más bajo, sin pasar del mínimo de puntero. */
   --target-size: 24px;
+  --control-height: max(1.75rem, 24px);
 }
 
 /* La paleta del tema GTK hades: azul noche, texto gris azulado, naranja y violeta. */

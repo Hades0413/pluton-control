@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dateTime, duration, relativeTime, workflowName } from './format';
+import { dateTime, duration, relativeTime, shortDate, workflowName } from './format';
 
 const NOW = 1_000_000_000_000;
 const now = NOW / 1000;
@@ -11,6 +11,14 @@ describe('format', () => {
     expect(relativeTime(now - 2 * 3600, NOW, 'en')).toBe('2 hours ago');
     expect(relativeTime(now - 3 * 86400, NOW, 'es')).toBe('hace 3 días');
     expect(relativeTime(now + 2 * 86400, NOW, 'en')).toBe('in 2 days');
+  });
+
+  it('always says the number, and shortens dates', () => {
+    expect(relativeTime(now - 86400, NOW, 'es')).toBe('hace 1 día');
+    expect(relativeTime(now - 40 * 86400, NOW, 'es')).toBe('hace 1 mes');
+    expect(relativeTime(now - 400 * 86400, NOW, 'en')).toBe('1 year ago');
+    expect(shortDate(now, NOW, 'es')).not.toContain('2001');
+    expect(shortDate(now - 400 * 86400, NOW, 'es')).toContain('2000');
   });
 
   it('writes durations with two units at most', () => {

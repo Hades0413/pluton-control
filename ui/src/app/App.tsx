@@ -55,9 +55,6 @@ const PAGES: Record<Route, () => React.ReactNode> = {
   settings: () => <SettingsPage />,
 };
 
-/** Las pantallas de lista, que usan el ancho que haya. */
-const WIDE: readonly Route[] = ['today', 'repos', 'ci', 'calendar'];
-
 const NAV_GLYPHS = {
   today: 'today',
   repos: 'repos',
@@ -150,9 +147,10 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
                     className={styles['link']}
                     href={href(each)}
                     aria-current={each === route ? 'page' : undefined}
+                    title={t(`nav.${each}`)}
                   >
                     <Glyph name={NAV_GLYPHS[each]} />
-                    {t(`nav.${each}`)}
+                    <span>{t(`nav.${each}`)}</span>
                   </a>
                 </li>
               ))}
@@ -171,19 +169,18 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
         <div className={styles['frame']}>
           <div className={styles['body']}>
             <div ref={scroll} className={styles['scroll']} data-scroll="">
-              <main
-                ref={main}
-                className={styles['main']}
-                data-wide={WIDE.includes(route) || undefined}
-                tabIndex={-1}
-              >
+              <main ref={main} className={styles['main']} tabIndex={-1}>
                 {cacheRecreated && (
                   <div className={styles['notice']} role="status">
                     <p>{t('app.cacheRecreated')}</p>
                     <a href={href('settings')}>{t('accounts.goToSettings')}</a>
                   </div>
                 )}
-                <h1 tabIndex={-1}>{title}</h1>
+                <div className={styles['title']}>
+                  <h1 tabIndex={-1}>{title}</h1>
+                  {/* Aquí pone cada pantalla su cifra, en la línea del título. */}
+                  <span id="title-aside" />
+                </div>
                 <UpdateBanner />
                 {scoped && !blocked && <OwnerNotice />}
                 <ErrorBoundary key={route}>

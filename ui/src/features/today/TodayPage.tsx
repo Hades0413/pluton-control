@@ -1,4 +1,5 @@
-import { lazy, Suspense, useDeferredValue, useEffect, useState } from 'react';
+import { Suspense, lazy, useDeferredValue, useEffect, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useRepos, useToday } from '../../app/queries';
 import { useSession, useSessionState } from '../../app/session';
@@ -51,6 +52,9 @@ function Inbox({ report }: { report: TodayReport }) {
     void loadDetail();
   }, []);
   const { data, allGood } = report;
+  // La cifra va en la línea del título de la pantalla, que lo pone `App`.
+  // En el primer pintado aún no está; React vuelve a mirarlo al montar.
+  const aside = useSyncExternalStore(noChanges, () => document.getElementById('title-aside'));
   const { t: translate } = useTranslation();
   const [filters, setFilters] = useSessionState('today.filters', NO_TODAY_FILTERS);
   // Escribir va primero; la bandeja se rehace después.
@@ -156,14 +160,19 @@ function Inbox({ report }: { report: TodayReport }) {
     verdict = t(allGood ? 'today.allGood' : 'today.unknown');
   }
 
+  const status = (
+    <p className={styles[pending > 0 ? 'count' : 'headline']} role="status">
+      {verdict}
+    </p>
+  );
+
   return (
     <>
+      {pending > 0 && aside && createPortal(status, aside)}
       <div className={styles['today']}>
         <div className={styles['verdict']}>
           {pending === 0 && <Planet />}
-          <p className={styles[pending > 0 ? 'count' : 'headline']} role="status">
-            {verdict}
-          </p>
+          {pending === 0 && status}
           {others > 0 && <p>{t('today.elsewhere', { count: others })}</p>}
           {pending > 0 && apart.length > 0 && (
             <p>{t('today.postponed', { count: apart.length })}</p>
@@ -171,7 +180,7 @@ function Inbox({ report }: { report: TodayReport }) {
           {!report.postponedReadable && <p role="alert">{t('postpone.unreadable')}</p>}
           <LazyUndo />
         </div>
-        <Actions actions={actions} detailOpen={selection.selected !== null} onOpen={openFirst} />
+        <Actions actions={actions} onOpen={openFirst} />
         <Suspense>
           <Filters
             searchable={report.items.length + report.postponed.length > 0}
@@ -208,6 +217,8 @@ function Inbox({ report }: { report: TodayReport }) {
     </>
   );
 }
+
+const noChanges = () => () => {};
 
 export function TodayPage() {
   // El diálogo vive fuera de la guía de primer uso: al conectar, la guía desaparece y el resultado tiene que verse.

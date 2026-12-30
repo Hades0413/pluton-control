@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAccounts, useDataStatus, useSettings, useStoreSettings } from '../../app/queries';
 import { useSession } from '../../app/session';
@@ -54,7 +54,7 @@ function AccountRow({
           {account.hidden && <Badge tone="neutral">{t('owner.hiddenBadge')}</Badge>}
           <Badge tone={ACCESS_TONES[account.access]}>{t(`access.${account.access}`)}</Badge>
           {account.expiresAt !== null && (
-            <span className={styles['muted']}>
+            <span className={`${styles['muted']} ${styles['expiry']}`}>
               {t('accounts.expires')} <Age at={account.expiresAt} />
             </span>
           )}
@@ -122,7 +122,12 @@ function Hide({ account }: { account: Account }) {
   return (
     <>
       <Checkbox
-        label={t('owner.hide', { owner: account.owner })}
+        label={
+          <span>
+            {t('owner.hideShort')}
+            <span className="visually-hidden"> {account.owner}</span>
+          </span>
+        }
         checked={account.hidden}
         disabled={sending}
         onChange={change}
@@ -151,9 +156,18 @@ const SECTIONS = [
 function Index() {
   const { t } = useTranslation();
   const [current, jumped] = useCurrentSection(SECTIONS.map(([id]) => id));
+  const list = useRef<HTMLUListElement>(null);
+  // En la tira estrecha, la sección actual no puede quedar fuera; scrollIntoView movería la página.
+  useEffect(() => {
+    const strip = list.current;
+    const item = strip?.querySelector('[aria-current]')?.parentElement;
+    if (strip && item) {
+      strip.scrollLeft = item.offsetLeft - (strip.clientWidth - item.offsetWidth) / 2;
+    }
+  }, [current]);
   return (
     <nav className={styles['index']} aria-label={t('settings.index')}>
-      <ul>
+      <ul ref={list}>
         {SECTIONS.map(([id, title]) => (
           <li key={id}>
             <button

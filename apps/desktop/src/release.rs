@@ -11,7 +11,7 @@ use crate::session::Session;
 use crate::settings::Desktop;
 
 /// Cuánto lleva oculta antes de preguntarle si se puede soltar.
-pub const AFTER: Duration = Duration::from_mins(10);
+pub const AFTER: Duration = Duration::from_mins(5);
 /// Se le pregunta a la ventana: con un diálogo abierto o una descarga en marcha no contesta y se queda.
 pub const ASK: &str = "release-asked";
 /// Filtros y grupos abiertos ocupan mucho menos.

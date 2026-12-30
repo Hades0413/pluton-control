@@ -65,6 +65,17 @@ describe('best practices', () => {
   });
 });
 
+describe('best practices rows', () => {
+  it('say how many repositories meet each rule, in text and as a bar', async () => {
+    open('repos');
+    await view('Buenas prácticas');
+
+    await screen.findByRole('button', { name: 'Rama principal protegida' });
+    const [bar] = screen.getAllByRole('progressbar', { name: /^cumplen? \d+ de \d+/ });
+    expect(bar).toBeDefined();
+  });
+});
+
 describe('cleanup', () => {
   it('suggests, keeps and suggests again', async () => {
     open('repos');
@@ -105,6 +116,16 @@ describe('expiries', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
     await screen.findByText('Certificado de ejemplo');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('groups them by urgency, the nearest first', async () => {
+    open('calendar');
+    await screen.findByText('Token de GitHub de example-user');
+
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((each) => each.textContent);
+    expect(headings.indexOf('Pronto')).toBeGreaterThanOrEqual(0);
+    expect(headings.indexOf('Pronto')).toBeLessThan(headings.indexOf('Más adelante'));
+    expect(headings).not.toContain('Vencidas');
   });
 
   it('asks before deleting and exports to the chosen path', async () => {

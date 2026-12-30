@@ -66,17 +66,22 @@ fn main() -> anyhow::Result<()> {
             let tray = Arc::new(Notify::new());
             let news = Arc::new(Notify::new());
             let handle = app.handle().clone();
+            let told = Arc::downgrade(&session);
             let refresh = Arc::clone(&tray);
             let look = Arc::clone(&news);
             session.on_change(move || {
                 refresh.notify_one();
                 look.notify_one();
-                if let Err(error) = handle.emit(DATA_CHANGED, ()) {
-                    tracing::warn!(%error, "the window could not be told about new data");
+                if told.upgrade().is_some_and(|session| session.news_for_window()) {
+                    tell_new_data(&handle);
                 }
             });
             let handle = app.handle().clone();
+            let told = Arc::downgrade(&session);
             session.on_activity(move || {
+                if !told.upgrade().is_some_and(|session| session.activity_for_window()) {
+                    return;
+                }
                 if let Err(error) = handle.emit(SYNC_CHANGED, ()) {
                     tracing::warn!(%error, "the window could not be told about the synchronisation");
                 }
@@ -117,6 +122,13 @@ fn main() -> anyhow::Result<()> {
         _ => {}
     });
     Ok(())
+}
+
+/// La interfaz vuelve a pedir lo que esté mostrando.
+pub fn tell_new_data<R: tauri::Runtime>(app: &AppHandle<R>) {
+    if let Err(error) = app.emit(DATA_CHANGED, ()) {
+        tracing::warn!(%error, "the window could not be told about new data");
+    }
 }
 
 /// La ventana nace ya con el tema que toca; por eso no la crea la configuración de Tauri.
