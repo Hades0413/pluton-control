@@ -46,7 +46,7 @@ thiserror = { version = "2.0.24", default-features = false }
 # Lee y edita `config.toml` y `labels.toml` conservando comentarios; ya estaba en el árbol.
 toml_edit = { version = "0.25.22", default-features = false, features = ["parse", "display"] }
 # Portal del tema y bandeja (D-Bus). La misma versión que ya usa el llavero.
-zbus = { version = "6.9.0", default-features = false, features = ["default-rt", "proxy"] }
+zbus = { version = "6.10.0", default-features = false, features = ["default-rt", "proxy"] }
 tokio = { version = "1.55.0", default-features = false, features = ["rt", "sync", "time"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt"] }
