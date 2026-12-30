@@ -8,6 +8,7 @@ import { DisclosureButton } from '../../components/Disclosure';
 import { List } from '../../components/List';
 import { SearchField } from '../../components/SearchField';
 import { Empty } from '../../components/States';
+import { Toolbar } from '../../components/Toolbar';
 import { fold } from '../../format/text';
 import { Explain, Why } from '../help/Help';
 import { countRuns, groupRuns, type RepoRuns } from './groups';
@@ -101,14 +102,20 @@ export function Runs({
 
   return (
     <>
-      <div className={styles['find']} role="search">
-        <SearchField label={t('ci.search')} value={search} onChange={setSearch} />
+      <Toolbar>
+        <SearchField
+          hideLabel
+          label={t('ci.search')}
+          placeholder={t('ci.searchHint')}
+          value={search}
+          onChange={setSearch}
+        />
         {filter !== 'all' && (
           <Button onClick={() => setFilter('all')}>
             {t('ci.filter.all')} {counts.all}
           </Button>
         )}
-      </div>
+      </Toolbar>
       {nothing && (
         <Empty
           action={
@@ -131,10 +138,12 @@ export function Runs({
           <p className={styles['muted']}>{t('ci.nothingRunning')}</p>
         ) : (
           <section className={styles['section']} aria-labelledby="running">
-            <h2 id="running">
-              {t('ci.running')} <span className={styles['total']}>{pending.length}</span>
-            </h2>
-            <Explain term="runner" />
+            <div className={styles['heading']}>
+              <h2 id="running">
+                {t('ci.running')} <span className={styles['total']}>{pending.length}</span>
+              </h2>
+              <Explain term="runner" />
+            </div>
             <List
               id="ci.running"
               label={t('ci.running')}
@@ -147,10 +156,12 @@ export function Runs({
         ))}
       {shows(filter, 'failing') && !nothing && (
         <section className={styles['section']} aria-labelledby="failing">
-          <h2 id="failing">
-            {t('ci.failing')} <span className={styles['total']}>{counts.failing}</span>
-          </h2>
-          <Explain term="ci" />
+          <div className={styles['heading']}>
+            <h2 id="failing">
+              {t('ci.failing')} <span className={styles['total']}>{counts.failing}</span>
+            </h2>
+            <Explain term="ci" />
+          </div>
           <Why>{t('why.ciFailing')}</Why>
           {counts.failing === 0 ? (
             <Empty>{total === 0 ? t('ci.empty') : t('ci.noFailures')}</Empty>
@@ -166,10 +177,12 @@ export function Runs({
       )}
       {shows(filter, 'dependabot') && counts.dependabot > 0 && (
         <section className={styles['section']} aria-labelledby="updates">
-          <h2 id="updates">
-            {t('ci.updates')} <span className={styles['total']}>{counts.dependabot}</span>
-          </h2>
-          <Explain term="dependabot" />
+          <div className={styles['heading']}>
+            <h2 id="updates">
+              {t('ci.updates')} <span className={styles['total']}>{counts.dependabot}</span>
+            </h2>
+            <Explain term="dependabot" />
+          </div>
           <Why>{t('why.ciUpdates')}</Why>
           <RepoRunGroups
             list="dependabot"

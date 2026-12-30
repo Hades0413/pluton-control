@@ -1,0 +1,232 @@
+.intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-3);
+  max-width: var(--measure);
+  padding: var(--space-6);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-large);
+  background: var(--color-surface-raised);
+}
+
+.intro > svg {
+  color: var(--color-accent);
+}
+
+.introActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.picker {
+  display: inline-flex;
+  vertical-align: middle;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block: var(--space-1);
+  margin-inline-end: var(--space-2);
+  width: var(--git-picker);
+  /* La celda del título no acota el ancho: en una ventana estrecha lo hace ella. */
+  max-width: calc(100vw - var(--space-8));
+}
+
+.picker > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.found {
+  max-height: var(--log-height);
+  overflow: auto;
+  list-style: none;
+}
+
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.repos {
+  display: grid;
+  max-height: var(--log-height);
+  margin: 0;
+  padding: var(--space-1);
+  overflow: auto;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.repos label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-size);
+  overflow-wrap: anywhere;
+}
+
+.repos input {
+  flex: none;
+  accent-color: var(--color-accent);
+}
+
+.failure {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-danger);
+  border-radius: var(--radius);
+  background: var(--color-danger-soft);
+}
+
+.all {
+  display: grid;
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--color-surface-raised);
+}
+
+.table th,
+.table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--border-width) solid var(--color-border);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.table thead th {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.name button {
+  display: block;
+  min-height: var(--target-size);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-weight: 700;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.name span {
+  display: block;
+  font-size: var(--font-size-small);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.branch {
+  overflow-wrap: anywhere;
+}
+
+.table .number {
+  width: var(--col-short);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.number[data-zero] {
+  color: var(--color-text-muted);
+}
+
+.table td.number:not([data-zero]) {
+  color: var(--color-text-strong);
+  font-weight: 700;
+}
+
+.missing {
+  color: var(--color-warning);
+}
+
+.missing > svg {
+  margin-inline-end: var(--space-2);
+  vertical-align: middle;
+}
+
+.rowMenu {
+  width: var(--target-size);
+}
+
+/* Estrecho: cada repositorio es un bloque y cada dato lleva su nombre. */
+@container (max-width: 40rem) {
+  .table,
+  .table tbody,
+  .table th,
+  .table td {
+    display: block;
+  }
+
+  .table thead {
+    position: absolute;
+    width: var(--border-width);
+    height: var(--border-width);
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding-block: var(--space-2);
+    border-bottom: var(--border-width) solid var(--color-border);
+  }
+
+  .table th,
+  .table td {
+    padding-block: var(--space-1);
+    border: 0;
+  }
+
+  .table .name {
+    grid-column: 1 / -1;
+    padding-inline-end: var(--space-8);
+  }
+
+  .branch,
+  .missing {
+    grid-column: 1 / -1;
+  }
+
+  .table .number {
+    width: auto;
+    text-align: start;
+  }
+
+  /* El «⋯», en la esquina de su bloque y dentro de él. */
+  .table .rowMenu {
+    position: absolute;
+    inset-block-start: var(--space-2);
+    inset-inline-end: var(--space-2);
+    width: auto;
+    padding: 0;
+  }
+
+  td[data-label]::before {
+    display: block;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-small);
+    font-weight: 400;
+    content: attr(data-label);
+  }
+}

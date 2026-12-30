@@ -7,6 +7,17 @@ versiones según [SemVer](https://semver.org/lang/es/).
 
 ### Qué puedes hacer
 
+- **Git local**: trabajar con los repositorios de tu equipo sin salir de la aplicación. Usa el `git` instalado, con tu
+  configuración, tu firma, tus *hooks* y tus credenciales.
+  - Ver los cambios, preparar archivos o bloques sueltos, hacer commit, corregir el último o deshacerlo.
+  - Crear, cambiar, renombrar, mezclar, recolocar y borrar ramas; etiquetas; llevar un commit a otra rama o revertirlo.
+  - Traer, bajar y subir, siempre al pulsar un botón. Con el agente SSH sin claves avisa antes de conectar.
+  - Guardar cambios aparte, resolver conflictos por archivo y cancelar una mezcla a medias.
+  - Historial con su grafo, historia de un archivo y quién escribió cada línea.
+  - Añadir repositorios buscándolos en una carpeta o clonando los de GitHub que ya ves.
+  - Descartar deja una copia en lo guardado aparte, y antes de un commit se avisa si parece llevar una clave.
+- Menos memoria: la ventana se dibuja sin la tarjeta gráfica, que aquí no aportaba nada (de 335 a 180 MB en las
+  pruebas). Con `PLUTON_GPU=1` se usa como antes.
 - Buscar en «Hoy» por repositorio, texto o paquete (Ctrl+F) y acotar a lo crítico o a una etiqueta.
 - Guardar los filtros de «Hoy» y «Repos» como vistas, renombrarlas y borrarlas; vienen hechas «Solo críticos»,
   «Clientes» y «Sin vigilar».

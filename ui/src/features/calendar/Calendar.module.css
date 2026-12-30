@@ -146,8 +146,13 @@
   padding-top: calc(var(--font-size-body) * var(--line-height) + var(--space-1));
 }
 
-.add {
+/* La introducción y, a su lado, lo que se puede hacer. */
+.top {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
 }
 
 @container (max-width: 34rem) {
@@ -160,7 +165,8 @@
   }
 
   .exportForm button,
-  .add button {
+  .top > div,
+  .top button {
     width: 100%;
   }
 }

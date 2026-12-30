@@ -39,7 +39,7 @@ export default function guide(t: TFunction): GuideSection[] {
       title: 'Getting started',
       blocks: [
         'Plutón Control answers one question: how are my repositories doing? A repository is the folder of a project on GitHub, with all its history.',
-        'It only reads. It never merges, re-runs, deletes or changes anything on GitHub. To act, follow the “View on GitHub” link.',
+        'With your token it only reads: it never merges, re-runs or changes anything through the GitHub API. For that, follow the “View on GitHub” link. In “Local Git” you can push your commits with git, and only when you ask.',
         { heading: 'Connecting an account' },
         {
           steps: [
@@ -169,6 +169,35 @@ export default function guide(t: TFunction): GuideSection[] {
         `“${t('audit.views.audit')}” compares each repository with a fixed list of rules and says what is missing, why it matters and how to fix it. “${t('audit.outcome.unknown')}” and “${t('audit.outcome.notApplicable')}” do not count as failures.`,
         `“${t('audit.views.cleanup')}” suggests archiving repositories idle for 3, 6, 12 or 24 months. Archiving is done on GitHub.`,
         { go: 'repos' },
+      ],
+    },
+    {
+      id: 'git',
+      title: t('nav.git'),
+      blocks: [
+        'Here you work with the project folders on this computer: see what you changed, save it, move between branches and push or pull, without typing commands.',
+        `To start, press “${t('git.repo.find')}” and pick the folder where you keep your projects, or “${t('git.repo.clone')}” to download one.`,
+        { heading: 'Day to day' },
+        {
+          steps: [
+            `Get what is new with “${t('git.bar.pull')}” before you start.`,
+            `Work on your files. They show up under “${t('git.changes.unstaged')}”.`,
+            `Press “${t('git.changes.stage')}” on the ones you want to save; in the differences you can stage a single block.`,
+            'Write what you changed and press the save button (or Ctrl + Enter). That is a commit.',
+            `Send it with “${t('git.bar.push')}”.`,
+          ],
+        },
+        { heading: 'When something goes wrong' },
+        {
+          list: [
+            `Discarding changes first keeps a copy under “${t('git.refs.stashes')}”.`,
+            `“${t('git.bar.undo')}” removes the last commit and keeps its changes staged.`,
+            'If two people changed the same thing, a notice shows at the top: choose what to keep in each file, or cancel and everything goes back to how it was.',
+            'Anything that could lose work asks for confirmation first.',
+          ],
+        },
+        'History is not asked from GitHub: the “to push” and “to pull” numbers are from your last fetch.',
+        { go: 'git' },
       ],
     },
     {
@@ -425,10 +454,12 @@ export default function guide(t: TFunction): GuideSection[] {
               'With a detail open and focus on it or on the list: previous or next one.',
             ],
             [['Esc'], 'Close the detail, a dialog or a help text.'],
+            [['Ctrl', 'Enter'], `On ${t('nav.git')}, save the commit you are writing.`],
             [['Tab'], 'Move between controls. “' + t('nav.skip') + '” is the first one.'],
           ],
         },
         'In the branch graph: arrows move through commits, Enter opens one and “/” goes to the search box. Inside it, Enter goes to the next result and Shift + Enter to the previous one.',
+        'In Local Git: arrows, Home, End and page keys move through history; the menu key or right click opens a row’s actions, and Esc closes the open file.',
       ],
     },
     {
@@ -474,6 +505,12 @@ export default function guide(t: TFunction): GuideSection[] {
               'Token',
               'A limited password you create on GitHub so the app can read without using yours.',
             ],
+            ['Stage', 'Choose which changes go into the next commit.'],
+            ['Fetch', 'See what is new on the remote without touching your files.'],
+            ['Pull and push', 'Bring the remote commits into your branch, or send yours.'],
+            ['Stash', 'Set changes aside without committing, to get them back later.'],
+            ['Rebase', 'Replay your commits on top of another branch, one by one.'],
+            ['Conflict', 'Two changes to the same lines that git cannot join on its own.'],
             ['Archive', 'Leave a repository read-only.'],
           ],
         },

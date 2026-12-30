@@ -6,8 +6,10 @@ mod backend;
 mod commands;
 mod desktop;
 mod extras;
+mod git;
 mod github_app;
 mod insights;
+mod lean;
 mod notices;
 mod planning;
 mod release;
@@ -42,6 +44,8 @@ const SYNC_CHANGED: &str = "sync-changed";
 
 fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt().init();
+    // Lo primero: después ya habría hilos y una ventana.
+    lean::restart_without_gpu();
 
     let start_hidden = std::env::args_os().any(|arg| arg == HIDDEN_ARGUMENT);
     let session = Arc::new(Session::new(desktop::open_in_browser));
@@ -61,6 +65,7 @@ fn main() -> anyhow::Result<()> {
         .manage(Arc::clone(&settings))
         .manage(Arc::new(adapters::updater()))
         .manage(Arc::new(Screen::default()))
+        .manage(Arc::new(adapters::git()))
         .setup(move |app| {
             let session = Arc::clone(app.state::<Arc<Session>>().inner());
             let tray = Arc::new(Notify::new());

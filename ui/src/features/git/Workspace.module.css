@@ -1,0 +1,131 @@
+.root {
+  display: grid;
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Sin nada que decir no ocupa sitio, pero sigue en la página para anunciarlo. */
+.announce {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: var(--space-4);
+  vertical-align: middle;
+  color: var(--color-text);
+}
+
+.unavailable {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-danger);
+  border-radius: var(--radius);
+  background: var(--color-danger-soft);
+}
+
+.fixes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--space-3);
+  height: max(var(--fill, var(--git-min-height)), var(--git-min-height));
+}
+
+.refs,
+.center,
+.side {
+  display: none;
+  min-width: 0;
+  min-height: 0;
+}
+
+.center {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.history {
+  min-height: 0;
+}
+
+.history[hidden] {
+  display: none;
+}
+
+/* Estrecho: una zona, la de la pestaña. */
+.panes[data-tab='changes'] > .side,
+.panes[data-tab='refs'] > .refs {
+  display: block;
+}
+
+.panes[data-tab='history'] > .center {
+  display: grid;
+}
+
+/* Medio: los cambios siempre a la vista; al lado, el historial o las ramas. */
+@container (min-width: 44rem) {
+  .panes {
+    grid-template-columns: minmax(0, 1fr) var(--git-side);
+  }
+
+  .panes > .side {
+    display: block;
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .panes[data-tab] > .center,
+  .panes[data-tab] > .refs {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .panes[data-tab='changes'] > .center {
+    display: grid;
+  }
+
+  .tabs button:first-of-type {
+    display: none;
+  }
+
+  /* Aquí los cambios no son pestaña: con ellos elegidos, lo que se ve al lado es el historial. */
+  .tabs[data-tab='changes'] button:nth-of-type(2) {
+    border-bottom-color: var(--color-accent);
+    color: var(--color-text-strong);
+    font-weight: 700;
+  }
+}
+
+/* Ancho: las tres a la vez, sin pestañas. */
+@container (min-width: 62rem) {
+  .tabs {
+    display: none;
+  }
+
+  .panes {
+    grid-template-columns: var(--git-refs) minmax(0, 1fr) var(--git-side);
+  }
+
+  .panes[data-tab] > .refs {
+    display: block;
+    grid-column: 1;
+  }
+
+  .panes[data-tab] > .center {
+    display: grid;
+    grid-column: 2;
+  }
+
+  .panes > .side {
+    grid-column: 3;
+  }
+}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-find-local-repos"
+description = "Enables the find_local_repos command without any pre-configured scope."
+commands.allow = ["find_local_repos"]
+
+[[permission]]
+identifier = "deny-find-local-repos"
+description = "Denies the find_local_repos command without any pre-configured scope."
+commands.deny = ["find_local_repos"]

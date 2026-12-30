@@ -29,6 +29,10 @@ export const TERMS = [
   'criticalAlert',
   'secret',
   'deployment',
+  'commit',
+  'branch',
+  'stash',
+  'conflict',
 ] as const;
 export type Term = (typeof TERMS)[number];
 

@@ -11,6 +11,7 @@
     "skip": "Skip to content",
     "today": "Today",
     "repos": "Repos",
+    "git": "Local Git",
     "ci": "CI/CD",
     "settings": "Settings",
     "assistant": "Assistant",
@@ -265,7 +266,8 @@
     "unwatched_one": "{{count}} unwatched repository: Dependabot is off or GitHub does not offer it there",
     "unwatched_other": "{{count}} unwatched repositories: Dependabot is off or GitHub does not offer it there",
     "showUnwatched_one": "See the unwatched repository",
-    "showUnwatched_other": "See the {{count}} unwatched"
+    "showUnwatched_other": "See the {{count}} unwatched",
+    "dismissNotice": "Dismiss this notice"
   },
   "ciStatus": {
     "passing": "Passing",
@@ -354,6 +356,7 @@
       "deployments": "Deployments"
     },
     "search": "Search by repository, workflow or branch",
+    "searchHint": "Repository, workflow or branch",
     "filter": {
       "all": "All",
       "failing": "Failing",
@@ -617,6 +620,7 @@
     "token_other": "Expiries and tokens"
   },
   "filters": {
+    "anyLabel": "Any label",
     "search": "Search",
     "label": "Label",
     "severity": "Severity",
@@ -1155,6 +1159,22 @@
     "deployment": {
       "ask": "What is a deployment?",
       "text": "Publishing a version to an environment where it is used, such as production."
+    },
+    "commit": {
+      "ask": "What is a commit?",
+      "text": "A saved point in the project history: your changes, who made them and a line saying what they are. It stays on this computer until you push it."
+    },
+    "branch": {
+      "ask": "What is a branch?",
+      "text": "A separate line of work. You can try things on it without touching the main one and join them when ready."
+    },
+    "stash": {
+      "ask": "What is a stash?",
+      "text": "Your changes set aside without committing, so the folder is clean and you can restore them later."
+    },
+    "conflict": {
+      "ask": "What is a conflict?",
+      "text": "Both sides changed the same lines and git cannot tell which is right. You decide, file by file."
     }
   },
   "why": {
@@ -1623,6 +1643,7 @@
       "actions": "Actions",
       "views": "Saved views",
       "repos": "Repositories",
+      "local": "Local Git",
       "owners": "Owner",
       "themes": "Theme"
     }
@@ -2085,6 +2106,531 @@
       "running": "CI running",
       "inconclusive": "CI without result",
       "noRuns": "No checks"
+    }
+  },
+  "git": {
+    "repo": {
+      "label": "Repository",
+      "all": "All my repositories",
+      "add": "Add repository",
+      "find": "Search this computer",
+      "clone": "Clone from GitHub",
+      "remove": "Remove from the list",
+      "option": "{{name}} ({{detail}})",
+      "noBranch": "no branch",
+      "changes_one": "{{count}} change",
+      "changes_other": "{{count}} changes",
+      "clean": "no changes",
+      "problem": {
+        "missing": "The folder is gone.",
+        "notARepo": "The folder is no longer a repository.",
+        "notTrusted": "Git does not trust this folder: it belongs to another user.",
+        "unreadable": "The folder cannot be read."
+      },
+      "gone": "Restore the folder or remove it from the list. Removing it deletes nothing from disk."
+    },
+    "empty": {
+      "title": "Work with your repositories without leaving the app",
+      "about": "A local repository is a project folder on this computer, with its history. Here you can see what you changed, save it (commit), switch branches and upload or download it, without typing commands.",
+      "safe": "Nothing is uploaded, downloaded or deleted unless you ask.",
+      "noGit": "Git was not found on this computer. Install it (on Ubuntu: sudo apt install git) and come back to this screen."
+    },
+    "find": {
+      "title": "Search this computer",
+      "searching": "Looking for repositories…",
+      "about": "Pick the folder where you keep your projects. Its subfolders are scanned; nothing is changed.",
+      "again": "Choose another folder",
+      "none": "There are no repositories in that folder.",
+      "added": "already listed",
+      "truncated": "There were too many folders to scan them all. Pick a more specific one if something is missing.",
+      "all": "Select all",
+      "add_one": "Add {{count}} repository",
+      "add_other": "Add {{count}} repositories",
+      "addNone": "Select what to add",
+      "cancel": "Cancel"
+    },
+    "clone": {
+      "title": "Clone from GitHub",
+      "about": "Cloning downloads the whole repository, with its history, into a folder you choose.",
+      "search": "Search repository",
+      "list": "GitHub repositories",
+      "none": "No repository matches.",
+      "more": "Showing {{shown}} of {{total}}. Type to narrow down.",
+      "how": "How to connect",
+      "ssh": "SSH, with your key",
+      "https": "HTTPS, with your git user and password",
+      "go": "Choose folder and clone",
+      "busy": "Cloning…",
+      "stop": "Cancel cloning"
+    },
+    "all": {
+      "title": "My repositories",
+      "name": "Repository",
+      "branch": "Branch",
+      "changes": "Changes",
+      "ahead": "To push",
+      "behind": "To pull",
+      "open": "Open {{name}}",
+      "remove": "Remove {{name}} from the list",
+      "note": "The “to push” and “to pull” numbers are from the last time the app talked to GitHub."
+    },
+    "tabs": {
+      "label": "Parts of the repository",
+      "changes": "Changes",
+      "commit": "Commit",
+      "history": "History",
+      "refs": "Branches"
+    },
+    "bar": {
+      "label": "Repository actions",
+      "fetch": "Fetch",
+      "fetchHint": "Checks what is new on the remote without touching your files.",
+      "pull": "Pull",
+      "pullHint": "Downloads what is new and applies it to your branch.",
+      "pullModes": "Other ways to pull",
+      "pullFast": "Fast-forward only (if you have no commits of your own)",
+      "pullMerge": "Pull and merge",
+      "pullRebase": "Pull and rebase your work",
+      "push": "Push",
+      "publish": "Publish branch (push)",
+      "pushHint": "Sends your commits to the remote.",
+      "pushModes": "Other ways to push",
+      "pushReplace": "Push and replace the remote…",
+      "branch": "New branch",
+      "branchHint": "A separate line of work that leaves the current one alone.",
+      "stash": "Stash",
+      "stashHint": "Sets your changes aside without committing, to get them back later.",
+      "undo": "Undo (commit)",
+      "undoHint": "Removes the last commit and keeps its changes staged.",
+      "folder": "Open folder",
+      "cancel": "Cancel",
+      "fetched": "Fetched from remote",
+      "neverFetched": "Nothing fetched from the remote yet."
+    },
+    "busy": {
+      "fetch": "Fetching…",
+      "pull": "Pulling…",
+      "push": "Pushing…",
+      "commit": "Committing…",
+      "generic": "Working…"
+    },
+    "done": {
+      "stage": "Staged.",
+      "stageAll": "Everything staged.",
+      "unstage": "Unstaged.",
+      "unstageAll": "Nothing is staged.",
+      "stageHunk": "Block staged.",
+      "unstageHunk": "Block unstaged.",
+      "discard": "Changes discarded. There is a copy under “Stashes”.",
+      "commit": "Commit saved.",
+      "undoCommit": "Last commit undone: its changes are staged.",
+      "createBranch": "Branch created.",
+      "switchBranch": "Switched branch.",
+      "trackBranch": "Branch checked out.",
+      "renameBranch": "Branch renamed.",
+      "deleteBranch": "Branch deleted.",
+      "merge": "Branches merged.",
+      "rebase": "Branch rebased.",
+      "cherryPick": "Commit copied to your branch.",
+      "revert": "A commit that undoes the chosen one was made.",
+      "resetTo": "The branch is back at that commit.",
+      "resolveConflict": "File resolved.",
+      "continueOperation": "Operation finished.",
+      "abortOperation": "Cancelled: everything is as before.",
+      "fetch": "Fetched what is new.",
+      "pull": "Pulled.",
+      "push": "Pushed.",
+      "stashSave": "Changes stashed.",
+      "stashApply": "Changes restored.",
+      "stashDrop": "Stash deleted.",
+      "createTag": "Tag created.",
+      "deleteTag": "Tag deleted.",
+      "pushTag": "Tag pushed."
+    },
+    "undoDiscard": "Undo (get the changes back)",
+    "problem": {
+      "said": "What git said",
+      "close": "Dismiss",
+      "retry": "Retry",
+      "gitMissing": {
+        "title": "Git was not found.",
+        "todo": "Install it and try again."
+      },
+      "repoUnavailable": {
+        "title": "The repository cannot be opened.",
+        "todo": "Check that the folder is still there and that you can read it."
+      },
+      "invalid": {
+        "title": "That name or text is not valid.",
+        "todo": "Branches and tags cannot contain spaces or characters like ~ ^ : ? *. The commit message cannot be empty."
+      },
+      "changed": {
+        "title": "The repository changed in the meantime.",
+        "todo": "It now shows its current state. Try again."
+      },
+      "nothingToCommit": {
+        "title": "There is nothing to save.",
+        "todo": "Change or stage a file first."
+      },
+      "noAuthor": {
+        "title": "Git does not know who you are.",
+        "todo": "Every commit carries your name and email. Run these two commands once, with your details, and try again."
+      },
+      "secrets": {
+        "title": "You seem to be committing keys or passwords.",
+        "todo": "Unstage them. A key that reaches history must be considered leaked and replaced."
+      },
+      "signingFailed": {
+        "title": "The commit could not be signed.",
+        "todo": "Unlock your keyring or signing key and retry. It is never saved unsigned."
+      },
+      "hookFailed": {
+        "title": "A repository check rejected the commit.",
+        "todo": "Read what it said, fix it and try again."
+      },
+      "conflicts": {
+        "title": "There are conflicts: both sides changed the same thing.",
+        "todo": "For each file, choose what to keep. If you fixed it by hand, remove the <<<<<<< and >>>>>>> marks and save it first."
+      },
+      "dirtyTree": {
+        "title": "You have unsaved changes that would be lost.",
+        "todo": "Stash (or commit) them and repeat."
+      },
+      "ignoredFiles": {
+        "title": "Files that git ignores would be lost.",
+        "todo": "The other version brings files with the same name. Copy or rename them and try again."
+      },
+      "notPossible": {
+        "title": "This cannot be done here safely.",
+        "todo": "Nothing was changed. It happens with submodules, partial copies of the history or special files. If something is unfinished, finish it or abort it first; if you cannot continue, abort it and start again."
+      },
+      "branchExists": {
+        "title": "A branch with that name already exists.",
+        "todo": "Use another name or switch to the existing one."
+      },
+      "branchNotMerged": {
+        "title": "The branch has commits that are nowhere else.",
+        "todo": "If you delete it, they are lost."
+      },
+      "remoteAhead": {
+        "title": "The remote has commits you do not have.",
+        "todo": "Pull them first, then push."
+      },
+      "diverged": {
+        "title": "You and the remote have different commits.",
+        "todo": "Merging joins both lines with one more commit. Rebasing puts your commits on top of the remote ones, with no merge commit."
+      },
+      "noRemote": {
+        "title": "This repository has no remote.",
+        "todo": "There is nowhere to push to or fetch from. Add one with git remote add."
+      },
+      "agentEmpty": {
+        "title": "Your SSH keyring is locked.",
+        "todo": "Unlock your SSH keyring (for example, open KeePassXC) and retry. No connection was made."
+      },
+      "authFailed": {
+        "title": "The remote did not let you in.",
+        "todo": "Check your SSH key or git credentials and that you have access to the repository."
+      },
+      "network": {
+        "title": "Could not connect to the remote.",
+        "todo": "Check your connection and retry."
+      },
+      "rejected": {
+        "title": "The remote rejected the change.",
+        "todo": "The branch may be protected: create another branch, push it and open a pull request."
+      },
+      "timedOut": {
+        "title": "The remote is taking too long.",
+        "todo": "Retry in a moment."
+      },
+      "cancelled": {
+        "title": "Cancelled.",
+        "todo": "Nothing else was changed."
+      },
+      "locked": {
+        "title": "The repository is busy.",
+        "todo": "Another action is running, or another program is using it. Wait for it to finish and try again."
+      },
+      "failed": {
+        "title": "Git could not do it.",
+        "todo": "See what git said."
+      }
+    },
+    "fix": {
+      "pull": "Pull",
+      "stash": "Stash",
+      "anyway": "Connect anyway",
+      "unstage": "Unstage them",
+      "commitAnyway": "Commit anyway",
+      "merge": "Merge",
+      "rebase": "Rebase",
+      "copyName": "Copy name command",
+      "copyEmail": "Copy email command"
+    },
+    "op": {
+      "merge": {
+        "title": "Merge in progress",
+        "about": "Another branch is being merged into {{branch}}.",
+        "current": "Mine ({{branch}})",
+        "incoming": "Incoming",
+        "legend": "“Mine” is what {{branch}} already had. “Incoming” is what the merged branch brings."
+      },
+      "rebase": {
+        "title": "Rebase in progress",
+        "about": "Your commits are being replayed one by one on top of the base branch.",
+        "current": "My branch’s version",
+        "incoming": "Base branch version",
+        "legend": "“My branch’s version” is your own work. “Base branch version” is what was already where you are moving it to."
+      },
+      "cherryPick": {
+        "title": "Cherry-pick in progress",
+        "about": "A commit is being copied onto {{branch}}.",
+        "current": "Mine ({{branch}})",
+        "incoming": "The commit’s",
+        "legend": "“Mine” is what {{branch}} already had. “The commit’s” is what the copied commit brings."
+      },
+      "revert": {
+        "title": "Revert in progress",
+        "about": "A commit that undoes another one is being made.",
+        "current": "Keep as it is now",
+        "incoming": "Apply the revert",
+        "legend": "“As it is now” ignores the revert in that file."
+      },
+      "conflicts": {
+        "title": "Files in conflict",
+        "about": "While restoring the stash, both sides had changed the same thing.",
+        "current": "What was there",
+        "incoming": "The restored version",
+        "legend": "For each file, choose what to keep."
+      },
+      "left_one": "{{count}} file still in conflict.",
+      "left_other": "{{count}} files still in conflict.",
+      "solved": "No conflicts left. Press “Continue” to finish.",
+      "fixed": "I fixed it by hand",
+      "keep": "Keep…",
+      "sides": "What to do with {{path}}",
+      "continue": "Continue",
+      "abort": "Cancel and go back to how it was",
+      "overwrites": "Choosing a side replaces the whole file: anything you fixed by hand in it is lost, with no copy."
+    },
+    "refs": {
+      "title": "Branches and tags",
+      "search": "Branch or tag",
+      "current": "Current branch",
+      "local": "Other branches",
+      "remote": "Only on the remote",
+      "tags": "Tags",
+      "stashes": "Stashes",
+      "none": "Nothing matches.",
+      "empty": {
+        "local": "You only have the current branch.",
+        "remote": "Nothing else there.",
+        "tags": "No tags.",
+        "stashes": "Nothing stashed."
+      },
+      "actions": "Actions for {{name}}",
+      "ahead_one": "{{count}} commit to push",
+      "ahead_other": "{{count}} commits to push",
+      "behind_one": "{{count}} commit to pull",
+      "behind_other": "{{count}} commits to pull",
+      "merged": "merged",
+      "gone": "deleted on remote",
+      "unpublished": "not pushed",
+      "backup": "copy made before discarding",
+      "switch": "Switch to this branch",
+      "merge": "Merge into {{branch}}",
+      "rebase": "Rebase {{branch}} onto this",
+      "rename": "Rename…",
+      "delete": "Delete branch…",
+      "newFrom": "New branch from here…",
+      "show": "Show in history",
+      "track": "Check it out",
+      "pushTag": "Push tag",
+      "deleteTag": "Delete tag",
+      "apply": "Restore (keep the stash)",
+      "pop": "Restore and remove from list",
+      "drop": "Delete…"
+    },
+    "history": {
+      "label": "Commit history",
+      "changes": "Uncommitted changes ({{count}})",
+      "empty": "There are no commits yet. Stage files and save the first one.",
+      "truncated": "Showing the {{count}} most recent commits.",
+      "loading": "Reading history…",
+      "by": "by {{author}}",
+      "merge": "merge commit",
+      "current": "current branch",
+      "remote": "on the remote",
+      "tag": "tag",
+      "branch": "branch"
+    },
+    "changes": {
+      "title": "Changes",
+      "clean": "Nothing changed since the last commit.",
+      "conflicts": "In conflict",
+      "unstaged": "Unstaged",
+      "staged": "Staged",
+      "unstagedHint": "Changes that will not be in the next commit.",
+      "stagedHint": "What the commit will save.",
+      "noneUnstaged": "Everything is staged.",
+      "noneStaged": "Stage the files you want to save.",
+      "stageAll": "Stage all",
+      "unstageAll": "Unstage all",
+      "stage": "Stage",
+      "unstage": "Unstage",
+      "stageFile": "Stage {{path}}",
+      "unstageFile": "Unstage {{path}}",
+      "more": "Actions for {{path}}",
+      "open": "Show differences",
+      "fileHistory": "File history",
+      "blame": "Who wrote each line",
+      "discard": "Discard changes…",
+      "discardAll": "Discard all…",
+      "moreUnstaged": "More actions for unstaged files",
+      "truncated": "There are more files than fit here.",
+      "sensitive": "may contain keys",
+      "status": {
+        "added": "Added",
+        "modified": "Modified",
+        "deleted": "Deleted",
+        "renamed": "Renamed",
+        "untracked": "New",
+        "typeChanged": "Type changed",
+        "conflicted": "Conflicted"
+      }
+    },
+    "commit": {
+      "title": "Save (commit)",
+      "subject": "What you changed",
+      "placeholder": "Short summary",
+      "count": "{{count}} of 72",
+      "long": "{{count}} of 72: better shorter",
+      "body": "Details (optional)",
+      "amend": "Amend the last commit",
+      "saveNone": "Save to {{branch}}",
+      "save_one": "Commit {{count}} file to {{branch}}",
+      "save_other": "Commit {{count}} files to {{branch}}",
+      "amendSave": "Amend the last commit on {{branch}}",
+      "needFiles": "Stage a file to commit.",
+      "needMessage": "Write what you changed.",
+      "signs": "Will be signed as {{author}}.",
+      "as": "As {{author}}.",
+      "hiddenMessage": "The previous message is not shown because it contained a credential. Leave it empty to keep it, or write a new one.",
+      "shortcut": "Ctrl+Enter to commit",
+      "duringOperation": "To save, resolve the conflicts and press “Continue”.",
+      "thisBranch": "the current branch"
+    },
+    "palette": {
+      "open": "Local Git: {{name}}"
+    },
+    "error": {
+      "notFound": "That is gone: the repository, file or commit changed. Pick it again.",
+      "invalidId": "That request is not accepted. Open the repository again and retry.",
+      "sourceUnavailable": "It cannot be read. Check that git is installed, the folder is still there and your desktop lets you pick folders.",
+      "stateNotSaved": "The repository list could not be saved. Check permissions and free space."
+    },
+    "detail": {
+      "label": "Selected commit",
+      "back": "Back to my changes",
+      "files_one": "{{count}} file changed",
+      "files_other": "{{count}} files changed",
+      "moreFiles": "There are more files than shown.",
+      "actions": "More actions",
+      "branch": "Branch from here…",
+      "tag": "Tag…",
+      "cherryPick": "Copy to {{branch}} (cherry-pick)",
+      "revert": "Undo with a new commit (revert)",
+      "reset": "Go back to this commit…",
+      "github": "View on GitHub",
+      "copy": "Copy id",
+      "parent": "Previous: {{sha}}"
+    },
+    "file": {
+      "label": "File {{path}}",
+      "back": "Back to history",
+      "views": "What to show",
+      "diff": "Changes",
+      "history": "File history",
+      "blame": "Who and when",
+      "stageBlock": "Stage this block",
+      "unstageBlock": "Unstage this block",
+      "blockNumber": "block {{number}}",
+      "loading": "Reading the file…",
+      "noHistory": "No commit has touched this file yet.",
+      "blameWithheld": "Not shown: it is binary, too large or usually holds keys.",
+      "blameTruncated": "The file goes on: only the beginning is shown.",
+      "unsaved": "Not committed",
+      "lines": "File lines and who wrote them",
+      "lineNumber": "Line",
+      "author": "Who",
+      "text": "Text",
+      "gone": "This file has no changes there any more."
+    },
+    "dialog": {
+      "branch": {
+        "title": "New branch",
+        "name": "Branch name",
+        "hint": "No spaces. For example: feature/coupons",
+        "from": "Starts from {{from}}.",
+        "switch": "Switch to it once created",
+        "go": "Create branch"
+      },
+      "rename": {
+        "title": "Rename {{name}}",
+        "go": "Rename"
+      },
+      "tag": {
+        "title": "New tag",
+        "name": "Tag name",
+        "hint": "Usually a version, for example v1.4.0",
+        "message": "Message (optional)",
+        "go": "Create tag"
+      },
+      "stash": {
+        "title": "Stash changes",
+        "about": "Your changes leave the folder and wait under “Stashes” until you restore them.",
+        "message": "What they are (optional)",
+        "untracked": "Include new files",
+        "go": "Stash"
+      },
+      "reset": {
+        "title": "Go back to “{{commit}}”?",
+        "body": "Branch {{branch}} will drop the later commits. Their changes are kept: choose how.",
+        "mode": "How to keep the changes",
+        "soft": "Staged, ready to commit",
+        "mixed": "Unstaged",
+        "go": "Go back"
+      }
+    },
+    "confirm": {
+      "discard": {
+        "title": "Discard the changes?",
+        "body_one": "{{count}} file goes back to the last commit. A copy is kept under “Stashes” first, so you can undo it.",
+        "body_other": "{{count}} files go back to the last commit. A copy is kept under “Stashes” first, so you can undo it.",
+        "go": "Discard"
+      },
+      "deleteBranch": {
+        "title": "Delete branch {{name}}?",
+        "body": "It has commits that are not in the current branch. If they are nowhere else, they are lost.",
+        "go": "Delete branch"
+      },
+      "replace": {
+        "title": "Push and replace the remote?",
+        "body": "The remote {{branch}} will become like yours and commits that only exist there will disappear. If someone pushed since your last fetch, git will refuse.",
+        "go": "Replace"
+      },
+      "drop": {
+        "title": "Delete this stash?",
+        "body": "“{{message}}” is deleted and cannot be restored from here.",
+        "go": "Delete stash"
+      },
+      "amend": {
+        "title": "The last commit is already pushed",
+        "body": "If you change it, your branch will no longer match the remote and you will have to push with replace. Others may already have it.",
+        "go": "Change it anyway"
+      },
+      "cancel": "Cancel"
     }
   }
 }

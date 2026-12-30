@@ -1,0 +1,221 @@
+/** Lo de cada día en una fila: el término de git y, al lado, qué hace. */
+import { useTranslation } from 'react-i18next';
+import { Age } from '../../components/Age';
+import { Button } from '../../components/Button';
+import { useTransport } from '../../transport/transport';
+import { ActionButton } from './Action';
+import { useGit } from './context';
+import styles from './Git.module.css';
+import { GitIcon, type GitIconName } from './GitIcon';
+import { Menu } from './Menu';
+import { TitleAside } from './TitleAside';
+
+/** «Subir (push)»: en estrecho, la palabra de git sobra a la vista, pero se sigue leyendo en la ayuda del botón. */
+function Name({ label }: { label: string }) {
+  const at = label.indexOf(' (');
+  return at < 0 ? (
+    <span>{label}</span>
+  ) : (
+    <span>
+      {label.slice(0, at + 1)}
+      <span className={styles['term']}>{label.slice(at + 1)}</span>
+    </span>
+  );
+}
+
+function Tool({
+  icon,
+  label,
+  hint,
+  count,
+  busy = false,
+  busyLabel,
+  blocked,
+  attached = false,
+  onClick,
+}: {
+  icon: GitIconName;
+  label: string;
+  hint: string;
+  count?: number | undefined;
+  busy?: boolean;
+  busyLabel?: string;
+  blocked: boolean;
+  attached?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <span className={attached ? styles['attached'] : styles['tool']}>
+      <ActionButton title={hint} blocked={blocked} busy={busy} onClick={onClick}>
+        <GitIcon name={icon} />
+        <Name label={busy && busyLabel ? busyLabel : label} />
+        {count !== undefined && count > 0 && <span className={styles['count']}>{count}</span>}
+      </ActionButton>
+    </span>
+  );
+}
+
+export function Toolbar({ onCancel }: { onCancel: () => void }) {
+  const { t } = useTranslation();
+  const transport = useTransport();
+  const { state, running, act, ask } = useGit();
+  const { repo, upstream, remotes, head, lastPushed, fetchedAt, branches, conflicts } = state;
+  const blocked = running !== null;
+  const current = branches.find((branch) => branch.current);
+  const remote =
+    running === 'fetch' || running === 'pull' || running === 'push' || running === 'pushTag';
+  const noRemote = remotes.length === 0;
+  const changes = state.staged.length + state.unstaged.length;
+
+  const pull = (mode: 'fastForward' | 'merge' | 'rebase') =>
+    void act({ kind: 'pull', mode, anyKey: false });
+  const push = (replace: boolean) => void act({ kind: 'push', replace, anyKey: false });
+  const undo = () => {
+    const run = () => void act({ kind: 'undoCommit' });
+    if (lastPushed) {
+      ask({
+        kind: 'confirm',
+        title: t('git.confirm.amend.title'),
+        body: t('git.confirm.amend.body'),
+        go: t('git.confirm.amend.go'),
+        run,
+      });
+    } else {
+      run();
+    }
+  };
+
+  return (
+    <div className={styles['box']}>
+      <div className={styles['toolbar']} role="group" aria-label={t('git.bar.label')}>
+        <span className={styles['cluster']}>
+          <Tool
+            icon="fetch"
+            label={t('git.bar.fetch')}
+            hint={t('git.bar.fetchHint')}
+            busy={running === 'fetch'}
+            busyLabel={t('git.busy.fetch')}
+            blocked={blocked || noRemote}
+            onClick={() => void act({ kind: 'fetch', anyKey: false })}
+          />
+          <span className={styles['split']}>
+            <Tool
+              icon="pull"
+              label={t('git.bar.pull')}
+              hint={t('git.bar.pullHint')}
+              count={repo.behind}
+              busy={running === 'pull'}
+              busyLabel={t('git.busy.pull')}
+              blocked={blocked || noRemote || upstream === null}
+              attached
+              onClick={() => pull('fastForward')}
+            />
+            <Menu
+              label={t('git.bar.pullModes')}
+              disabled={blocked || noRemote || upstream === null}
+              attached
+              items={[
+                { label: t('git.bar.pullFast'), run: () => pull('fastForward') },
+                { label: t('git.bar.pullMerge'), run: () => pull('merge') },
+                { label: t('git.bar.pullRebase'), run: () => pull('rebase') },
+              ]}
+            >
+              <span className={styles['chevron']} aria-hidden="true" />
+            </Menu>
+          </span>
+          <span className={styles['split']}>
+            <Tool
+              icon="push"
+              label={t(current && upstream === null ? 'git.bar.publish' : 'git.bar.push')}
+              hint={t('git.bar.pushHint')}
+              count={repo.ahead}
+              busy={running === 'push'}
+              busyLabel={t('git.busy.push')}
+              blocked={blocked || noRemote || !current}
+              attached
+              onClick={() => push(false)}
+            />
+            <Menu
+              label={t('git.bar.pushModes')}
+              disabled={blocked || noRemote || upstream === null}
+              attached
+              items={[
+                {
+                  label: t('git.bar.pushReplace'),
+                  danger: true,
+                  run: () =>
+                    ask({
+                      kind: 'confirm',
+                      title: t('git.confirm.replace.title'),
+                      body: t('git.confirm.replace.body', { branch: repo.branch }),
+                      go: t('git.confirm.replace.go'),
+                      run: () => push(true),
+                    }),
+                },
+              ]}
+            >
+              <span className={styles['chevron']} aria-hidden="true" />
+            </Menu>
+          </span>
+          {remote && <ActionButton onClick={onCancel}>{t('git.bar.cancel')}</ActionButton>}
+        </span>
+        <span className={styles['cluster']}>
+          <Tool
+            icon="branch"
+            label={t('git.bar.branch')}
+            hint={t('git.bar.branchHint')}
+            blocked={blocked || head === null}
+            onClick={() =>
+              ask({
+                kind: 'newBranch',
+                from: null,
+                fromLabel: repo.branch ?? head?.slice(0, 7) ?? '',
+              })
+            }
+          />
+          <Tool
+            icon="stash"
+            label={t('git.bar.stash')}
+            hint={t('git.bar.stashHint')}
+            busy={running === 'stashSave'}
+            busyLabel={t('git.busy.generic')}
+            blocked={blocked || head === null || changes === 0 || conflicts.length > 0}
+            onClick={() => ask({ kind: 'stash' })}
+          />
+          <Tool
+            icon="undo"
+            label={t('git.bar.undo')}
+            hint={t('git.bar.undoHint')}
+            busy={running === 'undoCommit'}
+            busyLabel={t('git.busy.generic')}
+            blocked={blocked || head === null}
+            onClick={undo}
+          />
+        </span>
+        {/* No es de git: va junto al nombre del repositorio. */}
+        <TitleAside>
+          <span className={styles['aside']}>
+            <Button
+              title={repo.folder}
+              onClick={() => void transport.openLocalFolder(repo.id).catch(() => undefined)}
+            >
+              <GitIcon name="folder" />
+              {t('git.bar.folder')}
+            </Button>
+            {!noRemote && (
+              <span className={styles['fetched']}>
+                {fetchedAt === null ? (
+                  t('git.bar.neverFetched')
+                ) : (
+                  <>
+                    {t('git.bar.fetched')} <Age at={fetchedAt} variant="relative" />
+                  </>
+                )}
+              </span>
+            )}
+          </span>
+        </TitleAside>
+      </div>
+    </div>
+  );
+}

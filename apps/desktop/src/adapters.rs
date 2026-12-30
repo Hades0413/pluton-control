@@ -4,15 +4,16 @@ use std::env;
 use std::path::PathBuf;
 
 use pluton_adapters::{
-    AiHttp, Autostart, CacheError, DeviceFlow, GitHubClient, LocalConfig, LocalNoteFiles,
+    AiHttp, Autostart, CacheError, DeviceFlow, GitCli, GitHubClient, LocalConfig, LocalNoteFiles,
     LocalPackages, LocalState, LocalSystem, SecretServiceStore, SqliteRepository, SystemClock,
     cache_path, config_dir, installed_fonts, state_dir, updates_dir,
 };
-use pluton_application::AppSecrets;
+use pluton_application::{AppSecrets, LocalGit};
 use pluton_contract::ErrorCodeDto;
 
 use crate::assistant::Chat;
 use crate::backend::{Core, Ports};
+use crate::git::GitDesk;
 use crate::github_app::Login;
 use crate::planning::AuditState;
 use crate::settings::Desktop;
@@ -70,6 +71,24 @@ pub fn open(config: LocalConfig) -> Result<Core<System>, ErrorCodeDto> {
         login: Login::default(),
         audit: AuditState::default(),
     })
+}
+
+/// «Git local»: el `git` del equipo con el entorno de la persona, y su lista junto al resto del estado.
+pub fn git() -> GitDesk {
+    let home = directory("HOME");
+    let state = LocalState::new(state_dir(
+        directory("XDG_STATE_HOME").as_deref(),
+        home.as_deref(),
+    ));
+    GitDesk::new(
+        LocalGit::new(
+            GitCli::new(env::vars_os().filter(|(name, _)| name != crate::lean::NO_GPU)),
+            state,
+            home,
+        ),
+        crate::git::pick_folder,
+        crate::desktop::open_in_browser,
+    )
 }
 
 /// Los ajustes, con las rutas reales del usuario.

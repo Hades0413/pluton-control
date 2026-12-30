@@ -118,6 +118,19 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         get_inventory,
         set_repo_kept,
         set_inventory_months,
+        crate::git::list_local_repos,
+        crate::git::find_local_repos,
+        crate::git::add_local_repos,
+        crate::git::remove_local_repo,
+        crate::git::clone_repo,
+        crate::git::get_git_state,
+        crate::git::get_local_history,
+        crate::git::get_local_commit,
+        crate::git::get_local_diff,
+        crate::git::get_blame,
+        crate::git::git_act,
+        crate::git::cancel_git,
+        crate::git::open_local_folder,
     ]
 }
 

@@ -63,7 +63,7 @@ export function RunRow({
 
   return (
     <div className={styles['run']} data-clickable="" data-selected={selected ? '' : undefined}>
-      <div className={styles['summary']}>
+      <div className={styles['summary']} data-live={finished ? undefined : ''}>
         <div className={styles['facts']}>
           <RowButton rowKey={runKey(run.id)} selected={selected} onOpen={onOpen}>
             <span className={styles['head']}>
@@ -80,13 +80,13 @@ export function RunRow({
               </span>
             </span>
           </RowButton>
-          {run.title !== '' && (
-            <p className={styles['commit']} title={run.title}>
-              {run.title}
-            </p>
-          )}
-          {!finished && (
-            <>
+          <div className={styles['context']}>
+            {run.title !== '' && (
+              <p className={styles['commit']} title={run.title}>
+                {run.title}
+              </p>
+            )}
+            {!finished && (
               <p className={styles['line']}>
                 <span className={styles['mono']}>{run.branch}</span>
                 <span className={styles['mono']}>{run.sha.slice(0, 7)}</span>
@@ -94,13 +94,17 @@ export function RunRow({
                   {t('ci.by', { actor: run.actor, event: describeEvent(run.event, t) })}
                 </span>
               </p>
+            )}
+          </div>
+          {!finished && (
+            <div className={styles['context']}>
               {/* En cola no corre en ningún sitio todavía: no hay nada que decir. */}
               {jobs.length === 0 && run.status.state === 'inProgress' && (
                 <p className={styles['muted']}>{t('ci.noRunner')}</p>
               )}
               <Where jobs={jobs} />
               <Elapsed run={run} readAt={readAt} />
-            </>
+            </div>
           )}
         </div>
         <div className={styles['meta']}>

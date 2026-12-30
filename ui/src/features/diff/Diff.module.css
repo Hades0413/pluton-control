@@ -167,3 +167,12 @@
   color: var(--color-text-muted);
   white-space: pre;
 }
+
+/* A la vista aunque las líneas sean largas y se desplace de lado. */
+.action {
+  position: sticky;
+  left: var(--space-2);
+  display: inline-block;
+  margin-inline-end: var(--space-3);
+  font-family: var(--font-ui);
+}

@@ -99,7 +99,7 @@ function Cleanup({ inventory }: { inventory: Inventory }) {
   return (
     <>
       <Why>{t('cleanup.intro')}</Why>
-      <div className={styles['narrow']}>
+      <div className={styles['choose']}>
         <Select
           label={t('cleanup.months')}
           value={String(inventory.months)}
@@ -108,9 +108,9 @@ function Cleanup({ inventory }: { inventory: Inventory }) {
           )}
           onChange={(months) => attempt(transport.setInventoryMonths(Number(months)))}
         />
+        <p role="status">{t('cleanup.count', { count: suggested.length })}</p>
       </div>
       {failure && <ErrorState code={failure} />}
-      <p role="status">{t('cleanup.count', { count: suggested.length })}</p>
       {suggested.length === 0 ? (
         <Empty glyph="ok">{t('cleanup.empty')}</Empty>
       ) : (

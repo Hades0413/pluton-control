@@ -8,6 +8,7 @@ use std::future::Future;
 use std::time::Duration;
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 use crate::install::InstallError;
 use pluton_domain::access::AccessState;
@@ -22,6 +23,10 @@ use pluton_domain::detail::{
     DependencyAlertDetail, PullRequestDetail, SecretAlertDetail, SecretCode,
 };
 use pluton_domain::expiry::Expiration;
+use pluton_domain::git::{
+    Area, Blame, FileDiff, Found, GitAction, GitResult, History, LocalCommitDetail, RepoState,
+    RepoSummary, StoredRepo,
+};
 use pluton_domain::graph::{BranchList, Commit};
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::insight::{Annotation, HistoryRun, RunInfo, WorkflowSource};
@@ -911,4 +916,40 @@ pub trait Clock: Send + Sync {
     fn utc_offset(&self, _at: Timestamp) -> i32 {
         0
     }
+}
+
+/// El `git` del equipo. Todo bloquea (procesos y disco): se llama desde un hilo propio. Las rutas son las de la lista y
+/// lo que llega de la ventana ya está validado.
+#[expect(
+    clippy::missing_errors_doc,
+    reason = "los errores son los tipos, ya descritos"
+)]
+pub trait GitWorkspace: Send + Sync {
+    /// `None` si git no está instalado.
+    fn version(&self) -> Option<String>;
+    /// Un solo `git status`, sin ejecutar nada del repositorio.
+    fn summary(&self, repo: &Path) -> RepoSummary;
+    fn state(&self, repo: &Path) -> GitResult<RepoState>;
+    fn history(&self, repo: &Path, limit: u32, path: Option<&str>) -> GitResult<History>;
+    fn commit(&self, repo: &Path, sha: &str) -> GitResult<LocalCommitDetail>;
+    fn diff(&self, repo: &Path, area: Area, path: &str) -> GitResult<FileDiff>;
+    fn blame(&self, repo: &Path, path: &str) -> GitResult<Blame>;
+    /// Lo único que cambia algo. `cancel` corta la orden en marcha.
+    fn act(&self, repo: &Path, action: &GitAction, cancel: &AtomicBool) -> GitResult<()>;
+    /// Clona `url` en `target`, que no debe existir.
+    fn clone_into(&self, url: &str, target: &Path, cancel: &AtomicBool) -> GitResult<()>;
+    /// Los repositorios que hay dentro de una carpeta.
+    fn find(&self, folder: &Path) -> Found;
+}
+
+/// La lista de repositorios de este equipo.
+#[expect(
+    clippy::missing_errors_doc,
+    reason = "los errores son los tipos, ya descritos"
+)]
+pub trait LocalRepoStore: Send + Sync {
+    fn local_repos(&self) -> Result<Vec<StoredRepo>, DataError>;
+    /// Añade las que no estén ya.
+    fn add_local_repos(&self, paths: &[PathBuf]) -> Result<(), DataError>;
+    fn remove_local_repo(&self, id: &str) -> Result<(), DataError>;
 }

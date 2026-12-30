@@ -30,6 +30,7 @@ const READY = {
   pc: '«Mi PC» está apagado',
   pulls: 'Pull requests',
   guide: 'Primeros pasos',
+  git: 'tienda-web',
 };
 
 async function tour(user: ReturnType<typeof userEvent.setup>) {

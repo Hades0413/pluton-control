@@ -203,7 +203,7 @@ pub(super) fn cover_named_values(lines: &[&str], covers: &mut [Cover]) {
 }
 
 /// Un archivo entero con las mismas protecciones que un fragmento, sin un secreto señalado.
-pub(super) fn whole(path: &str, bytes: &[u8]) -> Result<Vec<CodeLine>, NoCode> {
+pub(crate) fn whole(path: &str, bytes: &[u8]) -> Result<Vec<CodeLine>, NoCode> {
     if bytes.contains(&0) {
         return Err(NoCode::Binary);
     }

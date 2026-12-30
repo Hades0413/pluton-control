@@ -99,3 +99,9 @@ select {
   background: var(--color-selected);
   box-shadow: inset var(--spine-width) 0 0 var(--color-accent);
 }
+
+/* El de fábrica no llega al contraste mínimo en el tema claro. */
+::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}

@@ -23,7 +23,8 @@
   cursor: pointer;
 }
 
-.term:hover {
+.term:hover,
+.term[aria-expanded='true'] {
   color: var(--color-text-strong);
 }
 

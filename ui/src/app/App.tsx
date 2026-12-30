@@ -29,6 +29,7 @@ const ConfigBlocked = lazy(async () => ({
 const ReposHub = lazy(async () => ({
   default: (await import('../features/audit/ReposHub')).ReposHub,
 }));
+const GitPage = lazy(async () => ({ default: (await import('../features/git/GitPage')).GitPage }));
 const CalendarPage = lazy(async () => ({
   default: (await import('../features/calendar/CalendarPage')).CalendarPage,
 }));
@@ -53,6 +54,7 @@ const SettingsPage = lazy(async () => ({
 const PAGES: Record<Route, () => React.ReactNode> = {
   today: () => <TodayPage />,
   repos: () => <ReposHub />,
+  git: () => <GitPage />,
   calendar: () => <CalendarPage />,
   ci: () => <CiPage />,
   pulls: () => <PullsPage />,
@@ -66,6 +68,7 @@ const PAGES: Record<Route, () => React.ReactNode> = {
 const NAV_GLYPHS = {
   today: 'today',
   repos: 'repos',
+  git: 'git',
   ci: 'ci',
   pulls: 'pulls',
   trends: 'trends',
@@ -106,7 +109,9 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
       (each !== 'pc' || pc),
   );
   // Estas pantallas no dependen del propietario elegido.
-  const scoped = !['settings', 'assistant', 'calendar', 'trends', 'pc', 'guide'].includes(route);
+  const scoped = !['settings', 'assistant', 'calendar', 'trends', 'pc', 'guide', 'git'].includes(
+    route,
+  );
   useOpenFromNotice();
   useRelease();
   useKeepFocus();

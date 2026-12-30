@@ -15,6 +15,7 @@ pub mod deployment;
 pub mod detail;
 pub mod diff;
 pub mod expiry;
+pub mod git;
 pub mod graph;
 pub mod ics;
 pub mod id;

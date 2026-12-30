@@ -7,9 +7,12 @@ and CI/CD across your GitHub accounts, in one prioritized inbox. Linux first (Ta
 Ubuntu 24.04, x86-64. The user guide is
 [in Spanish](#guía-en-español).
 
-- Read-only: it only sends `GET` requests to the GitHub API. The optional «Connect with GitHub» also sends `POST` to
+- Read-only on the GitHub API: it only sends `GET` requests to it. The optional «Connect with GitHub» also sends `POST` to
   two paths on github.com (`/login/device/code` and `/login/oauth/access_token`): to sign in, while polling for your
   approval and every time the session is renewed.
+- **Local Git** works on the repositories of your computer that you add, with your own `git` (2.31 or newer), its
+  configuration, signing, hooks and credentials. It connects to a remote only when you press fetch, pull, push or
+  clone. It never skips hooks or signing and never force-pushes blindly; discarding changes leaves a copy in the stash.
 - Tokens and API keys are stored only in the system keyring.
 - No telemetry. It only talks to GitHub, unless you turn the optional AI assistant on; then it also sends what you ask
   about to the provider you chose. The first time for each destination you have to see the preview of exactly what

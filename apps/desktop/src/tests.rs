@@ -7,8 +7,10 @@ mod fakes;
 
 use std::fmt::Write as _;
 use std::fs;
+use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
@@ -19,8 +21,10 @@ use fakes::{
     repo, run, success,
 };
 use pluton_adapters::{
-    Autostart, FontFamilies, LocalConfig, LocalPackages, LocalState, SqliteRepository, config_dir,
+    Autostart, FontFamilies, GitCli, LocalConfig, LocalPackages, LocalState, SqliteRepository,
+    config_dir,
 };
+use pluton_application::LocalGit;
 use pluton_application::{
     Context, GetRunDetail, GetRunInsight, LiveRuns, RefreshRequests, SecretString, SyncData,
 };
@@ -53,6 +57,7 @@ use tauri::{WebviewWindow, WebviewWindowBuilder};
 
 use crate::backend::{Core, Ports, code, run_update};
 use crate::commands;
+use crate::git::GitDesk;
 use crate::session::{MAX_WATCHES, Session, parse_id};
 use crate::settings::Desktop;
 use crate::update::Updater;
@@ -417,6 +422,32 @@ struct App {
     folder: Folder,
 }
 
+/// Lo que «elige» la persona en el selector: una carpeta de prueba con el mismo nombre en cada aplicación.
+fn chosen_folder(
+    _title: &'static str,
+) -> Pin<Box<dyn Future<Output = Result<Option<PathBuf>, ()>> + Send>> {
+    let folder = CHOSEN.lock().unwrap().clone();
+    Box::pin(async move { Ok(folder) })
+}
+
+static CHOSEN: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// `git` de verdad, con `HOME` y lista propios dentro de la carpeta de la prueba.
+fn git_desk(folder: &Folder) -> GitDesk {
+    let home = folder.0.join("home");
+    let env = [
+        ("HOME".into(), home.clone().into_os_string()),
+        ("PATH".into(), std::env::var_os("PATH").unwrap()),
+        ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
+    ];
+    let state = LocalState::new(Some(folder.0.join("state")));
+    GitDesk::new(
+        LocalGit::new(GitCli::new(env), state, Some(home)),
+        chosen_folder,
+        record_link,
+    )
+}
+
 /// La aplicación sin planificador: nada cambia solo entre una orden y la siguiente.
 fn app() -> App {
     let (core, folder) = seeded();
@@ -428,6 +459,7 @@ fn app() -> App {
         .manage(Arc::clone(&session))
         .manage(settings(&folder))
         .manage(Arc::new(updater(&folder)))
+        .manage(Arc::new(git_desk(&folder)))
         .invoke_handler(commands::handler())
         .build(mock_context(tauri::test::noop_assets()))
         .unwrap();
@@ -1350,4 +1382,102 @@ fn what_is_added_to_a_run_is_asked_once_while_its_jobs_do_not_change() {
     detail.refresh_error = None;
     block_on(insights.of(app.core.as_ref(), Some(&detail)));
     assert_eq!(asked(), 2);
+}
+
+/// El recorrido de «Git local» por las órdenes: la ventana solo manda ids.
+#[test]
+fn the_local_git_commands_work_by_id_only() {
+    let app = app();
+    let code = app.folder.0.join("home/code");
+    fs::create_dir_all(code.join("app")).unwrap();
+    let init = std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(code.join("app"))
+        .status()
+        .unwrap();
+    assert!(init.success());
+    fs::write(code.join("app/a.txt"), "one\n").unwrap();
+    *CHOSEN.lock().unwrap() = Some(code.clone());
+
+    let found = app.call("find_local_repos", &json!({})).unwrap();
+    assert_eq!(found["folder"], "~/code");
+    let listed = app
+        .call(
+            "add_local_repos",
+            &json!({ "ids": [found["repos"][0]["id"]] }),
+        )
+        .unwrap();
+    let id = listed["repos"][0]["id"].clone();
+    assert_eq!(listed["repos"][0]["folder"], "~/code/app");
+    assert_eq!(listed["repos"][0]["changed"], 1);
+
+    let act = |action: Value| {
+        app.call("git_act", &json!({ "id": id, "action": action }))
+            .unwrap()
+    };
+    let staged = act(json!({ "kind": "stageAll" }));
+    assert_eq!(staged["kind"], "done");
+    assert_eq!(staged["state"]["staged"][0]["path"], "a.txt");
+    let refused = act(json!({ "kind": "switchBranch", "name": "--force" }));
+    assert_eq!(refused["problem"], "invalid");
+    assert!(
+        app.call(
+            "git_act",
+            &json!({ "id": id, "action": { "kind": "stage", "paths": ["a.txt"], "x": 1 } })
+        )
+        .is_err()
+    );
+    let state = app.call("get_git_state", &json!({ "id": id })).unwrap();
+    assert_eq!(state["kind"], "done");
+    let diff = app
+        .call(
+            "get_local_diff",
+            &json!({ "id": id, "area": "staged", "path": "a.txt" }),
+        )
+        .unwrap();
+    assert_eq!(diff["file"]["additions"], 1);
+    let history = app
+        .call(
+            "get_local_history",
+            &json!({ "id": id, "limit": 10, "path": null }),
+        )
+        .unwrap();
+    assert_eq!(history["commits"], json!([]));
+    app.call("cancel_git", &json!({ "id": id })).unwrap();
+    app.call("open_local_folder", &json!({ "id": id })).unwrap();
+    assert!(
+        OPENED
+            .lock()
+            .unwrap()
+            .contains(&code.join("app").display().to_string())
+    );
+
+    let path = code.join("app").display().to_string();
+    assert_eq!(
+        app.code("get_git_state", &json!({ "id": path })),
+        "notFound"
+    );
+    assert_eq!(
+        app.code("add_local_repos", &json!({ "ids": [path] })),
+        "notFound"
+    );
+    assert_eq!(
+        app.code("get_blame", &json!({ "id": id, "path": "../x" })),
+        "invalidId"
+    );
+    assert_eq!(
+        app.code("get_local_commit", &json!({ "id": id, "sha": "HEAD" })),
+        "invalidId"
+    );
+    let gone = app.call("remove_local_repo", &json!({ "id": id })).unwrap();
+    assert_eq!(gone["repos"], json!([]));
+    assert!(code.join("app/a.txt").exists());
+
+    *CHOSEN.lock().unwrap() = None;
+    let none = app.call("find_local_repos", &json!({})).unwrap();
+    assert_eq!(none["folder"], Value::Null);
+    let clone = app
+        .call("clone_repo", &json!({ "repoId": "10", "ssh": true }))
+        .unwrap();
+    assert_eq!(clone["kind"], "noFolder");
 }

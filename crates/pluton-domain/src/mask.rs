@@ -258,6 +258,21 @@ fn known_prefix(word: &str) -> bool {
     })
 }
 
+/// Más corta, una palabra con ese prefijo suele ser otra cosa (`sk-SK`, un nombre de rama).
+const MIN_CREDENTIAL: usize = 20;
+
+/// Una credencial inconfundible: con la marca de su servicio o la cabecera de una clave privada. Para avisar antes de
+/// un commit, donde un falso positivo cansa; para tapar se usa todo lo demás de este módulo.
+#[must_use]
+pub fn known_credential(line: &str) -> bool {
+    (line.contains("-----BEGIN") && line.contains("PRIVATE KEY"))
+        || words(line).any(|word| {
+            word.len() >= MIN_CREDENTIAL
+                && known_prefix(word)
+                && word.bytes().any(|byte| byte.is_ascii_digit())
+        })
+}
+
 /// Bits por byte.
 fn entropy(word: &str) -> f64 {
     let mut counts = [0_u16; 256];

@@ -8,16 +8,21 @@ export function Select<T extends string>({
   value,
   options,
   onChange,
+  hideLabel = false,
 }: {
   label: string;
   value: T;
   options: readonly (readonly [T, string])[];
   onChange: (value: T) => void;
+  /** La etiqueta solo para el lector de pantalla: las opciones ya dicen qué se elige. */
+  hideLabel?: boolean;
 }) {
   const id = useId();
   return (
     <div className={styles['field']}>
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id} className={hideLabel ? 'visually-hidden' : undefined}>
+        {label}
+      </label>
       <span className={styles['select']}>
         <select
           id={id}

@@ -14,6 +14,10 @@ use zbus::proxy::{OwnerChangedStream, SignalStream};
 use zbus::{Connection, Proxy};
 use zbus::{OwnedVariant, Variant};
 
+mod files;
+
+pub use files::{NoPicker, pick_folder};
+
 const TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Cuánto se insiste cuando nadie espera la respuesta: al iniciar sesión, el bus y el portal pueden tardar.

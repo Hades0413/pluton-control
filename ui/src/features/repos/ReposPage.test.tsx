@@ -71,6 +71,20 @@ describe('repositories', () => {
     expect(localStorage.length + sessionStorage.length).toBe(0);
   });
 
+  it('closes the unwatched notice until the app is opened again', async () => {
+    open();
+    const notice = () => screen.queryByRole('button', { name: /^Ver los .* sin vigilar$/ });
+    fireEvent.click(await screen.findByRole('button', { name: 'Cerrar este aviso' }));
+    expect(notice()).toBeNull();
+
+    go('#/settings');
+    await screen.findByRole('button', { name: 'Conectar cuenta' });
+    go('#/repos');
+
+    await screen.findByRole('list', { name: 'Repos' });
+    expect(notice()).toBeNull();
+  });
+
   it('opens the repository on GitHub from its detail', async () => {
     const view = open();
     const list = await screen.findByRole('list', { name: 'Repos' });

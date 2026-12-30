@@ -2,7 +2,7 @@
  * Los archivos de un cambio o de un PR, plegados; al abrir uno, sus diferencias. Todo el texto es de terceros: se pinta
  * siempre como texto de React.
  */
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ChangedFile } from '../../bindings/ChangedFile';
 import type { Diff } from '../../bindings/Diff';
@@ -29,7 +29,16 @@ function Line({ line }: { line: DiffLine }) {
   );
 }
 
-function Lines({ diff, path }: { diff: Diff; path: string }) {
+/** Las líneas de un archivo. `hunkAction` añade, delante de cada bloque, lo que se puede hacer con él. */
+export function Lines({
+  diff,
+  path,
+  hunkAction,
+}: {
+  diff: Diff;
+  path: string;
+  hunkAction?: ((index: number) => ReactNode) | undefined;
+}) {
   const { t } = useTranslation();
   if (diff.kind === 'withheld') {
     return (
@@ -59,7 +68,10 @@ function Lines({ diff, path }: { diff: Diff; path: string }) {
           {diff.hunks.map((hunk, index) => (
             <tbody key={index}>
               <tr className={styles['hunk']}>
-                <td colSpan={4}>{hunk.header}</td>
+                <td colSpan={4}>
+                  {hunkAction && <span className={styles['action']}>{hunkAction(index)}</span>}
+                  {hunk.header}
+                </td>
               </tr>
               {hunk.lines.map((line, at) => (
                 <Line key={at} line={line} />

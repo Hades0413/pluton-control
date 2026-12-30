@@ -25,29 +25,6 @@
   background: var(--color-warning-soft);
 }
 
-.filters,
-.fields {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-3);
-}
-
-.filters {
-  justify-content: space-between;
-}
-
-.fields {
-  flex: 1 1 var(--dialog-width);
-  justify-content: flex-end;
-}
-
-.fields > * {
-  flex: 1 1 var(--field-width);
-  min-width: 0;
-  max-width: var(--dialog-width);
-}
-
 .group {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -101,9 +78,24 @@
   justify-self: end;
 }
 
+/* Con la letra grande en estrecho, estado y fecha no caben en la misma línea. */
+@container (max-width: 22rem) {
+  .row {
+    grid-template-areas:
+      'title title'
+      'where where'
+      'ci ci'
+      'when when';
+  }
+
+  .when {
+    justify-self: start;
+  }
+}
+
 @container (min-width: 40rem) {
   .row {
-    grid-template-columns: minmax(0, 1fr) var(--col-short) var(--col-date);
+    grid-template-columns: minmax(0, 1fr) var(--col-branch) var(--col-date);
     grid-template-areas:
       'title ci when'
       'where ci when';

@@ -44,6 +44,7 @@ describe('what is remembered', () => {
     expect(links()).toEqual([
       'CI/CD',
       'Hoy',
+      'Git local',
       'Pull requests',
       'Caducidades',
       'Tendencias',

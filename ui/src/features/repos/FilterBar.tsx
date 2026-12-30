@@ -5,6 +5,7 @@ import { Chips } from '../../components/Chips';
 import { DisclosureButton } from '../../components/Disclosure';
 import { SearchField } from '../../components/SearchField';
 import { Select } from '../../components/Select';
+import { Toolbar } from '../../components/Toolbar';
 import {
   DEPENDABOT_FILTERS,
   isFiltered,
@@ -23,12 +24,16 @@ export function FilterBar({
   filters,
   counts,
   onChange,
+  views,
   children,
 }: {
   filters: Filters;
   /** Cuántos repositorios caen en cada filtro rápido. */
   counts: Record<Quick, number>;
   onChange: (filters: Filters) => void;
+  /** Las vistas guardadas, en la misma barra. */
+  views: ReactNode;
+  /** El recuento, al final de la barra. */
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -40,7 +45,7 @@ export function FilterBar({
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) =>
     onChange({ ...filters, [key]: value });
   return (
-    <div className={styles['filters']} role="search">
+    <div className={styles['filters']}>
       <Chips
         label={t('filters.quickLabel')}
         value={filters.quick}
@@ -49,13 +54,26 @@ export function FilterBar({
         )}
         onChange={(quick) => set('quick', quick)}
       />
-      <div className={styles['fields']}>
+      <Toolbar
+        end={
+          <>
+            {children}
+            {isFiltered(filters) && (
+              <Button onClick={() => onChange({ ...NO_FILTERS, order: filters.order })}>
+                {t('filters.clear')}
+              </Button>
+            )}
+          </>
+        }
+      >
         <SearchField
+          hideLabel
           label={t('filters.search')}
           value={filters.search}
           onChange={(search) => set('search', search)}
         />
         <Select
+          hideLabel
           label={t('filters.order')}
           value={filters.order}
           options={ORDERS.map((each) => [each, t(`filters.orderOf.${each}`)])}
@@ -68,7 +86,8 @@ export function FilterBar({
         >
           {active > 0 ? t('filters.moreActive', { count: active }) : t('filters.more')}
         </DisclosureButton>
-      </div>
+        {views}
+      </Toolbar>
       {open && (
         <div id={moreId} className={styles['more']}>
           <Select
@@ -103,14 +122,6 @@ export function FilterBar({
           />
         </div>
       )}
-      <div className={styles['result']}>
-        {children}
-        {isFiltered(filters) && (
-          <Button onClick={() => onChange({ ...NO_FILTERS, order: filters.order })}>
-            {t('filters.clear')}
-          </Button>
-        )}
-      </div>
     </div>
   );
 }

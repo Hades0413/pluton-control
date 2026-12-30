@@ -1,0 +1,325 @@
+/** Los cambios sin guardar: lo que no irá en el commit, lo que sí, y la caja para guardarlo. */
+import { useId, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useSessionState } from '../../app/session';
+import type { GitFile } from '../../bindings/GitFile';
+import { Checkbox } from '../../components/Checkbox';
+import { Explain } from '../help/Help';
+import field from '../../components/Field.module.css';
+import { ActionButton } from './Action';
+import styles from './Changes.module.css';
+import { useGit, type FileChoice } from './context';
+import { FileRow, gitLetter } from './FileRows';
+import { Menu } from './Menu';
+
+const TITLE = 72;
+
+export interface Draft {
+  subject: string;
+  body: string;
+  amend: boolean;
+}
+
+export const draftKey = (id: string) => `git.draft.${id}`;
+const EMPTY: Draft = { subject: '', body: '', amend: false };
+/** Ni carpetas enteras ni archivos en conflicto: git no puede guardar copia de ellos. */
+const discardable = ({ path, status }: GitFile) => !path.endsWith('/') && status !== 'conflicted';
+
+function useDiscard() {
+  const { t } = useTranslation();
+  const { act, ask } = useGit();
+  return (paths: string[]) =>
+    ask({
+      kind: 'confirm',
+      title: t('git.confirm.discard.title'),
+      body: t('git.confirm.discard.body', { count: paths.length }),
+      go: t('git.confirm.discard.go'),
+      run: () => void act({ kind: 'discard', paths }),
+    });
+}
+
+function Files({
+  area,
+  files,
+  selected,
+}: {
+  area: 'unstaged' | 'staged';
+  files: readonly GitFile[];
+  selected: FileChoice | null;
+}) {
+  const { t } = useTranslation();
+  const { running, act, openFile } = useGit();
+  const discard = useDiscard();
+  const staged = area === 'staged';
+  const blocked = running !== null;
+  return (
+    <ul>
+      {files.map((file) => {
+        const { path, status, sensitive } = file;
+        const choice = { path, source: area };
+        return (
+          <FileRow
+            key={path}
+            path={path}
+            status={status}
+            letter={gitLetter(status)}
+            word={t(`git.changes.status.${status}`)}
+            sensitive={sensitive}
+            selected={selected?.path === path && selected.source === area}
+            onOpen={() => openFile(choice)}
+            items={[
+              { label: t('git.changes.open'), run: () => openFile(choice) },
+              { label: t('git.changes.fileHistory'), run: () => openFile(choice, 'history') },
+              { label: t('git.changes.blame'), run: () => openFile(choice, 'blame') },
+              ...(staged || !discardable(file)
+                ? []
+                : [
+                    {
+                      label: t('git.changes.discard'),
+                      danger: true,
+                      disabled: blocked,
+                      run: () => discard([path]),
+                    },
+                  ]),
+            ]}
+          >
+            <ActionButton
+              aria-label={t(staged ? 'git.changes.unstageFile' : 'git.changes.stageFile', { path })}
+              blocked={blocked}
+              onClick={() => void act({ kind: staged ? 'unstage' : 'stage', paths: [path] })}
+            >
+              {t(staged ? 'git.changes.unstage' : 'git.changes.stage')}
+            </ActionButton>
+          </FileRow>
+        );
+      })}
+    </ul>
+  );
+}
+
+function CommitBox() {
+  const { t } = useTranslation();
+  const { state, running, act, ask } = useGit();
+  const { repo, staged, author, signs, lastMessage, lastPushed, head, operation } = state;
+  const [draft, setDraft] = useSessionState(draftKey(repo.id), EMPTY);
+  const subjectId = useId();
+  const bodyId = useId();
+  const hintId = useId();
+  const branch = repo.branch ?? t('git.commit.thisBranch');
+  const { subject, body, amend } = draft;
+  // Al corregir, un mensaje vacío conserva el que había.
+  const keeps = amend && subject.trim() === '' && body.trim() === '';
+  const missing =
+    staged.length === 0 && !amend
+      ? 'needFiles'
+      : subject.trim() === '' && !keeps
+        ? 'needMessage'
+        : null;
+  const ready = missing === null && running === null;
+
+  const save = () => {
+    if (!ready) {
+      return;
+    }
+    const message = body.trim() === '' ? subject.trim() : `${subject.trim()}\n\n${body.trim()}`;
+    const run = () => void act({ kind: 'commit', message, amend, allowSecrets: false });
+    if (amend && lastPushed) {
+      ask({
+        kind: 'confirm',
+        title: t('git.confirm.amend.title'),
+        body: t('git.confirm.amend.body'),
+        go: t('git.confirm.amend.go'),
+        run,
+      });
+    } else {
+      run();
+    }
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      save();
+    }
+  };
+
+  // A medias de una mezcla o un rebase se termina con «Continuar», no con un commit suelto.
+  if (operation !== null) {
+    return (
+      <p className={`${styles['commit']} ${styles['hint']}`}>{t('git.commit.duringOperation')}</p>
+    );
+  }
+
+  return (
+    <div className={styles['commit']} role="group" aria-label={t('git.commit.title')}>
+      <div className={field['field']}>
+        <span className={styles['labelRow']}>
+          <label htmlFor={subjectId}>{t('git.commit.subject')}</label>
+          <span className={styles['count']} data-long={subject.length > TITLE || undefined}>
+            {t(subject.length > TITLE ? 'git.commit.long' : 'git.commit.count', {
+              count: subject.length,
+            })}
+          </span>
+        </span>
+        <input
+          id={subjectId}
+          className={field['input']}
+          value={subject}
+          placeholder={t('git.commit.placeholder')}
+          autoComplete="off"
+          onKeyDown={onKeyDown}
+          onChange={(event) => setDraft({ ...draft, subject: event.target.value })}
+        />
+      </div>
+      <div className={field['field']}>
+        <label htmlFor={bodyId}>{t('git.commit.body')}</label>
+        <textarea
+          id={bodyId}
+          className={`${field['input']} ${styles['body']}`}
+          rows={1}
+          value={body}
+          onKeyDown={onKeyDown}
+          onChange={(event) => setDraft({ ...draft, body: event.target.value })}
+        />
+      </div>
+      <Checkbox
+        label={t('git.commit.amend')}
+        checked={amend}
+        disabled={head === null}
+        onChange={(next) => {
+          // Al corregir se parte del mensaje que tenía; al desmarcar sin haberlo tocado, se quita.
+          const [first = '', ...rest] = (lastMessage ?? '').split('\n');
+          if (next && subject === '' && body === '') {
+            setDraft({ subject: first, body: rest.join('\n').trim(), amend: true });
+          } else if (!next && subject === first) {
+            setDraft(EMPTY);
+          } else {
+            setDraft({ ...draft, amend: next });
+          }
+        }}
+      />
+      {amend && lastMessage === null && (
+        <p className={styles['hint']}>{t('git.commit.hiddenMessage')}</p>
+      )}
+      <ActionButton
+        variant="primary"
+        aria-describedby={hintId}
+        aria-keyshortcuts="Control+Enter"
+        blocked={!ready}
+        busy={running === 'commit'}
+        onClick={save}
+      >
+        {running === 'commit'
+          ? t('git.busy.commit')
+          : amend
+            ? t('git.commit.amendSave', { branch })
+            : staged.length === 0
+              ? t('git.commit.saveNone', { branch })
+              : t('git.commit.save', { count: staged.length, branch })}
+      </ActionButton>
+      <p id={hintId} className={styles['hint']}>
+        {missing ? t(`git.commit.${missing}`) : t('git.commit.shortcut')}
+        {author !== null && ` ${t(signs ? 'git.commit.signs' : 'git.commit.as', { author })}`}
+      </p>
+      <Explain term="commit" />
+    </div>
+  );
+}
+
+export function Changes({ selected }: { selected: FileChoice | null }) {
+  const { t } = useTranslation();
+  const { state, running, act, openFile } = useGit();
+  const discard = useDiscard();
+  const { staged, unstaged, conflicts, truncated } = state;
+  const blocked = running !== null;
+  const unstagedId = useId();
+  const stagedId = useId();
+  const clean = staged.length + unstaged.length + conflicts.length === 0;
+
+  return (
+    <div className={styles['changes']}>
+      <div className={styles['lists']}>
+        {clean && <p className={styles['clean']}>{t('git.changes.clean')}</p>}
+        {conflicts.length > 0 && (
+          <section aria-label={t('git.changes.conflicts')}>
+            <div className={styles['head']}>
+              <h3>
+                {t('git.changes.conflicts')}{' '}
+                <span className={styles['total']}>{conflicts.length}</span>
+              </h3>
+            </div>
+            <ul>
+              {conflicts.map(({ path, status }) => (
+                <FileRow
+                  key={path}
+                  path={path}
+                  status={status}
+                  letter={gitLetter(status)}
+                  word={t('git.changes.status.conflicted')}
+                  selected={selected?.path === path}
+                  onOpen={() => openFile({ path, source: 'unstaged' })}
+                />
+              ))}
+            </ul>
+          </section>
+        )}
+        {!clean && (
+          <>
+            <section aria-labelledby={unstagedId}>
+              <div className={styles['head']}>
+                <h3 id={unstagedId}>
+                  {t('git.changes.unstaged')}{' '}
+                  <span className={styles['total']}>{unstaged.length}</span>
+                </h3>
+                {unstaged.length > 0 && (
+                  <span className={styles['all']}>
+                    <ActionButton blocked={blocked} onClick={() => void act({ kind: 'stageAll' })}>
+                      {t('git.changes.stageAll')}
+                    </ActionButton>
+                    {unstaged.some(discardable) && (
+                      <Menu
+                        label={t('git.changes.moreUnstaged')}
+                        items={[
+                          {
+                            label: t('git.changes.discardAll'),
+                            danger: true,
+                            disabled: blocked,
+                            run: () =>
+                              discard(unstaged.filter(discardable).map((file) => file.path)),
+                          },
+                        ]}
+                      />
+                    )}
+                  </span>
+                )}
+              </div>
+              {unstaged.length === 0 ? (
+                <p className={styles['none']}>{t('git.changes.noneUnstaged')}</p>
+              ) : (
+                <Files area="unstaged" files={unstaged} selected={selected} />
+              )}
+            </section>
+            <section aria-labelledby={stagedId}>
+              <div className={styles['head']}>
+                <h3 id={stagedId}>
+                  {t('git.changes.staged')} <span className={styles['total']}>{staged.length}</span>
+                </h3>
+                {staged.length > 0 && (
+                  <ActionButton blocked={blocked} onClick={() => void act({ kind: 'unstageAll' })}>
+                    {t('git.changes.unstageAll')}
+                  </ActionButton>
+                )}
+              </div>
+              {staged.length === 0 ? (
+                <p className={styles['none']}>{t('git.changes.noneStaged')}</p>
+              ) : (
+                <Files area="staged" files={staged} selected={selected} />
+              )}
+            </section>
+          </>
+        )}
+        {truncated && <p className={styles['none']}>{t('git.changes.truncated')}</p>}
+      </div>
+      <CommitBox />
+    </div>
+  );
+}

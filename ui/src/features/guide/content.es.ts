@@ -43,7 +43,7 @@ export default function guide(t: TFunction): GuideSection[] {
       title: 'Primeros pasos',
       blocks: [
         'Plutón Control responde a una pregunta: ¿cómo van mis repositorios? Un repositorio es la carpeta de un proyecto en GitHub, con todo su historial.',
-        'Solo lee. No fusiona, no relanza, no borra ni cambia nada en GitHub. Para hacer algo, abre el enlace «Ver en GitHub».',
+        'Con tu token solo lee: no fusiona, no relanza ni cambia nada por la API de GitHub. Para eso, abre el enlace «Ver en GitHub». En «Git local» sí puedes subir tus commits con git, y solo cuando lo pides.',
         { heading: 'Conectar una cuenta' },
         {
           steps: [
@@ -177,6 +177,35 @@ export default function guide(t: TFunction): GuideSection[] {
         `«${t('audit.views.audit')}» compara cada repositorio con una lista fija de reglas y dice qué falta, por qué importa y cómo arreglarlo. «${t('audit.outcome.unknown')}» y «${t('audit.outcome.notApplicable')}» no cuentan como fallo.`,
         `«${t('audit.views.cleanup')}» propone archivar los repositorios que llevan 3, 6, 12 o 24 meses parados. Archivar se hace en GitHub.`,
         { go: 'repos' },
+      ],
+    },
+    {
+      id: 'git',
+      title: t('nav.git'),
+      blocks: [
+        'Aquí trabajas con las carpetas de proyecto que tienes en este equipo: ver qué has cambiado, guardarlo, moverte entre ramas y subirlo o bajarlo, sin escribir órdenes.',
+        `Para empezar, pulsa «${t('git.repo.find')}» y elige la carpeta donde guardas tus proyectos, o «${t('git.repo.clone')}» para descargar uno.`,
+        { heading: 'El día a día' },
+        {
+          steps: [
+            `Trae lo nuevo con «${t('git.bar.pull')}» antes de ponerte.`,
+            `Trabaja en tus archivos. Aparecen en «${t('git.changes.unstaged')}».`,
+            `Pulsa «${t('git.changes.stage')}» en los que quieras guardar; en las diferencias puedes preparar solo un bloque.`,
+            'Escribe qué has cambiado y pulsa el botón de guardar (o Ctrl + Intro). Eso es un commit.',
+            `Envíalo con «${t('git.bar.push')}».`,
+          ],
+        },
+        { heading: 'Si algo sale mal' },
+        {
+          list: [
+            `Descartar cambios deja antes una copia en «${t('git.refs.stashes')}».`,
+            `«${t('git.bar.undo')}» quita el último commit y deja sus cambios preparados.`,
+            'Si dos personas cambiaron lo mismo, sale un aviso arriba: eliges en cada archivo con qué te quedas, o cancelas y todo vuelve a como estaba.',
+            'Antes de algo que pueda perder trabajo se pide confirmación.',
+          ],
+        },
+        'La historia no se pregunta a GitHub: los números de «por subir» y «por bajar» son de la última vez que trajiste.',
+        { go: 'git' },
       ],
     },
     {
@@ -437,10 +466,12 @@ export default function guide(t: TFunction): GuideSection[] {
               'Con un detalle abierto y el foco en él o en la lista: pasar al anterior o al siguiente.',
             ],
             [['Esc'], 'Cerrar el detalle, un diálogo o una ayuda.'],
+            [['Ctrl', 'Intro'], `En ${t('nav.git')}, guardar el commit que estás escribiendo.`],
             [['Tab'], 'Pasar de un control a otro. «' + t('nav.skip') + '» es el primero.'],
           ],
         },
         'En el grafo de ramas: las flechas recorren los cambios, Intro abre uno y «/» lleva al buscador. Dentro del buscador, Intro va al siguiente resultado y Mayús + Intro al anterior.',
+        'En Git local: las flechas, Inicio, Fin y las páginas recorren el historial; la tecla de menú o el botón derecho abren las acciones de una fila, y Esc cierra el archivo abierto.',
       ],
     },
     {
@@ -493,6 +524,18 @@ export default function guide(t: TFunction): GuideSection[] {
               'Una contraseña limitada que creas en GitHub para que la aplicación pueda leer sin usar la tuya.',
             ],
             ['Archivar', 'Dejar un repositorio solo para consultar.'],
+            ['Preparar (stage)', 'Elegir qué cambios entrarán en el próximo commit.'],
+            ['Traer (fetch)', 'Mirar qué hay nuevo en el remoto sin tocar tus archivos.'],
+            [
+              'Bajar (pull) y subir (push)',
+              'Traer los commits del remoto a tu rama, o enviar los tuyos.',
+            ],
+            [
+              'Guardar aparte (stash)',
+              'Apartar cambios sin hacer commit para recuperarlos después.',
+            ],
+            ['Recolocar (rebase)', 'Poner tus commits encima de otra rama, uno a uno.'],
+            ['Conflicto', 'Dos cambios sobre las mismas líneas que git no sabe juntar solo.'],
           ],
         },
       ],

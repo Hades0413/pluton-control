@@ -18,7 +18,8 @@ import { SavedViews } from '../views/SavedViews';
 import { changed, restore, type FilterValues } from '../views/views';
 import { filterRepos, NO_FILTERS, REPO_RULES, REPO_VIEWS, type Filters } from './filters';
 import { Button } from '../../components/Button';
-import { Explain, Why } from '../help/Help';
+import { Glyph } from '../../components/Icon';
+import { Explain } from '../help/Help';
 import { RepoRow } from './RepoRow';
 import { matchesQuick, QUICK_FILTERS, type Quick } from './verdict';
 import styles from './Repos.module.css';
@@ -37,6 +38,8 @@ function Repos({ repos }: { repos: readonly RepoReport[] }) {
   const session = useSession();
   const { pageSize } = useInterface();
   const [filters, setFilters] = useSessionState('repos.filters', NO_FILTERS);
+  // Cerrado hasta que se vuelva a abrir la aplicación.
+  const [noticeClosed, setNoticeClosed] = useSessionState('repos.noticeClosed', false);
   // Escribir va primero; la lista se rehace después.
   const shown = filterRepos(repos, useDeferredValue(filters));
   const selection = useSelection('repos', shown.map(itemKey), (key) =>
@@ -54,11 +57,11 @@ function Repos({ repos }: { repos: readonly RepoReport[] }) {
     ]),
   ) as Record<Quick, number>;
   return (
-    <>
-      {counts.unwatched > 0 && (
+    <div className={styles['repos']}>
+      {counts.unwatched > 0 && !noticeClosed && (
         <div className={styles['notice']}>
+          <Glyph name="warning" />
           <p>{t('repos.unwatched', { count: counts.unwatched })}</p>
-          <Why>{t('why.dependabotOff')}</Why>
           <Button
             onClick={() => {
               session.set('page.repos', 0);
@@ -67,7 +70,16 @@ function Repos({ repos }: { repos: readonly RepoReport[] }) {
           >
             {t('repos.showUnwatched', { count: counts.unwatched })}
           </Button>
-          <Explain term="dependabot" />
+          {/* El porqué va dentro de la explicación: el aviso cabe en una línea. */}
+          <Explain term="dependabot" more={t('why.dependabotOff')} />
+          <button
+            type="button"
+            className={styles['dismiss']}
+            aria-label={t('repos.dismissNotice')}
+            onClick={() => setNoticeClosed(true)}
+          >
+            <Glyph name="danger" />
+          </button>
         </div>
       )}
       <FilterBar
@@ -78,19 +90,21 @@ function Repos({ repos }: { repos: readonly RepoReport[] }) {
           session.set('page.repos', 0);
           setFilters(next);
         }}
+        views={
+          <SavedViews
+            screen="repos"
+            factory={OWN_VIEWS}
+            covered={isQuick}
+            current={changed(filters, BASE)}
+            onApply={(values) => {
+              session.set('page.repos', 0);
+              setFilters(restore(values, BASE, REPO_RULES));
+            }}
+          />
+        }
       >
         <p role="status">{t('repos.shown', { shown: shown.length, count: repos.length })}</p>
       </FilterBar>
-      <SavedViews
-        screen="repos"
-        factory={OWN_VIEWS}
-        covered={isQuick}
-        current={changed(filters, BASE)}
-        onApply={(values) => {
-          session.set('page.repos', 0);
-          setFilters(restore(values, BASE, REPO_RULES));
-        }}
-      />
       {shown.length === 0 ? (
         <Empty
           action={
@@ -125,7 +139,7 @@ function Repos({ repos }: { repos: readonly RepoReport[] }) {
           selection={selection}
         />
       )}
-    </>
+    </div>
   );
 }
 
