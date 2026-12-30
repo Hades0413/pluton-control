@@ -31,6 +31,7 @@ macro_rules! mirror_enum {
 
 mod account;
 mod app;
+mod assistant;
 mod ci;
 mod deployment;
 mod detail;
@@ -45,6 +46,12 @@ pub mod views;
 
 pub use account::{AccessStateDto, AccountDto, OwnerTypeDto, TokenIssueDto};
 pub use app::{AppStatusDto, CommandErrorDto, ErrorCodeDto, RunUpdateDto};
+pub use assistant::{
+    AiLogStepDto, AiMessageDto, AiModelDto, AiPreviewDto, AiProviderDto, AiStopDto, AiSubjectDto,
+    AiUpdateDto, AssistantDto, DeviceCodeDto, FeatureCodeDto, FeatureErrorCodeDto, FeatureErrorDto,
+    GitHubAppDto, GitHubInstallationDto, GitHubSessionDto, NoteSettingsDto, RepoSharingDto,
+    WrittenNoteDto,
+};
 pub use ci::{
     ConclusionDto, JobDto, RunDetailDto, RunDto, RunStatusDto, RunnerOriginDto, StepDto, StepLogDto,
 };

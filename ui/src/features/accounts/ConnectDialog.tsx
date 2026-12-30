@@ -1,25 +1,20 @@
 import { useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ConnectedAccount } from '../../bindings/ConnectedAccount';
-import type { Resource } from '../../bindings/Resource';
 import { Button } from '../../components/Button';
 import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field } from '../../components/Field';
 import { OpenLink } from '../../components/OpenLink';
-import { ErrorState } from '../../components/States';
+import { ErrorState, Loading } from '../../components/States';
+import { useGithubApp } from '../../app/queries';
+import type { GitHubApp } from '../../bindings/GitHubApp';
+import { CodeStep } from '../github/CodeStep';
+import { Installations } from '../github/Installations';
+import { useDeviceFlow } from '../github/useDeviceFlow';
 import { errorCode, useTransport, type TransportErrorCode } from '../../transport/transport';
 import styles from './Accounts.module.css';
 import { Permissions } from './Permissions';
-import { NEW_TOKEN_URL } from './permissions';
-
-const RESOURCES: Resource[] = [
-  'repos',
-  'dependabotAlerts',
-  'secretAlerts',
-  'pullRequests',
-  'runs',
-  'deployments',
-];
+import { NEW_TOKEN_URL, RESOURCES } from './permissions';
 
 type State =
   | { status: 'editing' | 'sending' }
@@ -32,7 +27,8 @@ type State =
  */
 const focusOnMount = (button: HTMLButtonElement | null) => button?.focus();
 
-export function ConnectDialog({ onClose }: { onClose: () => void }) {
+/** La opción avanzada, o la única si «Conectar con GitHub» no está disponible. */
+function TokenForm({ notice, onClose }: { notice: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const transport = useTransport();
   const [state, setState] = useState<State>({ status: 'editing' });
@@ -57,7 +53,7 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
   if (state.status === 'connected') {
     const missing = RESOURCES.filter((resource) => !state.result.readable.includes(resource));
     return (
-      <Dialog title={t('accounts.connect')} onClose={onClose}>
+      <>
         <p role="status">{t('accounts.connected', { owner: state.result.account.owner })}</p>
         {missing.length > 0 && (
           <p>
@@ -71,17 +67,19 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
             {t('actions.close')}
           </Button>
         </DialogActions>
-      </Dialog>
+      </>
     );
   }
 
   return (
-    <Dialog title={t('accounts.connect')} onClose={onClose}>
+    <>
+      {notice && <p className={styles['aside']}>{t('github.unavailable')}</p>}
       <form className={styles['form']} onSubmit={submit}>
         <Field
           label={t('accounts.owner')}
           hint={t('accounts.ownerHint')}
           name="owner"
+          ref={focusInput}
           data-autofocus
           required
           maxLength={39}
@@ -114,6 +112,120 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
           </Button>
         </DialogActions>
       </form>
+    </>
+  );
+}
+
+/**
+ * El formulario aparece cuando ya se sabe qué se puede ofrecer: si llega después de abrirse el diálogo, el foco entra
+ * por aquí; si ya estaba, lo pone el diálogo (`data-autofocus`).
+ */
+const focusInput = (input: HTMLInputElement | null) => input?.focus();
+
+/** Con la aplicación de GitHub configurada se ofrece primero; el token queda como opción avanzada. */
+function Choice({ app, onClose }: { app: GitHubApp; onClose: () => void }) {
+  const { t } = useTranslation();
+  const { flow, start, cancel, expire } = useDeviceFlow();
+  const [method, setMethod] = useState<'choose' | 'token' | 'github'>('choose');
+  // Lo que había al abrir: que la sesión cambie mientras tanto no cambia de pantalla.
+  const [session] = useState(app.session);
+
+  if (method === 'token') {
+    return <TokenForm notice={false} onClose={onClose} />;
+  }
+  const signIn = () => {
+    setMethod('github');
+    start();
+  };
+  const token = (
+    <Button
+      onClick={() => {
+        cancel();
+        setMethod('token');
+      }}
+    >
+      {t('github.useToken')}
+    </Button>
+  );
+
+  if (method === 'choose') {
+    return (
+      <>
+        <p>{t('github.intro')}</p>
+        {session === 'expired' && (
+          <p className={styles['warning']} role="alert">
+            {t('github.session.expired')}
+          </p>
+        )}
+        <div className={styles['methods']}>
+          <Button
+            variant="primary"
+            ref={focusOnMount}
+            data-autofocus
+            onClick={() => (session === 'active' ? setMethod('github') : signIn())}
+          >
+            {t(session === 'expired' ? 'github.signInAgain' : 'github.connect')}
+          </Button>
+          {token}
+        </div>
+        <DialogActions>
+          <Button onClick={onClose}>{t('actions.cancel')}</Button>
+        </DialogActions>
+      </>
+    );
+  }
+
+  return (
+    <>
+      {flow.status === 'starting' && <Loading />}
+      {flow.status === 'waiting' && (
+        <CodeStep code={flow.code} deadline={flow.deadline} onExpire={expire} onCancel={cancel} />
+      )}
+      {(flow.status === 'signedIn' || (flow.status === 'idle' && session === 'active')) && (
+        <Installations installUrl={app.installUrl} onSignIn={start} />
+      )}
+      {flow.status === 'idle' && session !== 'active' && (
+        <>
+          <p role="status">{t('errors.githubAppCancelled')}</p>
+          <div>
+            <Button variant="primary" onClick={start}>
+              {t('github.newCode')}
+            </Button>
+          </div>
+        </>
+      )}
+      {flow.status === 'failed' && (
+        <>
+          <ErrorState code={flow.code} />
+          <div>
+            <Button variant="primary" ref={focusOnMount} onClick={start}>
+              {t('github.newCode')}
+            </Button>
+          </div>
+        </>
+      )}
+      {flow.status !== 'waiting' && (
+        <DialogActions>
+          {token}
+          <Button onClick={onClose}>{t('actions.close')}</Button>
+        </DialogActions>
+      )}
+    </>
+  );
+}
+
+export function ConnectDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  const app = useGithubApp();
+  return (
+    <Dialog title={t('accounts.connect')} onClose={onClose}>
+      {app.isPending ? (
+        <Loading />
+      ) : app.data?.configured ? (
+        <Choice app={app.data} onClose={onClose} />
+      ) : (
+        <TokenForm notice={app.data !== undefined} onClose={onClose} />
+      )}
     </Dialog>
   );
 }

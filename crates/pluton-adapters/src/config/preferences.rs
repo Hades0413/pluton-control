@@ -1,10 +1,12 @@
 //! `config.toml`. Tolerante: lo que no se entiende se avisa y vale el valor por defecto.
 
 use pluton_domain::account::is_owner_name;
+use pluton_domain::ai::{AiProviderKind, AiSettings};
 use pluton_domain::config::{ConfigFile, ConfigProblem, ProblemKind};
 use pluton_domain::notice::{NoticeClass, QuietHours};
 use pluton_domain::preferences::{
-    Density, FONT_SIZES, HiddenOwners, Language, PreferenceChange, Preferences, Theme, is_font_name,
+    Density, FONT_SIZES, HiddenOwners, Language, PreferenceChange, Preferences, Theme,
+    is_app_identifier, is_font_name,
 };
 use toml_edit::{Array, Document, DocumentMut, Item, Value};
 
@@ -32,9 +34,29 @@ pub const TEMPLATE: &str = r#"# Preferencias de Plutón Control. Lo comentado us
 # muted_notices = []        # "secrets", "critical", "ci", "deployments", "tokens"
 # notice_repo_names = false # el aviso puede verse con la pantalla bloqueada
 # quiet_hours = ""          # p. ej. "22:00-08:00", en hora local; "" es sin silencio
+#
+# Asistente de IA, apagado por defecto. La clave no va aquí: se guarda en el llavero.
+# assistant = false
+# ai_provider = "anthropic" # "anthropic" o "openai" (cualquier servicio compatible, con su dirección)
+# ai_base_url = ""          # solo con "openai": https, o http hacia este equipo
+# ai_model = ""             # sin modelo por defecto: se elige de la lista del proveedor
+# ai_max_output_tokens = 4096
+# ai_daily_tokens = 200000  # al llegar, no se envía nada más
+# ai_monthly_tokens = 2000000
+# ai_input_price = ""       # tu precio en dólares por millón de tokens, para estimar el coste
+# ai_output_price = ""
+#
+# Nota semanal en Markdown (p. ej. en tu bóveda de Obsidian).
+# note_weekly = false       # escribirla sola una vez por semana con la aplicación abierta
+# note_folder = ""          # carpeta, con su ruta completa
+# note_hide_private = true  # no nombrar repositorios privados ni de clientes
+#
+# «Conectar con GitHub»: los identificadores públicos de tu GitHub App (ver docs/github-app.md).
+# github_app_client_id = ""
+# github_app_slug = ""
 "#;
 
-const KEYS: [&str; 12] = [
+const KEYS: [&str; 26] = [
     "theme",
     "language",
     "density",
@@ -47,6 +69,25 @@ const KEYS: [&str; 12] = [
     "muted_notices",
     "notice_repo_names",
     "quiet_hours",
+    "assistant",
+    "ai_provider",
+    "ai_base_url",
+    "ai_model",
+    "ai_max_output_tokens",
+    "ai_daily_tokens",
+    "ai_monthly_tokens",
+    "ai_input_price",
+    "ai_output_price",
+    "note_weekly",
+    "note_folder",
+    "note_hide_private",
+    "github_app_client_id",
+    "github_app_slug",
+];
+
+const PROVIDERS: [(&str, AiProviderKind); 2] = [
+    ("anthropic", AiProviderKind::Anthropic),
+    ("openai", AiProviderKind::OpenAiCompatible),
 ];
 
 const THEMES: [(&str, Theme); 4] = [
@@ -145,6 +186,55 @@ fn font(item: &Item, target: &mut Option<String>) -> Option<()> {
     Some(())
 }
 
+/// Un valor que solo se acepta si la configuración sigue siendo válida con él.
+fn ai(target: &mut AiSettings, change: impl FnOnce(&mut AiSettings)) -> Option<()> {
+    let mut next = target.clone();
+    change(&mut next);
+    next.is_valid().then(|| *target = next)
+}
+
+/// Dólares por millón de tokens; `""` es sin precio. Se guarda en microdólares.
+fn price(item: &Item, target: &mut Option<u64>) -> Option<()> {
+    if item.as_str() == Some("") {
+        *target = None;
+        return Some(());
+    }
+    let dollars = item.as_float().or_else(|| {
+        let whole = item
+            .as_integer()
+            .and_then(|value| i32::try_from(value).ok())?;
+        Some(f64::from(whole))
+    })?;
+    if !(0.0..=1_000.0).contains(&dollars) {
+        return None;
+    }
+    *target = Some(format!("{:.0}", dollars * 1e6).parse().ok()?);
+    Some(())
+}
+
+fn written_price(price: Option<u64>) -> Value {
+    price
+        .and_then(|micro| {
+            format!("{}.{:06}", micro / 1_000_000, micro % 1_000_000)
+                .parse::<f64>()
+                .ok()
+        })
+        .map_or_else(|| "".into(), Into::into)
+}
+
+fn number<T: TryFrom<i64>>(item: &Item) -> Option<T> {
+    item.as_integer().and_then(|value| T::try_from(value).ok())
+}
+
+fn app_identifier(item: &Item, target: &mut Option<String>) -> Option<()> {
+    let text = item.as_str()?;
+    if !text.is_empty() && !is_app_identifier(text) {
+        return None;
+    }
+    *target = (!text.is_empty()).then(|| text.to_owned());
+    Some(())
+}
+
 /// Se queda con los nombres válidos aunque haya otros que no: uno mal escrito no debe volver a mostrar al resto.
 fn hidden(item: &Item, target: &mut HiddenOwners) -> Option<()> {
     let listed = item.as_array()?;
@@ -155,6 +245,58 @@ fn hidden(item: &Item, target: &mut HiddenOwners) -> Option<()> {
         .map(str::to_owned)
         .collect();
     (target.0.len() == listed.len() && target.is_valid()).then_some(())
+}
+
+/// Las claves del asistente, la nota y la GitHub App. Una desconocida no es un valor mal escrito.
+fn feature(key: &str, item: &Item, preferences: &mut Preferences) -> Option<()> {
+    match key {
+        // Solo un `true` explícito lo enciende.
+        "assistant" => item
+            .as_bool()
+            .map(|enabled| preferences.ai.enabled = enabled),
+        "ai_provider" => named(&PROVIDERS, item).map(|provider| preferences.ai.provider = provider),
+        "ai_base_url" => item.as_str().and_then(|base| {
+            ai(&mut preferences.ai, |next| {
+                base.clone_into(&mut next.base_url);
+            })
+        }),
+        "ai_model" => item.as_str().and_then(|model| {
+            ai(&mut preferences.ai, |next| {
+                model.clone_into(&mut next.model);
+            })
+        }),
+        "ai_max_output_tokens" => number(item).and_then(|tokens| {
+            ai(&mut preferences.ai, |next| {
+                next.max_output_tokens = tokens;
+            })
+        }),
+        "ai_daily_tokens" => number(item).and_then(|tokens| {
+            ai(&mut preferences.ai, |next| {
+                next.daily_token_limit = tokens;
+            })
+        }),
+        "ai_monthly_tokens" => number(item).and_then(|tokens| {
+            ai(&mut preferences.ai, |next| {
+                next.monthly_token_limit = tokens;
+            })
+        }),
+        "ai_input_price" => price(item, &mut preferences.ai.input_price),
+        "ai_output_price" => price(item, &mut preferences.ai.output_price),
+        "note_weekly" => item
+            .as_bool()
+            .map(|weekly| preferences.note.automatic = weekly),
+        "note_folder" => item.as_str().and_then(|folder| {
+            let mut next = preferences.note.clone();
+            folder.clone_into(&mut next.folder);
+            next.is_valid().then(|| preferences.note = next)
+        }),
+        "note_hide_private" => item
+            .as_bool()
+            .map(|hide| preferences.note.hide_private_names = hide),
+        "github_app_client_id" => app_identifier(item, &mut preferences.github_app.client_id),
+        "github_app_slug" => app_identifier(item, &mut preferences.github_app.slug),
+        _ => Some(()),
+    }
 }
 
 pub fn parse(text: &str) -> LoadedPreferences {
@@ -201,7 +343,7 @@ pub fn parse(text: &str) -> LoadedPreferences {
                 .as_bool()
                 .map(|names| preferences.notices.repo_names = names),
             "quiet_hours" => quiet(item, &mut preferences.notices.quiet),
-            _ => Some(()),
+            _ => feature(key, item, preferences),
         };
         let kind = if !KEYS.contains(&key) {
             ProblemKind::UnknownKey
@@ -249,6 +391,28 @@ fn entry(change: &PreferenceChange) -> (&'static str, Value) {
         ),
         PreferenceChange::NoticeRepoNames(names) => ("notice_repo_names", (*names).into()),
         PreferenceChange::QuietHours(hours) => ("quiet_hours", written_quiet(*hours).into()),
+        PreferenceChange::AiEnabled(enabled) => ("assistant", (*enabled).into()),
+        PreferenceChange::AiProvider(provider) => {
+            ("ai_provider", name_of(&PROVIDERS, provider).into())
+        }
+        PreferenceChange::AiBaseUrl(base) => ("ai_base_url", base.as_str().into()),
+        PreferenceChange::AiModel(model) => ("ai_model", model.as_str().into()),
+        PreferenceChange::AiMaxOutputTokens(tokens) => {
+            ("ai_max_output_tokens", i64::from(*tokens).into())
+        }
+        PreferenceChange::AiDailyTokens(tokens) => (
+            "ai_daily_tokens",
+            i64::try_from(*tokens).unwrap_or(i64::MAX).into(),
+        ),
+        PreferenceChange::AiMonthlyTokens(tokens) => (
+            "ai_monthly_tokens",
+            i64::try_from(*tokens).unwrap_or(i64::MAX).into(),
+        ),
+        PreferenceChange::AiInputPrice(price) => ("ai_input_price", written_price(*price)),
+        PreferenceChange::AiOutputPrice(price) => ("ai_output_price", written_price(*price)),
+        PreferenceChange::NoteAutomatic(weekly) => ("note_weekly", (*weekly).into()),
+        PreferenceChange::NoteFolder(folder) => ("note_folder", folder.as_str().into()),
+        PreferenceChange::NoteHidePrivate(hide) => ("note_hide_private", (*hide).into()),
     }
 }
 

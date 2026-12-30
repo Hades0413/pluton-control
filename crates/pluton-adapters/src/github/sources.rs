@@ -4,9 +4,11 @@ use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
+use std::sync::Arc;
+
 use pluton_application::ports::{
-    AlertSource, CiSource, DeploymentSource, FetchError, Identity, IdentityProvider,
-    PullRequestSource, RepoSource,
+    AlertSource, AppInstallation, CiSource, DeploymentSource, FetchError, Identity,
+    IdentityProvider, InstallationSource, PullRequestSource, RepoSource,
 };
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType};
@@ -391,7 +393,10 @@ impl GitHubClient {
         session: &Session<'_>,
         owner: &str,
         owner_type: OwnerType,
-    ) -> Result<Vec<std::sync::Arc<Vec<dto::Repo>>>, FetchError> {
+    ) -> Result<Vec<Arc<Vec<dto::Repo>>>, FetchError> {
+        if session.is_app_user() {
+            return self.installation_repos(session, owner).await;
+        }
         let url = match owner_type {
             OwnerType::User => self.transport.url(
                 &["user", "repos"],
@@ -403,6 +408,47 @@ impl GitHubClient {
             )?,
         };
         session.fetch_all(url, &[], Target::Query).await
+    }
+
+    /// Las instalaciones de la GitHub App a las que llega la persona.
+    async fn installations_of(
+        &self,
+        session: &Session<'_>,
+    ) -> Result<Vec<Arc<dto::Installations>>, FetchError> {
+        let url = self.transport.url(&["user", "installations"], &[PAGE])?;
+        session.fetch_all(url, &[], Target::Query).await
+    }
+
+    /// Con la sesión de la aplicación, los repositorios son los de su instalación en ese propietario.
+    async fn installation_repos(
+        &self,
+        session: &Session<'_>,
+        owner: &str,
+    ) -> Result<Vec<Arc<Vec<dto::Repo>>>, FetchError> {
+        let pages = self.installations_of(session).await?;
+        let installation = pages
+            .iter()
+            .flat_map(|page| &page.installations)
+            .find(|installation| {
+                installation.suspended_at.is_none()
+                    && installation
+                        .account
+                        .as_ref()
+                        .is_some_and(|account| account.login.eq_ignore_ascii_case(owner))
+            })
+            // Sin instalarla en ese propietario no hay permiso.
+            .ok_or(FetchError::NoPermission)?;
+        let id = installation.id.to_string();
+        let url = self
+            .transport
+            .url(&["user", "installations", &id, "repositories"], &[PAGE])?;
+        let pages = session
+            .fetch_all::<dto::InstallationRepos>(url, &[], Target::Query)
+            .await?;
+        Ok(pages
+            .iter()
+            .map(|page| Arc::new(page.repositories.clone()))
+            .collect())
     }
 
     /// Con un token de organización pendiente de aprobación solo se ve lo público. GitHub no lo dice, así que se
@@ -484,6 +530,8 @@ impl IdentityProvider for GitHubClient {
             OwnerType::User
         };
         let access = match owner_type {
+            // Con la GitHub App manda la instalación: sin ella, listar sus repositorios se rechaza.
+            _ if session.is_app_user() => AccessState::Granted,
             OwnerType::Organization => self.organization_access(&session, &user.login).await?,
             OwnerType::User => {
                 // Un token personal solo sirve para su propio usuario.
@@ -535,6 +583,33 @@ impl IdentityProvider for GitHubClient {
             }
         }
         Ok(readable)
+    }
+}
+
+impl InstallationSource for GitHubClient {
+    async fn installations(
+        &self,
+        token: &SecretString,
+    ) -> Result<Vec<AppInstallation>, FetchError> {
+        let session = self.transport.session(token)?;
+        let pages = self.installations_of(&session).await?;
+        Ok(pages
+            .iter()
+            .flat_map(|page| &page.installations)
+            .filter_map(|raw| {
+                let account = raw.account.as_ref().filter(|each| is_owner(&each.login))?;
+                Some(AppInstallation {
+                    owner: account.login.clone(),
+                    owner_type: if account.kind == "Organization" {
+                        OwnerType::Organization
+                    } else {
+                        OwnerType::User
+                    },
+                    all_repositories: raw.repository_selection.as_deref() == Some("all"),
+                    suspended: raw.suspended_at.is_some(),
+                })
+            })
+            .collect())
     }
 }
 

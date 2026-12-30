@@ -55,6 +55,9 @@ inline_only!(bool, u32, u64, usize, f64, serde::de::IgnoredAny);
 retained! {
     User { id, login, kind }
     Login { login }
+    Installations { installations }
+    Installation { id, account, repository_selection, suspended_at }
+    InstallationRepos { repositories }
     Repo { id, name, owner, private, visibility, default_branch, archived, pushed_at }
     DependabotAlert { number, state, security_advisory, security_vulnerability, html_url, created_at }
     Advisory { summary, severity }
@@ -87,14 +90,14 @@ pub(super) struct User {
 
 impl Payload for User {}
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 pub(super) struct Login {
     pub(super) login: String,
 }
 
 impl Payload for Login {}
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 pub(super) struct Repo {
     pub(super) id: u64,
     pub(super) name: String,
@@ -106,6 +109,37 @@ pub(super) struct Repo {
     #[serde(default)]
     pub(super) archived: bool,
     pub(super) pushed_at: Option<String>,
+}
+
+/// Dónde está instalada la GitHub App del usuario.
+#[derive(Deserialize)]
+pub(super) struct Installations {
+    pub(super) installations: Vec<Installation>,
+}
+
+impl Payload for Installations {
+    fn items(&self) -> usize {
+        self.installations.len()
+    }
+}
+
+#[derive(Deserialize)]
+pub(super) struct Installation {
+    pub(super) id: u64,
+    pub(super) account: Option<User>,
+    pub(super) repository_selection: Option<String>,
+    pub(super) suspended_at: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct InstallationRepos {
+    pub(super) repositories: Vec<Repo>,
+}
+
+impl Payload for InstallationRepos {
+    fn items(&self) -> usize {
+        self.repositories.len()
+    }
 }
 
 #[derive(Deserialize)]

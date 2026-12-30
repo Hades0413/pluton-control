@@ -12,7 +12,8 @@
     "today": "Today",
     "repos": "Repos",
     "ci": "CI/CD",
-    "settings": "Settings"
+    "settings": "Settings",
+    "assistant": "Assistant"
   },
   "state": {
     "loading": "Loading…",
@@ -88,7 +89,33 @@
     "autostartFailed": "Autostart could not be changed.",
     "coveredByOwner": "An entry for the whole owner in labels.toml excludes it. Remove that one first.",
     "secretNeedsDate": "A leaked secret can be postponed, but not hidden without a date.",
-    "stateNotSaved": "What you postponed could not be saved."
+    "stateNotSaved": "What you postponed could not be saved.",
+    "aiDisabled": "The assistant is off. Turn it on in Settings, Assistant section.",
+    "aiNotConfigured": "The assistant is not fully set up yet: provider, address and model, in Settings.",
+    "aiNoKey": "There is no saved key for this destination. Save it in Settings.",
+    "aiKeyRejected": "The provider rejects the key. Check that it belongs to that provider and is still active, and save it again in Settings.",
+    "aiForbidden": "The provider does not allow this request, and the key is not the reason. Check on its website that your account can use that model, or pick another in Settings.",
+    "aiRejected": "The provider rejected the request. It may be too long for that model or carry something it does not accept. Try a shorter question or another model.",
+    "aiQuota": "The provider says there is no credit left or you are going too fast. Check your account on its website or wait a few minutes.",
+    "aiModelNotFound": "The provider does not know that model. Pick another in Settings with “Find models”.",
+    "aiContextTooLarge": "That is too much text for one request. Clear the conversation, ask something narrower or leave the step log out.",
+    "aiBudgetReached": "It does not fit in your token limit for today or this month. Wait, or raise it in Settings.",
+    "aiNetwork": "Could not reach the provider. Check the network; if the model runs on your computer, check that it is running.",
+    "aiServer": "The provider failed on its side. Try again in a few minutes.",
+    "aiInvalidResponse": "The provider answered something that cannot be understood. Check the address and try again.",
+    "aiPreviewRequired": "This is the first time anything goes to this destination: read the preview and press “Send”.",
+    "aiStale": "The settings or what can be shared changed in the meantime. Check the destination and do it again.",
+    "aiInvalid": "Not accepted: the key has no spaces or accented letters, and the question cannot exceed 4000 characters.",
+    "noteNotConfigured": "There is no folder for the note yet. Type it and press “Save folder”.",
+    "noteFolder": "The folder does not exist or cannot be opened. Create it first or type the path of one that exists.",
+    "noteUnsafe": "Nothing was written: where the note would go there is a link, a folder, or a file that is too large or not text. Remove it or choose another folder.",
+    "noteMarks": "This week’s note already exists, but its “pluton:inicio” and “pluton:fin” marks are missing or repeated. It was not touched: leave one of each or rename the file, and write it again.",
+    "noteIo": "Could not write the file. Check the folder permissions and the free space.",
+    "githubAppNotConfigured": "“Connect with GitHub” is not available in this installation. Use a token.",
+    "githubAppRejected": "GitHub rejects the session or the application. Sign in again; if it keeps happening, use a token.",
+    "githubAppExpired": "The code has expired. Get another one and type it before the time runs out.",
+    "githubAppDenied": "The authorization was declined on GitHub. If that was a mistake, get another code.",
+    "githubAppCancelled": "Sign-in cancelled: you can get another code."
   },
   "syncError": {
     "network": "No network",
@@ -860,7 +887,8 @@
     "dependabotOff": "Without it, no flaw in their libraries will show up here even if there is one.",
     "accounts": "Everything is read from these accounts. It only reads: nothing changes on GitHub.",
     "sync": "When each source last answered and, if it fails, what to do.",
-    "ciPull": "The checks of a Dependabot PR are failing: better not to merge it like this, and the library is unchanged."
+    "ciPull": "The checks of a Dependabot PR are failing: better not to merge it like this, and the library is unchanged.",
+    "note": "One summary per week in a file of yours, to look back or share."
   },
   "plan": {
     "title": "Start here",
@@ -1000,5 +1028,245 @@
   },
   "settings": {
     "index": "Settings sections"
+  },
+  "copy": {
+    "copied": "Copied.",
+    "copyFailed": "Could not copy: select the text and press Ctrl+C."
+  },
+  "assistant": {
+    "title": "Assistant",
+    "intro": "Ask about your repositories. It only answers: it changes nothing and opens no links.",
+    "off": "The assistant is off. Turn it on in Settings if you want to ask about your repositories.",
+    "openSettings": "Go to the assistant settings",
+    "notShared": "The assistant cannot see this repository: it is private, work or client, hidden, or no longer there. You can include it in Settings, under “Choose which repositories are shared”.",
+    "destination": "Sent to {{host}}, with the model {{model}}.",
+    "conversation": "Conversation",
+    "you": "You ask:",
+    "summary": "Summarise my repos",
+    "question": "Your question",
+    "questionHint": "Up to 4000 characters. Do not type keys or passwords.",
+    "questionError": {
+      "empty": "Type a question.",
+      "long": "The question is too long: shorten it."
+    },
+    "send": "Ask",
+    "sendInspect": "Ask, but show what is sent first",
+    "clear": "Clear conversation",
+    "answer": "Assistant answer",
+    "copy": "Copy answer",
+    "disclaimer": "It can be wrong: check before acting.",
+    "cut": "It was cut off: the answer above is incomplete.",
+    "sent": "Show what was sent",
+    "stopAction": "Stop",
+    "saved": "Saved.",
+    "enable": "Turn the assistant on",
+    "fresh": {
+      "provider": "You changed the destination: the earlier conversation is not sent to the new one.",
+      "restart": "New conversation: what is above is not sent."
+    },
+    "status": {
+      "preparing": "Preparing what would be sent…",
+      "answering": "The assistant is answering…",
+      "ended": "The assistant has finished."
+    },
+    "stop": {
+      "complete": "The answer is complete.",
+      "truncated": "The answer reached the maximum length and was left unfinished. Ask it to continue or raise the maximum in Settings.",
+      "refused": "The model declined to answer. Try asking it another way.",
+      "stopped": "Stopped: the answer was left unfinished. What was already sent may be billed."
+    },
+    "ask": {
+      "explain": "Explain this to me",
+      "inspect": "Show what is sent first",
+      "log": "Include the log of the step that failed",
+      "logStep": "Which step",
+      "logWarning": "The log may hold sensitive data. It is masked by rules that may not catch everything: check it in the preview before sending."
+    },
+    "preview": {
+      "title": "This is what will be sent",
+      "first": "This is the first time anything goes to this destination. Nothing leaves until you press “Send”.",
+      "intro": "Nothing leaves until you press “Send”.",
+      "destination": "Destination",
+      "model": "Model",
+      "tokens": "Estimated size",
+      "tokensValue": "{{input}} input tokens; an answer of {{output}} at most",
+      "cost": "Estimated maximum cost",
+      "costNote": "Worked out with the prices you entered, counting the longest possible answer.",
+      "included_zero": "No repository goes in",
+      "included_one": "{{count}} repository goes in",
+      "included_other": "{{count}} repositories go in",
+      "omitted_zero": "No repository is left out",
+      "omitted_one": "{{count}} repository is left out: its data is not sent",
+      "omitted_other": "{{count}} repositories are left out: their data is not sent",
+      "body": "Exact content of the request",
+      "readable": "Read it without the technical format",
+      "send": "Send",
+      "stale": "Something changed since it was prepared (the settings or what is shared). Nothing was sent: check the new version."
+    },
+    "about": {
+      "does": {
+        "title": "What it does",
+        "text": "Explains in plain words an alert, a secret, a PR or a CI failure, summarises your repositories and answers questions. It only answers: it changes nothing."
+      },
+      "leaves": {
+        "title": "What leaves your computer",
+        "text": "Only when you ask: your question and data about it (titles, descriptions, repository and file names). It goes to the provider you choose, with your key."
+      },
+      "never": {
+        "title": "What is not sent",
+        "text": "Secret values, tokens, file contents or email addresses. Private, work or client repositories, unless you include them one by one. Text is masked by rules that may not catch everything."
+      },
+      "cost": {
+        "title": "Cost",
+        "text": "The provider may charge you for each question, under its terms. With a model that runs on your computer there is no cost and the question stays on it."
+      }
+    },
+    "provider": {
+      "title": "Choose who answers",
+      "claude": {
+        "name": "Claude",
+        "note": "By Anthropic. Needs one of their keys."
+      },
+      "compatible": {
+        "name": "Another OpenAI-compatible service",
+        "note": "Over the internet: you type its address."
+      },
+      "local": {
+        "name": "A model on your computer",
+        "note": "Ollama or LM Studio, with a model downloaded to your computer."
+      },
+      "url": "Service address",
+      "urlError": "Type an address starting with https:// (or http:// only for your own computer), without user or parameters.",
+      "examples": "Common addresses:",
+      "saveUrl": "Save address",
+      "destination": "What you ask will be sent to {{host}}.",
+      "noDestination": "There is no destination yet: a valid address is missing."
+    },
+    "key": {
+      "title": "Save your key",
+      "first": "First type the service address in step 1.",
+      "help": "A key is a password you create on the provider’s website, in your account, so this application can use it. It is sometimes called an “API key”. Here it is stored for {{host}}.",
+      "localHelp": "A model on your computer usually asks for no key: you can skip this step.",
+      "stored": "A key is saved for {{host}}. It is never shown again.",
+      "label": "Key",
+      "replace": "New key (replaces the saved one)",
+      "hint": "Kept only in the system keyring, and only valid for this destination.",
+      "save": "Save key",
+      "delete": "Delete key",
+      "deleteConfirm": "The key for {{host}} is removed from the keyring. It stays valid on the provider’s website: revoke it there if you will not use it again.",
+      "saved": "Key saved.",
+      "deleted": "Key deleted."
+    },
+    "model": {
+      "title": "Choose a model",
+      "help": "The model is the version of the AI that answers. Small ones are usually cheaper and faster.",
+      "none": "No model chosen yet.",
+      "current": "Chosen model: {{model}}",
+      "find": "Find models",
+      "finding": "Asking the provider…",
+      "found_zero": "The provider returned no models.",
+      "found_one": "{{count}} model found.",
+      "found_other": "{{count}} models found.",
+      "pick": "Available models",
+      "choose": "Pick one",
+      "option": "{{title}}, up to {{context}} tokens",
+      "manual": "Or type its name",
+      "manualError": "That name is not valid: no spaces or quotes, and the key is never typed here.",
+      "save": "Use this name"
+    },
+    "limits": {
+      "title": "Set a limit",
+      "help": "Providers count and charge in tokens, pieces of text about four letters long. Once your limit is reached nothing else is sent.",
+      "today": "Spent today",
+      "month": "Spent this month",
+      "spent": "{{spent}} of {{limit}} tokens",
+      "daily": "Daily limit (tokens)",
+      "monthly": "Monthly limit (tokens)",
+      "output": "Maximum length of each answer (tokens)",
+      "error": "Type a whole number between {{min}} and {{max}}.",
+      "save": "Save limits",
+      "priceHelp": "Optional: with your provider’s prices you will see the estimated cost before sending. In US dollars per million tokens.",
+      "input": "Input price (US$ per million)",
+      "out": "Answer price (US$ per million)",
+      "priceError": "Type a number such as 3 or 0.25, up to 1000. Leave it empty for no estimate.",
+      "savePrices": "Save prices"
+    },
+    "sharing": {
+      "title": "Choose which repositories are shared",
+      "help": "The assistant only sees what is allowed here. Excluded ones and hidden owners, never.",
+      "public_one": "{{count}} public repository without labels is shared.",
+      "public_other": "{{count}} public repositories without labels are shared.",
+      "private_one": "{{count}} private or labelled repository. Included: {{included}}.",
+      "private_other": "{{count}} private or labelled repositories. Included: {{included}}.",
+      "filter": "Find a repository",
+      "list": "Private or labelled repositories",
+      "labelled": "Public, labelled work or client",
+      "confirmTitle": "Include {{repo}}?",
+      "confirm": "Its name, alerts, PRs and CI logs may be sent to {{host}} when you ask. If it belongs to your job or a client, check first that you are allowed to.",
+      "provider": "your provider",
+      "keep": "Do not include",
+      "include": "Include"
+    }
+  },
+  "note": {
+    "title": "Weekly note",
+    "folder": "Note folder",
+    "folderHint": "Full path of a folder that already exists, for example /home/example/Notes.",
+    "folderError": "Type a full path, starting with / and without “..”. Leave it empty to not use the note.",
+    "save": "Save folder",
+    "saved": "Folder saved.",
+    "automatic": "Write it by itself every week",
+    "automaticHelp": "With the application open and data from the last 24 hours. Needs a saved folder.",
+    "hidePrivate": "Do not name private repositories",
+    "hidePrivateHelp": "Nor work or client ones. Excluded and hidden ones stay out of new notes; notes already written do not change.",
+    "write": "Write now",
+    "writing": "Writing…",
+    "written": "Note for week {{week}} written to:",
+    "copyPath": "Copy path"
+  },
+  "github": {
+    "unavailable": "“Connect with GitHub” is not available in this installation: connect with a token.",
+    "intro": "You authorize the application on GitHub’s website, without creating or pasting any token. It only asks for read permissions.",
+    "connect": "Connect with GitHub",
+    "useToken": "Use a token (advanced)",
+    "signInAgain": "Sign in with GitHub again",
+    "newCode": "Get another code",
+    "onboarding": "Plutón Control only reads. Authorize it on GitHub and choose which accounts to see; you can also use a token if you prefer.",
+    "code": {
+      "open": "Open {{address}} in your browser.",
+      "openAction": "Open GitHub",
+      "type": "Type this code there:",
+      "copy": "Copy code",
+      "waiting": "Waiting for you to authorize on GitHub…",
+      "left": "The code expires in {{time}}."
+    },
+    "installations": {
+      "help": "Connect the accounts you want to see. Only those where the application is installed are listed.",
+      "none": "You are signed in, but the application is not installed on any account yet. Install it and check again.",
+      "suspended": "Suspended",
+      "suspendedHelp": "The installation is suspended on GitHub: reactivate it there to connect it.",
+      "already": "Already connected",
+      "noRepos": "It opens no repository: change on GitHub which ones it can reach.",
+      "repos_one": "{{count}} repository",
+      "repos_other": "{{count}} repositories",
+      "all": "(all)",
+      "connect": "Connect",
+      "connectOf": "Connect {{owner}}",
+      "use": "Use this session",
+      "useOf": "Use this session for {{owner}}",
+      "app": "the application",
+      "install": "Install on another account",
+      "refresh": "Check again",
+      "noUrl": "To add another account, install the application on it from GitHub."
+    },
+    "session": {
+      "active": "You are signed in with “Connect with GitHub” on this computer.",
+      "expired": "Your GitHub session has expired: the accounts connected with it are not updating.",
+      "signOut": "Sign out of GitHub",
+      "confirm": "The session is removed from this computer. Accounts connected with it stop updating until you sign in again.",
+      "remains": "The authorization remains on GitHub. To remove it: GitHub, Settings, Applications, Authorized GitHub Apps, and “Revoke” on this application.",
+      "signedOut": "Signed out on this computer. The authorization remains on GitHub until you remove it there.",
+      "manage": "Remove the authorization on GitHub"
+    }
   }
 }

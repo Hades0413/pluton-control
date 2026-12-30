@@ -11,6 +11,7 @@ use pluton_domain::preferences::{
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::assistant::AiProviderDto;
 use crate::repo::LabelDto;
 
 /// Enumeración que viaja en los dos sentidos.
@@ -221,6 +222,19 @@ pub enum PreferenceChangeDto {
     MutedNotices(Vec<NoticeClassDto>),
     NoticeRepoNames(bool),
     QuietHours(Option<QuietHoursDto>),
+    AiEnabled(bool),
+    AiProvider(AiProviderDto),
+    AiBaseUrl(String),
+    AiModel(String),
+    AiMaxOutputTokens(u32),
+    AiDailyTokens(u32),
+    AiMonthlyTokens(u32),
+    /// Microdólares por millón de tokens; `null` es sin precio.
+    AiInputPrice(Option<u32>),
+    AiOutputPrice(Option<u32>),
+    NoteAutomatic(bool),
+    NoteFolder(String),
+    NoteHidePrivate(bool),
 }
 
 impl From<PreferenceChangeDto> for PreferenceChange {
@@ -240,6 +254,18 @@ impl From<PreferenceChangeDto> for PreferenceChange {
             }
             PreferenceChangeDto::NoticeRepoNames(names) => Self::NoticeRepoNames(names),
             PreferenceChangeDto::QuietHours(quiet) => Self::QuietHours(quiet.map(Into::into)),
+            PreferenceChangeDto::AiEnabled(enabled) => Self::AiEnabled(enabled),
+            PreferenceChangeDto::AiProvider(provider) => Self::AiProvider(provider.into()),
+            PreferenceChangeDto::AiBaseUrl(base) => Self::AiBaseUrl(base),
+            PreferenceChangeDto::AiModel(model) => Self::AiModel(model),
+            PreferenceChangeDto::AiMaxOutputTokens(tokens) => Self::AiMaxOutputTokens(tokens),
+            PreferenceChangeDto::AiDailyTokens(tokens) => Self::AiDailyTokens(tokens.into()),
+            PreferenceChangeDto::AiMonthlyTokens(tokens) => Self::AiMonthlyTokens(tokens.into()),
+            PreferenceChangeDto::AiInputPrice(price) => Self::AiInputPrice(price.map(Into::into)),
+            PreferenceChangeDto::AiOutputPrice(price) => Self::AiOutputPrice(price.map(Into::into)),
+            PreferenceChangeDto::NoteAutomatic(automatic) => Self::NoteAutomatic(automatic),
+            PreferenceChangeDto::NoteFolder(folder) => Self::NoteFolder(folder),
+            PreferenceChangeDto::NoteHidePrivate(hide) => Self::NoteHidePrivate(hide),
         }
     }
 }

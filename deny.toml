@@ -2,11 +2,7 @@
 [advisories]
 version = 2
 yanked = "deny"
-ignore = [
-  # Excepción aprobada por el usuario el 2026-12-27; revisar el 2027-01-31.
-  # zbus 5 entra por tauri-plugin-single-instance; solo permite una denegación de servicio local.
-  { id = "RUSTSEC-2026-0724", reason = "zbus 5 vía tauri-plugin-single-instance; revisar el 2027-01-31" },
-]
+ignore = []
 
 [licenses]
 version = 2

@@ -16,6 +16,10 @@ import { Empty, ErrorState } from '../../components/States';
 import { Explain, Why } from '../help/Help';
 import { errorCode, useTransport, type TransportErrorCode } from '../../transport/transport';
 import { ConnectDialog } from '../accounts/ConnectDialog';
+import { AssistantSettings } from '../assistant/AssistantSettings';
+import { useJump } from '../assistant/jump';
+import { GitHubSession } from '../github/GitHubSession';
+import { NoteSection } from '../note/NoteSection';
 import { NEW_TOKEN_URL } from '../accounts/permissions';
 import { OWNER_KEY } from '../owner/scope';
 import { DisconnectDialog } from './DisconnectDialog';
@@ -132,6 +136,8 @@ const SECTIONS = [
   ['accounts', 'accounts.title'],
   ['rules', 'rules.title'],
   ['notices', 'noticeSettings.title'],
+  ['note', 'note.title'],
+  ['assistant', 'assistant.title'],
   ['appearance', 'preferences.title'],
   ['startup', 'startup.title'],
   ['files', 'config.title'],
@@ -174,6 +180,7 @@ export function SettingsPage() {
   const heading = useRef<HTMLHeadingElement>(null);
   const accounts = useAccounts();
   const status = useDataStatus();
+  useJump();
 
   return (
     <div className={styles['page']}>
@@ -208,9 +215,19 @@ export function SettingsPage() {
                 {t('accounts.connect')}
               </Button>
             </div>
+            <GitHubSession onSignIn={() => setConnecting(true)} />
           </section>
           <Rules />
           <Notices />
+          <section className={styles['section']} aria-labelledby="note">
+            <h2 id="note">{t('note.title')}</h2>
+            <Why>{t('why.note')}</Why>
+            <NoteSection />
+          </section>
+          <section className={styles['section']} aria-labelledby="assistant">
+            <h2 id="assistant">{t('assistant.title')}</h2>
+            <AssistantSettings />
+          </section>
           <Preferences />
           <section className={styles['section']} aria-labelledby="sync">
             <h2 id="sync">{t('sync.title')}</h2>

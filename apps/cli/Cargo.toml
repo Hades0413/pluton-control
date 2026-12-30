@@ -28,7 +28,7 @@ pluton-domain.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # `signal`: Ctrl-C y SIGTERM; `net` y `time`: lo que necesita el cliente HTTP.
-tokio = { workspace = true, features = ["macros", "net", "rt", "signal", "time"] }
+tokio = { workspace = true, features = ["macros", "net", "rt", "signal", "sync", "time"] }
 
 # Terminal sin eco para el token.
 [target.'cfg(unix)'.dependencies]

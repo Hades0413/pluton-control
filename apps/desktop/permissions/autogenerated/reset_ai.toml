@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reset-ai"
+description = "Enables the reset_ai command without any pre-configured scope."
+commands.allow = ["reset_ai"]
+
+[[permission]]
+identifier = "deny-reset-ai"
+description = "Denies the reset_ai command without any pre-configured scope."
+commands.deny = ["reset_ai"]

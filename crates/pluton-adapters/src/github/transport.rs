@@ -119,6 +119,7 @@ pub(super) struct Transport {
 
 /// Un token listo para usar.
 pub(super) struct Session<'a> {
+    app_user: bool,
     transport: &'a Transport,
     fingerprint: u64,
     /// `None` en lo que se pide sin identificarse.
@@ -182,6 +183,8 @@ impl Transport {
             .map_err(|_| failed(SyncError::Unauthorized))?;
         authorization.set_sensitive(true);
         Ok(Session {
+            // Los tokens de usuario de una GitHub App empiezan así.
+            app_user: token.expose_secret().starts_with("ghu_"),
             transport: self,
             fingerprint: self.hasher.hash_one(token.expose_secret()),
             authorization: Some(authorization),
@@ -191,6 +194,7 @@ impl Transport {
     /// Sin token: solo para lo público de la propia aplicación. Tiene sus propios límites.
     pub(super) fn anonymous(&self) -> Session<'_> {
         Session {
+            app_user: false,
             transport: self,
             fingerprint: self.hasher.hash_one(""),
             authorization: None,
@@ -428,6 +432,11 @@ impl Session<'_> {
     ) -> Result<Page<T>, FetchError> {
         let single = Single { max_age, changing };
         self.answer(url, target, Some(single)).await
+    }
+
+    /// Si es la sesión de una GitHub App, los repositorios salen de sus instalaciones.
+    pub(super) fn is_app_user(&self) -> bool {
+        self.app_user
     }
 
     /// La próxima [`Self::fetch_single`] de esta dirección preguntará, sea cual sea su plazo.

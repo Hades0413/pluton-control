@@ -3,11 +3,14 @@
 use std::future::Future;
 use std::pin::Pin;
 
-use pluton_adapters::{BuildInfo, LocalState};
+use pluton_adapters::{AiHttp, BuildInfo, DeviceFlow, LocalNoteFiles, LocalState};
+
+use crate::assistant::{AssistantBackend, Chat};
+use crate::github_app::{GitHubAppBackend, Login};
 use pluton_application::ports::{
     AlertSource, CiSource, Clock, ConfigRepository, DataRepository, DeploymentSource, DetailSource,
-    FetchError, IdentityProvider, PullRequestSource, ReleaseSource, RepoSource, SecretError,
-    SecretStore, TriageStore, UpdateStore,
+    FetchError, IdentityProvider, InstallationSource, PullRequestSource, ReleaseSource, RepoSource,
+    SecretError, SecretStore, TriageStore, UpdateStore,
 };
 use pluton_application::{
     AnnounceNews, Announcement, AppError, CheckForUpdate, Conditions, ConnectAccount, Context,
@@ -37,7 +40,8 @@ pub trait Ports: 'static {
         + CiSource
         + DeploymentSource
         + DetailSource
-        + ReleaseSource;
+        + ReleaseSource
+        + InstallationSource;
     type Secrets: SecretStore;
     type Data: DataRepository + UpdateStore;
     type Config: ConfigRepository;
@@ -55,12 +59,22 @@ pub struct Core<P: Ports> {
     pub state: LocalState,
     /// La caché anterior no servía y se ha creado de nuevo.
     pub cache_recreated: bool,
+    /// El proveedor de IA: solo se usa a petición de la persona y con el asistente encendido.
+    pub ai: AiHttp,
+    /// La conversación y la petición preparada, solo en memoria.
+    pub chat: Chat,
+    /// Uno para toda la aplicación: sabe si hay una escritura de la nota en marcha.
+    pub note_files: LocalNoteFiles,
+    /// El *device flow*; sin *client ID* no se usa.
+    pub device: DeviceFlow,
+    /// El inicio de sesión a medias, en memoria.
+    pub login: Login,
 }
 
 pub type Reply<'a, T> = Pin<Box<dyn Future<Output = Result<T, ErrorCodeDto>> + Send + 'a>>;
 
 /// Lo que las órdenes piden al núcleo, sin saber con qué adaptadores.
-pub trait Backend: Send + Sync {
+pub trait Backend: AssistantBackend + GitHubAppBackend + Send + Sync {
     fn cache_recreated(&self) -> bool;
     fn now(&self) -> Timestamp;
     fn today(&self) -> Reply<'_, TodayReportDto>;
@@ -173,7 +187,7 @@ impl<P: Ports> Core<P> {
         }
     }
 
-    async fn account(
+    pub(crate) async fn account(
         &self,
         account: pluton_domain::account::Account,
     ) -> Result<AccountDto, ErrorCodeDto> {

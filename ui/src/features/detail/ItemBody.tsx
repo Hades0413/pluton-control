@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { InboxItem } from '../../bindings/InboxItem';
 import { Age } from '../../components/Age';
 import { OpenLink } from '../../components/OpenLink';
+import { AskSlot } from '../assistant/AskSlot';
 import { RunPanel } from '../ci/RunPanel';
 import { NEW_TOKEN_URL } from '../accounts/permissions';
 import { ItemDate } from '../today/ItemDate';
@@ -15,13 +16,30 @@ import { SecretDetail } from './SecretDetail';
 
 export function ItemBody({ item }: { item: InboxItem }) {
   const { t } = useTranslation();
+  const ask = (kind: 'dependencyAlert' | 'secret' | 'pullRequest', number: number) =>
+    'repo' in item && <AskSlot subject={{ kind, repoId: item.repo.id, number }} />;
   switch (item.kind) {
     case 'dependencyAlert':
-      return <AlertDetail item={item} />;
+      return (
+        <>
+          {ask('dependencyAlert', item.number)}
+          <AlertDetail item={item} />
+        </>
+      );
     case 'leakedSecret':
-      return <SecretDetail item={item} />;
+      return (
+        <>
+          {ask('secret', item.number)}
+          <SecretDetail item={item} />
+        </>
+      );
     case 'greenPullRequest':
-      return <PullDetail item={item} />;
+      return (
+        <>
+          {ask('pullRequest', item.number)}
+          <PullDetail item={item} />
+        </>
+      );
     case 'brokenDefaultBranch':
       return (
         <>

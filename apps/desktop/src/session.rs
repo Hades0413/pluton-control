@@ -12,7 +12,8 @@ use pluton_application::{
     SecretString, SyncData,
 };
 use pluton_contract::{
-    AppStatusDto, ConnectedAccountDto, ErrorCodeDto, RemovedAccountDto, RunUpdateDto,
+    AppStatusDto, ConnectedAccountDto, ErrorCodeDto, FeatureCodeDto, RemovedAccountDto,
+    RunUpdateDto,
 };
 use pluton_domain::id::{AccountId, RepoId, RunId};
 use pluton_domain::link::GitHubUrl;
@@ -27,6 +28,8 @@ use crate::backend::{Backend, Core, Ports, run_update};
 pub const MAX_WATCHES: usize = 4;
 /// Lo que se espera al planificador al salir.
 const SHUTDOWN: Duration = Duration::from_secs(3);
+/// Lo que se espera a una renovación de la sesión de GitHub en marcha al salir: cortarla la perdería.
+const SETTLE: Duration = Duration::from_secs(25);
 /// Las direcciones de GitHub son mucho más cortas.
 const MAX_URL: usize = 2048;
 
@@ -176,6 +179,18 @@ impl Session {
         let running = self.running().await?;
         let _turn = self.accounts.lock().await;
         let connected = running.backend.connect(owner, token).await?;
+        running.refresh.request();
+        self.changed();
+        Ok(connected)
+    }
+
+    pub async fn connect_with_github(
+        &self,
+        owner: &str,
+    ) -> Result<ConnectedAccountDto, FeatureCodeDto> {
+        let running = self.running().await.map_err(FeatureCodeDto::from)?;
+        let _turn = self.accounts.lock().await;
+        let connected = running.backend.connect_with_github(owner).await?;
         running.refresh.request();
         self.changed();
         Ok(connected)
@@ -333,6 +348,10 @@ impl Session {
         {
             tracing::warn!("the scheduler did not stop in time");
         }
+        let running = self.startup.borrow().clone();
+        if let Some(Ok(running)) = running {
+            running.backend.settle_session(SETTLE).await.ok();
+        }
         self.startup.send_replace(Some(Err(ErrorCodeDto::Internal)));
     }
 }
@@ -356,15 +375,28 @@ async fn schedule<P: Ports>(
         tracing::warn!(%error, "the last discovery could not be read");
     }
     let backend: Arc<dyn Backend> = Arc::<Core<P>>::clone(&core);
+    let backend_for_note = Arc::clone(&backend);
     session.serve(backend, scheduler.live_runs(), scheduler.refresh_requests());
     session.changed();
     let (status, mut passes) = watch::channel(SchedulerStatus::default());
+    // La nota va en su propia tarea, una sola: una carpeta que no contesta no retrasa el sondeo ni acumula esperas.
+    let due = Arc::new(Notify::new());
+    let waiting = Arc::clone(&due);
+    let notes = async_runtime::spawn(async move {
+        loop {
+            waiting.notified().await;
+            // Sin la nota automática activada solo se lee la configuración. Ya deja en el registro lo que falle.
+            backend_for_note.write_note_if_due().await.ok();
+        }
+    });
     tokio::join!(scheduler.run(visible, status), async {
         // Solo se avisa: la interfaz vuelve a pedir lo que esté mostrando.
         while passes.changed().await.is_ok() {
             session.changed();
+            due.notify_one();
         }
     });
+    notes.abort();
 }
 
 /// Más que elementos puede tener una bandeja real.

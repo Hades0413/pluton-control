@@ -23,6 +23,7 @@ use pluton_adapters::{
 use pluton_application::{
     Context, GetRunDetail, LiveRuns, RefreshRequests, SecretString, SyncData,
 };
+use pluton_contract::AiSubjectDto;
 use pluton_contract::{ErrorCodeDto, RunUpdateDto};
 use pluton_domain::ci::{Conclusion, RunStatus, Step};
 use pluton_domain::deployment::{Deployment, DeploymentState};
@@ -171,6 +172,11 @@ fn seeded() -> (Core<Fakes>, Folder) {
         clock: world.clock,
         state: LocalState::new(Some(folder.0.join("state"))),
         cache_recreated: false,
+        ai: pluton_adapters::AiHttp::default(),
+        chat: crate::assistant::Chat::default(),
+        note_files: pluton_adapters::LocalNoteFiles::default(),
+        device: pluton_adapters::DeviceFlow::default(),
+        login: crate::github_app::Login::default(),
     };
     block_on(async {
         use crate::backend::Backend;
@@ -847,4 +853,69 @@ fn the_webview_stays_locked_down() {
     assert_eq!(config["app"]["withGlobalTauri"], json!(false));
     assert!(csp.starts_with("default-src 'self';"));
     assert!(!csp.contains("unsafe-"));
+}
+
+/// Un proveedor en este equipo que empieza a contestar y no acaba.
+fn endless_provider() -> String {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}/v1", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let mut open = Vec::new();
+        for mut stream in listener.incoming().filter_map(Result::ok) {
+            let mut request = vec![0_u8; 65_536];
+            io::Read::read(&mut stream, &mut request).ok();
+            io::Write::write_all(
+                &mut stream,
+                b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n\
+                  data: {\"choices\":[{\"delta\":{\"content\":\"old\"}}]}\n\n",
+            )
+            .ok();
+            open.push(stream);
+        }
+    });
+    base
+}
+
+#[test]
+fn a_stopped_answer_does_not_enter_the_new_conversation() {
+    use crate::assistant::AssistantBackend;
+
+    let (core, _folder) = seeded();
+    {
+        let mut preferences = core.config.preferences.lock().unwrap();
+        preferences.ai.enabled = true;
+        preferences.ai.provider = pluton_domain::ai::AiProviderKind::OpenAiCompatible;
+        preferences.ai.base_url = endless_provider();
+        "example-model".clone_into(&mut preferences.ai.model);
+    }
+    let prepare = |follow_up| core.prepare_ai(AiSubjectDto::Overview, None, follow_up);
+
+    block_on(async {
+        // Con «Borrar» y con una pregunta que empieza de cero.
+        for starting_over in [false, true] {
+            let id = prepare(false).await.unwrap().id;
+            let answering = Arc::new(tokio::sync::Notify::new());
+            let heard = Arc::clone(&answering);
+            let updates = Box::new(move |_| {
+                heard.notify_one();
+                true
+            });
+            let restart = async {
+                answering.notified().await;
+                if starting_over {
+                    prepare(false).await.unwrap();
+                } else {
+                    core.reset_ai();
+                }
+            };
+            let both = async { tokio::join!(core.send_ai(id, true, updates), restart) };
+
+            let (sent, ()) = tokio::time::timeout(Duration::from_secs(10), both)
+                .await
+                .expect("the previous answer was not stopped");
+
+            sent.unwrap();
+            assert_eq!(prepare(true).await.unwrap().messages.len(), 1);
+        }
+    });
 }

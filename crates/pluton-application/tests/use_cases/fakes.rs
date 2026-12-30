@@ -1200,3 +1200,12 @@ impl World {
         block_on(use_case.execute(&self.ctx, wanted))
     }
 }
+
+impl pluton_application::ports::InstallationSource for FakeGitHub {
+    async fn installations(
+        &self,
+        _token: &SecretString,
+    ) -> Result<Vec<pluton_application::ports::AppInstallation>, FetchError> {
+        Ok(Vec::new())
+    }
+}

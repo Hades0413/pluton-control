@@ -3,7 +3,7 @@
 Lo que cambia en cada versión para quien usa Plutón Control. Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/);
 versiones según [SemVer](https://semver.org/lang/es/).
 
-## Sin publicar
+## [0.2.0] - 2026-12-29
 
 ### Qué puedes hacer
 
@@ -15,6 +15,14 @@ versiones según [SemVer](https://semver.org/lang/es/).
 - **Etiquetar y excluir** propietarios y repositorios desde la aplicación; se escribe en `labels.toml` conservando tus
   comentarios, y lo excluido se borra al momento.
 - `pluton today --all` incluye lo pospuesto.
+- Preguntar a un **asistente de IA de solo lectura** con tu clave (Anthropic o un servidor compatible con OpenAI,
+  también en tu equipo): explicar un elemento, resumir cómo están tus repositorios o preguntar. Viene apagado; enseña
+  la primera vez a cada destino lo que va a enviar, deja fuera los repositorios privados y de clientes salvo que los
+  añadas y tiene tope de tokens. Lo que se tapa dentro de textos de terceros va por reglas y puede no ser todo.
+- Escribir una **nota semanal** en Markdown («Estado de mis repos») en la carpeta que elijas, a mano o cada semana. Las
+  notas ya escritas conservan lo que excluyas después.
+- **Conectar con GitHub** con una GitHub App de solo lectura en vez de crear tokens (necesita registrar la aplicación:
+  `docs/github-app.md`).
 
 ### Diseño nuevo
 
@@ -29,6 +37,8 @@ versiones según [SemVer](https://semver.org/lang/es/).
 ### Cambios
 
 - Un token que GitHub rechaza aparece en «Hoy».
+- La aplicación ya no se conecta **solo** a GitHub si activas el asistente: entonces envía lo que pides al proveedor
+  que elijas. Con él apagado, igual que antes.
 
 ## [0.1.0] - 2026-12-28
 

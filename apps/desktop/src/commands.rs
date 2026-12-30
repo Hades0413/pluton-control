@@ -6,11 +6,13 @@ use std::time::Duration;
 use pluton_adapters::{BuildInfo, LabelsEdit};
 use pluton_application::{GetAppInfo, SecretString, StepRef};
 use pluton_contract::{
-    AccountsReportDto, AppInfoDto, AppStatusDto, CiReportDto, CommandErrorDto, ConnectedAccountDto,
-    DataStatusDto, DependencyAlertDetailDto, ErrorCodeDto, FontsDto, LabelDto, PostponeDto,
-    PreferenceChangeDto, PullRequestDetailDto, RemovedAccountDto, ReposReportDto, RunUpdateDto,
-    ScopeDto, SecretAlertDetailDto, SecretCodeDto, SettingsDto, StepLogDto, TodayReportDto,
-    UpdateStatusDto,
+    AccountsReportDto, AiModelDto, AiPreviewDto, AiSubjectDto, AiUpdateDto, AppInfoDto,
+    AppStatusDto, AssistantDto, CiReportDto, CommandErrorDto, ConnectedAccountDto, DataStatusDto,
+    DependencyAlertDetailDto, DeviceCodeDto, ErrorCodeDto, FeatureCodeDto, FeatureErrorDto,
+    FontsDto, GitHubAppDto, GitHubInstallationDto, LabelDto, NoteSettingsDto, PostponeDto,
+    PreferenceChangeDto, PullRequestDetailDto, RemovedAccountDto, RepoSharingDto, ReposReportDto,
+    RunUpdateDto, ScopeDto, SecretAlertDetailDto, SecretCodeDto, SettingsDto, StepLogDto,
+    TodayReportDto, UpdateStatusDto, WrittenNoteDto,
 };
 use pluton_domain::account::is_owner_name;
 use pluton_domain::id::{JobId, RepoId, RunId};
@@ -19,6 +21,7 @@ use serde::{Deserialize, Deserializer};
 use tauri::ipc::{Channel, Invoke};
 use tauri::{Runtime, State};
 
+use crate::backend::Backend;
 use crate::session::{Session, parse_id};
 use crate::settings::{Desktop, fonts_dto};
 
@@ -62,6 +65,25 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         restore_items,
         set_exclusion,
         set_labels,
+        get_assistant,
+        set_ai_key,
+        delete_ai_key,
+        list_ai_models,
+        get_ai_sharing,
+        set_ai_included,
+        prepare_ai,
+        send_ai,
+        stop_ai,
+        reset_ai,
+        get_note_settings,
+        write_note,
+        get_github_app,
+        start_github_login,
+        wait_github_login,
+        cancel_github_login,
+        list_github_installations,
+        connect_with_github,
+        sign_out_github,
     ]
 }
 
@@ -278,6 +300,149 @@ pub async fn sync_now(session: App<'_>) -> Answer<()> {
 #[tauri::command]
 pub async fn open_link(session: App<'_>, url: String) -> Answer<()> {
     Ok(session.open_link(&url)?)
+}
+
+/// El núcleo para las órdenes del asistente y la nota, cuyos errores tienen códigos propios además de los comunes.
+async fn core(session: &Session) -> Result<Arc<dyn Backend>, FeatureErrorDto> {
+    let running = session
+        .running()
+        .await
+        .map_err(|code| FeatureErrorDto { code: code.into() })?;
+    Ok(Arc::clone(&running.backend))
+}
+
+fn failed(code: FeatureCodeDto) -> FeatureErrorDto {
+    FeatureErrorDto { code }
+}
+
+type AiAnswer<T> = Result<T, FeatureErrorDto>;
+
+#[tauri::command]
+pub async fn get_assistant(session: App<'_>) -> AiAnswer<AssistantDto> {
+    core(&session).await?.assistant().await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn set_ai_key(session: App<'_>, key: Token, origin: String) -> AiAnswer<()> {
+    core(&session)
+        .await?
+        .set_ai_key(key.0, origin)
+        .await
+        .map_err(failed)
+}
+
+#[tauri::command]
+pub async fn delete_ai_key(session: App<'_>) -> AiAnswer<()> {
+    core(&session).await?.delete_ai_key().await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn list_ai_models(session: App<'_>) -> AiAnswer<Vec<AiModelDto>> {
+    core(&session).await?.ai_models().await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn get_ai_sharing(session: App<'_>) -> AiAnswer<Vec<RepoSharingDto>> {
+    core(&session).await?.ai_sharing().await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn set_ai_included(session: App<'_>, repo_id: String, included: bool) -> AiAnswer<()> {
+    let repo = RepoId(parse_id(&repo_id).map_err(|code| failed(code.into()))?);
+    let core = core(&session).await?;
+    core.set_ai_included(repo, included).await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn prepare_ai(
+    session: App<'_>,
+    subject: AiSubjectDto,
+    question: Option<String>,
+    follow_up: bool,
+) -> AiAnswer<AiPreviewDto> {
+    let core = core(&session).await?;
+    core.prepare_ai(subject, question, follow_up)
+        .await
+        .map_err(failed)
+}
+
+#[tauri::command]
+pub async fn send_ai(
+    session: App<'_>,
+    id: u32,
+    accepted: bool,
+    on_update: Channel<AiUpdateDto>,
+) -> AiAnswer<()> {
+    let core = core(&session).await?;
+    let send = Box::new(move |update| on_update.send(update).is_ok());
+    core.send_ai(id, accepted, send).await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn stop_ai(session: App<'_>) -> AiAnswer<()> {
+    core(&session).await?.stop_ai();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn reset_ai(session: App<'_>) -> AiAnswer<()> {
+    core(&session).await?.reset_ai();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_note_settings(session: App<'_>) -> AiAnswer<NoteSettingsDto> {
+    core(&session).await?.note_settings().await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn write_note(session: App<'_>) -> AiAnswer<WrittenNoteDto> {
+    core(&session).await?.write_note().await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn get_github_app(session: App<'_>) -> AiAnswer<GitHubAppDto> {
+    core(&session).await?.github_app().await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn start_github_login(session: App<'_>) -> AiAnswer<DeviceCodeDto> {
+    core(&session).await?.start_login().await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn wait_github_login(session: App<'_>) -> AiAnswer<()> {
+    let core = core(&session).await?;
+    core.wait_login().await.map_err(failed)?;
+    session.changed();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn cancel_github_login(session: App<'_>) -> AiAnswer<()> {
+    core(&session).await?.cancel_login();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn list_github_installations(session: App<'_>) -> AiAnswer<Vec<GitHubInstallationDto>> {
+    core(&session).await?.installations().await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn connect_with_github(session: App<'_>, owner: String) -> AiAnswer<ConnectedAccountDto> {
+    session.connect_with_github(&owner).await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn sign_out_github(session: App<'_>) -> AiAnswer<()> {
+    core(&session)
+        .await?
+        .sign_out_github()
+        .await
+        .map_err(failed)?;
+    session.changed();
+    Ok(())
 }
 
 /// Los ajustes tocan el disco: fuera del `runtime` y del hilo principal.

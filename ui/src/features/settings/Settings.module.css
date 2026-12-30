@@ -113,6 +113,7 @@
   border-bottom: var(--border-width) solid var(--color-border);
   font-weight: 400;
   text-align: start;
+  overflow-wrap: anywhere;
 }
 
 .table thead th {
