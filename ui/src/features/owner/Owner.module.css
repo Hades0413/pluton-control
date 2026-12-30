@@ -79,10 +79,6 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-
-  .field .select {
-    width: var(--field-width);
-  }
 }
 
 @container (max-width: 34rem) {

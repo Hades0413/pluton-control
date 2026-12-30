@@ -35,10 +35,13 @@ function Tool({
   blocked,
   attached = false,
   shrinks = false,
+  compact = false,
   onClick,
 }: {
   /** Su texto puede ser largo: cede sitio antes que hacer otra fila. */
   shrinks?: boolean;
+  /** Su icono basta cuando la fila va justa; el texto se sigue leyendo en la ayuda y a los lectores. */
+  compact?: boolean;
   icon: GitIconName;
   label: string;
   hint: string;
@@ -52,7 +55,9 @@ function Tool({
   return (
     <span
       className={
-        attached ? styles['attached'] : `${styles['tool']} ${shrinks ? styles['shrinks'] : ''}`
+        attached
+          ? styles['attached']
+          : `${styles['tool']} ${shrinks ? styles['shrinks'] : ''} ${compact ? styles['compact'] : ''}`
       }
     >
       <ActionButton title={hint} blocked={blocked} busy={busy} onClick={onClick}>
@@ -67,7 +72,7 @@ function Tool({
 export function Toolbar({ onCancel }: { onCancel: () => void }) {
   const { t } = useTranslation();
   const transport = useTransport();
-  const { state, running, act, ask } = useGit();
+  const { state, running, act, ask, openReview } = useGit();
   const { repo, upstream, remotes, head, lastPushed, fetchedAt, branches, conflicts } = state;
   const step = useUndoStep();
   const pull = usePull();
@@ -78,7 +83,8 @@ export function Toolbar({ onCancel }: { onCancel: () => void }) {
   const noRemote = remotes.length === 0;
   const changes = state.staged.length + state.unstaged.length;
 
-  const push = (replace: boolean) => void act({ kind: 'push', replace, anyKey: false });
+  const push = (replace: boolean) =>
+    void act({ kind: 'push', replace, anyKey: false, allowSecrets: false });
   const dropCommit = () => {
     const run = () => void act({ kind: 'undoCommit' });
     if (lastPushed) {
@@ -138,8 +144,8 @@ export function Toolbar({ onCancel }: { onCancel: () => void }) {
               label={t(current && upstream === null ? 'git.bar.publish' : 'git.bar.push')}
               hint={t('git.bar.pushHint')}
               count={repo.ahead}
-              busy={running === 'push'}
-              busyLabel={t('git.busy.push')}
+              busy={running === 'push' || running === 'checkDependencies'}
+              busyLabel={t(running === 'push' ? 'git.busy.push' : 'git.busy.check')}
               blocked={blocked || noRemote || !current}
               attached
               onClick={() => push(false)}
@@ -196,6 +202,7 @@ export function Toolbar({ onCancel }: { onCancel: () => void }) {
               key={kind}
               icon={kind}
               shrinks={Boolean(state[kind])}
+              compact
               label={step.label(kind)}
               hint={state[kind] ? step.label(kind) : t(`git.bar.${kind}None`)}
               busy={running === kind}
@@ -204,10 +211,18 @@ export function Toolbar({ onCancel }: { onCancel: () => void }) {
               onClick={() => step.run(kind)}
             />
           ))}
+          <Tool
+            icon="shield"
+            label={t('git.bar.review')}
+            hint={t('git.bar.reviewHint')}
+            blocked={false}
+            onClick={openReview}
+          />
           <span className={styles['tool']}>
             <Menu
               label={t('git.bar.more')}
               items={[
+                { label: t('git.review.title'), run: openReview },
                 {
                   label: t('git.bar.undoCommit'),
                   disabled: blocked || head === null,

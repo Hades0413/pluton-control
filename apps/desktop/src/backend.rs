@@ -11,25 +11,28 @@ use crate::github_app::{GitHubAppBackend, Login};
 use crate::planning::{AuditState, PlanningBackend};
 use crate::update::UpdateBackend;
 use pluton_application::ports::{
-    AlertSource, AuditSource, AuditStore, CiSource, Clock, ConfigRepository, DataRepository,
-    DeploymentSource, DetailSource, FetchError, IdentityProvider, InsightSource,
+    AdvisorySource, AlertSource, AuditSource, AuditStore, CiSource, Clock, ConfigRepository,
+    DataRepository, DeploymentSource, DetailSource, FetchError, IdentityProvider, InsightSource,
     InstallationSource, PackageSource, PlanningStore, PullRequestSource, ReleaseSource, RepoSource,
     SecretError, SecretStore, TriageStore, UpdateStore,
 };
 use pluton_application::{
-    AnnounceNews, Announcement, AppError, CheckForUpdate, CloneSource, Conditions, ConnectAccount,
-    Context, DisconnectAccount, ForgetExcluded, GetAppInfo, GetBranchGraph, GetCommit,
-    GetDataStatus, GetDetail, GetRepoOverview, GetRunHistory, GetRunInsight, GetWorkflowFile,
-    ListAccounts, PostponeItems, ReadStepLog, RunDetail, SecretString, StepRef, restore_items,
+    AnnounceNews, Announcement, AppError, CheckDependencies, CheckForUpdate, CloneSource,
+    Conditions, ConnectAccount, Context, DisconnectAccount, ForgetExcluded, GetAppInfo,
+    GetBranchGraph, GetCommit, GetDataStatus, GetDetail, GetRepoOverview, GetRunHistory,
+    GetRunInsight, GetWorkflowFile, ListAccounts, PostponeItems, ReadStepLog, RunDetail,
+    SecretString, StepRef, restore_items,
 };
 use pluton_contract::{
     AccountDto, AccountsReportDto, BranchGraphDto, CiReportDto, CommitDetailDto,
     ConnectedAccountDto, DataStatusDto, DependencyAlertDetailDto, ErrorCodeDto,
-    PullRequestDetailDto, PullsReportDto, RemovedAccountDto, RepoOverviewDto, ReposReportDto,
-    RunDetailDto, RunHistoryDto, RunUpdateDto, SecretAlertDetailDto, SecretCodeDto, StepLogDto,
-    TodayReportDto, UpdateStatusDto, WorkflowFileDto, views,
+    GitDependencyReportDto, PullRequestDetailDto, PullsReportDto, RemovedAccountDto,
+    RepoOverviewDto, ReposReportDto, RunDetailDto, RunHistoryDto, RunUpdateDto,
+    SecretAlertDetailDto, SecretCodeDto, StepLogDto, TodayReportDto, UpdateStatusDto,
+    WorkflowFileDto, views,
 };
 use pluton_domain::account::{is_owner_name, is_token_shaped};
+use pluton_domain::git::lockfiles::Declared;
 use pluton_domain::id::{AccountId, RepoId, RunId};
 use pluton_domain::insight::RunInsight;
 use pluton_domain::preferences::HiddenOwners;
@@ -51,7 +54,8 @@ pub trait Ports: 'static {
         + ReleaseSource
         + PackageSource
         + InstallationSource
-        + AuditSource;
+        + AuditSource
+        + AdvisorySource;
     type Secrets: SecretStore;
     type Data: DataRepository + UpdateStore + AuditStore;
     type Config: ConfigRepository;
@@ -129,6 +133,8 @@ pub trait Backend:
     ) -> Reply<'_, SecretCodeDto>;
     fn pull_request(&self, repo: RepoId, number: u32) -> Reply<'_, PullRequestDetailDto>;
     fn check_update(&self, force: bool) -> Reply<'_, UpdateStatusDto>;
+    /// La base de avisos, sin cuenta ni token.
+    fn check_dependencies(&self, declared: Declared) -> Reply<'_, GitDependencyReportDto>;
     fn postpone(&self, keys: Vec<String>, how: Postpone) -> Reply<'_, u32>;
     fn restore(&self, keys: Vec<String>) -> Reply<'_, ()>;
     /// Borra ya lo guardado de lo que `labels.toml` excluye.
@@ -623,6 +629,18 @@ impl<P: Ports> Backend for Core<P> {
             .execute(&Context::local(), conditions)
             .await
             .map_err(code)
+        })
+    }
+
+    fn check_dependencies(&self, declared: Declared) -> Reply<'_, GitDependencyReportDto> {
+        Box::pin(async move {
+            let report = CheckDependencies {
+                source: &self.github,
+            }
+            .execute(declared)
+            .await
+            .map_err(code)?;
+            Ok(report.into())
         })
     }
 

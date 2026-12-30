@@ -221,6 +221,7 @@ fn dangerous_options_and_logging_never_appear_in_the_sources() {
         include_str!("act.rs"),
         include_str!("read.rs"),
         include_str!("remote.rs"),
+        include_str!("review.rs"),
         include_str!("run.rs"),
         include_str!("find.rs"),
         include_str!("guard.rs"),
@@ -932,6 +933,7 @@ fn fetch_pull_push_and_tags_against_a_remote() {
     let push = |replace| GitAction::Push {
         replace,
         any_key: false,
+        allow_secrets: false,
     };
 
     world.done(GitAction::Fetch { any_key: false });
@@ -959,6 +961,7 @@ fn fetch_pull_push_and_tags_against_a_remote() {
     world.done(GitAction::PushTag {
         name: "v1".to_owned(),
         any_key: false,
+        allow_secrets: false,
     });
     assert_eq!(world.run_in(&bare, &["tag"]), "v1");
 }
@@ -973,6 +976,7 @@ fn replacing_never_overwrites_work_of_others() {
     let replace = || GitAction::Push {
         replace: true,
         any_key: false,
+        allow_secrets: false,
     };
     assert_eq!(world.fails(replace()), GitProblem::RemoteAhead);
     // Ni siquiera después de traerlo, mientras no se haya incorporado.
@@ -1003,6 +1007,7 @@ fn a_new_branch_is_published_under_its_own_name() {
     world.done(GitAction::Push {
         replace: false,
         any_key: false,
+        allow_secrets: false,
     });
 
     assert_eq!(world.run_in(&bare, &["rev-parse", "main"]), main);
@@ -1051,6 +1056,7 @@ fn ssh_world(agent_exit: u8) -> (World, PathBuf) {
 #[test]
 fn an_empty_agent_never_connects() {
     let (world, marker) = ssh_world(1);
+    world.run(&["tag", "v1"]);
     let any_key = false;
     for action in [
         GitAction::Fetch { any_key },
@@ -1061,10 +1067,12 @@ fn an_empty_agent_never_connects() {
         GitAction::Push {
             replace: false,
             any_key,
+            allow_secrets: false,
         },
         GitAction::PushTag {
             name: "v1".to_owned(),
             any_key,
+            allow_secrets: false,
         },
     ] {
         assert_eq!(world.fails(action), GitProblem::AgentEmpty);
@@ -1112,6 +1120,7 @@ fn a_running_action_can_be_cancelled_or_times_out_with_its_children() {
         let push = GitAction::Push {
             replace: false,
             any_key: false,
+            allow_secrets: false,
         };
 
         let failed = std::thread::scope(|scope| {
@@ -1385,6 +1394,8 @@ mod history_tools;
 mod interrupted;
 mod journal;
 mod line_tools;
+mod polling;
 mod rebasing;
 mod regressions;
+mod reviewing;
 mod second_look;

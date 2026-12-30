@@ -13,12 +13,12 @@ use pluton_domain::git::{
 use pluton_domain::mask;
 
 use super::guard::{MAX_READ, REVERTED, WRITTEN, Writes, read_small, read_text, same_shape};
+use super::review::{committed_secret_file, credentials};
 use super::{Call, GitCli};
-use crate::github::secret_file;
 
 /// Lo preparado que se revisa en busca de credenciales; si no cabe, se avisa.
 const MAX_REVIEW: usize = 32 * 1024 * 1024;
-const MAX_LISTED: usize = 20;
+pub(super) const MAX_LISTED: usize = 20;
 
 /// Los *hooks* que pueden parar un commit.
 pub(super) const COMMIT_HOOKS: [&str; 4] = [
@@ -201,7 +201,7 @@ impl GitCli {
             .collect();
         let mut found: BTreeSet<&str> = names
             .iter()
-            .filter(|name| secret_file(name))
+            .filter(|name| committed_secret_file(name))
             .map(String::as_str)
             .collect();
         let sections = parse::files(&patches.stdout);
@@ -220,11 +220,7 @@ impl GitCli {
                 parts.extend(sections.next());
             }
             let leaks = parts.iter().any(|part| {
-                parse::added(&parse::patch(part)).any(|line| {
-                    // Sin los ceros, lo escrito en UTF-16 se reconoce igual.
-                    let plain: Vec<u8> = line.iter().copied().filter(|&byte| byte != 0).collect();
-                    mask::known_credential(&String::from_utf8_lossy(&plain))
-                })
+                parse::added(&parse::patch(part)).any(|line| credentials(line).is_some())
             });
             if leaks {
                 found.insert(name);
@@ -1000,7 +996,11 @@ impl GitCli {
             GitAction::AbortOperation => self.operate(repo, false, cancel),
             GitAction::Fetch { any_key } => self.fetch(repo, *any_key, cancel),
             GitAction::Pull { mode, any_key } => self.pull(repo, *mode, *any_key, cancel),
-            GitAction::Push { replace, any_key } => self.push(repo, *replace, *any_key, cancel),
+            GitAction::Push {
+                replace,
+                any_key,
+                allow_secrets,
+            } => self.push(repo, *replace, *any_key, *allow_secrets, cancel),
             GitAction::StashSave { message, untracked } => {
                 self.stash_save(repo, message, *untracked, cancel)
             }
@@ -1013,7 +1013,11 @@ impl GitCli {
                 self.create_tag(repo, name, sha, message.as_deref(), cancel)
             }
             GitAction::DeleteTag { name } => self.apply(repo, ["tag", "-d", name], cancel),
-            GitAction::PushTag { name, any_key } => self.push_tag(repo, name, *any_key, cancel),
+            GitAction::PushTag {
+                name,
+                any_key,
+                allow_secrets,
+            } => self.push_tag(repo, name, *any_key, *allow_secrets, cancel),
             GitAction::StageLines { path, hunk, lines } => {
                 self.stage_lines(repo, path, hunk, Area::Unstaged, lines, cancel)
             }

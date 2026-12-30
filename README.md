@@ -248,8 +248,10 @@ quítala con `cargo uninstall pluton-cli`.
 No hay telemetría. Con el asistente apagado (como viene), la aplicación solo se conecta a GitHub, con peticiones de
 lectura («Conectar con GitHub», si lo usas, envía además las dos peticiones de inicio de sesión a github.com). Como mucho una vez al día puede
 mirar si hay una versión nueva, sin token (GitHub ve tu dirección IP); se apaga con `check_updates = false`. Los
-registros de un trabajo los sirve GitHub desde su almacenamiento, en otro servidor, que nunca recibe el token. Si tienes
-un proxy configurado en el entorno, se usa.
+registros de un trabajo los sirve GitHub desde su almacenamiento, en otro servidor, que nunca recibe el token. Si pides
+comprobar las dependencias de un repositorio local, los nombres y versiones de sus paquetes públicos se envían a la base
+de avisos de GitHub, sin token; los que se sabe que son privados no se envían. Si tienes un proxy
+configurado en el entorno, se usa.
 
 ### Asistente de IA (opcional)
 

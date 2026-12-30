@@ -108,6 +108,8 @@ pub struct InterfaceDto {
     pub selected_owner: String,
     pub page_size: u8,
     pub show_help: bool,
+    /// Preguntar también por las dependencias cada vez que se sube.
+    pub review_dependencies: bool,
     pub start_screen: ModuleDto,
     pub module_order: Vec<ModuleDto>,
     pub hidden_modules: Vec<ModuleDto>,
@@ -120,6 +122,7 @@ impl From<InterfaceSettings> for InterfaceDto {
             selected_owner: interface.selected_owner,
             page_size: interface.page_size,
             show_help: interface.show_help,
+            review_dependencies: interface.review_dependencies,
             start_screen: interface.start_screen.into(),
             module_order: interface.module_order.into_iter().map(Into::into).collect(),
             hidden_modules: interface
@@ -319,6 +322,7 @@ pub enum PreferenceChangeDto {
     SelectedOwner(String),
     PageSize(u8),
     ShowHelp(bool),
+    ReviewDependencies(bool),
     StartScreen(ModuleDto),
     /// La lista entera: sustituye a la anterior.
     ModuleOrder(Vec<ModuleDto>),
@@ -362,6 +366,7 @@ impl From<PreferenceChangeDto> for PreferenceChange {
             PreferenceChangeDto::SelectedOwner(owner) => Self::SelectedOwner(owner),
             PreferenceChangeDto::PageSize(size) => Self::PageSize(size),
             PreferenceChangeDto::ShowHelp(show) => Self::ShowHelp(show),
+            PreferenceChangeDto::ReviewDependencies(on) => Self::ReviewDependencies(on),
             PreferenceChangeDto::StartScreen(screen) => Self::StartScreen(screen.into()),
             PreferenceChangeDto::ModuleOrder(order) => {
                 Self::ModuleOrder(order.into_iter().map(Into::into).collect())

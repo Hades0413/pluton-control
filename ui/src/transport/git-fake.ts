@@ -10,6 +10,7 @@ import type { LocalCommit } from '../bindings/LocalCommit';
 import type { LocalRepo } from '../bindings/LocalRepo';
 import type { LocalRepos } from '../bindings/LocalRepos';
 import type { GitTransport } from './git';
+import { fakeDependencies, fakeReview } from './git-fake-review';
 import { fakeCompare, fakeConflict, fakeLost, fakePlan, fakePreview } from './git-fake-tools';
 import { fakeFile, fakeSha, gitSample, type FakeFile, type FakeRepo } from './git-samples';
 import type { GitSample } from './git-samples';
@@ -737,6 +738,8 @@ export function createGitFake(data: () => GitFakeData, answer: Answer): GitTrans
           changedOf(entry, path, fakeFile(path, 'modified', 'staged', 1).staged),
         ]);
       }),
+    reviewRepo: (_, scope) => answer('reviewRepo', () => fakeReview(scope)),
+    checkDependencies: () => answer('checkDependencies', fakeDependencies),
     lostCommits: () => answer('lostCommits', () => fakeLost(Math.floor(Date.now() / 1000))),
     addWorktree: (id, branch) =>
       answer('addWorktree', (): GitOutcome => {

@@ -17,7 +17,9 @@ export interface GitRepo {
   state: GitState;
   /** La acción en marcha; con una, las demás se bloquean. */
   running: Running | null;
-  act: (action: GitAction) => Promise<boolean>;
+  act: (action: GitAction, anyway?: boolean) => Promise<boolean>;
+  /** La revisión de seguridad, en el centro. */
+  openReview: () => void;
   /** Abre una confirmación o un formulario. */
   ask: (ask: Ask) => void;
   openFile: (file: FileChoice, view?: FileView) => void;

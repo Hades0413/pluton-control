@@ -16,6 +16,8 @@ import { FileRow, gitLetter, ignoreTargets, splitPath } from './FileRows';
 import { Menu, type MenuItem } from './Menu';
 
 const TITLE = 72;
+/** Filas que se dibujan de una vez: miles a la vez gastan memoria y nadie las lee. */
+const ROWS = 200;
 
 export interface Draft {
   subject: string;
@@ -120,13 +122,14 @@ function Files({
   const { running, act, openFile } = useGit();
   const discard = useDiscard();
   const [ignoring, setIgnoring] = useState<Ignoring | null>(null);
+  const [shown, setShown] = useState(ROWS);
   const fileMenu = useFileMenu(setIgnoring);
   const staged = area === 'staged';
   const blocked = running !== null;
   return (
     <>
       <ul>
-        {files.map((file) => {
+        {files.slice(0, shown).map((file) => {
           const { path, status, sensitive } = file;
           const choice = { path, source: area };
           return (
@@ -169,6 +172,11 @@ function Files({
           );
         })}
       </ul>
+      {files.length > shown && (
+        <Button onClick={() => setShown(shown + ROWS)}>
+          {t('git.changes.showMore', { count: files.length - shown })}
+        </Button>
+      )}
       {ignoring && <IgnoreTracked {...ignoring} onClose={() => setIgnoring(null)} />}
     </>
   );
@@ -177,7 +185,8 @@ function Files({
 function CommitBox() {
   const { t } = useTranslation();
   const { state, running, act, ask } = useGit();
-  const { repo, staged, author, signs, lastMessage, lastPushed, head, operation } = state;
+  const { repo, staged, truncated, author, signs, lastMessage, lastPushed, head, operation } =
+    state;
   const [draft, setDraft] = useSessionState(draftKey(repo.id), EMPTY);
   const subjectId = useId();
   const bodyId = useId();
@@ -291,7 +300,9 @@ function CommitBox() {
             ? t('git.commit.amendSave', { branch })
             : staged.length === 0
               ? t('git.commit.saveNone', { branch })
-              : t('git.commit.save', { count: staged.length, branch })}
+              : truncated
+                ? t('git.commit.saveAll', { branch })
+                : t('git.commit.save', { count: staged.length, branch })}
       </ActionButton>
       <p id={hintId} className={`${styles['hint']} ${styles['steady']}`}>
         {missing ? t(`git.commit.${missing}`) : t('git.commit.shortcut')}
@@ -308,6 +319,9 @@ export function Changes({ selected }: { selected: FileChoice | null }) {
   const discard = useDiscard();
   const { staged, unstaged, conflicts, truncated } = state;
   const blocked = running !== null;
+  // Git tiene más de los que llegan aquí: el número es un mínimo.
+  const total = (files: readonly GitFile[]) =>
+    `${files.length}${truncated && files.length > 0 ? '+' : ''}`;
   const unstagedId = useId();
   const stagedId = useId();
   const clean = staged.length + unstaged.length + conflicts.length === 0;
@@ -352,7 +366,7 @@ export function Changes({ selected }: { selected: FileChoice | null }) {
               <div className={styles['head']}>
                 <h3 id={unstagedId}>
                   {t('git.changes.unstaged')}{' '}
-                  <span className={styles['total']}>{unstaged.length}</span>
+                  <span className={styles['total']}>{total(unstaged)}</span>
                 </h3>
                 {unstaged.length > 0 && (
                   <span className={styles['all']}>
@@ -377,7 +391,9 @@ export function Changes({ selected }: { selected: FileChoice | null }) {
                 )}
               </div>
               {unstaged.length === 0 ? (
-                <p className={styles['none']}>{t('git.changes.noneUnstaged')}</p>
+                <p className={styles['none']}>
+                  {t(truncated ? 'git.changes.noneSeen' : 'git.changes.noneUnstaged')}
+                </p>
               ) : (
                 <Files area="unstaged" files={unstaged} selected={selected} />
               )}
@@ -385,7 +401,7 @@ export function Changes({ selected }: { selected: FileChoice | null }) {
             <section aria-labelledby={stagedId}>
               <div className={styles['head']}>
                 <h3 id={stagedId}>
-                  {t('git.changes.staged')} <span className={styles['total']}>{staged.length}</span>
+                  {t('git.changes.staged')} <span className={styles['total']}>{total(staged)}</span>
                 </h3>
                 {staged.length > 0 && (
                   <ActionButton blocked={blocked} onClick={() => void act({ kind: 'unstageAll' })}>
@@ -394,7 +410,9 @@ export function Changes({ selected }: { selected: FileChoice | null }) {
                 )}
               </div>
               {staged.length === 0 ? (
-                <p className={styles['none']}>{t('git.changes.noneStaged')}</p>
+                <p className={styles['none']}>
+                  {t(truncated ? 'git.changes.noneSeen' : 'git.changes.noneStaged')}
+                </p>
               ) : (
                 <Files area="staged" files={staged} selected={selected} />
               )}

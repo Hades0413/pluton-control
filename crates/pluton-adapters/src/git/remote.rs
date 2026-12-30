@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
 use pluton_domain::git::parse::is_ssh_url;
-use pluton_domain::git::{GitProblem, GitResult, PullMode};
+use pluton_domain::git::{GitFailure, GitProblem, GitResult, PullMode};
 
 use super::guard::{MAX_READ, read_small};
 use super::run::{self, Mode, Run};
@@ -63,7 +63,7 @@ impl GitCli {
             .ok_or_else(|| GitProblem::NoRemote.into())
     }
 
-    fn push_remote(config: &RepoConfig, branch: Option<&str>) -> GitResult<String> {
+    pub(super) fn push_remote(config: &RepoConfig, branch: Option<&str>) -> GitResult<String> {
         Self::named(
             branch
                 .and_then(|branch| config.get(&format!("branch.{branch}.pushremote")))
@@ -198,18 +198,51 @@ impl GitCli {
             })
     }
 
+    fn sha_of(&self, repo: &Path, full: &str) -> GitResult<String> {
+        let output = self.read(Call::new(repo, ["rev-parse", "-q", "--verify", full]))?;
+        Ok(output.line())
+    }
+
+    /// Antes de conectar: lo subido ya no se puede retirar. Devuelve qué se ha revisado.
+    fn reviewed(
+        &self,
+        repo: &Path,
+        full: &str,
+        remote: &str,
+        allow_secrets: bool,
+        cancel: &AtomicBool,
+    ) -> GitResult<String> {
+        let sha = self.sha_of(repo, full)?;
+        if !allow_secrets {
+            let found = self.unpushable(repo, &sha, remote, cancel)?;
+            if !found.is_empty() {
+                return Err(GitFailure {
+                    problem: GitProblem::Secrets,
+                    output: Some(found.join("\n")),
+                });
+            }
+        }
+        Ok(sha)
+    }
+
     pub(super) fn push(
         &self,
         repo: &Path,
         replace: bool,
         any_key: bool,
+        allow_secrets: bool,
         cancel: &AtomicBool,
     ) -> GitResult<()> {
         let config = self.config(repo)?;
         let branch = self.current_branch(repo)?.ok_or(GitProblem::Invalid)?;
         let remote = Self::push_remote(&config, Some(&branch))?;
-        self.check_remote(repo, &remote, true, any_key)?;
         let full = format!("refs/heads/{branch}");
+        let reviewed = self.reviewed(repo, &full, &remote, allow_secrets, cancel)?;
+        self.check_remote(repo, &remote, true, any_key)?;
+        // Un commit hecho entretanto desde otro sitio no se ha revisado.
+        if self.sha_of(repo, &full)? != reviewed {
+            return Err(GitProblem::Changed.into());
+        }
         let refspec = format!("{full}:{full}");
         let mut args = vec!["push", "--no-follow-tags", "--recurse-submodules=no"];
         // Sin rama propia en el remoto (o siguiendo a otra, como `main`) se publica con su nombre.
@@ -232,13 +265,18 @@ impl GitCli {
         repo: &Path,
         name: &str,
         any_key: bool,
+        allow_secrets: bool,
         cancel: &AtomicBool,
     ) -> GitResult<()> {
         let config = self.config(repo)?;
         let branch = self.current_branch(repo)?;
         let remote = Self::push_remote(&config, branch.as_deref())?;
-        self.check_remote(repo, &remote, true, any_key)?;
         let full = format!("refs/tags/{name}");
+        let reviewed = self.reviewed(repo, &full, &remote, allow_secrets, cancel)?;
+        self.check_remote(repo, &remote, true, any_key)?;
+        if self.sha_of(repo, &full)? != reviewed {
+            return Err(GitProblem::Changed.into());
+        }
         let refspec = format!("{full}:{full}");
         let args = ["push", "--recurse-submodules=no", &remote, &refspec];
         let done = self.write(Call::new(repo, args).cancel(cancel));

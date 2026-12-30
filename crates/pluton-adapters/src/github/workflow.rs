@@ -336,7 +336,7 @@ fn brings_untrusted_code(step: &Node, envs: &[Option<&Node>]) -> bool {
 }
 
 /// Sin `readable` si no se puede entender.
-pub(super) fn workflow(path: &str, sha: &str, bytes: Option<&[u8]>) -> WorkflowFacts {
+pub(crate) fn workflow(path: &str, sha: &str, bytes: Option<&[u8]>) -> WorkflowFacts {
     let mut facts = WorkflowFacts {
         path: path.to_owned(),
         sha: sha.to_owned(),

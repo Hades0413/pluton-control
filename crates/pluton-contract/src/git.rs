@@ -409,6 +409,8 @@ pub enum GitActionDto {
         /// Reescribe la del remoto, solo si nadie más ha subido nada (`--force-with-lease`).
         replace: bool,
         any_key: bool,
+        /// Sube aunque los commits lleven lo que parece una credencial.
+        allow_secrets: bool,
     },
     StashSave {
         message: String,
@@ -432,6 +434,8 @@ pub enum GitActionDto {
     PushTag {
         name: String,
         any_key: bool,
+        /// Aunque sus commits lleven lo que parece una credencial.
+        allow_secrets: bool,
     },
     /// Solo unas líneas de un bloque: `lines` son sus posiciones en el bloque, contando desde 0 tras la cabecera.
     StageLines {

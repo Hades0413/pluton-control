@@ -112,6 +112,8 @@ pub struct InterfaceSettings {
     pub page_size: u8,
     /// «Mostrar explicaciones».
     pub show_help: bool,
+    /// Preguntar por las dependencias cada vez que se sube un repositorio local.
+    pub review_dependencies: bool,
     pub start_screen: Module,
     /// Vacío: el de fábrica. Lo que no esté va al final.
     pub module_order: Vec<Module>,
@@ -125,6 +127,8 @@ impl Default for InterfaceSettings {
             selected_owner: String::new(),
             page_size: PAGE_SIZES[0],
             show_help: true,
+            // Enviar los nombres de las dependencias lo decide la persona.
+            review_dependencies: false,
             start_screen: Module::Today,
             module_order: Vec::new(),
             hidden_modules: Vec::new(),

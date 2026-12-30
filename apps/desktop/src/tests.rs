@@ -1409,6 +1409,50 @@ fn advanced_git_commands(app: &App, id: &Value) {
     );
 }
 
+/// La revisión: nada de lo que sale lleva la credencial, y las entradas se validan.
+fn review_commands(app: &App, id: &Value, folder: &Path) {
+    let key = format!("ghp_{}", "a1B2".repeat(8));
+    fs::write(folder.join("key.txt"), format!("{key}\n")).unwrap();
+    fs::write(
+        folder.join("package-lock.json"),
+        r#"{"lockfileVersion":3,"packages":{"node_modules/a":{"version":"1.0.0"}}}"#,
+    )
+    .unwrap();
+    app.call(
+        "git_act",
+        &json!({ "id": id, "action": { "kind": "stageAll" } }),
+    )
+    .unwrap();
+
+    let review = app
+        .call("review_repo", &json!({ "id": id, "scope": "all" }))
+        .unwrap();
+    assert_eq!(review["findings"][0]["kind"], "secret");
+    assert_eq!(review["findings"][0]["severity"], "critical");
+    assert_eq!(review["findings"][0]["path"], "key.txt");
+    assert_eq!(review["lockfiles"][0]["packages"], 1);
+    assert_eq!(review["complete"], true);
+    assert!(!review.to_string().contains(&key));
+
+    let report = app
+        .call("check_dependencies", &json!({ "id": id }))
+        .unwrap();
+    assert_eq!(report["packages"], 1);
+    assert_eq!(report["vulnerabilities"], json!([]));
+
+    assert!(
+        app.call("review_repo", &json!({ "id": id, "scope": "everything" }))
+            .is_err()
+    );
+    for command in ["review_repo", "check_dependencies"] {
+        assert_eq!(
+            app.code(command, &json!({ "id": "../x", "scope": "all" })),
+            "notFound",
+            "{command}"
+        );
+    }
+}
+
 /// El recorrido de «Git local» por las órdenes: la ventana solo manda ids.
 #[test]
 fn the_local_git_commands_work_by_id_only() {
@@ -1470,6 +1514,7 @@ fn the_local_git_commands_work_by_id_only() {
     assert_eq!(history["commits"], json!([]));
     app.call("cancel_git", &json!({ "id": id })).unwrap();
     advanced_git_commands(&app, &id);
+    review_commands(&app, &id, &code.join("app"));
     app.call("open_local_folder", &json!({ "id": id })).unwrap();
     assert!(
         OPENED

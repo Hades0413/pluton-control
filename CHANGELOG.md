@@ -23,6 +23,10 @@ versiones según [SemVer](https://semver.org/lang/es/).
   - Atajos de teclado y menú con el botón derecho en ramas, commits y archivos.
   - Historial con su grafo, historia de un archivo y quién escribió cada línea.
   - Añadir repositorios buscándolos en una carpeta o clonando los de GitHub que ya ves.
+  - **Revisión de seguridad** antes de subir: busca en tu equipo claves y archivos delicados en los commits sin subir
+    (también los que borraste en otro commit) y flujos de GitHub Actions de riesgo. Si hay una clave, la subida se para y
+    se explica cómo quitarla. A petición, comprueba si tus dependencias tienen vulnerabilidades publicadas y qué versión
+    las arregla (npm, Rust, Python, Go, PHP, Ruby y .NET).
   - Descartar deja una copia en lo guardado aparte, y antes de un commit se avisa si parece llevar una clave.
 - Menos memoria: la ventana se dibuja sin la tarjeta gráfica, que aquí no aportaba nada (de 344 a 190 MB en las
   pruebas). Con `PLUTON_GPU=1` se usa como antes.

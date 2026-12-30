@@ -458,7 +458,8 @@ export const Refs = memo(function Refs({ onShow }: { onShow: (sha: string) => vo
                 {
                   label: t('git.refs.pushTag'),
                   disabled: blocked || remotes.length === 0,
-                  run: () => void act({ kind: 'pushTag', name, anyKey: false }),
+                  run: () =>
+                    void act({ kind: 'pushTag', name, anyKey: false, allowSecrets: false }),
                 },
                 {
                   label: t('git.refs.deleteTag'),

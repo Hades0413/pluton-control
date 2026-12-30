@@ -6,7 +6,10 @@ import type { FoundRepos } from '../bindings/FoundRepos';
 import type { GitAction } from '../bindings/GitAction';
 import type { GitArea } from '../bindings/GitArea';
 import type { GitCompare } from '../bindings/GitCompare';
+import type { GitDependencyReport } from '../bindings/GitDependencyReport';
 import type { GitOutcome } from '../bindings/GitOutcome';
+import type { GitReview } from '../bindings/GitReview';
+import type { GitReviewScope } from '../bindings/GitReviewScope';
 import type { LocalCommitDetail } from '../bindings/LocalCommitDetail';
 import type { LocalFileDiff } from '../bindings/LocalFileDiff';
 import type { LocalHistory } from '../bindings/LocalHistory';
@@ -44,6 +47,10 @@ export interface GitTransport {
   addWorktree(id: string, branch: string): Promise<GitOutcome>;
   /** Añade esa carpeta de trabajo a la lista (si no estaba) y devuelve su repositorio. */
   openWorktree(id: string, worktree: string): Promise<LocalRepo>;
+  /** Claves, archivos y flujos de riesgo. Se mira en este equipo, sin red. */
+  reviewRepo(id: string, scope: GitReviewScope): Promise<GitReview>;
+  /** Pregunta a la base pública de GitHub, sin token, por las versiones de las dependencias. Solo a petición. */
+  checkDependencies(id: string): Promise<GitDependencyReport>;
   gitAct(id: string, action: GitAction): Promise<GitOutcome>;
   /** Corta la acción en marcha con el remoto. */
   cancelGit(id: string): Promise<void>;

@@ -138,6 +138,8 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         crate::git::get_lost_commits,
         crate::git::add_worktree,
         crate::git::open_worktree,
+        crate::git::review_repo,
+        crate::git::check_dependencies,
     ]
 }
 

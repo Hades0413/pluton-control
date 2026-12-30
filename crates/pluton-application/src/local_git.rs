@@ -14,7 +14,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use pluton_domain::commit::is_commit_sha;
+use pluton_domain::git::lockfiles::Declared;
 use pluton_domain::git::names::{is_ref_name, is_repo_path};
+use pluton_domain::git::review::{DependencyReport, Review, ReviewScope};
+use pluton_domain::git::versions::vulnerabilities;
 use pluton_domain::git::{
     Area, Blame, CloneOutcome, Compare, ConflictFile, FileDiff, FoundRepo, FoundRepos, GitAction,
     GitFailure, GitProblem, History, LocalCommitDetail, LocalRepo, LocalRepos, LostCommits,
@@ -25,7 +28,9 @@ use pluton_domain::id::RepoId;
 use crate::context::Context;
 use crate::error::AppError;
 use crate::git_journal::Journal;
-use crate::ports::{ConfigRepository, DataRepository, GitWorkspace, LocalRepoStore};
+use crate::ports::{
+    Advisories, AdvisorySource, ConfigRepository, DataRepository, GitWorkspace, LocalRepoStore,
+};
 use crate::scope;
 
 /// Repositorios que se miran a la vez al listar.
@@ -45,6 +50,33 @@ pub enum LocalGitError {
 impl From<GitFailure> for LocalGitError {
     fn from(failure: GitFailure) -> Self {
         Self::Git(failure.problem)
+    }
+}
+
+/// Las vulnerabilidades publicadas de unas dependencias. Solo a petición: envía sus nombres y versiones.
+pub struct CheckDependencies<'a, A> {
+    pub source: &'a A,
+}
+
+impl<A: AdvisorySource> CheckDependencies<'_, A> {
+    pub async fn execute(&self, declared: Declared) -> Result<DependencyReport, AppError> {
+        let asked: Vec<_> = declared.packages.keys().cloned().collect();
+        // Sin paquetes públicos no se sale a la red.
+        let found = if asked.is_empty() {
+            Advisories {
+                complete: true,
+                ..Advisories::default()
+            }
+        } else {
+            self.source.advisories(&asked).await?
+        };
+        let (vulnerabilities, understood) = vulnerabilities(&declared.packages, &found.list);
+        Ok(DependencyReport {
+            packages: found.asked,
+            skipped: declared.skipped,
+            vulnerabilities,
+            complete: declared.complete && found.complete && understood,
+        })
     }
 }
 
@@ -402,6 +434,18 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
             return Err(LocalGitError::Git(GitProblem::Invalid));
         }
         Ok(self.workspace.compare(&repo.path, from, to)?)
+    }
+
+    /// Sin turno: solo mira.
+    pub fn review(&self, id: &str, scope: ReviewScope) -> Result<Review, LocalGitError> {
+        let repo = self.repo(id)?;
+        Ok(self.workspace.review(&repo.path, scope)?)
+    }
+
+    /// Lo que declaran sus archivos de versiones, para preguntar por ello aparte.
+    pub fn packages(&self, id: &str) -> Result<Declared, LocalGitError> {
+        let repo = self.repo(id)?;
+        Ok(self.workspace.packages(&repo.path)?)
     }
 
     pub fn lost_commits(&self, id: &str) -> Result<LostCommits, LocalGitError> {

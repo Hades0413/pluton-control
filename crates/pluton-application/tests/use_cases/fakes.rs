@@ -13,12 +13,12 @@ use std::task::{Context as TaskContext, Poll, Waker};
 use std::time::Duration;
 
 use pluton_application::ports::{
-    AlertSource, AuditReading, AuditSource, AuditStore, CachedJobs, CiSource, Clock, ConfigError,
-    ConfigRepository, DataError, DataRepository, DeploymentSource, DetailSource, ExpirationStore,
-    FetchError, Identity, IdentityProvider, InsightSource, NoticeStore, PackageSource, Planning,
-    PlanningStore, PullRequestSource, ReleaseSource, RepoDataState, RepoDataStatus, RepoFailure,
-    RepoResource, RepoSource, RepoUpdate, RunActivity, SecretError, SecretStore, TriageStore,
-    UpdateStore,
+    Advisories, AdvisorySource, AlertSource, AuditReading, AuditSource, AuditStore, CachedJobs,
+    CiSource, Clock, ConfigError, ConfigRepository, DataError, DataRepository, DeploymentSource,
+    DetailSource, ExpirationStore, FetchError, Identity, IdentityProvider, InsightSource,
+    NoticeStore, PackageSource, Planning, PlanningStore, PullRequestSource, ReleaseSource,
+    RepoDataState, RepoDataStatus, RepoFailure, RepoResource, RepoSource, RepoUpdate, RunActivity,
+    SecretError, SecretStore, TriageStore, UpdateStore,
 };
 use pluton_application::{
     AppError, ConnectAccount, ConnectedAccount, Context, DisconnectAccount, GetRunDetail,
@@ -37,6 +37,7 @@ use pluton_domain::detail::{
     SecretAlertDetail, SecretCode,
 };
 use pluton_domain::expiry::Expiration;
+use pluton_domain::git::review::Package as DependencyPackage;
 use pluton_domain::graph::{BranchList, Commit};
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::insight::{Annotation, HistoryRun, RunInfo, WorkflowSource};
@@ -634,6 +635,17 @@ impl PackageSource for FakeGitHub {
         }
         sink(bytes.get(half..).unwrap_or_default());
         Ok(())
+    }
+}
+
+impl AdvisorySource for FakeGitHub {
+    async fn advisories(&self, packages: &[DependencyPackage]) -> Result<Advisories, FetchError> {
+        lock(&self.0).calls.push("advisories".to_owned());
+        Ok(Advisories {
+            list: Vec::new(),
+            asked: u32::try_from(packages.len()).unwrap_or(u32::MAX),
+            complete: true,
+        })
     }
 }
 

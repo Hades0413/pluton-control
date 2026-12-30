@@ -13,3 +13,5 @@ workspace = true
 
 [dependencies]
 semver.workspace = true
+# Leer los archivos de versiones de «Git local»; ya estaban en el árbol.
+serde_json.workspace = true

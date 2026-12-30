@@ -2,7 +2,16 @@
  * Un repositorio abierto: acciones arriba, avisos, y tres zonas (ramas, historial o archivo, y cambios o commit). Si no
  * caben las tres, se ven por pestañas. Aquí se actúa: una sola acción a la vez, y lo que devuelve es el estado nuevo.
  */
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSessionState } from '../../app/session';
 import type { GitState } from '../../bindings/GitState';
@@ -21,7 +30,7 @@ import { TitleAside } from './TitleAside';
 import { Toolbar } from './Toolbar';
 import { Commands } from './tools/Commands';
 import { Highlight, HighlightContext } from './tools/highlight';
-import { useActions } from './tools/useActions';
+import { useActions, type Held } from './tools/useActions';
 import { useFill } from './useFill';
 import styles from './Workspace.module.css';
 
@@ -39,6 +48,9 @@ const CompareView = lazy(async () => ({
 const RebaseView = lazy(async () => ({
   default: (await import('./rebase/RebaseView')).RebaseView,
 }));
+const ReviewView = lazy(async () => ({
+  default: (await import('./review/ReviewView')).ReviewView,
+}));
 const ConflictView = lazy(async () => ({
   default: (await import('./conflict/ConflictView')).ConflictView,
 }));
@@ -49,9 +61,21 @@ type Tab = 'changes' | 'history' | 'refs';
 type Overlay =
   | { kind: 'rebase'; base: string }
   | { kind: 'conflict'; path: string }
-  | { kind: 'compare'; from: string; to: string | null };
+  | { kind: 'compare'; from: string; to: string | null }
+  | { kind: 'review'; held?: Held };
 
-function Open({ state, actions }: { state: GitState; actions: ReturnType<typeof useActions> }) {
+/** La revisión se queda debajo mientras se mira uno de sus archivos. */
+const keepReview = (overlay: Overlay | null) => (overlay?.kind === 'review' ? overlay : null);
+
+function Open({
+  state,
+  actions,
+  heldRef,
+}: {
+  state: GitState;
+  actions: ReturnType<typeof useActions>;
+  heldRef: RefObject<((held: Held) => void) | null>;
+}) {
   const { t } = useTranslation();
   const transport = useTransport();
   const { id } = state.repo;
@@ -79,7 +103,7 @@ function Open({ state, actions }: { state: GitState; actions: ReturnType<typeof 
   };
   const openFile = useCallback(
     (choice: FileChoice, next: View = 'diff') => {
-      setOverlay(null);
+      setOverlay(keepReview);
       setFile(choice);
       setView(next);
       setTab('history');
@@ -117,6 +141,14 @@ function Open({ state, actions }: { state: GitState; actions: ReturnType<typeof 
   );
   const openRebase = useCallback((base: string) => open({ kind: 'rebase', base }), [open]);
   const openConflict = useCallback((path: string) => open({ kind: 'conflict', path }), [open]);
+  const openReview = useCallback(() => open({ kind: 'review' }), [open]);
+  // Una subida parada abre la revisión, venga del botón, del atajo o de la paleta.
+  useEffect(() => {
+    heldRef.current = (held) => open({ kind: 'review', held });
+    return () => {
+      heldRef.current = null;
+    };
+  }, [heldRef, open]);
   const openCompare = useCallback(
     (from: string, to: string | null) => open({ kind: 'compare', from, to }),
     [open],
@@ -145,7 +177,7 @@ function Open({ state, actions }: { state: GitState; actions: ReturnType<typeof 
   const say = useCallback((message: string) => setNote(message), []);
   const closeFile = () => {
     setFile(null);
-    setOverlay(null);
+    setOverlay(file ? keepReview : null);
     // El foco vuelve a la fila de la que salió, o al historial.
     requestAnimationFrame(() =>
       panes.current?.querySelector<HTMLElement>('[data-sha][tabindex="0"]')?.focus(),
@@ -164,6 +196,7 @@ function Open({ state, actions }: { state: GitState; actions: ReturnType<typeof 
       openRebase,
       openConflict,
       openCompare,
+      openReview,
       compareFrom,
       say,
     }),
@@ -177,6 +210,7 @@ function Open({ state, actions }: { state: GitState; actions: ReturnType<typeof 
       openRebase,
       openConflict,
       openCompare,
+      openReview,
       compareFrom,
       say,
     ],
@@ -198,6 +232,8 @@ function Open({ state, actions }: { state: GitState; actions: ReturnType<typeof 
   const current = picked === CHANGES ? null : picked;
 
   const editing = overlay?.kind === 'rebase' || overlay?.kind === 'conflict';
+  // La revisión ocupa lo mismo que un editor, pero sus teclas siguen siendo las de siempre.
+  const whole = editing || overlay?.kind === 'review';
   const showChanges = () => {
     setPicked(CHANGES);
     setTab('changes');
@@ -221,12 +257,14 @@ function Open({ state, actions }: { state: GitState; actions: ReturnType<typeof 
               {running ? (
                 <span>
                   {t(
-                    running === 'fetch' ||
-                      running === 'pull' ||
-                      running === 'push' ||
-                      running === 'commit'
-                      ? `git.busy.${running}`
-                      : 'git.busy.generic',
+                    running === 'checkDependencies'
+                      ? 'git.busy.check'
+                      : running === 'fetch' ||
+                          running === 'pull' ||
+                          running === 'push' ||
+                          running === 'commit'
+                        ? `git.busy.${running}`
+                        : 'git.busy.generic',
                   )}
                 </span>
               ) : note ? (
@@ -235,6 +273,7 @@ function Open({ state, actions }: { state: GitState; actions: ReturnType<typeof 
                 done && (
                   <>
                     <span>{t(`git.done.${done.kind}`)}</span>
+                    {done.unchecked && <span>{t('git.review.unchecked')}</span>}
                     {done.undo.length > 0 && (
                       <Button onClick={() => void bringBack(done.undo)}>
                         {t('git.undoDiscard')}
@@ -261,12 +300,12 @@ function Open({ state, actions }: { state: GitState; actions: ReturnType<typeof 
             ref={panes}
             className={styles['panes']}
             data-tab={tab}
-            data-editing={editing || undefined}
+            data-editing={whole || undefined}
             onKeyDown={(event) => {
               // Un editor abierto decide él qué hace Escape: puede haber trabajo sin guardar.
               if (
                 event.key === 'Escape' &&
-                (file || overlay?.kind === 'compare') &&
+                (file || overlay?.kind === 'compare' || overlay?.kind === 'review') &&
                 !event.defaultPrevented
               ) {
                 event.preventDefault();
@@ -295,14 +334,16 @@ function Open({ state, actions }: { state: GitState; actions: ReturnType<typeof 
                   <FileView file={file} view={view} onView={setView} onClose={closeFile} />
                 </Suspense>
               )}
-              {overlay && (
+              {overlay && !(overlay.kind === 'review' && file) && (
                 <Suspense fallback={<Loading />}>
                   {overlay.kind === 'compare' ? (
                     <CompareView from={overlay.from} to={overlay.to} onClose={closeFile} />
                   ) : overlay.kind === 'rebase' ? (
                     <RebaseView key={overlay.base} base={overlay.base} onClose={closeFile} />
-                  ) : (
+                  ) : overlay.kind === 'conflict' ? (
                     <ConflictView key={overlay.path} path={overlay.path} onClose={closeFile} />
+                  ) : (
+                    <ReviewView held={overlay.held} onClose={closeFile} />
                   )}
                 </Suspense>
               )}
@@ -350,11 +391,13 @@ function Open({ state, actions }: { state: GitState; actions: ReturnType<typeof 
 
 export function Workspace({ id, onRemove }: { id: string; onRemove: () => void }) {
   const { t } = useTranslation();
-  const actions = useActions(id);
+  const heldRef = useRef<((held: Held) => void) | null>(null);
+  const onHeld = useCallback((held: Held) => heldRef.current?.(held), []);
+  const actions = useActions(id, onHeld);
   const query = useGitState(id, actions.running !== null);
   const outcome = query.data;
   if (outcome?.state) {
-    return <Open state={outcome.state} actions={actions} />;
+    return <Open state={outcome.state} actions={actions} heldRef={heldRef} />;
   }
   return (
     <>

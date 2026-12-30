@@ -208,6 +208,14 @@ export default function guide(t: TFunction): GuideSection[] {
           ],
         },
         'History is not asked from GitHub: the “to push” and “to pull” numbers are from your last fetch.',
+        { heading: 'Security review' },
+        {
+          list: [
+            `“${t('git.bar.review')}” looks, on this computer and without the network, for keys and sensitive files in what you are about to push, and risky GitHub Actions workflows. Pushing a branch or a tag checks the same: if there is a key, or something could not be checked, the push stops before anything is sent and you decide.`,
+            `Dependencies are only checked when you ask (or tick “${t('git.review.dependencies.always')}”): the names and versions of your public packages are sent to GitHub, without your account.`,
+            `What it does not check: commit messages and submodules. In Python and .NET an advisory may be missing, because GitHub stores the same package under several names. It does not analyse the logic of your code, and it does not replace Dependabot or an audit. Finding nothing does not guarantee there is nothing.`,
+          ],
+        },
         { go: 'git' },
       ],
     },

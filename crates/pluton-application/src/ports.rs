@@ -23,6 +23,8 @@ use pluton_domain::detail::{
     DependencyAlertDetail, PullRequestDetail, SecretAlertDetail, SecretCode,
 };
 use pluton_domain::expiry::Expiration;
+use pluton_domain::git::lockfiles::Declared;
+use pluton_domain::git::review::{Advisory, Package as Dependency, Review, ReviewScope};
 use pluton_domain::git::{
     Area, Blame, Compare, ConflictFile, FileDiff, Found, GitAction, GitResult, History,
     LocalCommitDetail, LostCommits, MergePreview, RebasePlan, RepoState, RepoSummary, Rewind,
@@ -960,6 +962,29 @@ pub trait GitWorkspace: Send + Sync {
     fn worktree_folder(&self, repo: &Path, id: &str) -> GitResult<PathBuf>;
     /// Deshacer o rehacer, comprobando que todo sigue como se esperaba.
     fn rewind(&self, repo: &Path, rewind: &Rewind, cancel: &AtomicBool) -> GitResult<()>;
+    /// La revisión de seguridad, sin red y sin ejecutar nada del repositorio. Nunca lleva credenciales.
+    fn review(&self, repo: &Path, scope: ReviewScope) -> GitResult<Review>;
+    /// Los paquetes públicos de sus archivos de versiones.
+    fn packages(&self, repo: &Path) -> GitResult<Declared>;
+}
+
+/// Lo que ha contestado la base de avisos.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Advisories {
+    pub list: Vec<Advisory>,
+    /// Paquetes por los que se ha preguntado del todo.
+    pub asked: u32,
+    /// `false` si se ha cortado antes de preguntar por todos.
+    pub complete: bool,
+}
+
+/// La base pública de avisos de vulnerabilidades, **sin token**: solo recibe nombres y versiones.
+pub trait AdvisorySource: Send + Sync {
+    /// Los avisos que nombran alguno de estos paquetes (sin filtrar aún por versión).
+    fn advisories(
+        &self,
+        packages: &[Dependency],
+    ) -> impl Future<Output = Result<Advisories, FetchError>> + Send;
 }
 
 /// La lista de repositorios de este equipo.

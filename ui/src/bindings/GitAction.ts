@@ -16,4 +16,12 @@ allowSecrets: boolean, } | { "kind": "undoCommit" } | { "kind": "createBranch", 
 /**
  * Reescribe la del remoto, solo si nadie más ha subido nada (`--force-with-lease`).
  */
-replace: boolean, anyKey: boolean, } | { "kind": "stashSave", message: string, untracked: boolean, } | { "kind": "stashApply", sha: string, remove: boolean, } | { "kind": "stashDrop", sha: string, } | { "kind": "createTag", name: string, sha: string, message: string | null, } | { "kind": "deleteTag", name: string, } | { "kind": "pushTag", name: string, anyKey: boolean, } | { "kind": "stageLines", path: string, hunk: string, lines: Array<number>, } | { "kind": "unstageLines", path: string, hunk: string, lines: Array<number>, } | { "kind": "discardHunk", path: string, hunk: string, } | { "kind": "squashMerge", branch: string, } | { "kind": "rebaseInteractive", base: string, steps: Array<RebaseStep>, } | { "kind": "cherryPickMany", shas: Array<string>, } | { "kind": "saveConflict", path: string, version: string, text: string, } | { "kind": "restoreFile", sha: string, path: string, } | { "kind": "ignore", path: string, scope: IgnoreScope, untrack: boolean, } | { "kind": "deleteRemoteBranch", name: string, anyKey: boolean, } | { "kind": "removeWorktree", worktree: string, } | { "kind": "undo", token: string, } | { "kind": "redo", token: string, };
+replace: boolean, anyKey: boolean, 
+/**
+ * Sube aunque los commits lleven lo que parece una credencial.
+ */
+allowSecrets: boolean, } | { "kind": "stashSave", message: string, untracked: boolean, } | { "kind": "stashApply", sha: string, remove: boolean, } | { "kind": "stashDrop", sha: string, } | { "kind": "createTag", name: string, sha: string, message: string | null, } | { "kind": "deleteTag", name: string, } | { "kind": "pushTag", name: string, anyKey: boolean, 
+/**
+ * Aunque sus commits lleven lo que parece una credencial.
+ */
+allowSecrets: boolean, } | { "kind": "stageLines", path: string, hunk: string, lines: Array<number>, } | { "kind": "unstageLines", path: string, hunk: string, lines: Array<number>, } | { "kind": "discardHunk", path: string, hunk: string, } | { "kind": "squashMerge", branch: string, } | { "kind": "rebaseInteractive", base: string, steps: Array<RebaseStep>, } | { "kind": "cherryPickMany", shas: Array<string>, } | { "kind": "saveConflict", path: string, version: string, text: string, } | { "kind": "restoreFile", sha: string, path: string, } | { "kind": "ignore", path: string, scope: IgnoreScope, untrack: boolean, } | { "kind": "deleteRemoteBranch", name: string, anyKey: boolean, } | { "kind": "removeWorktree", worktree: string, } | { "kind": "undo", token: string, } | { "kind": "redo", token: string, };
