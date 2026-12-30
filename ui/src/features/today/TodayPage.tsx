@@ -12,10 +12,10 @@ import { useSelection } from '../detail/selection';
 import { AllHidden } from '../owner/OwnerSelect';
 import { useOwner } from '../owner/scope';
 import { Planet } from '../../components/Icon';
-import { Actions } from './Actions';
+import { Actions, useActions } from './Actions';
 import { PrioritySection } from './PrioritySection';
 import { LazyPostponed, LazyUndo } from './lazy';
-import { isFiltering, matches, NO_TODAY_FILTERS } from './filters';
+import { isFiltering, matches, NO_TODAY_FILTERS, type TodayFilters } from './filters';
 import {
   itemKey,
   itemOwner,
@@ -25,16 +25,16 @@ import {
   keepItems,
   scopeItems,
   sections,
+  useGrouping,
 } from './sections';
-import { Ledger } from './Ledger';
 import styles from './Today.module.css';
 
 // Solo hacen falta en el primer uso: no van en la carga inicial.
 const Onboarding = lazy(async () => ({
   default: (await import('../accounts/Onboarding')).Onboarding,
 }));
-// Ni la búsqueda ni el detalle hacen falta para la primera pintura.
-const SearchBar = lazy(async () => ({ default: (await import('./SearchBar')).SearchBar }));
+// Ni los filtros ni el detalle hacen falta para la primera pintura.
+const Filters = lazy(async () => ({ default: (await import('./SearchBar')).Filters }));
 const loadDetail = () => import('./TodayDetail');
 const TodayDetail = lazy(async () => ({ default: (await loadDetail()).TodayDetail }));
 const ConnectDialog = lazy(async () => ({
@@ -56,23 +56,37 @@ function Inbox({ report }: { report: TodayReport }) {
   // Escribir va primero; la bandeja se rehace después.
   const applied = useDeferredValue(filters);
   const labels = new Map(useRepos().data?.repos.map(({ repo }) => [repo.id, repo.labels]));
-  const passes = (item: InboxItem) => {
+  const passes = (item: InboxItem, wanted: TodayFilters = applied) => {
     const repo = itemRepo(item);
-    const named = item.kind === 'dependencyAlert' ? item.package : '';
+    // También se busca por la librería y por la ruta del secreto.
+    const named =
+      item.kind === 'dependencyAlert'
+        ? item.package
+        : item.kind === 'leakedSecret'
+          ? (item.path ?? `#${item.number}`)
+          : '';
     return matches(
       item,
-      applied,
+      wanted,
       `${itemPlace(item)} ${named} ${itemText(item, translate)}`,
       repo ? (labels.get(repo.id) ?? []) : [],
     );
   };
   const scoped = scopeItems(report.items, report.priorities, owner.shows);
-  const { items, priorities } = keepItems(scoped.items, scoped.priorities, passes);
-  const found = sections(items, priorities);
-  const others = report.items.length - scoped.items.length;
-  const postponed = report.postponed.filter(
-    ({ item }) => owner.shows(itemOwner(item)) && passes(item),
+  const { items, priorities } = keepItems(scoped.items, scoped.priorities, (item) => passes(item));
+  const counted = keepItems(scoped.items, scoped.priorities, (item) =>
+    passes(item, { ...applied, priority: '', only: 'all' }),
   );
+  const [highBy] = useGrouping('highAlert');
+  const [criticalBy] = useGrouping('criticalAlert');
+  const found = sections(items, priorities, { highAlert: highBy, criticalAlert: criticalBy });
+  // Lo de arriba no depende del filtro: así el campo no se mueve al escribir.
+  const pending = scoped.items.length;
+  const actions = useActions(scoped.items);
+  const recommended = new Set(actions.map((action) => action.priority));
+  const others = report.items.length - scoped.items.length;
+  const apart = report.postponed.filter(({ item }) => owner.shows(itemOwner(item)));
+  const postponed = apart.filter(({ item }) => passes(item));
   const filtering = owner.selected !== '';
   const searching = isFiltering(applied);
 
@@ -105,25 +119,34 @@ function Inbox({ report }: { report: TodayReport }) {
     },
   );
 
+  const changeFilters = (next: TodayFilters) => {
+    // Otra lista: a la primera página y sin detalle abierto.
+    session.forget('page.today');
+    session.forget('detail.today');
+    setFilters(next);
+  };
+
   const openFirst = (key: string) => {
+    // Si el filtro lo esconde, se quita.
+    const hidden = !all.some((each) => each.key === key);
+    if (hidden) {
+      changeFilters(NO_TODAY_FILTERS);
+    }
     // Pulsar otra vez la recomendación no cierra lo que ya está abierto.
-    if (selection.selected !== key) {
+    if (hidden || selection.selected !== key) {
       selection.open(key);
     }
   };
 
   // Filtrando por propietario nunca se dice «todo bien»: solo que ahí no hay nada.
   let verdict: string;
-  if (searching && items.length === 0) {
-    // Buscando tampoco: lo que no coincide sigue ahí.
-    verdict = t('today.noMatch');
-  } else if (items.length > 0) {
-    verdict = t('today.pending', { count: items.length });
+  if (pending > 0) {
+    verdict = t('today.pending', { count: pending });
   } else if (!data.complete) {
     verdict = t('today.unknown');
-  } else if (postponed.length > 0) {
+  } else if (apart.length > 0) {
     // Con algo apartado nunca es «todo bien».
-    verdict = t('today.only_postponed', { count: postponed.length });
+    verdict = t('today.only_postponed', { count: apart.length });
   } else if (filtering) {
     verdict = t('today.nothingHere');
   } else if (data.hiddenOwners > 0) {
@@ -136,39 +159,40 @@ function Inbox({ report }: { report: TodayReport }) {
   return (
     <>
       <div className={styles['today']}>
-        {report.items.length + report.postponed.length > 0 && (
-          <Suspense>
-            <SearchBar
-              filters={filters}
-              shown={items.length}
-              total={scoped.items.length}
-              onChange={(next) => {
-                // Otra lista: a la primera página y sin detalle abierto.
-                session.forget('page.today');
-                session.forget('detail.today');
-                setFilters(next);
-              }}
-            />
-          </Suspense>
-        )}
-        {/* Buscando no se recomienda por dónde empezar: sería solo de una parte. */}
-        {items.length > 0 && !searching && <Actions items={items} onOpen={openFirst} />}
         <div className={styles['verdict']}>
-          {items.length === 0 && !searching && <Planet />}
-          <p className={styles[items.length > 0 ? 'count' : 'headline']} role="status">
+          {pending === 0 && <Planet />}
+          <p className={styles[pending > 0 ? 'count' : 'headline']} role="status">
             {verdict}
           </p>
-          {others > 0 && !searching && <p>{t('today.elsewhere', { count: others })}</p>}
-          {items.length > 0 && postponed.length > 0 && (
-            <p>{t('today.postponed', { count: postponed.length })}</p>
+          {others > 0 && <p>{t('today.elsewhere', { count: others })}</p>}
+          {pending > 0 && apart.length > 0 && (
+            <p>{t('today.postponed', { count: apart.length })}</p>
           )}
           {!report.postponedReadable && <p role="alert">{t('postpone.unreadable')}</p>}
           <LazyUndo />
         </div>
-        <Ledger priorities={priorities} complete={data.complete} />
-        <div className={styles['sections']}>
+        <Actions actions={actions} detailOpen={selection.selected !== null} onOpen={openFirst} />
+        <Suspense>
+          <Filters
+            searchable={report.items.length + report.postponed.length > 0}
+            filters={filters}
+            shown={items.length}
+            total={pending}
+            totals={scoped.priorities}
+            shownByPriority={counted.priorities}
+            data={data}
+            onChange={changeFilters}
+          />
+        </Suspense>
+        <div className={styles['sections']} data-filtering={searching || undefined}>
+          {searching && items.length === 0 && <p role="status">{t('today.noMatch')}</p>}
           {found.map((section) => (
-            <PrioritySection key={section.priority} section={section} selection={selection} />
+            <PrioritySection
+              key={section.priority}
+              section={section}
+              recommended={recommended.has(section.priority)}
+              selection={selection}
+            />
           ))}
           {postponed.length > 0 && <LazyPostponed entries={postponed} />}
         </div>

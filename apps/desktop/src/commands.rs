@@ -7,14 +7,15 @@ use pluton_adapters::{BuildInfo, LabelsEdit, LocalConfig};
 use pluton_application::{GetAppInfo, Refresh, SecretString, StepRef};
 use pluton_contract::{
     AccountsReportDto, AiModelDto, AiPreviewDto, AiSubjectDto, AiUpdateDto, AppInfoDto,
-    AppStatusDto, AssistantDto, AuditReportDto, AuditRuleDto, CalendarDto, CalendarExportDto,
-    CiReportDto, CommandErrorDto, ConnectedAccountDto, DataStatusDto, DependencyAlertDetailDto,
-    DeviceCodeDto, DownloadProgressDto, ErrorCodeDto, ExpirationDraftDto, FeatureCodeDto,
-    FeatureErrorDto, FontsDto, GitHubAppDto, GitHubInstallationDto, InventoryDto, LabelDto,
-    NoteSettingsDto, PostponeDto, PreferenceChangeDto, PullRequestDetailDto, RemovedAccountDto,
-    RepoSharingDto, ReposReportDto, RuleLevelDto, RunUpdateDto, ScopeDto, SecretAlertDetailDto,
-    SecretCodeDto, SettingsDto, StepLogDto, SyncActivityDto, SyncRequestDto, TodayReportDto,
-    UpdateInstallDto, UpdateStatusDto, WrittenNoteDto,
+    AppStatusDto, AssistantDto, AuditReportDto, AuditRuleDto, BranchGraphDto, CalendarDto,
+    CalendarExportDto, CiReportDto, CommandErrorDto, ConnectedAccountDto, DataStatusDto,
+    DependencyAlertDetailDto, DeviceCodeDto, DownloadProgressDto, ErrorCodeDto, ExpirationDraftDto,
+    FeatureCodeDto, FeatureErrorDto, FontsDto, GitHubAppDto, GitHubInstallationDto, InventoryDto,
+    LabelDto, NoteSettingsDto, PostponeDto, PreferenceChangeDto, PullRequestDetailDto,
+    RemovedAccountDto, RepoSharingDto, ReposReportDto, RuleLevelDto, RunHistoryDto, RunUpdateDto,
+    ScopeDto, SecretAlertDetailDto, SecretCodeDto, SettingsDto, StepLogDto, SyncActivityDto,
+    SyncRequestDto, TodayReportDto, UpdateInstallDto, UpdateStatusDto, WorkflowFileDto,
+    WrittenNoteDto,
 };
 use pluton_domain::account::is_owner_name;
 use pluton_domain::id::{JobId, RepoId, RunId};
@@ -66,6 +67,9 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         get_secret_alert,
         get_secret_code,
         get_pull_request,
+        get_workflow_file,
+        get_run_history,
+        get_branch_graph,
         check_update,
         get_update_install,
         download_update,
@@ -99,6 +103,7 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         crate::extras::import_theme,
         crate::extras::export_theme,
         crate::extras::get_pc,
+        crate::release::release_window,
         get_audit,
         run_audit,
         set_audit_rule,
@@ -188,6 +193,36 @@ pub async fn read_step_log(
         step,
     };
     Ok(session.running().await?.backend.step_log(step).await?)
+}
+
+#[tauri::command]
+pub async fn get_workflow_file(
+    session: App<'_>,
+    repo_id: String,
+    run_id: String,
+    path: Option<String>,
+) -> Answer<WorkflowFileDto> {
+    let (repo, run) = (RepoId(parse_id(&repo_id)?), RunId(parse_id(&run_id)?));
+    let backend = Arc::clone(&session.running().await?.backend);
+    Ok(backend.workflow_file(repo, run, path).await?)
+}
+
+#[tauri::command]
+pub async fn get_run_history(
+    session: App<'_>,
+    repo_id: String,
+    run_id: String,
+) -> Answer<RunHistoryDto> {
+    let (repo, run) = (RepoId(parse_id(&repo_id)?), RunId(parse_id(&run_id)?));
+    let backend = Arc::clone(&session.running().await?.backend);
+    Ok(backend.run_history(repo, run).await?)
+}
+
+#[tauri::command]
+pub async fn get_branch_graph(session: App<'_>, repo_id: String) -> Answer<BranchGraphDto> {
+    let repo = RepoId(parse_id(&repo_id)?);
+    let backend = Arc::clone(&session.running().await?.backend);
+    Ok(backend.branch_graph(repo).await?)
 }
 
 #[tauri::command]

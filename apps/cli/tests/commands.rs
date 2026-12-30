@@ -25,6 +25,7 @@ use pluton_cli::{
 };
 use pluton_domain::access::AccessState;
 use pluton_domain::ai::AiProviderKind;
+use pluton_domain::alert::AlertKind;
 use pluton_domain::ci::{Conclusion, RunStatus, Step};
 use pluton_domain::deployment::{Deployment, DeploymentState};
 use pluton_domain::id::{DeploymentId, PullRequestId, RepoId};
@@ -201,6 +202,32 @@ fn offline_only_reads_the_cache_and_admits_old_data() {
     }
     assert_eq!(world.remote().calls, [] as [String; 0]);
     assert_eq!(world.keyring().uses, keyring_uses);
+}
+
+#[test]
+fn a_leaked_secret_says_where_it_is() {
+    let world = World::synced();
+    let secret = |number, line| {
+        let mut alert = leaked(10, number);
+        alert.kind = AlertKind::SecretScanning {
+            secret_type: "example".to_owned(),
+            path: Some("config/example.env".to_owned()),
+            line,
+        };
+        alert
+    };
+    world.remote().alerts = vec![secret(1, Some(3)), secret(2, None), leaked(10, 3)];
+    world.advance(3600);
+
+    let shown = pluton(&world, &["today"]).out;
+
+    for line in [
+        "example-user/alpha #1 example en config/example.env:3\n",
+        "example-user/alpha #2 example en config/example.env\n",
+        "example-user/alpha #3 example\n",
+    ] {
+        assert!(shown.contains(line), "{line}: {shown}");
+    }
 }
 
 #[test]
@@ -706,6 +733,7 @@ fn the_token_never_leaves_the_keyring() {
         Some(FetchError::Unavailable),
         Some(FetchError::Failed(SyncError::Unauthorized)),
         Some(FetchError::Failed(SyncError::Network)),
+        Some(FetchError::Failed(SyncError::Slow)),
         Some(FetchError::Failed(SyncError::RateLimited)),
         Some(FetchError::Failed(SyncError::Server)),
     ];

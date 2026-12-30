@@ -24,7 +24,14 @@ const go = (hash: string) =>
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   });
 
-const summary = () => screen.findByRole('navigation', { name: 'Resumen por prioridad' });
+const summary = () => screen.findByRole('group', { name: 'Filtrar por prioridad' });
+// Las altas van por librería de serie: estas pruebas miran los grupos por repositorio.
+const byRepo = () =>
+  fireEvent.click(
+    within(screen.getByRole('region', { name: /^Alertas altas/ })).getByRole('button', {
+      name: 'Repositorio',
+    }),
+  );
 // Sin el de «Empieza por esto», que no es una prioridad.
 const headings = () =>
   screen
@@ -62,6 +69,7 @@ describe('today with an account of real size', () => {
   it('groups by repository so that no list floods the page', async () => {
     setup();
     await summary();
+    byRepo();
 
     const high = screen.getByRole('region', { name: /^Alertas altas/ });
     const groups = within(high).getAllByRole('button', { expanded: false, name: /alertas/ });
@@ -76,6 +84,7 @@ describe('today with an account of real size', () => {
   it('opens a group in pages and remembers it after visiting another screen', async () => {
     setup();
     await summary();
+    byRepo();
     const groups = () =>
       within(screen.getByRole('region', { name: /^Alertas altas/ })).getAllByRole('button', {
         name: /alertas/,
@@ -101,23 +110,16 @@ describe('today with an account of real size', () => {
     expect(localStorage.length + sessionStorage.length).toBe(0);
   });
 
-  it('takes the focus to the section chosen in the summary', async () => {
-    setup();
-
-    fireEvent.click(within(await summary()).getByRole('button', { name: /Alertas altas/ }));
-
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: /^Alertas altas/ }));
-  });
-
   it('does not present a missing figure as zero', async () => {
     const view = setup({ deployments: 0 });
     const { data } = view.transport;
     data.today.data.complete = false;
+    data.today.data.gaps = [{ resource: 'deployments', reason: 'notSynced', repos: 2 }];
     act(() => view.transport.emitDataChanged());
 
     const nav = await summary();
 
-    expect(within(nav).getByText('sin datos')).toBeDefined();
+    expect(within(nav).getByText('aún leyendo')).toBeDefined();
   });
 
   it('says which source fails, for whom, and what to do', async () => {
@@ -129,10 +131,10 @@ describe('today with an account of real size', () => {
     source.lastError = { error: 'forbidden', at: now() };
     data.today.data.complete = false;
 
-    const failure = await screen.findByText(/example-org: alertas de secretos\./);
+    const failure = await screen.findByText(/Faltan las alertas de secretos de example-org\./);
 
-    expect(failure.textContent).toContain('Añade el permiso de solo lectura al token');
-    expect(screen.getByText('Faltan permisos')).toBeDefined();
+    expect(failure.textContent).toContain('añade el de solo lectura en GitHub');
+    expect(screen.getByText('No se ha podido leer todo')).toBeDefined();
   });
 
   it('has no accessibility violations with groups open', async () => {

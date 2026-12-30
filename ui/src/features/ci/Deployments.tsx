@@ -7,6 +7,7 @@ import { Badge } from '../../components/Badge';
 import { DisclosureButton } from '../../components/Disclosure';
 import type { Selection } from '../detail/selection';
 import { List } from '../../components/List';
+import { SearchableNames } from '../../components/NameList';
 import { useInterface } from '../../app/remember';
 import { showIndex } from '../../components/pages';
 import { RepoName } from '../../components/RepoName';
@@ -45,29 +46,28 @@ function Environments({ item, selection }: { item: RepoDeployments; selection: S
         <Age at={item.updatedAt} />
       </p>
       <ul className={styles['where']}>
-        {item.environments.state === 'known' &&
-          item.environments.value.map((deployment) => (
-            <li
-              key={deployment.id}
-              className={`${styles['line']} ${styles['environment']}`}
-              data-clickable=""
-              data-selected={selection.selected === deploymentKey(deployment.id) ? '' : undefined}
+        {environmentsOf(item).map((deployment) => (
+          <li
+            key={deployment.id}
+            className={`${styles['line']} ${styles['environment']}`}
+            data-clickable=""
+            data-selected={selection.selected === deploymentKey(deployment.id) ? '' : undefined}
+          >
+            <RowButton
+              rowKey={deploymentKey(deployment.id)}
+              selected={selection.selected === deploymentKey(deployment.id)}
+              onOpen={() => selection.open(deploymentKey(deployment.id))}
             >
-              <RowButton
-                rowKey={deploymentKey(deployment.id)}
-                selected={selection.selected === deploymentKey(deployment.id)}
-                onOpen={() => selection.open(deploymentKey(deployment.id))}
-              >
-                <Badge tone={DEPLOYMENT_TONES[deployment.state]}>
-                  {deployment.environment}: {t(`deployment.${deployment.state}`)}
-                </Badge>
-              </RowButton>
-              <span className={styles['mono']}>{deployment.version}</span>
-              <span className={styles['muted']}>
-                {deployment.actor}, <Age at={deployment.createdAt} />
-              </span>
-            </li>
-          ))}
+              <Badge tone={DEPLOYMENT_TONES[deployment.state]}>
+                {deployment.environment}: {t(`deployment.${deployment.state}`)}
+              </Badge>
+            </RowButton>
+            <span className={styles['mono']}>{deployment.version}</span>
+            <span className={styles['muted']}>
+              {deployment.actor}, <Age at={deployment.createdAt} />
+            </span>
+          </li>
+        ))}
       </ul>
     </div>
   );
@@ -80,8 +80,13 @@ export function deployedRepos(deployments: readonly RepoDeployments[]): RepoDepl
     .sort((a, b) => Number(failed(b)) - Number(failed(a)));
 }
 
+const failing = ({ state }: Deployment) => DEPLOYMENT_TONES[state] === 'danger';
+
+/** Dentro de un repositorio, también lo que falla primero. */
 export function environmentsOf(item: RepoDeployments): Deployment[] {
-  return item.environments.state === 'known' ? item.environments.value : [];
+  return item.environments.state === 'known'
+    ? [...item.environments.value].sort((a, b) => Number(failing(b)) - Number(failing(a)))
+    : [];
 }
 
 /** El orden de los despliegues en pantalla y cómo llevar la lista a uno. */
@@ -119,7 +124,7 @@ export function Deployments({
   const deployed = deployedRepos(deployments);
   const rest = REASONS.map((each) => ({
     reason: each,
-    repos: deployments.filter((item) => reason(item) === each).map(fullName),
+    repos: deployments.filter((item) => reason(item) === each),
   })).filter(({ repos }) => repos.length > 0);
 
   return (
@@ -151,7 +156,18 @@ export function Deployments({
               {rest.map(({ reason: each, repos }) => (
                 <div key={each}>
                   <dt>{t(`ci.reason.${each}`)}</dt>
-                  <dd>{repos.join(', ')}</dd>
+                  <dd>
+                    <p>{t(`ci.reasonWhy.${each}`)}</p>
+                    <SearchableNames
+                      id={`ci.without.${each}`}
+                      label={t(`ci.reason.${each}`)}
+                      items={repos}
+                      itemKey={({ repo }) => repo.id}
+                      name={fullName}
+                    >
+                      {fullName}
+                    </SearchableNames>
+                  </dd>
                 </div>
               ))}
             </dl>

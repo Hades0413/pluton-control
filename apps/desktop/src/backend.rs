@@ -12,23 +12,25 @@ use crate::planning::{AuditState, PlanningBackend};
 use crate::update::UpdateBackend;
 use pluton_application::ports::{
     AlertSource, AuditSource, AuditStore, CiSource, Clock, ConfigRepository, DataRepository,
-    DeploymentSource, DetailSource, FetchError, IdentityProvider, InstallationSource,
-    PackageSource, PlanningStore, PullRequestSource, ReleaseSource, RepoSource, SecretError,
-    SecretStore, TriageStore, UpdateStore,
+    DeploymentSource, DetailSource, FetchError, IdentityProvider, InsightSource,
+    InstallationSource, PackageSource, PlanningStore, PullRequestSource, ReleaseSource, RepoSource,
+    SecretError, SecretStore, TriageStore, UpdateStore,
 };
 use pluton_application::{
     AnnounceNews, Announcement, AppError, CheckForUpdate, Conditions, ConnectAccount, Context,
-    DisconnectAccount, ForgetExcluded, GetAppInfo, GetDataStatus, GetDetail, ListAccounts,
-    PostponeItems, ReadStepLog, RunDetail, SecretString, StepRef, restore_items,
+    DisconnectAccount, ForgetExcluded, GetAppInfo, GetBranchGraph, GetDataStatus, GetDetail,
+    GetRunHistory, GetRunInsight, GetWorkflowFile, ListAccounts, PostponeItems, ReadStepLog,
+    RunDetail, SecretString, StepRef, restore_items,
 };
 use pluton_contract::{
-    AccountDto, AccountsReportDto, CiReportDto, ConnectedAccountDto, DataStatusDto,
+    AccountDto, AccountsReportDto, BranchGraphDto, CiReportDto, ConnectedAccountDto, DataStatusDto,
     DependencyAlertDetailDto, ErrorCodeDto, PullRequestDetailDto, RemovedAccountDto,
-    ReposReportDto, RunDetailDto, RunDto, RunUpdateDto, SecretAlertDetailDto, SecretCodeDto,
-    StepLogDto, TodayReportDto, UpdateStatusDto, views,
+    ReposReportDto, RunDetailDto, RunHistoryDto, RunUpdateDto, SecretAlertDetailDto, SecretCodeDto,
+    StepLogDto, TodayReportDto, UpdateStatusDto, WorkflowFileDto, views,
 };
 use pluton_domain::account::{is_owner_name, is_token_shaped};
-use pluton_domain::id::{AccountId, RepoId};
+use pluton_domain::id::{AccountId, RepoId, RunId};
+use pluton_domain::insight::RunInsight;
 use pluton_domain::preferences::HiddenOwners;
 use pluton_domain::sync::{Resource, SyncError};
 use pluton_domain::time::Timestamp;
@@ -44,6 +46,7 @@ pub trait Ports: 'static {
         + CiSource
         + DeploymentSource
         + DetailSource
+        + InsightSource
         + ReleaseSource
         + PackageSource
         + InstallationSource
@@ -96,6 +99,19 @@ pub trait Backend:
     -> Reply<'a, ConnectedAccountDto>;
     fn disconnect(&self, account: AccountId) -> Reply<'_, RemovedAccountDto>;
     fn step_log(&self, step: StepRef) -> Reply<'_, StepLogDto>;
+    /// Lo que se añade al detalle de una ejecución abierta.
+    fn run_insight<'a>(
+        &'a self,
+        detail: &'a RunDetail,
+    ) -> Pin<Box<dyn Future<Output = RunInsight> + Send + 'a>>;
+    fn workflow_file(
+        &self,
+        repo: RepoId,
+        run: RunId,
+        path: Option<String>,
+    ) -> Reply<'_, WorkflowFileDto>;
+    fn run_history(&self, repo: RepoId, run: RunId) -> Reply<'_, RunHistoryDto>;
+    fn branch_graph(&self, repo: RepoId) -> Reply<'_, BranchGraphDto>;
     fn dependency_alert(&self, repo: RepoId, number: u32) -> Reply<'_, DependencyAlertDetailDto>;
     fn secret_alert(&self, repo: RepoId, number: u32) -> Reply<'_, SecretAlertDetailDto>;
     fn secret_code(
@@ -126,7 +142,7 @@ pub fn code(error: AppError) -> ErrorCodeDto {
         AppError::Source(FetchError::NoPermission) => ErrorCodeDto::Forbidden,
         AppError::Source(FetchError::Unavailable) => ErrorCodeDto::SourceUnavailable,
         AppError::Source(FetchError::Failed(error)) => match error {
-            SyncError::Network => ErrorCodeDto::Network,
+            SyncError::Network | SyncError::Slow => ErrorCodeDto::Network,
             SyncError::RateLimited => ErrorCodeDto::RateLimited,
             SyncError::Unauthorized => ErrorCodeDto::Unauthorized,
             SyncError::Forbidden => ErrorCodeDto::Forbidden,
@@ -153,22 +169,13 @@ fn not_stored(error: AppError) -> ErrorCodeDto {
 /// Lo que se envía a quien mira una ejecución.
 pub fn run_update(
     latest: Result<RunDetail, AppError>,
+    insight: RunInsight,
     finished: bool,
     now: Timestamp,
 ) -> RunUpdateDto {
     match latest {
         Ok(detail) => RunUpdateDto::Detail {
-            detail: Box::new(RunDetailDto {
-                repo: (&detail.repo).into(),
-                run: RunDto::new(detail.run, detail.estimate, None, now),
-                jobs: detail.jobs.into_iter().map(Into::into).collect(),
-                jobs_updated_at: detail.jobs_updated_at.map(|at| at.0),
-                error: detail
-                    .refresh_error
-                    .and_then(AppError::sync_error)
-                    .map(Into::into),
-                finished,
-            }),
+            detail: Box::new(RunDetailDto::new(detail, insight, finished, now)),
         },
         Err(error) => RunUpdateDto::Failed {
             error: code(error),
@@ -358,6 +365,74 @@ impl<P: Ports> Backend for Core<P> {
                 .await
                 .map_err(code)?;
             Ok(log.into())
+        })
+    }
+
+    fn run_insight<'a>(
+        &'a self,
+        detail: &'a RunDetail,
+    ) -> Pin<Box<dyn Future<Output = RunInsight> + Send + 'a>> {
+        Box::pin(async move {
+            let use_case = GetRunInsight {
+                github: &self.github,
+                secrets: &self.secrets,
+                data: &self.data,
+                config: &self.config,
+            };
+            use_case.execute(&Context::local(), detail).await
+        })
+    }
+
+    fn workflow_file(
+        &self,
+        repo: RepoId,
+        run: RunId,
+        path: Option<String>,
+    ) -> Reply<'_, WorkflowFileDto> {
+        Box::pin(async move {
+            let use_case = GetWorkflowFile {
+                github: &self.github,
+                secrets: &self.secrets,
+                data: &self.data,
+                config: &self.config,
+            };
+            let (repo, file) = use_case
+                .execute(&Context::local(), repo, run, path.as_deref())
+                .await
+                .map_err(code)?;
+            Ok(WorkflowFileDto::new(&repo, file))
+        })
+    }
+
+    fn run_history(&self, repo: RepoId, run: RunId) -> Reply<'_, RunHistoryDto> {
+        Box::pin(async move {
+            let use_case = GetRunHistory {
+                github: &self.github,
+                secrets: &self.secrets,
+                data: &self.data,
+                config: &self.config,
+            };
+            let (repo, history) = use_case
+                .execute(&Context::local(), repo, run)
+                .await
+                .map_err(code)?;
+            Ok(RunHistoryDto::new(&repo, history))
+        })
+    }
+
+    fn branch_graph(&self, repo: RepoId) -> Reply<'_, BranchGraphDto> {
+        Box::pin(async move {
+            let use_case = GetBranchGraph {
+                github: &self.github,
+                secrets: &self.secrets,
+                data: &self.data,
+                config: &self.config,
+            };
+            let (repo, graph) = use_case
+                .execute(&Context::local(), repo)
+                .await
+                .map_err(code)?;
+            Ok(BranchGraphDto::new(&repo, graph))
         })
     }
 

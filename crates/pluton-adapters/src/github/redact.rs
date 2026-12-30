@@ -18,6 +18,8 @@
 use std::ops::Range;
 
 use pluton_domain::detail::{CodeLine, NoCode};
+use pluton_domain::log::sanitize;
+use pluton_domain::mask;
 #[cfg(test)]
 use pluton_domain::mask::MASK;
 use pluton_domain::mask::{
@@ -25,6 +27,8 @@ use pluton_domain::mask::{
     widen, words,
 };
 
+/// Un nombre de clave o de secreto de Actions.
+const MAX_NAME: usize = 100;
 /// Líneas antes y después sin pedir más.
 const CONTEXT: usize = 3;
 /// Cuántas líneas más, por cada lado, trae cada tramo, y cuántos tramos se pueden pedir.
@@ -150,6 +154,88 @@ pub(super) fn snippet(source: &Source<'_>) -> Result<Snippet, NoCode> {
             .filter(|title| !title.is_empty()),
         more_lines: steps < MAX_STEPS && (first > 0 || last < lines.len()),
     })
+}
+
+/// `clave: valor` de un flujo donde el valor es una palabra fija de Actions o solo el nombre de un secreto: taparlo
+/// esconde lo que explica un fallo de permisos y no protege nada. La línea entera tiene que ser eso.
+fn harmless(line: &str) -> bool {
+    let Some((key, value)) = line.trim().trim_start_matches("- ").split_once(':') else {
+        return false;
+    };
+    let name = |text: &str| {
+        !text.is_empty()
+            && text.len() <= MAX_NAME
+            // Pegar el token donde va su nombre es un error habitual.
+            && mask::path(text) == text
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    };
+    let value = value.trim();
+    let fixed = matches!(
+        value,
+        "read" | "write" | "none" | "inherit" | "true" | "false" | "read-all" | "write-all"
+    );
+    let reference = value
+        .strip_prefix("${{")
+        .and_then(|rest| rest.strip_suffix("}}"))
+        .map(str::trim)
+        .is_some_and(|inner| {
+            inner == "github.token" || inner.strip_prefix("secrets.").is_some_and(name)
+        });
+    name(key.trim()) && (fixed || reference)
+}
+
+/// `value: …` justo debajo de un `name: DB_PASSWORD`: el nombre delator está en la otra línea.
+fn cover_named_values(lines: &[&str], covers: &mut [Cover]) {
+    for (index, pair) in lines.windows(2).enumerate() {
+        let entry = |line: &str| -> Option<(String, String)> {
+            let (key, value) = line.trim().trim_start_matches("- ").split_once(':')?;
+            Some((key.trim().to_owned(), value.trim().to_owned()))
+        };
+        let (Some((name, named)), Some((key, value))) = (entry(pair[0]), entry(pair[1])) else {
+            continue;
+        };
+        if name == "name" && key == "value" && !value.is_empty() && mask::sensitive(&named) {
+            covers[index + 1].whole = true;
+        }
+    }
+}
+
+/// Un archivo entero con las mismas protecciones que un fragmento, sin un secreto señalado.
+pub(super) fn whole(path: &str, bytes: &[u8]) -> Result<Vec<CodeLine>, NoCode> {
+    if bytes.contains(&0) {
+        return Err(NoCode::Binary);
+    }
+    let text = std::str::from_utf8(bytes).map_err(|_| NoCode::Binary)?;
+    let lines: Vec<&str> = text.lines().collect();
+    let mut covers: Vec<Cover> = lines.iter().map(|_| Cover::default()).collect();
+    if secrets_file(path) {
+        cover_values(path, &lines, &mut covers);
+    }
+    cover_blocks(&lines, &mut covers);
+    cover_named_values(&lines, &mut covers);
+    lines
+        .iter()
+        .zip(&mut covers)
+        .enumerate()
+        .map(|(index, (line, cover))| {
+            if harmless(line) {
+                *cover = Cover::default();
+                return Ok(CodeLine {
+                    number: u32::try_from(index + 1).map_err(|_| NoCode::TooLarge)?,
+                    text: sanitize(line),
+                    flagged: false,
+                });
+            }
+            Ok(CodeLine {
+                number: u32::try_from(index + 1).map_err(|_| NoCode::TooLarge)?,
+                // Los retornos sueltos y demás controles los quita `render`.
+                text: render(line, cover, &[]),
+                flagged: false,
+            })
+        })
+        .collect()
 }
 
 /// Los índices (desde 0) de las líneas de una ubicación.

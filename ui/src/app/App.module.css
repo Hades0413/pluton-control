@@ -74,7 +74,8 @@
   display: flex;
   grid-area: top;
   flex-wrap: wrap;
-  align-items: center;
+  /* Los controles quedan en la misma línea aunque el estado ocupe dos. */
+  align-items: flex-start;
   justify-content: flex-end;
   gap: var(--space-2) var(--space-4);
   max-height: 40vh;
@@ -238,6 +239,10 @@
   max-width: var(--content-width);
   margin: 0;
   padding: var(--space-6) var(--space-4) var(--space-8);
+}
+
+.main[data-wide] {
+  max-width: var(--content-wide);
 }
 
 .notice {

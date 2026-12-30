@@ -12,6 +12,9 @@ import type { GitHubInstallation } from '../bindings/GitHubInstallation';
 import type { NoteSettings } from '../bindings/NoteSettings';
 import type { RepoSharing } from '../bindings/RepoSharing';
 import type { WrittenNote } from '../bindings/WrittenNote';
+import type { BranchGraph } from '../bindings/BranchGraph';
+import type { RunHistory } from '../bindings/RunHistory';
+import type { WorkflowFile } from '../bindings/WorkflowFile';
 import type { AccountsReport } from '../bindings/AccountsReport';
 import type { AppInfo } from '../bindings/AppInfo';
 import type { AppStatus } from '../bindings/AppStatus';
@@ -33,6 +36,7 @@ import type { TodayReport } from '../bindings/TodayReport';
 import type { UpdateStatus } from '../bindings/UpdateStatus';
 import { parseDestination } from './destination';
 import { createFakeExtras, type ExtrasData } from './extras-fake';
+import { sampleBranchGraph, sampleRunHistory, sampleWorkflowFile } from './insight-samples';
 import type { GitHubApp } from '../bindings/GitHubApp';
 import { emptyPlanning, fakePlanning, type PlanningData } from './fake-planning';
 import { TransportError, type Transport, type TransportErrorCode } from './transport';
@@ -58,6 +62,10 @@ export interface FakeData extends ExtrasData {
   /** El mismo para cualquier ubicación y tramo. */
   secretCode?: SecretCode;
   pullRequest?: PullRequestDetail;
+  /** Sin dato, el de ejemplo de `insight-samples`. */
+  workflowFile?: WorkflowFile;
+  runHistory?: RunHistory;
+  branchGraph?: BranchGraph;
   updateStatus?: UpdateStatus;
   /** Sin dato, no hay sincronización en marcha. */
   syncActivity?: SyncActivity;
@@ -111,6 +119,10 @@ export interface FakeTransport extends Transport {
   emitSyncChanged(): void;
   /** Como al pulsar un aviso. */
   emitOpenToday(key: string | null): void;
+  /** Como cuando la ventana lleva un rato oculta. */
+  emitReleaseAsked(): void;
+  /** Con qué estado se ha soltado la ventana. */
+  released: string[];
 }
 
 /** Lo que recuerda una instalación sin tocar. */
@@ -127,6 +139,7 @@ export const defaultInterface = (): InterfacePreferences => ({
 export function createFakeTransport(data: FakeData): FakeTransport {
   const listeners = new Set<() => void>();
   const openers = new Set<(key: string | null) => void>();
+  const askers = new Set<() => void>();
   const activityListeners = new Set<() => void>();
   /** De qué prioridad salió cada pospuesto. */
   const taken = new Map<string, number>();
@@ -230,6 +243,18 @@ export function createFakeTransport(data: FakeData): FakeTransport {
     emitDataChanged: () => listeners.forEach((listener) => listener()),
     emitSyncChanged: () => activityListeners.forEach((listener) => listener()),
     emitOpenToday: (key) => openers.forEach((listener) => listener(key)),
+    released: [],
+    emitReleaseAsked: () => askers.forEach((listener) => listener()),
+    onReleaseAsked: (listener) => {
+      askers.add(listener);
+      return () => {
+        askers.delete(listener);
+      };
+    },
+    releaseWindow: (state) => {
+      fake.released.push(state);
+      return Promise.resolve(true);
+    },
     onOpenToday: (listener) => {
       openers.add(listener);
       return () => {
@@ -367,6 +392,20 @@ export function createFakeTransport(data: FakeData): FakeTransport {
       return answer('secretCode', () => detail(repoId, fake.data.secretCode));
     },
     pullRequest: (repoId) => answer('pullRequest', () => detail(repoId, fake.data.pullRequest)),
+    workflowFile: ({ repoId }, path) =>
+      answer('workflowFile', () => {
+        const file = detail(repoId, fake.data.workflowFile ?? sampleWorkflowFile(path));
+        return path === undefined || file.paths.includes(path) ? file : reject('notFound');
+      }),
+    runHistory: ({ repoId }) =>
+      answer('runHistory', () => detail(repoId, fake.data.runHistory ?? sampleRunHistory())),
+    branchGraph: (repoId) =>
+      answer('branchGraph', () => {
+        const found =
+          fake.data.repos.repos.find(({ repo }) => repo.id === repoId) ?? reject('notFound');
+        const { id, owner, name } = found.repo;
+        return fake.data.branchGraph ?? sampleBranchGraph({ id, owner, name });
+      }),
     checkUpdate: () =>
       answer('checkUpdate', () => {
         const none: UpdateStatus = {

@@ -171,6 +171,11 @@ quítala con `cargo uninstall pluton-cli`.
   antes de llegar a la ventana y no se guarda. Lo que la rodea se tapa por reglas (prefijos conocidos, cadenas de
   aspecto aleatorio, valores de nombres como `password` o `token`, y todo valor en `.env` y claves), que pueden no
   reconocer alguna otra credencial: una contraseña corta sin un nombre que la delate puede verse.
+- **Ejecuciones.** Al abrir una se piden sus datos, los avisos de los trabajos fallidos, el archivo del flujo y, si lo
+  pides, su historial en la rama. Las claves del archivo se tapan con las mismas reglas. Si GitHub no deja leer los
+  avisos (permiso Checks), lo dice y sigue sin ellos.
+- **Ramas.** El grafo enseña la rama principal y hasta 8 más (primero las que tienen PR o CI reciente) y sus cambios
+  recientes, como mucho 300. Se pide al abrirlo: hasta 10 lecturas a GitHub.
 - **Listas largas.** Van por páginas; el tamaño (25, 50 o 100) se elige abajo y se recuerda.
 - **Buscar en «Hoy».** Por repositorio, texto o paquete, sin distinguir mayúsculas ni tildes (**Ctrl+F**), y acotando a
   lo crítico o a una etiqueta. El paquete se conoce a partir de la primera sincronización tras actualizar.
@@ -309,6 +314,8 @@ buscando `pluton-control`. Un token borrado aquí sigue siendo válido en GitHub
   exclusión. La aplicación indica la línea.
 - El icono de bandeja necesita una extensión de AppIndicator (Ubuntu la trae activada). Sin ella, cerrar la ventana
   cierra la aplicación.
+- Tras 10 minutos oculta en la bandeja, la ventana se cierra por dentro para liberar memoria. Abrirla de nuevo tarda como
+  al arrancar y vuelve a donde estabas.
 - El registro de un paso en marcha no está disponible en GitHub hasta que el paso termina.
 - Con funciones de seguridad desactivadas en un repositorio, sus alertas aparecen como «no disponible».
 - Buenas prácticas no mira las acciones compuestas ni si `dependabot.yml` cubre cada carpeta; lee como mucho 30

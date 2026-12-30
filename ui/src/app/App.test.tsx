@@ -35,12 +35,12 @@ describe('pages', () => {
     const { transport } = renderApp();
     const box = await screen.findByRole('searchbox');
     fireEvent.change(box, { target: { value: 'zzz-nada' } });
-    await screen.findByText('Nada de lo abierto coincide con la búsqueda.');
+    await screen.findByText('Nada de lo abierto coincide con el filtro.');
 
     act(() => transport.emitOpenToday(transport.data.today.items[0]!.key));
 
     await waitFor(() =>
-      expect(screen.queryByText('Nada de lo abierto coincide con la búsqueda.')).toBeNull(),
+      expect(screen.queryByText('Nada de lo abierto coincide con el filtro.')).toBeNull(),
     );
     expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('');
   });
@@ -75,7 +75,7 @@ describe('pages', () => {
   it.each([
     ['today', 'Actualizado'],
     ['repos', 'example-org/beta'],
-    ['ci', 'production: correcto'],
+    ['ci', 'Flujos que fallan'],
     ['trends', /^Una foto al día/],
     ['pc', /«Mi PC» está apagado/],
     [

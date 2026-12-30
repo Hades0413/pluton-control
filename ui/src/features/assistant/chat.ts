@@ -6,7 +6,7 @@ import type { AiPreview } from '../../bindings/AiPreview';
 import type { AiStop } from '../../bindings/AiStop';
 import type { AiSubject } from '../../bindings/AiSubject';
 import type { AiUpdate } from '../../bindings/AiUpdate';
-import type { SessionStore } from '../../app/session';
+import { CHAT_HELD, type SessionStore } from '../../app/session';
 import { errorCode, type Transport, type TransportErrorCode } from '../../transport/transport';
 
 /** La conversación de la pantalla «Asistente». Lo demás son explicaciones sueltas, una por elemento. */
@@ -251,8 +251,20 @@ const stores = new WeakMap<SessionStore, ChatStore>();
 export function chatOf(session: SessionStore, transport: Transport): ChatStore {
   let store = stores.get(session);
   if (!store) {
-    store = new ChatStore(transport);
-    stores.set(session, store);
+    const chat = new ChatStore(transport);
+    stores.set(session, chat);
+    // Con algo preguntado, la ventana oculta no se suelta: la conversación solo está aquí.
+    chat.subscribe(() => {
+      const held = chat.turns().length > 0;
+      if (session.has(CHAT_HELD) !== held) {
+        if (held) {
+          session.set(CHAT_HELD, true);
+        } else {
+          session.forget(CHAT_HELD);
+        }
+      }
+    });
+    store = chat;
   }
   return store;
 }

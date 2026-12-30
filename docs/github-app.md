@@ -24,6 +24,7 @@ GitHub → *Settings* → *Developer settings* → *GitHub Apps* → **New GitHu
 En *Repository permissions*, **solo «Read-only»** en estos; el resto, *No access*:
 
 - Actions
+- Checks (opcional: para ver los avisos de cada trabajo; sin él, el resto de la ejecución se ve igual)
 - Contents
 - Dependabot alerts
 - Deployments

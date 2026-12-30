@@ -6,8 +6,9 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
+use crate::release;
 use crate::session::Session;
 
 /// Respaldo por si algún cambio de la ventana no llega como evento (en Linux no hay uno para «oculta»).
@@ -28,18 +29,31 @@ fn recheck(visible: &tauri::Result<bool>) -> Option<Duration> {
 pub fn follow_visibility<R: Runtime>(app: AppHandle<R>, session: Arc<Session>) {
     tauri::async_runtime::spawn(async move {
         loop {
-            let mut wait = Some(RECHECK);
+            // Sin ventana no hay nada que mirar hasta que se vuelva a crear, que avisa.
+            let mut wait = None;
+            let mut hidden = false;
             if let Some(window) = app.get_webview_window("main") {
                 let visible = window.is_visible();
                 wait = recheck(&visible);
+                hidden = matches!(visible, Ok(false));
                 if !session.set_visible(shown(visible, window.is_minimized())) {
                     break;
                 }
+            } else if !session.set_visible(false) {
+                break;
             }
             match wait {
                 Some(wait) => tokio::select! {
                     () = session.window_changed.notified() => {}
                     () = tokio::time::sleep(wait) => {}
+                },
+                None if hidden => tokio::select! {
+                    () = session.window_changed.notified() => {}
+                    () = tokio::time::sleep(release::AFTER) => {
+                        if let Err(error) = app.emit(release::ASK, ()) {
+                            tracing::warn!(%error, "the hidden window could not be asked");
+                        }
+                    }
                 },
                 None => session.window_changed.notified().await,
             }

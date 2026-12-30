@@ -6,7 +6,15 @@ import type { TokenIssue } from "./TokenIssue";
 /**
  * Elemento de «Hoy». La interfaz pone los textos; la lista ya llega ordenada.
  */
-export type InboxItem = { "kind": "leakedSecret", key: string, repo: RepoRef, number: number, secretType: string, url: string, createdAt: number, } | { "kind": "dependencyAlert", key: string, repo: RepoRef, number: number, severity: Severity, summary: string, 
+export type InboxItem = { "kind": "leakedSecret", key: string, repo: RepoRef, number: number, secretType: string, 
+/**
+ * Archivo donde se detectó primero; `null` si no se sabe.
+ */
+path: string | null, 
+/**
+ * Su línea, desde 1; `null` si no se sabe.
+ */
+line: number | null, url: string, createdAt: number, } | { "kind": "dependencyAlert", key: string, repo: RepoRef, number: number, severity: Severity, summary: string, 
 /**
  * El paquete afectado; vacío si aún no se sabe.
  */

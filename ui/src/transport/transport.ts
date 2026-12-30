@@ -15,6 +15,9 @@ import type { GitHubInstallation } from '../bindings/GitHubInstallation';
 import type { NoteSettings } from '../bindings/NoteSettings';
 import type { RepoSharing } from '../bindings/RepoSharing';
 import type { WrittenNote } from '../bindings/WrittenNote';
+import type { BranchGraph } from '../bindings/BranchGraph';
+import type { RunHistory } from '../bindings/RunHistory';
+import type { WorkflowFile } from '../bindings/WorkflowFile';
 import type { AccountsReport } from '../bindings/AccountsReport';
 import type { AppInfo } from '../bindings/AppInfo';
 import type { AppStatus } from '../bindings/AppStatus';
@@ -76,6 +79,12 @@ export interface Transport extends ExtrasTransport, PlanningTransport {
   /** El código de una ubicación del secreto, ya tapado en Rust; `expand` pide más líneas. */
   secretCode(repoId: string, number: number, location: number, expand: number): Promise<SecretCode>;
   pullRequest(repoId: string, number: number): Promise<PullRequestDetail>;
+  /** El flujo en el commit de la ejecución, ya tapado; `path` solo puede ser uno de sus `paths`. */
+  workflowFile(run: RunRef, path?: string): Promise<WorkflowFile>;
+  /** Las últimas ejecuciones del mismo flujo y rama. */
+  runHistory(run: RunRef): Promise<RunHistory>;
+  /** Solo al pedirlo: ramas y commits recientes. */
+  branchGraph(repoId: string): Promise<BranchGraph>;
   /** Sin `force` pregunta como mucho una vez al día; no descarga ni instala nada. */
   checkUpdate(force: boolean): Promise<UpdateStatus>;
   /** Si llega demasiado seguido, el núcleo lo ignora y lo dice. */
@@ -104,6 +113,10 @@ export interface Transport extends ExtrasTransport, PlanningTransport {
   setLabels(target: Scope, labels: Label[]): Promise<Settings>;
   /** Se ha pulsado un aviso: abrir «Hoy», en `key` si era de un solo elemento. */
   onOpenToday(listener: (key: string | null) => void): () => void;
+  /** La ventana lleva un rato oculta: si no hay nada a medias, puede soltarse. Devuelve con qué darse de baja. */
+  onReleaseAsked(listener: () => void): () => void;
+  /** Cierra la ventana oculta para liberar memoria; `state` vuelve al abrirla. `false` si no se ha podido. */
+  releaseWindow(state: string): Promise<boolean>;
   /** Avisa sin datos: hay que volver a pedir lo que se muestre. Devuelve con qué darse de baja. */
   onDataChanged(listener: () => void): () => void;
 

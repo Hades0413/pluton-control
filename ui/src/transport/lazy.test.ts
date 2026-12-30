@@ -33,4 +33,19 @@ describe('lazy transport', () => {
     expect(listener).toHaveBeenCalledTimes(1);
     expect(dropped).not.toHaveBeenCalled();
   });
+
+  it('lets go of every subscription at once, without a promise in between', () => {
+    const fake = createFakeTransport(fakeData());
+    const transport = lazyTransport(() => Promise.resolve(fake));
+    const names = Object.keys(fake).filter((name) => /^on[A-Z]/.test(name));
+
+    expect(names).toContain('onReleaseAsked');
+    for (const name of names) {
+      const start = Reflect.get(transport, name) as (listener: () => void) => unknown;
+      expect(
+        start(() => undefined),
+        name,
+      ).toBeTypeOf('function');
+    }
+  });
 });

@@ -1,5 +1,5 @@
 /** Buscar sin tildes ni mayúsculas: cada palabra escrita tiene que estar. */
-import { fold } from '../repos/filters';
+import { fold } from '../../format/text';
 
 /** `null` si no coincide; si no, cuanto menor, mejor. */
 export function score(text: string, query: string): number | null {

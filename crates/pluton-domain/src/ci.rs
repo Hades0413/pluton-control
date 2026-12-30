@@ -11,6 +11,9 @@ use crate::time::Timestamp;
 /// A partir de aquí una ejecución en marcha se avisa.
 pub const LONG_RUN_WARNING: Duration = Duration::from_mins(20);
 
+/// GitHub corta cualquier ejecución a los 35 días: una duración mayor no es real.
+pub const MAX_RUN: Duration = Duration::from_hours(35 * 24);
+
 /// Cuántas ejecuciones correctas se usan para estimar.
 const ESTIMATE_SAMPLE: usize = 10;
 
@@ -49,6 +52,8 @@ pub struct Run {
     pub id: RunId,
     pub repo_id: RepoId,
     pub workflow: String,
+    /// La primera línea del commit o el título del PR, ya tapada; vacía si no se sabe.
+    pub title: String,
     pub branch: String,
     pub sha: String,
     pub event: String,
@@ -88,6 +93,12 @@ pub struct Job {
 }
 
 impl Job {
+    /// Lo que tardó; `None` si no ha terminado o las fechas no encajan (un trabajo omitido puede acabar «antes»).
+    #[must_use]
+    pub fn duration(&self) -> Option<Duration> {
+        duration_between(self.started_at?, self.ended_at?)
+    }
+
     /// Paso que se está ejecutando ahora.
     #[must_use]
     pub fn current_step(&self) -> Option<&Step> {
@@ -104,12 +115,23 @@ impl Run {
         self.event == "dynamic" && self.actor == "dependabot[bot]"
     }
 
+    /// Cuándo terminó, solo si da una duración creíble. GitHub solo ofrece `updated_at`, que también cambia al
+    /// relanzar, al borrar los registros o cuando caducan: si no cae entre el inicio y el máximo de una ejecución (o
+    /// coincide con el inicio, como en un flujo que no llegó a crear trabajos), no se sabe.
+    #[must_use]
+    pub fn reliable_end(&self) -> Option<Timestamp> {
+        let ended_at = self.ended_at?;
+        duration_between(self.started_at?, ended_at)
+            .filter(|duration| !duration.is_zero())
+            .map(|_| ended_at)
+    }
+
     /// Tiempo en marcha, o duración total si ya terminó.
     #[must_use]
     pub fn elapsed(&self, now: Timestamp) -> Option<Duration> {
         let started_at = self.started_at?;
         let until = match self.status {
-            RunStatus::Completed(_) => self.ended_at?,
+            RunStatus::Completed(_) => self.reliable_end()?,
             _ => now,
         };
         Some(until.since(started_at))
@@ -134,6 +156,14 @@ impl Run {
     }
 }
 
+/// De `from` a `to`, o `None` si va hacia atrás o pasa de [`MAX_RUN`].
+#[must_use]
+pub fn duration_between(from: Timestamp, to: Timestamp) -> Option<Duration> {
+    (to >= from)
+        .then(|| to.since(from))
+        .filter(|&duration| duration <= MAX_RUN)
+}
+
 /// Las últimas ejecuciones correctas de un flujo: de la más reciente a la más antigua, nunca más de
 /// [`ESTIMATE_SAMPLE`].
 type Samples = Vec<(Timestamp, Duration)>;
@@ -150,7 +180,7 @@ pub fn estimate_durations<'a>(
         if run.status != RunStatus::Completed(Conclusion::Success) {
             continue;
         }
-        let (Some(started_at), Some(ended_at)) = (run.started_at, run.ended_at) else {
+        let (Some(started_at), Some(ended_at)) = (run.started_at, run.reliable_end()) else {
             continue;
         };
         let sample = (started_at, ended_at.since(started_at));
@@ -265,5 +295,45 @@ pub fn default_branch_status<'a>(repo: &Repo, runs: impl IntoIterator<Item = &'a
         CiStatus::Broken
     } else {
         CiStatus::Passing
+    }
+}
+
+#[cfg(test)]
+mod duration_tests {
+    use super::{Conclusion, MAX_RUN, Run, RunStatus};
+    use crate::id::{RepoId, RunId};
+    use crate::link::GitHubUrl;
+    use crate::time::Timestamp;
+
+    #[test]
+    fn an_impossible_duration_is_unknown() {
+        let mut run = Run {
+            id: RunId(1),
+            repo_id: RepoId(1),
+            workflow: "ci".to_owned(),
+            title: String::new(),
+            branch: "main".to_owned(),
+            sha: "a".to_owned(),
+            event: "push".to_owned(),
+            actor: "someone".to_owned(),
+            status: RunStatus::Completed(Conclusion::Success),
+            started_at: Some(Timestamp(1000)),
+            ended_at: None,
+            url: GitHubUrl::token_settings(),
+        };
+        let limit = i64::try_from(MAX_RUN.as_secs()).unwrap();
+        // 90 días después: los registros caducaron y cambió `updated_at`.
+        for (ended_at, expected) in [
+            (1000 + 90 * 86_400 + 60, None),
+            (1000 + limit + 1, None),
+            (1000 + limit, Some(MAX_RUN.as_secs())),
+            (1000, None),
+            (999, None),
+            (1060, Some(60)),
+        ] {
+            run.ended_at = Some(Timestamp(ended_at));
+            let elapsed = run.elapsed(Timestamp(i64::MAX)).map(|d| d.as_secs());
+            assert_eq!(elapsed, expected, "{ended_at}");
+        }
     }
 }

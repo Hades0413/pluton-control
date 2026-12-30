@@ -4,8 +4,10 @@
 use std::collections::BTreeSet;
 
 use pluton_domain::audit::WorkflowFacts;
+use pluton_domain::insight::{OutlineJob, WorkflowRead};
+use pluton_domain::text::plain;
 use yaml_rust2::parser::{Event, MarkedEventReceiver, Parser};
-use yaml_rust2::scanner::Marker;
+use yaml_rust2::scanner::{Marker, ScanError};
 
 const MAX_DEPTH: usize = 32;
 const MAX_NODES: usize = 20_000;
@@ -106,39 +108,86 @@ impl MarkedEventReceiver for Builder {
     }
 }
 
+/// Por qué un texto no se le puede dar a `Parser::load`.
+enum Unsafe {
+    Syntax(ScanError),
+    /// Demasiado anidado, demasiado grande o con alias: puede estar bien escrito.
+    TooComplex,
+}
+
 /// `Parser::load` es recursivo y un anidado hondo desborda la pila, que aborta el proceso. Antes de dárselo se recorren
 /// los eventos de uno en uno (`next_token` guarda su estado en el montón) y se corta al pasar de [`MAX_DEPTH`] o al ver
 /// un alias. Se miran todos los documentos.
-fn safe_to_load(text: &str) -> bool {
+fn scan(text: &str) -> Result<(), Unsafe> {
     let mut parser = Parser::new_from_str(text);
     let mut depth = 0_usize;
     let mut nodes = 0_usize;
     loop {
-        let Ok((event, _)) = parser.next_token() else {
-            return false;
-        };
+        let (event, _) = parser.next_token().map_err(Unsafe::Syntax)?;
         nodes += 1;
         if nodes > MAX_EVENTS {
-            return false;
+            return Err(Unsafe::TooComplex);
         }
         match event {
-            Event::StreamEnd => return true,
+            Event::StreamEnd => return Ok(()),
             Event::SequenceStart(..) | Event::MappingStart(..) => {
                 depth += 1;
                 if depth > MAX_DEPTH {
-                    return false;
+                    return Err(Unsafe::TooComplex);
                 }
             }
             Event::SequenceEnd | Event::MappingEnd => depth = depth.saturating_sub(1),
-            Event::Alias(_) => return false,
+            Event::Alias(_) => return Err(Unsafe::TooComplex),
             _ => {}
         }
     }
 }
 
+/// Los trabajos que declara un flujo, o por qué no se sabe.
+pub(super) fn outline(bytes: &[u8]) -> WorkflowRead {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return WorkflowRead::Unsupported;
+    };
+    match scan(text) {
+        Ok(()) => {}
+        Err(Unsafe::Syntax(error)) => {
+            return WorkflowRead::Invalid {
+                line: u32::try_from(error.marker().line()).ok(),
+                message: plain(error.info(), MAX_NAME).0,
+            };
+        }
+        Err(Unsafe::TooComplex) => return WorkflowRead::Unsupported,
+    }
+    let Some(root) = parse(bytes) else {
+        return WorkflowRead::Unsupported;
+    };
+    let jobs = root.get("jobs").map_or(&[][..], Node::entries);
+    WorkflowRead::Understood(jobs.iter().map(|(id, job)| outline_job(id, job)).collect())
+}
+
+fn outline_job(id: &str, job: &Node) -> OutlineJob {
+    let text = |key| job.get(key).and_then(Node::text).map(str::to_owned);
+    let needs = match job.get("needs") {
+        Some(Node::Scalar(one)) => vec![one.clone()],
+        Some(several) => several
+            .items()
+            .iter()
+            .filter_map(Node::text)
+            .map(str::to_owned)
+            .collect(),
+        None => Vec::new(),
+    };
+    OutlineJob {
+        id: id.to_owned(),
+        name: text("name"),
+        needs,
+        uses: text("uses"),
+    }
+}
+
 fn parse(bytes: &[u8]) -> Option<Node> {
     let text = std::str::from_utf8(bytes).ok()?;
-    if !safe_to_load(text) {
+    if scan(text).is_err() {
         return None;
     }
     let mut builder = Builder::default();

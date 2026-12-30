@@ -3,9 +3,9 @@
 
 use pluton_domain::alert::AlertState;
 use pluton_domain::detail::{
-    ChangedFile, DependencyAlertDetail, DependencyScope, DismissedReason, FileStatus, LocationKind,
-    MergeState, Mergeable, NoCode, PullRequestDetail, PullState, Relationship, Resolution,
-    SecretAlertDetail, SecretCode, SecretLocation, Validity,
+    ChangedFile, CodeLine, DependencyAlertDetail, DependencyScope, DismissedReason, FileStatus,
+    LocationKind, MergeState, Mergeable, NoCode, PullRequestDetail, PullState, Relationship,
+    Resolution, SecretAlertDetail, SecretCode, SecretLocation, Validity,
 };
 use pluton_domain::pull_request::CommitCi;
 use pluton_domain::repo::Repo;
@@ -234,6 +234,16 @@ pub enum SecretCodeDto {
     },
 }
 
+impl From<CodeLine> for CodeLineDto {
+    fn from(line: CodeLine) -> Self {
+        Self {
+            number: line.number,
+            text: line.text,
+            flagged: line.flagged,
+        }
+    }
+}
+
 impl From<SecretCode> for SecretCodeDto {
     fn from(code: SecretCode) -> Self {
         match code {
@@ -244,15 +254,7 @@ impl From<SecretCode> for SecretCodeDto {
                 author: snippet.author,
                 committed_at: snippet.committed_at.map(|at| at.0),
                 more_lines: snippet.more_lines,
-                lines: snippet
-                    .lines
-                    .into_iter()
-                    .map(|line| CodeLineDto {
-                        number: line.number,
-                        text: line.text,
-                        flagged: line.flagged,
-                    })
-                    .collect(),
+                lines: snippet.lines.into_iter().map(Into::into).collect(),
             },
             SecretCode::Withheld(reason) => Self::Withheld {
                 reason: reason.into(),

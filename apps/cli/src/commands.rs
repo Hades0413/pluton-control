@@ -123,6 +123,10 @@ pub(crate) fn describe(error: AppError) -> (&'static str, u8) {
             "No se pudo conectar con GitHub: revisa la red.",
             exit::FAILURE,
         ),
+        AppError::Source(FetchError::Failed(SyncError::Slow)) => (
+            "GitHub tardó demasiado en contestar: vuelve a intentarlo.",
+            exit::FAILURE,
+        ),
         AppError::Source(FetchError::Failed(SyncError::RateLimited)) => (
             "GitHub ha limitado las peticiones: espera unos minutos.",
             exit::FAILURE,
@@ -430,7 +434,7 @@ where
                 if matches!(
                     error,
                     AppError::Source(FetchError::Failed(
-                        SyncError::Network | SyncError::RateLimited
+                        SyncError::Network | SyncError::Slow | SyncError::RateLimited
                     ))
                 ) {
                     break;
@@ -595,6 +599,7 @@ fn warnings(
             matches!(
                 error,
                 SyncError::Network
+                    | SyncError::Slow
                     | SyncError::RateLimited
                     | SyncError::Server
                     | SyncError::InvalidResponse

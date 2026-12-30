@@ -30,6 +30,7 @@ fn report(icon: IconColorDto, updated_at: Option<i64>, now: i64) -> TodayReportD
             updated_at,
             complete: true,
             pending_repos: 0,
+            gaps: Vec::new(),
             sources: vec![],
         },
         postponed: vec![],

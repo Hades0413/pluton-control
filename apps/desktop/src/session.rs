@@ -23,6 +23,7 @@ use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 
 use crate::backend::{Backend, Core, Ports, run_update};
+use crate::insights::Insights;
 use crate::planning;
 
 /// Ejecuciones que se pueden mirar a la vez; al pasarse se suelta la más antigua.
@@ -298,12 +299,20 @@ impl Session {
         let mut updates = running.live.watch(repo, run);
         let backend = Arc::clone(&running.backend);
         let task = tokio::spawn(async move {
+            let mut insights = Insights::default();
             loop {
                 let current = updates.borrow_and_update().clone();
-                if let Some(latest) = current.latest
-                    && !send(run_update(latest, current.finished, backend.now()))
-                {
-                    break;
+                if let Some(latest) = current.latest {
+                    let detail = latest.as_ref().ok();
+                    if let Some(known) = insights.meanwhile(detail)
+                        && !send(run_update(latest.clone(), known, false, backend.now()))
+                    {
+                        break;
+                    }
+                    let insight = insights.of(backend.as_ref(), detail).await;
+                    if !send(run_update(latest, insight, current.finished, backend.now())) {
+                        break;
+                    }
                 }
                 if current.finished || updates.changed().await.is_err() {
                     break;

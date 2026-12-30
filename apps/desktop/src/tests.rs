@@ -13,21 +13,28 @@ use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
+use crate::insights::Insights;
 use fakes::{
-    FakeClock, FakeConfig, FakeGitHub, FakeSecrets, SENTINEL, World, critical, job, leaked, repo,
-    run, success,
+    FakeClock, FakeConfig, FakeGitHub, FakeSecrets, Remote, SENTINEL, World, critical, job, leaked,
+    repo, run, success,
 };
 use pluton_adapters::{
     Autostart, FontFamilies, LocalConfig, LocalPackages, LocalState, SqliteRepository, config_dir,
 };
 use pluton_application::{
-    Context, GetRunDetail, LiveRuns, RefreshRequests, SecretString, SyncData,
+    Context, GetRunDetail, GetRunInsight, LiveRuns, RefreshRequests, SecretString, SyncData,
 };
 use pluton_contract::AiSubjectDto;
 use pluton_contract::{ErrorCodeDto, RunUpdateDto};
+use pluton_domain::alert::{Alert, AlertKind};
 use pluton_domain::ci::{Conclusion, RunStatus, Step};
 use pluton_domain::deployment::{Deployment, DeploymentState};
+use pluton_domain::detail::CodeLine;
+use pluton_domain::graph::{BranchHead, BranchList, Commit};
 use pluton_domain::id::{DeploymentId, PullRequestId, RepoId, RunId};
+use pluton_domain::insight::{
+    HistoryRun, OutlineJob, RunInfo, RunInsight, WorkflowRead, WorkflowSource,
+};
 use pluton_domain::labels::Scope;
 use pluton_domain::link::GitHubUrl;
 use pluton_domain::pull_request::PullRequest;
@@ -114,6 +121,78 @@ fn step(number: u32, name: &str, running: bool) -> Step {
     }
 }
 
+fn placed_secret() -> Alert {
+    let mut secret = leaked(20, 2);
+    secret.kind = AlertKind::SecretScanning {
+        secret_type: "example".to_owned(),
+        path: Some("config/example.env".to_owned()),
+        line: Some(3),
+    };
+    secret
+}
+
+/// Lo que solo se pide al abrir una ejecución o el grafo.
+fn seed_insight(remote: &mut Remote) {
+    let sha = |digit: char| digit.to_string().repeat(40);
+    remote.info = Some(RunInfo {
+        title: "Example change".to_owned(),
+        number: 12,
+        attempt: 1,
+        workflow_path: Some(".github/workflows/build.yml".to_owned()),
+        workflow_id: 5,
+        branch: "main".to_owned(),
+        sha: sha('a'),
+        commit_message: Some("Example change (#3)".to_owned()),
+        author: Some("someone".to_owned()),
+        pull_request: None,
+    });
+    let line = |number, text: &str| CodeLine {
+        number,
+        text: text.to_owned(),
+        flagged: false,
+    };
+    remote.workflows.insert(
+        ".github/workflows/build.yml".to_owned(),
+        WorkflowSource {
+            read: WorkflowRead::Understood(vec![OutlineJob {
+                id: "test".to_owned(),
+                ..OutlineJob::default()
+            }]),
+            content: Ok(vec![line(1, "jobs:"), line(2, "  test:")]),
+        },
+    );
+    let history = |id, conclusion, at| HistoryRun {
+        run: RunId(id),
+        status: RunStatus::Completed(conclusion),
+        title: "Example change".to_owned(),
+        sha: sha(if id == 4 { 'b' } else { 'c' }),
+        started_at: Some(Timestamp(at)),
+        duration: Some(Duration::from_secs(90)),
+    };
+    remote.history = vec![
+        history(3, Conclusion::Success, 1000),
+        history(4, Conclusion::Failure, 2000),
+    ];
+    remote.branches = BranchList {
+        branches: vec![BranchHead {
+            name: "main".to_owned(),
+            sha: sha('a'),
+            protected: Some(true),
+        }],
+        more: false,
+    };
+    remote.commits.insert(
+        sha('a'),
+        vec![Commit {
+            sha: sha('a'),
+            parents: Vec::new(),
+            message: "Example change (#3)".to_owned(),
+            author: Some("someone".to_owned()),
+            date: Some(Timestamp(9_000_000)),
+        }],
+    );
+}
+
 /// Dos cuentas ficticias con datos de cada clase, ya en la caché.
 fn seeded() -> (Core<Fakes>, Folder) {
     let world = World::new();
@@ -126,7 +205,7 @@ fn seeded() -> (Core<Fakes>, Folder) {
             repo(10, 1, "example-user", "alpha"),
             repo(20, 2, "example-org", "beta"),
         ];
-        remote.alerts = vec![critical(10, 1), leaked(20, 2)];
+        remote.alerts = vec![critical(10, 1), placed_secret()];
         let mut running = run(2, 10, RunStatus::InProgress);
         running.started_at = Some(Timestamp(9_999_900));
         remote.runs = vec![running, success(1, 10)];
@@ -157,6 +236,7 @@ fn seeded() -> (Core<Fakes>, Folder) {
             created_at: None,
         }];
         remote.step_log = Some(Ok("line one\nline two\n".to_owned()));
+        seed_insight(&mut remote);
         remote.release = Some(Ok(Some(Release {
             version: "9.0.0".to_owned(),
             published_at: Some(Timestamp(9_000_000)),
@@ -373,6 +453,15 @@ fn item_cases() -> Vec<(&'static str, Value)> {
         ),
         ("get_pull_request", json!({ "repoId": "10", "number": 3 })),
         ("get_pull_request", json!({ "repoId": "999", "number": 3 })),
+        ("get_workflow_file", json!({ "repoId": "10", "runId": "2" })),
+        (
+            "get_workflow_file",
+            json!({ "repoId": "10", "runId": "2", "path": "README.md" }),
+        ),
+        ("get_run_history", json!({ "repoId": "10", "runId": "2" })),
+        ("get_run_history", json!({ "repoId": "999", "runId": "2" })),
+        ("get_branch_graph", json!({ "repoId": "10" })),
+        ("get_branch_graph", json!({ "repoId": "999" })),
         ("check_update", json!({ "force": false })),
         (
             "postpone_items",
@@ -448,10 +537,24 @@ fn run_updates(app: &App) -> Vec<Value> {
         .execute(&Context::local(), RepoId(10), RunId(2)),
     )
     .unwrap();
+    let insight = block_on(
+        GetRunInsight {
+            github: &app.core.github,
+            secrets: &app.core.secrets,
+            data: &app.core.data,
+            config: &app.core.config,
+        }
+        .execute(&Context::local(), &detail),
+    );
     let now = Timestamp(10_000_000);
     [
-        run_update(Ok(detail), false, now),
-        run_update(Err(pluton_application::AppError::NotFound), true, now),
+        run_update(Ok(detail), insight, false, now),
+        run_update(
+            Err(pluton_application::AppError::NotFound),
+            RunInsight::default(),
+            true,
+            now,
+        ),
     ]
     .iter()
     .map(|update| serde_json::to_value(update).unwrap())
@@ -1101,4 +1204,38 @@ fn an_update_is_downloaded_checked_and_opened_only_when_asked() {
     fs::write(&path, b"another").unwrap();
     assert_eq!(app.code("open_update", &json!({})), "updateUnverified");
     assert!(!opened(&path));
+}
+
+#[test]
+fn what_is_added_to_a_run_is_asked_once_while_its_jobs_do_not_change() {
+    let app = app();
+    let use_case = GetRunDetail {
+        ci: &app.core.github,
+        secrets: &app.core.secrets,
+        data: &app.core.data,
+        config: &app.core.config,
+        clock: &app.core.clock,
+    };
+    let mut detail = block_on(use_case.execute(&Context::local(), RepoId(10), RunId(2))).unwrap();
+    let asked = || {
+        let calls = app.core.github.0.lock().unwrap().calls.clone();
+        calls.iter().filter(|c| c.starts_with("run_info")).count()
+    };
+    let mut insights = Insights::default();
+
+    let first = block_on(insights.of(app.core.as_ref(), Some(&detail)));
+    let again = block_on(insights.of(app.core.as_ref(), Some(&detail)));
+    assert_eq!((first == again, asked()), (true, 1));
+
+    // Sin trabajos nuevos no se pregunta; con ellos cambiados, sí.
+    detail.refresh_error = Some(pluton_application::AppError::MissingToken);
+    detail.jobs.clear();
+    assert_eq!(
+        block_on(insights.of(app.core.as_ref(), Some(&detail))),
+        first
+    );
+    assert_eq!(asked(), 1);
+    detail.refresh_error = None;
+    block_on(insights.of(app.core.as_ref(), Some(&detail)));
+    assert_eq!(asked(), 2);
 }

@@ -450,3 +450,58 @@ fn an_end_column_that_were_inclusive_would_not_leave_the_last_character() {
 
     assert_eq!(texts(&shown), [format!("greet({MASK})")]);
 }
+
+#[test]
+fn in_a_workflow_only_fixed_words_and_names_of_secrets_are_shown() {
+    let long = "9f86d081".repeat(5);
+    let text = [
+        "permissions:",
+        "  id-token: write",
+        "  secrets: inherit",
+        "  token: ${{ secrets.DEPLOY_TOKEN }}",
+        "  token: ${{ github.token }}",
+        &format!("  token: {long}"),
+        &format!("  token: ${{{{ secrets.X }}}}{long}"),
+        &format!("  token: ${{{{ secrets.X || '{long}' }}}}"),
+        "  password: hunter2hunter2",
+        "  password: write hunter2hunter2",
+        "  run: tool --password hunter2",
+        &format!("  run: curl {} bob:hunter2 https://example.com", "-u"),
+        "  - name: DB_PASSWORD",
+        "    value: hunter2",
+    ]
+    .join("\n");
+
+    let lines = super::whole(".github/workflows/ci.yml", text.as_bytes())
+        .ok()
+        .unwrap();
+
+    let shown: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+    assert_eq!(shown[1], "  id-token: write");
+    assert_eq!(shown[2], "  secrets: inherit");
+    assert_eq!(shown[3], "  token: ${{ secrets.DEPLOY_TOKEN }}");
+    assert_eq!(shown[4], "  token: ${{ github.token }}");
+    for line in &shown[5..] {
+        assert!(!line.contains(&long) && !line.contains("hunter2"), "{line}");
+    }
+}
+
+#[test]
+fn a_token_written_where_its_name_goes_is_not_shown() {
+    // Construidos aquí: ninguno es una credencial.
+    let tokens = [
+        format!("{}{}", "ghp_", "Ab1".repeat(12)),
+        format!("{}{}", "AKIA", "EXAMPLE".repeat(2)),
+    ];
+    for token in tokens {
+        let text = format!(
+            "a: ${{{{ secrets.{token} }}}}\n{token}: true\nid-token: write\ndeploy: ${{{{ secrets.DEPLOY_TOKEN }}}}"
+        );
+        let lines = super::whole(".github/workflows/ci.yml", text.as_bytes())
+            .ok()
+            .unwrap();
+        assert!(lines.iter().all(|line| !line.text.contains(&token)));
+        assert_eq!(lines[2].text, "id-token: write");
+        assert_eq!(lines[3].text, "deploy: ${{ secrets.DEPLOY_TOKEN }}");
+    }
+}

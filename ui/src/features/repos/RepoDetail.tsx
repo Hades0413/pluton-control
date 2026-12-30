@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToday } from '../../app/queries';
+import { useSession } from '../../app/session';
 import type { InboxItem } from '../../bindings/InboxItem';
 import type { RepoReport } from '../../bindings/RepoReport';
 import { Age } from '../../components/Age';
@@ -9,6 +10,7 @@ import { OpenLink } from '../../components/OpenLink';
 import { List } from '../../components/List';
 import { Available } from '../../components/States';
 import { DetailPanel, GonePanel } from '../detail/DetailPanel';
+import { openGraph } from '../ci/openGraph';
 import { ItemDetail } from '../detail/ItemDetail';
 import { Facts, Section } from '../detail/parts';
 import type { Selection } from '../detail/selection';
@@ -37,6 +39,7 @@ function Content({ report }: { report: RepoReport }) {
   const { t } = useTranslation();
   const { repo, health } = report;
   const today = useToday().data;
+  const session = useSession();
   // Lo suyo de «Hoy», que se puede abrir aquí mismo.
   const items = (today?.items ?? []).filter((item) => 'repo' in item && item.repo.id === repo.id);
   const [open, setOpen] = useState<string | null>(null);
@@ -100,6 +103,9 @@ function Content({ report }: { report: RepoReport }) {
           </List>
         )}
       </Section>
+      <div>
+        <Button onClick={() => openGraph(session, repo.id, null)}>{t('ci.showGraph')}</Button>
+      </div>
       <Section title={t('rules.local')}>
         <ScopeRules target={{ owner: repo.owner, repo: repo.name }} />
       </Section>

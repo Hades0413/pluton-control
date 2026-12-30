@@ -10,7 +10,12 @@ import { changed, nameProblem, restore } from './views';
 
 afterEach(cleanup);
 
-const rules = { search: null, only: ['all', 'critical'], label: ['', 'work', 'client'] } as const;
+const rules = {
+  search: null,
+  only: ['all', 'critical'],
+  label: ['', 'work', 'client'],
+  priority: [''],
+} as const;
 
 describe('views', () => {
   it('keeps only what differs and applies only what it understands', () => {
@@ -19,7 +24,7 @@ describe('views', () => {
     });
     expect(
       restore({ only: 'everything', label: 'client', other: 'x' }, NO_TODAY_FILTERS, rules),
-    ).toEqual({ search: '', only: 'all', label: 'client' });
+    ).toEqual({ search: '', only: 'all', label: 'client', priority: '' });
   });
 
   it('asks for a name that is not taken on that screen', () => {
@@ -33,7 +38,7 @@ describe('views', () => {
 
 const saved = (transport: ReturnType<typeof createFakeTransport>) =>
   transport.data.settings.preferences.interface.views;
-const search = () => screen.findByRole<HTMLInputElement>('searchbox', { name: 'Buscar en Hoy' });
+const search = () => screen.findByRole<HTMLInputElement>('searchbox', { name: 'Filtrar avisos' });
 const type = async (value: string) => fireEvent.change(await search(), { target: { value } });
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-row]')];
 const click = async (name: string | RegExp) =>
@@ -62,7 +67,7 @@ describe('searching in «Hoy»', () => {
     renderApp();
     await type('nothing like this');
 
-    expect(await screen.findByText('Nada de lo abierto coincide con la búsqueda.')).toBeDefined();
+    expect(await screen.findByText('Nada de lo abierto coincide con el filtro.')).toBeDefined();
     expect(screen.queryByText('Todo bien.')).toBeNull();
     await click('Quitar filtros');
     await waitFor(() => expect(rows()).toHaveLength(2));
@@ -125,12 +130,10 @@ describe('saved views', () => {
 
   it('offers the factory ones', async () => {
     renderApp(createFakeTransport(fakeData()));
-    const view = await screen.findByRole('button', { name: 'Vista Solo críticos' });
+    const view = await screen.findByRole('button', { name: 'Vista Clientes' });
     fireEvent.click(view);
     await waitFor(() => expect(view.getAttribute('aria-pressed')).toBe('true'));
-    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Gravedad' }).value).toBe(
-      'critical',
-    );
+    expect(screen.getByRole('button', { name: 'Quitar filtros' })).toBeDefined();
   });
 
   it('stops at the limit', async () => {

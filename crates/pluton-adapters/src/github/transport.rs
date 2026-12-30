@@ -145,8 +145,15 @@ pub(super) fn invalid() -> FetchError {
     failed(SyncError::InvalidResponse)
 }
 
-fn network(_: reqwest::Error) -> FetchError {
-    failed(SyncError::Network)
+/// Un plazo agotado con la conexión ya hecha es lentitud; sin conectar, fallo de red.
+fn network(error: reqwest::Error) -> FetchError {
+    // La dirección no hace falta para clasificarlo.
+    let error = error.without_url();
+    failed(if error.is_timeout() && !error.is_connect() {
+        SyncError::Slow
+    } else {
+        SyncError::Network
+    })
 }
 
 fn client(config: &Config) -> Result<Client, ClientError> {

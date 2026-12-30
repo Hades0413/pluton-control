@@ -69,6 +69,10 @@ pub enum InboxItemDto {
         repo: RepoRefDto,
         number: u32,
         secret_type: String,
+        /// Archivo donde se detectó primero; `null` si no se sabe.
+        path: Option<String>,
+        /// Su línea, desde 1; `null` si no se sabe.
+        line: Option<u32>,
         url: String,
         #[ts(type = "number")]
         created_at: i64,
@@ -148,6 +152,8 @@ impl From<InboxItem> for InboxItemDto {
                 repo,
                 number,
                 secret_type,
+                path,
+                line,
                 url,
                 created_at,
             } => Self::LeakedSecret {
@@ -155,6 +161,8 @@ impl From<InboxItem> for InboxItemDto {
                 repo: repo.into(),
                 number,
                 secret_type,
+                path,
+                line,
                 url: url.into_string(),
                 created_at: created_at.0,
             },

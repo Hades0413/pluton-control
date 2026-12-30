@@ -25,7 +25,7 @@ function open(hash = '', transport: FakeTransport = createFakeTransport(data()))
   return renderApp(transport, hash);
 }
 
-const ready = () => screen.findByRole('navigation', { name: 'Resumen por prioridad' });
+const ready = () => screen.findByRole('group', { name: 'Filtrar por prioridad' });
 const rowButtons = (within_: HTMLElement = screen.getByRole('main')) => [
   ...within_.querySelectorAll<HTMLButtonElement>('[data-row]'),
 ];
@@ -90,6 +90,7 @@ describe('the detail panel', () => {
     open();
     await ready();
     const high = region(/^Alertas altas/);
+    fireEvent.click(within(high).getByRole('button', { name: 'Repositorio' }));
     const [group] = within(high).getAllByRole('button', { expanded: false, name: /alertas/ });
     fireEvent.click(group!);
     const inGroup = () => rowButtons(high);
@@ -153,6 +154,7 @@ describe('the detail panel', () => {
 
   it('opens a deployment from CI', async () => {
     open('#/ci');
+    fireEvent.click(await screen.findByRole('button', { name: 'Despliegues' }));
     const list = await screen.findByRole('list', { name: 'Despliegues' });
 
     fireEvent.click(rowButtons(list)[0]!);

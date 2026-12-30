@@ -52,6 +52,9 @@ pub enum InboxItem {
         repo: RepoRef,
         number: u32,
         secret_type: String,
+        /// Archivo y línea: solo para verlos en la aplicación y la CLI; ni avisos, ni asistente, ni nota.
+        path: Option<String>,
+        line: Option<u32>,
         url: GitHubUrl,
         created_at: Timestamp,
     },
@@ -238,10 +241,16 @@ fn alert_items<'a>(
         .filter_map(|alert| {
             let repo = repos.get(&alert.repo_id)?;
             match &alert.kind {
-                AlertKind::SecretScanning { secret_type } => Some(InboxItem::LeakedSecret {
+                AlertKind::SecretScanning {
+                    secret_type,
+                    path,
+                    line,
+                } => Some(InboxItem::LeakedSecret {
                     repo: repo_ref(repo),
                     number: alert.number,
                     secret_type: secret_type.clone(),
+                    path: path.clone(),
+                    line: *line,
                     url: alert.url.clone(),
                     created_at: alert.created_at,
                 }),

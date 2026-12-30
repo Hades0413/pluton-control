@@ -14,7 +14,7 @@ import { useOwner } from '../owner/scope';
 import { RepoDetail } from './RepoDetail';
 import { FilterBar } from './FilterBar';
 import { SavedViews } from '../views/SavedViews';
-import { changed, restore } from '../views/views';
+import { changed, restore, type FilterValues } from '../views/views';
 import { filterRepos, NO_FILTERS, REPO_RULES, REPO_VIEWS, type Filters } from './filters';
 import { Button } from '../../components/Button';
 import { Explain, Why } from '../help/Help';
@@ -25,6 +25,11 @@ import styles from './Repos.module.css';
 const itemKey = ({ repo }: RepoReport) => repo.id;
 
 const BASE: Filters = NO_FILTERS;
+
+/** Una vista que solo pone un filtro rápido ya está en la fila de filtros, con su recuento. */
+const isQuick = (values: FilterValues) =>
+  Object.keys(values).length === 1 && values['quick'] !== undefined;
+const OWN_VIEWS = REPO_VIEWS.filter(({ filters }) => !isQuick(filters));
 
 function Repos({ repos }: { repos: readonly RepoReport[] }) {
   const { t } = useTranslation();
@@ -64,15 +69,6 @@ function Repos({ repos }: { repos: readonly RepoReport[] }) {
           <Explain term="dependabot" />
         </div>
       )}
-      <SavedViews
-        screen="repos"
-        factory={REPO_VIEWS}
-        current={changed(filters, BASE)}
-        onApply={(values) => {
-          session.set('page.repos', 0);
-          setFilters(restore(values, BASE, REPO_RULES));
-        }}
-      />
       <FilterBar
         filters={filters}
         counts={counts}
@@ -84,6 +80,16 @@ function Repos({ repos }: { repos: readonly RepoReport[] }) {
       >
         <p role="status">{t('repos.shown', { shown: shown.length, count: repos.length })}</p>
       </FilterBar>
+      <SavedViews
+        screen="repos"
+        factory={OWN_VIEWS}
+        covered={isQuick}
+        current={changed(filters, BASE)}
+        onApply={(values) => {
+          session.set('page.repos', 0);
+          setFilters(restore(values, BASE, REPO_RULES));
+        }}
+      />
       {shown.length === 0 ? (
         <Empty>{t('filters.noMatch')}</Empty>
       ) : (

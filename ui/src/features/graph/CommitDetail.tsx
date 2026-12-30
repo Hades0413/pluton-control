@@ -1,0 +1,108 @@
+/** Un commit: qué se guardó, quién, en qué ramas y, si su CI falla, por qué. */
+import { useTranslation } from 'react-i18next';
+import type { GraphCommit } from '../../bindings/GraphCommit';
+import type { RepoRef } from '../../bindings/RepoRef';
+import { Age } from '../../components/Age';
+import { OpenLink } from '../../components/OpenLink';
+import { ErrorState, Loading } from '../../components/States';
+import { useLiveRun } from '../ci/useLiveRun';
+import { describeOutcome, stillReading } from '../ci/outcome';
+import { FailureCause } from '../ci/Why';
+import { DetailPanel } from '../detail/DetailPanel';
+import { Facts, Section } from '../detail/parts';
+import type { Selection } from '../detail/selection';
+import { CiState } from './CiState';
+import styles from './Graph.module.css';
+
+function Failure({ repoId, runId }: { repoId: string; runId: string }) {
+  const { t } = useTranslation();
+  const { update, failure } = useLiveRun(repoId, runId);
+  if (failure) {
+    return <ErrorState code={failure} />;
+  }
+  if (!update) {
+    return <Loading />;
+  }
+  if (update.kind === 'failed') {
+    return <ErrorState code={update.error} />;
+  }
+  const { detail } = update;
+  const { what, todo } = describeOutcome(detail, t);
+  const name = `${detail.repo.owner}/${detail.repo.name}`;
+  return (
+    <>
+      <p>
+        <strong>{what}</strong> {todo}
+      </p>
+      {detail.info === null ? (
+        <p role="status">{t(stillReading(detail) ? 'ci.reading' : 'ci.unread')}</p>
+      ) : (
+        <FailureCause
+          diagnosis={detail.diagnosis}
+          annotations={detail.annotations}
+          available={detail.annotationsAvailable}
+          failed
+          jobs={new Map(detail.jobs.map((job) => [job.id, job.name]))}
+        />
+      )}
+      <div>
+        <OpenLink url={detail.run.url} label={t('ci.graph.openRun')} subject={name} />
+      </div>
+    </>
+  );
+}
+
+export function CommitDetail({
+  commit,
+  repo,
+  branch,
+  selection,
+}: {
+  commit: GraphCommit;
+  repo: RepoRef;
+  /** La rama a la que se atribuye, si ninguna apunta a él. */
+  branch: string | null;
+  selection: Selection;
+}) {
+  const { t } = useTranslation();
+  const name = `${repo.owner}/${repo.name}`;
+  const branches = commit.branches.length > 0 ? commit.branches : branch ? [branch] : [];
+  return (
+    <DetailPanel
+      selection={selection}
+      title={commit.message}
+      context={name}
+      link={{ url: commit.url, subject: `${name} ${commit.sha.slice(0, 7)}` }}
+    >
+      <Facts
+        items={[
+          [t('ci.graph.author'), commit.author ?? t('detail.unknown')],
+          [t('ci.graph.when'), <Age key="age" at={commit.date} />],
+          [t('ci.graph.branches'), branches.join(', ') || t('detail.unknown')],
+          [t('detail.ci.commit'), <code key="sha">{commit.sha.slice(0, 7)}</code>],
+        ]}
+      />
+      {commit.pullRequest && (
+        <div>
+          <OpenLink
+            url={commit.pullRequest.url}
+            label={t('ci.graph.openPull', { number: commit.pullRequest.number })}
+            subject={name}
+          />
+        </div>
+      )}
+      <Section title={t('ci.graph.checks')}>
+        {commit.ci ? (
+          <p className={styles['labels']}>
+            <CiState status={commit.ci.status} />
+          </p>
+        ) : (
+          <p>{t('ci.graph.noChecks')}</p>
+        )}
+        {commit.ci?.status === 'failing' && (
+          <Failure key={commit.ci.runId} repoId={repo.id} runId={commit.ci.runId} />
+        )}
+      </Section>
+    </DetailPanel>
+  );
+}

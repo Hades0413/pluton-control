@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button';
 import { Chips } from '../../components/Chips';
 import { DisclosureButton } from '../../components/Disclosure';
+import { SearchField } from '../../components/SearchField';
 import { Select } from '../../components/Select';
 import {
   DEPENDABOT_FILTERS,
@@ -31,7 +32,6 @@ export function FilterBar({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const searchId = useId();
   const moreId = useId();
   const [open, setOpen] = useState(false);
   const active = (['label', 'severity', 'dependabot', 'visibility'] as const).filter(
@@ -50,18 +50,11 @@ export function FilterBar({
         onChange={(quick) => set('quick', quick)}
       />
       <div className={styles['fields']}>
-        <div className={styles['search']}>
-          <label htmlFor={searchId}>{t('filters.search')}</label>
-          <input
-            id={searchId}
-            type="search"
-            className={styles['input']}
-            value={filters.search}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => set('search', event.target.value)}
-          />
-        </div>
+        <SearchField
+          label={t('filters.search')}
+          value={filters.search}
+          onChange={(search) => set('search', search)}
+        />
         <Select
           label={t('filters.order')}
           value={filters.order}

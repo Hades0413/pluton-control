@@ -32,6 +32,7 @@ export function lazyTransport(load: () => Promise<Transport>): Transport {
       subscribe((transport) => transport.watchRun(run, onUpdate, onError)),
     onSyncChanged: (listener) => subscribe((transport) => transport.onSyncChanged(listener)),
     onDataChanged: (listener) => subscribe((transport) => transport.onDataChanged(listener)),
+    onReleaseAsked: (listener) => subscribe((transport) => transport.onReleaseAsked(listener)),
     onOpenToday: (listener) => subscribe((transport) => transport.onOpenToday(listener)),
   };
 

@@ -1,6 +1,8 @@
-/** La búsqueda de «Hoy». Ctrl+F la enfoca; Escape la vacía (lo hace el propio campo). */
-import { useEffect, useId, useRef } from 'react';
+/** El filtro de la lista de «Hoy». Ctrl+F lo enfoca; Escape lo vacía (lo hace el propio campo). */
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { DataStatus } from '../../bindings/DataStatus';
+import type { PriorityCount } from '../../bindings/PriorityCount';
 import { Button } from '../../components/Button';
 import { Select } from '../../components/Select';
 import { SavedViews } from '../views/SavedViews';
@@ -12,14 +14,59 @@ import {
   TODAY_VIEWS,
   type TodayFilters,
 } from './filters';
+import { Ledger } from './Ledger';
 import styles from './Today.module.css';
 
-export function SearchBar({
+interface Counted {
+  totals: readonly PriorityCount[];
+  shownByPriority: readonly PriorityCount[];
+  data: DataStatus;
+}
+
+/** Todo lo que acota la lista, junto a ella. El campo va primero: nada de lo que cambia al escribir lo mueve. */
+export function Filters({
+  searchable,
+  shown,
+  total,
+  totals,
+  shownByPriority,
+  data,
+  filters,
+  onChange,
+}: Counted & {
+  searchable: boolean;
+  filters: TodayFilters;
+  shown: number;
+  total: number;
+  onChange: (filters: TodayFilters) => void;
+}) {
+  const ledger = (
+    <Ledger
+      totals={totals}
+      shown={shownByPriority}
+      data={data}
+      selected={filters.priority}
+      // «Solo críticos» dejaría vacías las demás prioridades.
+      onSelect={(priority) => onChange({ ...filters, priority, only: 'all' })}
+    />
+  );
+  return searchable ? (
+    <SearchBar filters={filters} shown={shown} total={total} onChange={onChange}>
+      {ledger}
+    </SearchBar>
+  ) : (
+    ledger
+  );
+}
+
+function SearchBar({
+  children,
   filters,
   shown,
   total,
   onChange,
 }: {
+  children: ReactNode;
   filters: TodayFilters;
   shown: number;
   total: number;
@@ -34,6 +81,8 @@ export function SearchBar({
         // Con un diálogo abierto, el foco no sale de él.
         if (!document.querySelector('dialog[open]')) {
           event.preventDefault();
+          // Arriba del todo, para que la lista quede a la vista debajo.
+          input.current?.scrollIntoView?.({ block: 'start' });
           input.current?.focus();
           input.current?.select();
         }
@@ -60,15 +109,6 @@ export function SearchBar({
           />
         </div>
         <Select
-          label={t('today.only')}
-          value={filters.only}
-          options={[
-            ['all', t('filters.all')],
-            ['critical', t('today.onlyCritical')],
-          ]}
-          onChange={(only) => onChange({ ...filters, only })}
-        />
-        <Select
           label={t('filters.label')}
           value={filters.label}
           options={[
@@ -79,6 +119,7 @@ export function SearchBar({
           onChange={(label) => onChange({ ...filters, label })}
         />
       </div>
+      {children}
       <SavedViews
         screen="today"
         factory={TODAY_VIEWS}

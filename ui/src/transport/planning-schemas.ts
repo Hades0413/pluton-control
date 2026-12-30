@@ -82,6 +82,7 @@ export const auditSchema = contract<AuditReport>()(
     error: z
       .enum([
         'network',
+        'slow',
         'rateLimited',
         'unauthorized',
         'forbidden',

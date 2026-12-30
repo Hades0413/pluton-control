@@ -16,7 +16,7 @@ use pluton_domain::sync::Resource;
 use pluton_domain::time::Timestamp;
 
 use crate::{
-    CiReportDto, CiRunDto, DataStatusDto, RepoDeploymentsDto, RepoDto, RepoReportDto,
+    CiReportDto, CiRunDto, DataGapDto, DataStatusDto, RepoDeploymentsDto, RepoDto, RepoReportDto,
     ReposReportDto, RunDto, TodayDto, TodayReportDto,
 };
 
@@ -42,6 +42,15 @@ impl DataStatusDto {
             updated_at: status.updated_at().map(|at| at.0),
             complete: status.is_complete(),
             pending_repos: u32::try_from(status.pending_repos).unwrap_or(u32::MAX),
+            gaps: status
+                .gaps
+                .iter()
+                .map(|gap| DataGapDto {
+                    resource: gap.resource.into(),
+                    reason: gap.reason.into(),
+                    repos: u32::try_from(gap.repos).unwrap_or(u32::MAX),
+                })
+                .collect(),
             hidden_owners: u32::try_from(status.hidden_owners).unwrap_or(u32::MAX),
             sources: status.sources.iter().copied().map(Into::into).collect(),
         }

@@ -11,7 +11,7 @@
 .row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: 'glyph line action' 'glyph why action';
+  grid-template-areas: 'glyph line action' '. why action' '. more action';
   align-items: center;
   column-gap: var(--space-3);
 }
@@ -23,10 +23,22 @@
 
 .row > button {
   grid-area: action;
+  align-self: start;
 }
 
+/* La primera línea mide lo que un control: el icono y los de la derecha se centran en ella. */
 .line {
   grid-area: line;
+  min-height: var(--target-size);
+}
+
+/* Los fallos empiezan donde el título del estado, no donde su icono. */
+.more {
+  display: grid;
+  grid-area: more;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 .toggle {
@@ -38,7 +50,6 @@
 }
 
 .line,
-.failure,
 .progressLine {
   display: flex;
   flex-wrap: wrap;
@@ -52,15 +63,22 @@
 }
 
 .stale .line strong,
+.partial .line strong,
 .problem .line strong,
 .offline .line strong {
   color: var(--color-warning);
 }
 
 .stale .row > svg,
+.partial .row > svg,
 .problem .row > svg,
 .offline .row > svg {
   color: var(--color-warning);
+}
+
+.urgent .line strong,
+.urgent .row > svg {
+  color: var(--color-danger);
 }
 
 .ok .row > svg {
@@ -93,12 +111,12 @@
 .failures {
   display: grid;
   gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-  border: var(--border-width) solid var(--color-danger);
-  border-radius: var(--radius);
-  background: var(--color-danger-soft);
-  color: var(--color-text);
-  list-style: none;
+  color: var(--color-warning);
+  overflow-wrap: anywhere;
+}
+
+.failures[data-urgent] {
+  color: var(--color-danger);
 }
 
 /* Estrecho: una línea, el motivo bajo demanda y el botón solo con su icono (el nombre sigue ahí). */

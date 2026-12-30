@@ -37,7 +37,14 @@ export function Why({ children }: { children: ReactNode }) {
 }
 
 /** «¿Qué es un runner?»: se despliega debajo y se cierra con Escape. */
-export function Explain({ term }: { term: Term }) {
+export function Explain({
+  term,
+  more,
+}: {
+  term: Term;
+  /** Lo que se añade cuando no se dice fuera. */
+  more?: string | undefined;
+}) {
   const { t } = useTranslation();
   const [hidden] = useHelpHidden();
   const [open, setOpen] = useState(false);
@@ -70,6 +77,7 @@ export function Explain({ term }: { term: Term }) {
       {open && (
         <span id={id} className={styles['text']}>
           {t(`help.${term}.text`)}
+          {more && ` ${more}`}
         </span>
       )}
     </span>

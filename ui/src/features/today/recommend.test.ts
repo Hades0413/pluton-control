@@ -60,6 +60,18 @@ describe('what to do first', () => {
     expect(found[0]!.repos.map((repo) => repo.name)).toEqual(['a']);
   });
 
+  it('asks to check, not to revoke, when every key only identifies an app', () => {
+    const appKeys = of('leakedSecret').map((item) => ({
+      ...(item as Extract<InboxItem, { kind: 'leakedSecret' }>),
+      secretType: 'Google API Key',
+      path: 'app/google-services.json',
+    }));
+
+    expect(recommend(appKeys, [])[0]?.appKeys).toBe(true);
+    // Con una sola de otra clase, vale el consejo general.
+    expect(recommend([...appKeys, ...of('leakedSecret')], [])[0]?.appKeys).toBeUndefined();
+  });
+
   it('recommends nothing when there is nothing', () => {
     expect(recommend([], [])).toEqual([]);
   });

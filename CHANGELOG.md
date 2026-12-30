@@ -29,15 +29,28 @@ versiones según [SemVer](https://semver.org/lang/es/).
   aviso previo en «Hoy» y en el escritorio, y exportarlas a `.ics`. No guarda claves: rechaza lo que parece una.
 - Revisar en **Repos → Limpieza** qué repositorios quizá convenga archivar y por qué. Solo es una sugerencia, con
   enlace a GitHub; puedes decir «Conservar».
+- Ver en **CI/CD → Ramas** el grafo de un repositorio: los cambios recientes de cada rama, dónde se separó y se unió, y
+  en cuál falló su CI. Una frase dice cuánto va cada rama por delante o por detrás de la principal, si se puede saber.
+- Abrir una ejecución y ver el commit, el PR, los avisos de GitHub, de qué trabajos depende cada uno, el archivo del
+  flujo con las claves tapadas y desde qué ejecución falla. Si el flujo no llegó a empezar, dice en qué línea está mal
+  escrito, cuando se ve en el archivo.
 - `pluton audit` y `pluton expirations` (`--ics RUTA`), con `--json` y `--offline`.
 
 ### Cambios
 
+- «Hoy» dice qué clave se ha filtrado y en qué archivo y línea, y distingue «sin conexión», «GitHub va lento» y «falta
+  un dato» en vez de llamarlo todo falta de red.
+- CI/CD se reparte en **Ejecuciones**, **Ramas** y **Despliegues**, con buscador y filtros, y cada ejecución enseña el
+  título de su commit o PR.
+- Con la ventana 10 minutos oculta en la bandeja se libera su memoria. Al abrirla vuelve a donde estaba; los avisos y la
+  sincronización siguen. Se queda como está si hay algo a medias.
 - La auditoría lee los archivos y la rama principal de cada repositorio una vez al día, poco a poco. Usa los permisos
   de lectura que ya se pedían (Contents y Metadata): no hay que cambiar el token.
 
 ### Arreglos
 
+- Las duraciones imposibles («2160 h») de ejecuciones antiguas ya no salen.
+- El consejo para las claves de Firebase ya no pide revocarlas sin más: explica cuándo son públicas por diseño.
 - Conectar de nuevo un propietario que cambió de nombre ya no deja el token antiguo en el llavero. Si otra cuenta se
   queda con ese nombre, al conectarla se quita la que lo tenía: vuelve al conectarla con el suyo.
 - Interrumpir el alta de una cuenta ya no puede dejar un token sin cuenta.

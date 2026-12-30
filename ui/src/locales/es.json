@@ -45,17 +45,30 @@
       "problem": "No se ha podido leer todo",
       "never": "Todavía sin leer",
       "stale": "Datos antiguos",
-      "ok": "Al día"
+      "ok": "Al día",
+      "partial": "Datos incompletos"
     },
     "why": {
       "requested": "Pedido a GitHub. Los datos llegan por tandas en unos minutos.",
       "offline": "Lo que ves es lo último que se leyó. Se reintenta solo en unos minutos.",
       "never": "La primera lectura tarda unos minutos.",
       "staleSource": "Lo más atrasado: {{resource}} de {{owner}}.",
-      "stale": "La aplicación solo lee mientras está abierta o en la bandeja."
+      "stale": "La aplicación solo lee mientras está abierta o en la bandeja.",
+      "partial": "Falta algo por leer: que no salga aquí no significa que esté bien."
     },
     "barLabel": "Estado de los datos",
-    "whyToggle": "Por qué"
+    "whyToggle": "Por qué",
+    "and": "y",
+    "missing": "Faltan {{what}}.",
+    "missingFrom": "Faltan {{what}} de {{owners}}.",
+    "missingOf": {
+      "repos": "los repositorios",
+      "dependabotAlerts": "las alertas de Dependabot",
+      "secretAlerts": "las alertas de secretos",
+      "pullRequests": "los pull requests",
+      "runs": "las ejecuciones",
+      "deployments": "los despliegues"
+    }
   },
   "availability": {
     "noPermission": "Sin permiso",
@@ -138,7 +151,8 @@
     "forbidden": "Faltan permisos",
     "server": "Error de GitHub",
     "invalidResponse": "Respuesta no válida",
-    "keyring": "Llavero no accesible"
+    "keyring": "Llavero no accesible",
+    "slow": "GitHub va lento"
   },
   "link": {
     "open": "Ver en GitHub",
@@ -158,12 +172,9 @@
     "unknown": "Sin avisos, pero faltan datos: no se puede asegurar que todo vaya bien.",
     "pending_one": "{{count}} aviso abierto en total",
     "pending_other": "{{count}} avisos abiertos en total",
-    "summary": "Resumen por prioridad",
-    "noData": "sin datos",
     "inRepos_one": "en {{count}} repositorio",
     "inRepos_other": "en {{count}} repositorios",
     "oldest": "lo más antiguo,",
-    "ofRepo": "De {{repo}}",
     "broken": "Flujo {{workflow}} en {{branch}}",
     "deployment": "Entorno {{environment}}",
     "tally": {
@@ -193,12 +204,29 @@
     "only_postponed_other": "Nada más a la vista: hay {{count}} pospuestos.",
     "postponed_one": "{{count}} pospuesto u oculto, sin contar.",
     "postponed_other": "{{count}} pospuestos u ocultos, sin contar.",
-    "search": "Buscar en Hoy",
-    "only": "Gravedad",
-    "onlyCritical": "Solo críticos",
-    "noMatch": "Nada de lo abierto coincide con la búsqueda.",
+    "search": "Filtrar avisos",
+    "noMatch": "Nada de lo abierto coincide con el filtro.",
     "matches_one": "{{shown}} de {{count}} aviso",
-    "matches_other": "{{shown}} de {{count}} avisos"
+    "matches_other": "{{shown}} de {{count}} avisos",
+    "byPriority": "Filtrar por prioridad",
+    "alertNumber": "Alerta #{{number}}",
+    "missing": {
+      "noPermission": "sin permiso",
+      "failed": "no se ha podido leer",
+      "reading": "aún leyendo",
+      "unavailable": "no disponible"
+    },
+    "missingIn": {
+      "noPermission_one": "sin permiso en {{count}} repo",
+      "noPermission_other": "sin permiso en {{count}} repos",
+      "unavailable_one": "no disponible en {{count}} repo",
+      "unavailable_other": "no disponible en {{count}} repos"
+    },
+    "howToFix": "Cómo arreglarlo",
+    "ofGroup": "De {{name}}",
+    "groupBy": "Agrupar {{section}} por",
+    "byPackage": "Librería",
+    "byRepo": "Repositorio"
   },
   "repos": {
     "empty": "No hay repositorios todavía.",
@@ -274,13 +302,11 @@
       "none": "Sin despliegues"
     },
     "summary": {
-      "fine": "Ningún flujo tuyo falla.",
-      "failing_one": "{{count}} flujo tuyo falla.",
-      "failing_other": "{{count}} flujos tuyos fallan.",
-      "pending_one": "{{count}} en marcha o en cola.",
-      "pending_other": "{{count}} en marcha o en cola.",
-      "dependabot_one": "Además, {{count}} fallo es de Dependabot.",
-      "dependabot_other": "Además, {{count}} fallos son de Dependabot."
+      "fine": "Ningún flujo tuyo falla",
+      "failing_one": "{{count}} flujo tuyo falla",
+      "failing_other": "{{count}} flujos tuyos fallan",
+      "dependabot_one": "{{count}} fallo de Dependabot",
+      "dependabot_other": "{{count}} fallos de Dependabot"
     },
     "failing": "Flujos que fallan",
     "updates": "Fallos de Dependabot",
@@ -301,7 +327,137 @@
     "stuck": {
       "queued": "En cola desde hace {{time}}: puede que no haya un runner disponible",
       "waiting": "Esperando aprobación desde hace {{time}}: alguien tiene que aprobarla en GitHub"
-    }
+    },
+    "views": {
+      "label": "Vistas de CI/CD",
+      "runs": "Ejecuciones",
+      "branches": "Ramas",
+      "deployments": "Despliegues"
+    },
+    "search": "Buscar por repositorio, flujo o rama",
+    "filter": {
+      "all": "Todas",
+      "failing": "Fallan",
+      "running": "En marcha",
+      "dependabot": "De Dependabot",
+      "passing": "Correctas"
+    },
+    "reasonWhy": {
+      "noPermission": "El token no tiene permiso para leer sus despliegues.",
+      "unavailable": "GitHub no ofrece los despliegues de estos repositorios.",
+      "notSynced": "Todavía no se han consultado.",
+      "none": "GitHub no tiene ningún despliegue registrado en ellos: no publican en entornos o lo hacen por otra vía."
+    },
+    "jobs": "Trabajos",
+    "needs": "Depende de {{jobs}}",
+    "cause": "Dónde y por qué",
+    "place": "{{path}}, línea {{line}}",
+    "level": {
+      "failure": "Error",
+      "warning": "Aviso",
+      "notice": "Nota"
+    },
+    "allAnnotations_one": "Ver el aviso",
+    "allAnnotations_other": "Ver los {{count}} avisos",
+    "noAnnotations": "GitHub no deja leer los avisos de esta ejecución con este token.",
+    "showInGraph": "Ver en el grafo",
+    "showGraph": "Ver el grafo de ramas",
+    "outcome": {
+      "invalid": "El archivo del flujo tiene un error, así que GitHub no llegó a empezar.",
+      "invalidAt": "El archivo del flujo tiene un error en la línea {{line}}, así que GitHub no llegó a empezar.",
+      "invalidTodo": "Corrige el archivo y vuelve a subirlo: se lanzará de nuevo.",
+      "neverStarted": "No llegó a empezar ningún trabajo.",
+      "neverStartedTodo": "Abre la ejecución en GitHub por si dice algo más.",
+      "queued": "Está en cola: aún no ha empezado.",
+      "waiting": "Espera a que alguien la apruebe en GitHub.",
+      "inProgress": "Está en marcha.",
+      "success": "Terminó bien.",
+      "failure": "Falló.",
+      "cancelled": "Se canceló antes de terminar.",
+      "skipped": "Se omitió: no había nada que hacer.",
+      "neutral": "Terminó sin un resultado de éxito ni de fallo.",
+      "timedOut": "Se agotó el tiempo.",
+      "actionRequired": "Necesita que alguien actúe en GitHub.",
+      "startupFailure": "No llegó a arrancar.",
+      "stale": "Caducó sin terminar.",
+      "noDetail": "Falló, y GitHub no dice en qué trabajo.",
+      "failedAt": "Falló el trabajo «{{job}}», en el paso «{{step}}».",
+      "failedJob": "Falló el trabajo «{{job}}».",
+      "more_one": "También falló otro trabajo.",
+      "more_other": "También fallaron otros {{count}} trabajos."
+    },
+    "history": {
+      "title": "Desde cuándo falla",
+      "label_one": "Última ejecución",
+      "label_other": "Últimas {{count}} ejecuciones, de la más antigua a la más reciente",
+      "lastGood": "Última correcta",
+      "firstBad": "Primera fallida",
+      "compare": "Comparar los cambios en GitHub"
+    },
+    "file": {
+      "title": "Archivo del flujo",
+      "choose": "Archivo",
+      "label": "Contenido de {{path}}",
+      "errorHere": "Error aquí. {{message}}",
+      "why": {
+        "notACommit": "No está en un archivo del repositorio.",
+        "binary": "El archivo es binario o no es texto UTF-8.",
+        "tooLarge": "El archivo es demasiado grande para enseñarlo.",
+        "noPermission": "Para verlo, añade al token el permiso «Contents» de solo lectura.",
+        "gone": "GitHub ya no tiene esta versión del archivo, o el token no llega a ella.",
+        "mismatch": "No se enseña porque no encaja con lo esperado."
+      }
+    },
+    "graph": {
+      "choose": "Elige un repositorio para ver sus ramas. Primero salen los que tienen fallos, marcados con una equis roja.",
+      "repos": "tus repositorios",
+      "change": "Cambiar de repositorio",
+      "failing": "Con fallos",
+      "empty": "Este repositorio no tiene cambios que enseñar.",
+      "noPermission": "Para ver las ramas, el token necesita el permiso «Contents» de solo lectura.",
+      "summary": "En resumen",
+      "list": "Cambios guardados, del más reciente al más antiguo",
+      "branch": "Rama",
+      "joins": "une la rama {{from}} con {{into}}",
+      "joinsUnknown": "junta dos ramas",
+      "ahead_one": "{{branch}} va {{count}} cambio por delante de {{main}}",
+      "ahead_other": "{{branch}} va {{count}} cambios por delante de {{main}}",
+      "behind_one": "y le falta {{count}} de ella.",
+      "behind_other": "y le faltan {{count}} de ella.",
+      "failedSince": "El fallo empezó en el cambio «{{commit}}», de la rama {{branch}}.",
+      "highlight": "Resaltar una rama",
+      "allBranches": "Todas",
+      "moreBranches": "Hay más ramas de las que se ven.",
+      "author": "Autor",
+      "when": "Cuándo",
+      "branches": "Rama",
+      "openPull": "Ver el PR #{{number}}",
+      "openRun": "Ver la ejecución en GitHub",
+      "checks": "Comprobaciones",
+      "noChecks": "No constan comprobaciones de este cambio.",
+      "state": {
+        "passing": "CI correcta",
+        "failing": "CI falla",
+        "running": "CI en marcha",
+        "inconclusive": "CI sin resultado",
+        "noRuns": "Sin comprobaciones"
+      },
+      "legend": {
+        "label": "Cómo se lee",
+        "dot": "Punto: un cambio guardado",
+        "line": "Línea: de dónde viene",
+        "join": "Unión: ramas juntadas"
+      },
+      "pr": "PR #{{number}}",
+      "loading": "Leyendo ramas y cambios en GitHub. Son varias peticiones: puede tardar un poco.",
+      "truncated": "Se ven los cambios más recientes.",
+      "onlyBehind_one": "A {{branch}} le falta {{count}} cambio de {{main}}.",
+      "onlyBehind_other": "A {{branch}} le faltan {{count}} cambios de {{main}}."
+    },
+    "stage": "Etapa {{number}}",
+    "noMatch": "Ninguna ejecución coincide.",
+    "reading": "Leyendo más datos…",
+    "unread": "No se han podido leer el resto de los datos de esta ejecución."
   },
   "runStatus": {
     "queued": "En cola",
@@ -389,13 +545,14 @@
     "tooSoon_other": "Ya se pidió hace un momento. Podrás repetirlo en {{count}} segundos."
   },
   "syncAdvice": {
-    "network": "Comprueba la conexión; se reintenta solo.",
+    "network": "La conexión ha fallado; se reintenta solo.",
     "rateLimited": "GitHub pide esperar; se reintenta solo en unos minutos.",
-    "unauthorized": "Crea un token nuevo y vuelve a conectar la cuenta en Ajustes.",
-    "forbidden": "Añade el permiso de solo lectura al token en GitHub.",
-    "server": "Es un fallo de GitHub; se reintenta solo.",
-    "invalidResponse": "Se reintenta solo. Si no se quita, avisa del fallo en el repositorio de Plutón Control.",
-    "keyring": "Desbloquea el llavero y pulsa «Actualizar ahora»."
+    "unauthorized": "GitHub rechaza el token: crea uno nuevo y vuelve a conectar la cuenta en Ajustes.",
+    "forbidden": "Al token le falta un permiso: añade el de solo lectura en GitHub.",
+    "server": "GitHub ha fallado; se reintenta solo.",
+    "invalidResponse": "GitHub ha respondido algo que no se entiende; se reintenta solo. Si sigue igual, avisa en el repositorio de Plutón Control.",
+    "keyring": "El llavero está cerrado: desbloquéalo y pulsa «Actualizar ahora».",
+    "slow": "GitHub ha tardado demasiado; se reintenta solo."
   },
   "priority": {
     "leakedSecret_one": "Secreto filtrado",
@@ -615,7 +772,8 @@
       "validity": {
         "active": "Activa: sigue funcionando. Revócala ya.",
         "inactive": "GitHub la da por inactiva",
-        "unknown": "No se sabe si sigue activa: trátala como activa"
+        "unknown": "No se sabe si sigue activa: trátala como activa",
+        "activeAppKey": "Activa: funciona. Comprueba qué permite usar."
       },
       "leaked": "Expuesta públicamente",
       "notLeaked": "GitHub no la marca como expuesta públicamente",
@@ -641,9 +799,7 @@
       "alert": {
         "title": "La alerta",
         "open": "Ver la alerta en GitHub",
-        "number": "Número",
         "state": "Estado",
-        "type": "Tipo",
         "provider": "Proveedor",
         "places": "Ubicaciones",
         "placesMore": "Más de {{count}}",
@@ -663,7 +819,7 @@
         "more": "Ver más líneas",
         "flagged": "Línea señalada",
         "label": "Código de {{path}}",
-        "by": "De {{author}}",
+        "by": "de {{author}}",
         "why": {
           "notACommit": "No está en un archivo del repositorio: no hay código que enseñar.",
           "binary": "Sin código: el archivo es binario o no es texto UTF-8.",
@@ -671,6 +827,19 @@
           "noPermission": "Sin código: añade al token el permiso Contents de solo lectura.",
           "gone": "Sin código: GitHub ya no tiene esta versión del archivo, o el token no llega a ella.",
           "mismatch": "Sin código: la ubicación no encaja con el archivo y no se arriesga a destapar nada."
+        },
+        "commit": "Commit",
+        "commitTitled": "Commit «{{title}}»"
+      },
+      "appKey": {
+        "check": "Puede no ser un secreto, pero compruébalo.",
+        "about": "Según la documentación de Firebase, estas claves identifican tu app y son públicas por diseño: pueden ir en el código, salvo que den acceso a otras API. Una clave con acceso a la API de Gemini nunca debe ir en el código.",
+        "step": {
+          "check": "En Google Cloud, «Credenciales», mira qué API permite usar la clave y desde qué app.",
+          "limit": "Si no tiene restricciones, limítala a las API de Firebase que usas y a tu app.",
+          "replace": "Si permite Gemini («Generative Language API») u otras API de pago, crea otra clave y revoca esta.",
+          "rules": "Comprueba las reglas de seguridad de Firebase: son las que protegen los datos.",
+          "close": "Cierra la alerta en GitHub indicando el motivo."
         }
       }
     },
@@ -731,7 +900,11 @@
       "branch": "Rama",
       "commit": "Commit",
       "started": "Empezó",
-      "event": "Evento"
+      "event": "Evento",
+      "number": "Ejecución",
+      "attempt": "n.º {{number}}, intento {{attempt}}",
+      "file": "Ruta del flujo",
+      "author": "Autor"
     },
     "deployment": {
       "environment": "Entorno",
@@ -822,7 +995,6 @@
     "month": "1 mes",
     "untilChange": "Ocultar hasta que cambie",
     "note": "Solo en este equipo: no cambia nada en GitHub. Vuelve al vencer o si empeora.",
-    "group": "Posponer lo de {{repo}}",
     "done_one": "{{count}} pospuesto. En GitHub no ha cambiado nada.",
     "done_other": "{{count}} pospuestos. En GitHub no ha cambiado nada.",
     "undo": "Deshacer",
@@ -834,7 +1006,10 @@
     "returns": "Vuelve",
     "hidden": "Oculto hasta que cambie",
     "unreadable": "No se pudo leer lo pospuesto: se muestra todo.",
-    "short": "Posponer"
+    "group_one": "Posponer este {{count}} aviso de {{name}}",
+    "group_other": "Posponer estos {{count}} avisos de {{name}}",
+    "short_one": "Posponer este {{count}}",
+    "short_other": "Posponer estos {{count}}"
   },
   "rules": {
     "title": "Etiquetas y exclusiones",
@@ -924,7 +1099,8 @@
     "accounts": "De estas cuentas se lee todo. Solo se lee: no se cambia nada en GitHub.",
     "sync": "Cuándo respondió bien cada fuente y, si falla, qué hacer.",
     "ciPull": "Fallan las comprobaciones de un PR de Dependabot: no conviene unirlo así, y la librería sigue como estaba.",
-    "note": "Un resumen por semana en un archivo tuyo, para mirar atrás o compartirlo."
+    "note": "Un resumen por semana en un archivo tuyo, para mirar atrás o compartirlo.",
+    "appKey": "Puede no ser un secreto: el riesgo depende de lo que esta clave permita usar."
   },
   "plan": {
     "title": "Empieza por esto",
@@ -1001,6 +1177,11 @@
       "why": "Si vence, lo que dependa de ello deja de funcionar.",
       "button_one": "Ver cuál",
       "button_other": "Ver la primera"
+    },
+    "appKeys": {
+      "title_one": "Comprueba {{count}} clave de Google",
+      "title_other": "Comprueba {{count}} claves de Google",
+      "why": "Puede no ser un secreto, pero hay que mirar qué permite usar antes de darlo por bueno."
     }
   },
   "verdict": {
@@ -1348,11 +1529,11 @@
     "start": "Pantalla de inicio"
   },
   "palette": {
-    "open": "Buscar",
+    "open": "Ir a…",
     "shortcut": "Ctrl K",
-    "title": "Ir a o hacer",
-    "search": "Buscar una pantalla, un repositorio o una acción",
-    "placeholder": "Escribe para buscar…",
+    "title": "Ir a…",
+    "search": "Ir a una pantalla, un repositorio o una acción",
+    "placeholder": "Escribe a dónde ir…",
     "goTo": "Ir a {{name}}",
     "view": "Vista {{name}} en {{screen}}",
     "owner": "Ver solo {{name}}",
@@ -1511,10 +1692,10 @@
     "empty": "No hay repositorios que revisar. Conecta una cuenta en Ajustes.",
     "missing": "Qué falta en más repositorios",
     "nothingMissing": "No falta nada de lo que se ha podido comprobar.",
-    "missingIn_one": "falta en {{failing}} de {{count}}",
-    "missingIn_other": "falta en {{failing}} de {{count}}",
-    "unknownIn_one": "no se sabe en {{count}}",
-    "unknownIn_other": "no se sabe en {{count}}",
+    "missingIn_one": "sin esto: {{failing}} de {{count}} repositorio",
+    "missingIn_other": "sin esto: {{failing}} de {{count}} repositorios",
+    "unknownIn_one": "en {{count}} no se puede saber",
+    "unknownIn_other": "en {{count}} no se puede saber",
     "howTo": "Cómo arreglarlo:",
     "where": "Repositorios donde falta",
     "byRepo": "Por repositorio",
@@ -1712,5 +1893,11 @@
     "in_other": "Vence en {{count}} días",
     "ago_one": "Venció hace {{count}} día",
     "ago_other": "Venció hace {{count}} días"
+  },
+  "names": {
+    "search": "Buscar en: {{list}}",
+    "all_one": "Ver {{count}}",
+    "all_other": "Ver los {{count}}",
+    "noMatch": "Ningún nombre coincide."
   }
 }

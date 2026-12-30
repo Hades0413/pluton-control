@@ -1,31 +1,3 @@
-.views {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  border-bottom: var(--border-width) solid var(--color-border);
-}
-
-.view {
-  min-height: var(--target-size);
-  padding: var(--space-1) var(--space-3);
-  border: 0;
-  border-bottom: var(--focus-width) solid transparent;
-  background: none;
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-
-.view:hover {
-  color: var(--color-text-strong);
-}
-
-/* La puesta se marca con raya y peso, no solo con color. */
-.view[aria-pressed='true'] {
-  border-bottom-color: var(--color-accent);
-  color: var(--color-text-strong);
-  font-weight: 700;
-}
-
 .toolbar,
 .ruleHead {
   display: flex;
@@ -59,7 +31,6 @@
 .rules,
 .checks,
 .plain,
-.names,
 .reasons,
 .detail {
   list-style: none;
@@ -93,7 +64,6 @@
   max-width: var(--measure);
 }
 
-.names,
 .reasons,
 .detail {
   display: flex;

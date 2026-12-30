@@ -23,7 +23,7 @@ use pluton_domain::log::LogTail;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::repo::{Repo, Visibility};
 use pluton_domain::sync::Resource;
-use pluton_domain::text::plain;
+use pluton_domain::text::{file_path, plain};
 use pluton_domain::time::Timestamp;
 use reqwest::Url;
 use secrecy::SecretString;
@@ -95,7 +95,7 @@ pub(super) fn alert_state(text: Option<&str>) -> AlertState {
 }
 
 /// Una conclusión desconocida es neutra: ni rompe la rama ni la da por buena.
-fn status(status: Option<&str>, conclusion: Option<&str>) -> RunStatus {
+pub(super) fn status(status: Option<&str>, conclusion: Option<&str>) -> RunStatus {
     let conclusion = conclusion.map(|text| match text {
         "success" => Conclusion::Success,
         "failure" => Conclusion::Failure,
@@ -277,6 +277,13 @@ fn dependabot_alert(repo: RepoId, raw: &dto::DependabotAlert) -> Result<Alert, F
 }
 
 fn secret_alert(repo: RepoId, raw: &dto::SecretAlert) -> Result<Alert, FetchError> {
+    let location = &raw.first_location_detected;
+    let path = location.path.as_deref().and_then(file_path);
+    // Una línea sin archivo no dice nada.
+    let line = path
+        .as_ref()
+        .and(location.start_line)
+        .filter(|&line| line > 0);
     Ok(Alert {
         repo_id: repo,
         number: raw.number,
@@ -286,6 +293,8 @@ fn secret_alert(repo: RepoId, raw: &dto::SecretAlert) -> Result<Alert, FetchErro
                 .clone()
                 .or_else(|| raw.secret_type.clone())
                 .unwrap_or_default(),
+            path,
+            line,
         },
         state: alert_state(raw.state.as_deref()),
         url: link(&raw.html_url)?,
@@ -329,6 +338,7 @@ fn run(repo: RepoId, raw: &dto::Run) -> Result<Run, FetchError> {
         id: RunId(raw.id),
         repo_id: repo,
         workflow: workflow(raw),
+        title: super::insight::first_line(raw.display_title.as_deref()).unwrap_or_default(),
         branch: raw.head_branch.clone().unwrap_or_default(),
         sha: raw.head_sha.clone(),
         event: raw.event.clone(),

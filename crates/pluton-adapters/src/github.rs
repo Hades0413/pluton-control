@@ -9,6 +9,7 @@ mod cache;
 mod details;
 mod device;
 mod dto;
+mod insight;
 mod redact;
 mod sources;
 mod time;
@@ -19,6 +20,8 @@ mod workflow;
 mod audit_tests;
 #[cfg(all(test, unix))]
 mod exclusions;
+#[cfg(test)]
+mod insight_tests;
 #[cfg(all(test, unix))]
 mod measure;
 #[cfg(test)]

@@ -19,6 +19,9 @@ import type { Fonts } from '../bindings/Fonts';
 import type { PullRequestDetail } from '../bindings/PullRequestDetail';
 import type { RemovedAccount } from '../bindings/RemovedAccount';
 import type { ReposReport } from '../bindings/ReposReport';
+import type { BranchGraph } from '../bindings/BranchGraph';
+import type { RunHistory } from '../bindings/RunHistory';
+import type { WorkflowFile } from '../bindings/WorkflowFile';
 import type { RunUpdate } from '../bindings/RunUpdate';
 import type { SecretAlertDetail } from '../bindings/SecretAlertDetail';
 import type { SecretCode } from '../bindings/SecretCode';
@@ -91,6 +94,7 @@ const resource = z.enum([
 
 const syncError = z.enum([
   'network',
+  'slow',
   'rateLimited',
   'unauthorized',
   'forbidden',
@@ -104,6 +108,13 @@ const dataStatus = z.object({
   updatedAt: time,
   complete: z.boolean(),
   pendingRepos: z.number(),
+  gaps: z.array(
+    z.object({
+      resource,
+      reason: z.enum(['notSynced', 'noPermission', 'unavailable']),
+      repos: z.number(),
+    }),
+  ),
   hiddenOwners: z.number(),
   sources: z.array(
     z.object({
@@ -140,6 +151,7 @@ const run = z.object({
   id: z.string(),
   repoId: z.string(),
   workflow: z.string(),
+  title: z.string(),
   branch: z.string(),
   sha: z.string(),
   event: z.string(),
@@ -174,7 +186,13 @@ const job = z.object({
       endedAt: time,
     }),
   ),
+  durationSecs: time,
+  needs: z.array(z.string()),
 });
+
+const pullRequestRef = z.object({ number: z.number(), url: z.string() });
+const codeLine = z.object({ number: z.number(), text: z.string(), flagged: z.boolean() });
+const noCode = z.enum(['notACommit', 'binary', 'tooLarge', 'noPermission', 'gone', 'mismatch']);
 
 function availability<T extends z.ZodType>(value: T) {
   return z.discriminatedUnion('state', [
@@ -200,6 +218,8 @@ const inboxItem = z.discriminatedUnion('kind', [
     repo: repoRef,
     number: z.number(),
     secretType: z.string(),
+    path: z.string().nullable(),
+    line: z.number().nullable(),
     url: z.string(),
     createdAt: z.number(),
   }),
@@ -425,6 +445,40 @@ export const runUpdateSchema = contract<RunUpdate>()(
         jobsUpdatedAt: time,
         error: syncError.nullable(),
         finished: z.boolean(),
+        info: z
+          .object({
+            title: z.string(),
+            number: z.number(),
+            attempt: z.number(),
+            workflowPath: z.string().nullable(),
+            commitMessage: z.string().nullable(),
+            author: z.string().nullable(),
+            commitUrl: z.string(),
+            pullRequest: pullRequestRef.nullable(),
+          })
+          .nullable(),
+        annotations: z.array(
+          z.object({
+            jobId: z.string(),
+            level: z.enum(['failure', 'warning', 'notice']),
+            path: z.string().nullable(),
+            line: z.number().nullable(),
+            message: z.string(),
+          }),
+        ),
+        annotationsAvailable: z.boolean(),
+        diagnosis: z
+          .discriminatedUnion('kind', [
+            z.object({
+              kind: z.literal('invalidWorkflow'),
+              path: z.string(),
+              line: z.number().nullable(),
+              message: z.string(),
+            }),
+            z.object({ kind: z.literal('neverStarted'), path: z.string() }),
+          ])
+          .nullable(),
+        graphAvailable: z.boolean(),
       }),
     }),
     z.object({ kind: z.literal('failed'), error: errorCodeSchema, finished: z.boolean() }),
@@ -683,14 +737,82 @@ export const secretCodeSchema = contract<SecretCode>()(
       title: optionalText,
       author: optionalText,
       committedAt: time,
-      lines: z.array(z.object({ number: z.number(), text: z.string(), flagged: z.boolean() })),
+      lines: z.array(codeLine),
       moreLines: z.boolean(),
     }),
     z.object({
       state: z.literal('withheld'),
-      reason: z.enum(['notACommit', 'binary', 'tooLarge', 'noPermission', 'gone', 'mismatch']),
+      reason: noCode,
     }),
   ]),
+);
+
+export const workflowFileSchema = contract<WorkflowFile>()(
+  z.object({
+    path: z.string(),
+    commit: z.string(),
+    url: z.string(),
+    paths: z.array(z.string()),
+    lines: z.array(codeLine),
+    withheld: noCode.nullable(),
+    diagnosisLine: z.number().nullable(),
+  }),
+);
+
+const historyRun = z.object({
+  runId: z.string(),
+  status: runStatus,
+  title: z.string(),
+  sha: z.string(),
+  startedAt: time,
+  durationSecs: time,
+  url: z.string(),
+});
+
+export const runHistorySchema = contract<RunHistory>()(
+  z.object({
+    runs: z.array(historyRun),
+    lastGood: historyRun.nullable(),
+    firstBad: historyRun.nullable(),
+    compareUrl: z.string().nullable(),
+  }),
+);
+
+export const branchGraphSchema = contract<BranchGraph>()(
+  z.object({
+    repo: repoRef,
+    branches: z.array(
+      z.object({
+        name: z.string(),
+        sha: z.string(),
+        isDefault: z.boolean(),
+        protected: z.boolean().nullable(),
+        pullRequest: pullRequestRef.nullable(),
+        ahead: z.number().nullable(),
+        behind: z.number().nullable(),
+      }),
+    ),
+    commits: z.array(
+      z.object({
+        sha: z.string(),
+        parents: z.array(z.string()),
+        message: z.string(),
+        author: z.string().nullable(),
+        date: time,
+        branches: z.array(z.string()),
+        pullRequest: pullRequestRef.nullable(),
+        ci: z
+          .object({
+            status: z.enum(['passing', 'failing', 'running', 'inconclusive', 'noRuns']),
+            runId: z.string(),
+          })
+          .nullable(),
+        url: z.string(),
+      }),
+    ),
+    truncated: z.boolean(),
+    moreBranches: z.boolean(),
+  }),
 );
 
 export const syncActivitySchema = contract<SyncActivity>()(
