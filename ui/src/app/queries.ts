@@ -80,3 +80,23 @@ export function useStoreUpdate(): (status: UpdateStatus) => void {
   const client = useQueryClient();
   return (status) => client.setQueryData(UPDATE, status);
 }
+
+/** Vuelve a pedir ya uno de los datos del núcleo, sin esperar a su aviso. */
+export function useRefreshCore() {
+  const client = useQueryClient();
+  return (name: 'assistant' | 'note') => client.invalidateQueries({ queryKey: [CORE, name] });
+}
+
+/** Cómo está el asistente. Es local: no llama a ningún proveedor. */
+export const useAssistant = () => useCore('assistant', (transport) => transport.assistant());
+export const useNoteSettings = () => useCore('note', (transport) => transport.noteSettings());
+
+/** Se vuelve a leer al mostrarlo: la sesión puede haber caducado. */
+export function useGithubApp() {
+  const transport = useTransport();
+  return useQuery({
+    queryKey: ['github', 'app'],
+    queryFn: () => transport.githubApp(),
+    staleTime: 0,
+  });
+}

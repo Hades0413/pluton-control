@@ -52,12 +52,12 @@ pub struct Streams<'a> {
 
 impl Streams<'_> {
     /// Si la salida de error está cerrada no hay a quién avisar.
-    fn note(&mut self, message: &str) {
+    pub(crate) fn note(&mut self, message: &str) {
         writeln!(self.err, "{message}").ok();
     }
 
     /// Una tubería cerrada (`| head`) no es un fallo.
-    fn data(&mut self, text: &str, code: u8) -> u8 {
+    pub(crate) fn data(&mut self, text: &str, code: u8) -> u8 {
         let written = self
             .out
             .write_all(text.as_bytes())
@@ -71,7 +71,7 @@ impl Streams<'_> {
         }
     }
 
-    fn report<T: Serialize>(
+    pub(crate) fn report<T: Serialize>(
         &mut self,
         json: bool,
         report: &T,
@@ -90,7 +90,7 @@ impl Streams<'_> {
         self.data(&line, code)
     }
 
-    fn fail(&mut self, error: AppError) -> u8 {
+    pub(crate) fn fail(&mut self, error: AppError) -> u8 {
         let (message, code) = describe(error);
         self.note(message);
         code
@@ -200,17 +200,24 @@ where
         Some(Command::Account(AccountCommand::List)) => {
             runtime.block_on(list(app, cli.json, &ctx, streams))
         }
-        Some(Command::Account(AccountCommand::Add { owner })) => {
-            add(app, cli, owner, runtime, input, streams, interrupt)
-        }
+        Some(Command::Account(AccountCommand::Add {
+            owner,
+            github: false,
+        })) => add(app, cli, owner, runtime, input, streams, interrupt),
         Some(Command::Account(AccountCommand::Remove { owner, yes })) => {
             remove(app, cli.json, owner, *yes, runtime, input, streams)
         }
+        // Necesitan más adaptadores: los atiende `run_extra`.
+        Some(
+            Command::Account(AccountCommand::Add { .. } | AccountCommand::Github { .. })
+            | Command::Ai(_)
+            | Command::Note,
+        ) => exit::USAGE,
     }
 }
 
 /// `None` si se interrumpió.
-async fn unless_interrupted<T>(
+pub(crate) async fn unless_interrupted<T>(
     work: impl Future<Output = T>,
     interrupt: impl Future<Output = ()>,
 ) -> Option<T> {
@@ -311,7 +318,7 @@ async fn only<G, S, D: DataRepository, C: ConfigRepository, K>(
 }
 
 /// Pide lo vencido, pasada a pasada. Los fallos de las fuentes quedan en la caché y se avisan después.
-async fn refresh<G, S, D, C, K>(
+pub(crate) async fn refresh<G, S, D, C, K>(
     app: &App<'_, G, S, D, C, K>,
     ctx: &Context,
     streams: &mut Streams<'_>,

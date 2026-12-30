@@ -1,4 +1,15 @@
 import { createContext, use } from 'react';
+import type { AiModel } from '../bindings/AiModel';
+import type { AiPreview } from '../bindings/AiPreview';
+import type { AiSubject } from '../bindings/AiSubject';
+import type { AiUpdate } from '../bindings/AiUpdate';
+import type { Assistant } from '../bindings/Assistant';
+import type { DeviceCode } from '../bindings/DeviceCode';
+import type { FeatureErrorCode } from '../bindings/FeatureErrorCode';
+import type { GitHubInstallation } from '../bindings/GitHubInstallation';
+import type { NoteSettings } from '../bindings/NoteSettings';
+import type { RepoSharing } from '../bindings/RepoSharing';
+import type { WrittenNote } from '../bindings/WrittenNote';
 import type { AccountsReport } from '../bindings/AccountsReport';
 import type { AppInfo } from '../bindings/AppInfo';
 import type { AppStatus } from '../bindings/AppStatus';
@@ -22,6 +33,7 @@ import type { Settings } from '../bindings/Settings';
 import type { StepLog } from '../bindings/StepLog';
 import type { TodayReport } from '../bindings/TodayReport';
 import type { UpdateStatus } from '../bindings/UpdateStatus';
+import type { GitHubApp } from '../bindings/GitHubApp';
 
 export interface RunRef {
   repoId: string;
@@ -78,10 +90,42 @@ export interface Transport {
   onOpenToday(listener: (key: string | null) => void): () => void;
   /** Avisa sin datos: hay que volver a pedir lo que se muestre. Devuelve con qué darse de baja. */
   onDataChanged(listener: () => void): () => void;
+
+  // Asistente de solo lectura. Nada se llama solo: cada envío nace de una acción de la persona.
+  assistant(): Promise<Assistant>;
+  /**
+   * La clave solo se entrega, como el token: no se guarda en estado, caché ni almacenamiento. `origin` es el destino
+   * que se está enseñando: si la configuración cambió, falla con `aiStale`.
+   */
+  setAiKey(key: string, origin: string): Promise<void>;
+  deleteAiKey(): Promise<void>;
+  aiModels(): Promise<AiModel[]>;
+  aiSharing(): Promise<RepoSharing[]>;
+  setAiIncluded(repoId: string, included: boolean): Promise<void>;
+  /** La vista previa: exactamente lo que se enviaría. No envía nada. */
+  prepareAi(subject: AiSubject, question: string | null, followUp: boolean): Promise<AiPreview>;
+  /** `accepted`: la persona ha visto la vista previa. El texto llega por `onUpdate` y es texto plano. */
+  sendAi(id: number, accepted: boolean, onUpdate: (update: AiUpdate) => void): Promise<void>;
+  stopAi(): Promise<void>;
+  /** Olvida la conversación, que solo está en memoria. */
+  resetAi(): Promise<void>;
+
+  noteSettings(): Promise<NoteSettings>;
+  writeNote(): Promise<WrittenNote>;
+
+  githubApp(): Promise<GitHubApp>;
+  /** Devuelve el código que la persona escribe en GitHub. */
+  startGithubLogin(): Promise<DeviceCode>;
+  /** Acaba cuando GitHub autoriza, caduca, se deniega o se cancela. */
+  waitGithubLogin(): Promise<void>;
+  cancelGithubLogin(): Promise<void>;
+  githubInstallations(): Promise<GitHubInstallation[]>;
+  connectWithGithub(owner: string): Promise<ConnectedAccount>;
+  signOutGithub(): Promise<void>;
 }
 
 /** `contract`: la respuesta no cumple el contrato. `unknown`: un fallo sin código. */
-export type TransportErrorCode = ErrorCode | 'contract' | 'unknown';
+export type TransportErrorCode = ErrorCode | FeatureErrorCode | 'contract' | 'unknown';
 
 /** Solo lleva un código: nunca el texto del fallo, que podría repetir datos. */
 export class TransportError extends Error {

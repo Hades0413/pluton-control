@@ -1,9 +1,11 @@
 //! Capa fina de Tauri: compone los adaptadores y conecta las órdenes con los casos de uso.
 
 mod adapters;
+mod assistant;
 mod backend;
 mod commands;
 mod desktop;
+mod github_app;
 mod notices;
 mod session;
 mod settings;

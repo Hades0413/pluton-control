@@ -6,7 +6,6 @@ import {
   appInfoSchema,
   appStatusSchema,
   ciReportSchema,
-  commandErrorSchema,
   connectedAccountSchema,
   dataStatusSchema,
   dependencyAlertSchema,
@@ -22,6 +21,19 @@ import {
   todayReportSchema,
   updateStatusSchema,
 } from './schemas';
+import {
+  aiModelsSchema,
+  aiPreviewSchema,
+  aiUpdateSchema,
+  assistantSchema,
+  deviceCodeSchema,
+  featureErrorSchema,
+  githubAppSchema,
+  githubInstallationsSchema,
+  noteSettingsSchema,
+  repoSharingSchema,
+  writtenNoteSchema,
+} from './feature-schemas';
 import { TransportError, type Transport } from './transport';
 
 const DATA_CHANGED = 'data-changed';
@@ -34,7 +46,8 @@ async function call<T>(command: string, schema: z.ZodType<T>, args?: InvokeArgs)
     response = await invoke(command, args);
   } catch (error) {
     // Un rechazo de Tauri sin código (argumentos, permisos) no se conserva: su texto podría repetir la entrada.
-    const known = commandErrorSchema.safeParse(error);
+    // Incluye los códigos comunes y los de las funciones.
+    const known = featureErrorSchema.safeParse(error);
     throw new TransportError(known.success ? known.data.code : 'unknown');
   }
   const parsed = schema.safeParse(response);
@@ -130,4 +143,39 @@ export const tauriTransport: Transport = {
       );
     };
   },
+  assistant: () => call('get_assistant', assistantSchema),
+  setAiKey: (key, origin) => run('set_ai_key', { key, origin }),
+  deleteAiKey: () => run('delete_ai_key'),
+  aiModels: () => call('list_ai_models', aiModelsSchema),
+  aiSharing: () => call('get_ai_sharing', repoSharingSchema),
+  setAiIncluded: (repoId, included) => run('set_ai_included', { repoId, included }),
+  prepareAi: (subject, question, followUp) =>
+    call('prepare_ai', aiPreviewSchema, { subject, question, followUp }),
+  sendAi: (id, accepted, onUpdate) => {
+    let broken = false;
+    const channel = new Channel<unknown>((message) => {
+      const update = aiUpdateSchema.safeParse(message);
+      if (update.success) {
+        onUpdate(update.data);
+      } else {
+        broken = true;
+      }
+    });
+    return run('send_ai', { id, accepted, onUpdate: channel }).then(() => {
+      if (broken) {
+        throw new TransportError('contract');
+      }
+    });
+  },
+  stopAi: () => run('stop_ai'),
+  resetAi: () => run('reset_ai'),
+  noteSettings: () => call('get_note_settings', noteSettingsSchema),
+  writeNote: () => call('write_note', writtenNoteSchema),
+  githubApp: () => call('get_github_app', githubAppSchema),
+  startGithubLogin: () => call('start_github_login', deviceCodeSchema),
+  waitGithubLogin: () => run('wait_github_login'),
+  cancelGithubLogin: () => run('cancel_github_login'),
+  githubInstallations: () => call('list_github_installations', githubInstallationsSchema),
+  connectWithGithub: (owner) => call('connect_with_github', connectedAccountSchema, { owner }),
+  signOutGithub: () => run('sign_out_github'),
 };

@@ -71,7 +71,7 @@ describe('pages', () => {
   });
 
   it('covers every route with axe', () => {
-    expect(ROUTES).toEqual(['today', 'repos', 'ci', 'settings']);
+    expect(ROUTES).toEqual(['today', 'repos', 'ci', 'assistant', 'settings']);
   });
 
   it('dialogs have no accessibility violations and give the focus back', async () => {

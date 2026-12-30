@@ -12,7 +12,8 @@
     "today": "Hoy",
     "repos": "Repos",
     "ci": "CI/CD",
-    "settings": "Ajustes"
+    "settings": "Ajustes",
+    "assistant": "Asistente"
   },
   "state": {
     "loading": "Cargando…",
@@ -88,7 +89,33 @@
     "autostartFailed": "No se pudo cambiar el arranque automático.",
     "coveredByOwner": "Lo excluye una entrada de todo el propietario en labels.toml. Quita esa primero.",
     "secretNeedsDate": "Un secreto filtrado se puede posponer, pero no ocultar sin fecha.",
-    "stateNotSaved": "No se ha podido guardar lo pospuesto."
+    "stateNotSaved": "No se ha podido guardar lo pospuesto.",
+    "aiDisabled": "El asistente está apagado. Actívalo en Ajustes, sección Asistente.",
+    "aiNotConfigured": "Falta terminar de configurar el asistente: proveedor, dirección y modelo, en Ajustes.",
+    "aiNoKey": "No hay una clave guardada para este destino. Guárdala en Ajustes.",
+    "aiKeyRejected": "El proveedor rechaza la clave. Comprueba que es de ese proveedor y sigue activa, y guárdala de nuevo en Ajustes.",
+    "aiForbidden": "El proveedor no permite esta petición, y no es por la clave. Mira en su web si tu cuenta puede usar ese modelo, o elige otro en Ajustes.",
+    "aiRejected": "El proveedor ha rechazado la petición. Puede ser demasiado larga para ese modelo o llevar algo que no admite. Prueba con una pregunta más corta u otro modelo.",
+    "aiQuota": "El proveedor dice que no queda saldo o que vas demasiado deprisa. Revisa tu cuenta en su web o espera unos minutos.",
+    "aiModelNotFound": "El proveedor no conoce ese modelo. Elige otro en Ajustes con «Buscar modelos».",
+    "aiContextTooLarge": "Es demasiado texto para una sola petición. Borra la conversación, pregunta algo más concreto o quita el registro del paso.",
+    "aiBudgetReached": "No cabe en tu tope de tokens de hoy o de este mes. Espera o súbelo en Ajustes.",
+    "aiNetwork": "No se pudo hablar con el proveedor. Revisa la red; si es un modelo de tu equipo, comprueba que está arrancado.",
+    "aiServer": "El proveedor ha fallado por su parte. Vuelve a intentarlo en unos minutos.",
+    "aiInvalidResponse": "El proveedor respondió algo que no se entiende. Comprueba que la dirección es la correcta y vuelve a intentarlo.",
+    "aiPreviewRequired": "Es la primera vez que se envía a este destino: mira la vista previa y pulsa «Enviar».",
+    "aiStale": "La configuración o lo que se puede compartir cambió mientras tanto. Comprueba el destino y repítelo.",
+    "aiInvalid": "No se admite: la clave va sin espacios ni tildes, y la pregunta no puede pasar de 4000 caracteres.",
+    "noteNotConfigured": "Todavía no hay carpeta para la nota. Escríbela y pulsa «Guardar carpeta».",
+    "noteFolder": "La carpeta no existe o no se puede abrir. Créala antes o escribe la ruta de una que ya exista.",
+    "noteUnsafe": "No se ha escrito nada: donde iría la nota hay un enlace, una carpeta o un archivo demasiado grande o que no es de texto. Quítalo o elige otra carpeta.",
+    "noteMarks": "La nota de esta semana ya existe, pero sus marcas «pluton:inicio» y «pluton:fin» faltan o están repetidas. No se ha tocado: deja una de cada o renombra el archivo, y vuelve a escribirla.",
+    "noteIo": "No se pudo escribir el archivo. Revisa los permisos de la carpeta y el espacio libre.",
+    "githubAppNotConfigured": "«Conectar con GitHub» no está disponible en esta instalación. Usa un token.",
+    "githubAppRejected": "GitHub rechaza la sesión o la aplicación. Vuelve a entrar; si se repite, usa un token.",
+    "githubAppExpired": "El código ha caducado. Pide otro y escríbelo antes de que acabe el tiempo.",
+    "githubAppDenied": "En GitHub se ha rechazado la autorización. Si fue sin querer, pide otro código.",
+    "githubAppCancelled": "Inicio de sesión cancelado: puedes pedir otro código."
   },
   "syncError": {
     "network": "Sin red",
@@ -860,7 +887,8 @@
     "dependabotOff": "Sin él, aquí no aparecerá ningún fallo de sus librerías aunque lo haya.",
     "accounts": "De estas cuentas se lee todo. Solo se lee: no se cambia nada en GitHub.",
     "sync": "Cuándo respondió bien cada fuente y, si falla, qué hacer.",
-    "ciPull": "Fallan las comprobaciones de un PR de Dependabot: no conviene unirlo así, y la librería sigue como estaba."
+    "ciPull": "Fallan las comprobaciones de un PR de Dependabot: no conviene unirlo así, y la librería sigue como estaba.",
+    "note": "Un resumen por semana en un archivo tuyo, para mirar atrás o compartirlo."
   },
   "plan": {
     "title": "Empieza por esto",
@@ -1000,5 +1028,245 @@
   },
   "settings": {
     "index": "Secciones de Ajustes"
+  },
+  "copy": {
+    "copied": "Copiado.",
+    "copyFailed": "No se pudo copiar: selecciona el texto y pulsa Ctrl+C."
+  },
+  "assistant": {
+    "title": "Asistente",
+    "intro": "Pregunta por tus repositorios. Solo contesta: no cambia nada ni abre enlaces.",
+    "off": "El asistente está apagado. Actívalo en Ajustes si quieres preguntar por tus repositorios.",
+    "openSettings": "Ir a los ajustes del asistente",
+    "notShared": "El asistente no puede ver este repositorio: es privado, de trabajo o de cliente, está oculto o ya no está. Puedes incluirlo en Ajustes, en «Qué repositorios se comparten».",
+    "destination": "Se envía a {{host}}, con el modelo {{model}}.",
+    "conversation": "Conversación",
+    "you": "Tú preguntas:",
+    "summary": "Resume mis repos",
+    "question": "Tu pregunta",
+    "questionHint": "Hasta 4000 caracteres. No escribas claves ni contraseñas.",
+    "questionError": {
+      "empty": "Escribe una pregunta.",
+      "long": "La pregunta es demasiado larga: acórtala."
+    },
+    "send": "Preguntar",
+    "sendInspect": "Preguntar, pero ver antes qué se envía",
+    "clear": "Borrar conversación",
+    "answer": "Respuesta del asistente",
+    "copy": "Copiar respuesta",
+    "disclaimer": "Puede equivocarse: compruébalo antes de actuar.",
+    "cut": "Se cortó: la respuesta de arriba está incompleta.",
+    "sent": "Ver lo que se envió",
+    "stopAction": "Detener",
+    "saved": "Guardado.",
+    "enable": "Activar el asistente",
+    "fresh": {
+      "provider": "Has cambiado de destino: la conversación anterior no se envía al nuevo.",
+      "restart": "Conversación nueva: lo de arriba no se envía."
+    },
+    "status": {
+      "preparing": "Preparando lo que se enviaría…",
+      "answering": "El asistente está contestando…",
+      "ended": "El asistente ha terminado."
+    },
+    "stop": {
+      "complete": "La respuesta está completa.",
+      "truncated": "La respuesta llegó a la longitud máxima y quedó a medias. Pide que continúe o sube el máximo en Ajustes.",
+      "refused": "El modelo se ha negado a contestar. Prueba a preguntarlo de otra forma.",
+      "stopped": "Detenida: la respuesta quedó a medias. Lo ya enviado puede cobrarse."
+    },
+    "ask": {
+      "explain": "Explícame esto",
+      "inspect": "Ver antes qué se envía",
+      "log": "Incluir el registro del paso que falló",
+      "logStep": "Qué paso",
+      "logWarning": "El registro puede llevar datos sensibles. Se tapa por reglas, que pueden no reconocerlo todo: míralo en la vista previa antes de enviar."
+    },
+    "preview": {
+      "title": "Esto es lo que se va a enviar",
+      "first": "Es la primera vez que se envía a este destino. No sale nada hasta que pulses «Enviar».",
+      "intro": "No sale nada hasta que pulses «Enviar».",
+      "destination": "Destino",
+      "model": "Modelo",
+      "tokens": "Tamaño estimado",
+      "tokensValue": "{{input}} tokens de entrada; respuesta de {{output}} como mucho",
+      "cost": "Coste máximo estimado",
+      "costNote": "Calculado con los precios que has puesto, contando la respuesta más larga posible.",
+      "included_zero": "No entra ningún repositorio",
+      "included_one": "Entra {{count}} repositorio",
+      "included_other": "Entran {{count}} repositorios",
+      "omitted_zero": "Ningún repositorio se queda fuera",
+      "omitted_one": "Se queda fuera {{count}} repositorio: sus datos no se envían",
+      "omitted_other": "Se quedan fuera {{count}} repositorios: sus datos no se envían",
+      "body": "Contenido exacto del envío",
+      "readable": "Leerlo sin el formato técnico",
+      "send": "Enviar",
+      "stale": "Algo cambió desde que se preparó (la configuración o lo que se comparte). No se ha enviado nada: revisa la nueva versión."
+    },
+    "about": {
+      "does": {
+        "title": "Qué hace",
+        "text": "Te explica en lenguaje corriente una alerta, un secreto, un PR o un fallo de CI, resume tus repositorios y contesta preguntas. Solo contesta: no cambia nada."
+      },
+      "leaves": {
+        "title": "Qué sale de tu equipo",
+        "text": "Solo cuando lo pides: tu pregunta y datos del asunto (títulos, descripciones, nombres de repositorio y de archivos). Va al proveedor que elijas, con tu clave."
+      },
+      "never": {
+        "title": "Qué no se envía",
+        "text": "Valores de secretos, tokens, contenido de archivos ni correos. Los repositorios privados, de trabajo o de cliente, salvo que los incluyas uno a uno. El texto se tapa por reglas, que pueden no reconocerlo todo."
+      },
+      "cost": {
+        "title": "Coste",
+        "text": "El proveedor puede cobrarte por cada pregunta, según sus condiciones. Con un modelo que se ejecuta en tu equipo no hay coste y la pregunta no sale de él."
+      }
+    },
+    "provider": {
+      "title": "Elige quién contesta",
+      "claude": {
+        "name": "Claude",
+        "note": "De Anthropic. Necesita una clave suya."
+      },
+      "compatible": {
+        "name": "Otro servicio compatible con OpenAI",
+        "note": "Por internet: escribes su dirección."
+      },
+      "local": {
+        "name": "Un modelo en tu equipo",
+        "note": "Ollama o LM Studio, con un modelo descargado en tu equipo."
+      },
+      "url": "Dirección del servicio",
+      "urlError": "Escribe una dirección que empiece por https:// (o http:// solo si es de tu equipo), sin usuario ni parámetros.",
+      "examples": "Direcciones habituales:",
+      "saveUrl": "Guardar dirección",
+      "destination": "Lo que preguntes se enviará a {{host}}.",
+      "noDestination": "Todavía no hay destino: falta una dirección válida."
+    },
+    "key": {
+      "title": "Guarda tu clave",
+      "first": "Primero escribe la dirección del servicio en el paso 1.",
+      "help": "Una clave es una contraseña que creas en la web del proveedor, dentro de tu cuenta, para que esta aplicación pueda usarla. A veces la llaman «API key». Aquí se guarda para {{host}}.",
+      "localHelp": "Un modelo en tu equipo normalmente no pide clave: puedes saltarte este paso.",
+      "stored": "Hay una clave guardada para {{host}}. No se vuelve a enseñar.",
+      "label": "Clave",
+      "replace": "Clave nueva (sustituye a la guardada)",
+      "hint": "Se guarda solo en el llavero del sistema y solo vale para este destino.",
+      "save": "Guardar clave",
+      "delete": "Borrar clave",
+      "deleteConfirm": "Se borra del llavero la clave para {{host}}. En la web del proveedor sigue siendo válida: revócala allí si ya no la vas a usar.",
+      "saved": "Clave guardada.",
+      "deleted": "Clave borrada."
+    },
+    "model": {
+      "title": "Elige un modelo",
+      "help": "El modelo es la versión de la IA que contesta. Los pequeños suelen ser más baratos y rápidos.",
+      "none": "Todavía no hay modelo elegido.",
+      "current": "Modelo elegido: {{model}}",
+      "find": "Buscar modelos",
+      "finding": "Preguntando al proveedor…",
+      "found_zero": "El proveedor no ha dado ningún modelo.",
+      "found_one": "{{count}} modelo encontrado.",
+      "found_other": "{{count}} modelos encontrados.",
+      "pick": "Modelos disponibles",
+      "choose": "Elige uno",
+      "option": "{{title}}, hasta {{context}} tokens",
+      "manual": "O escribe su nombre",
+      "manualError": "Ese nombre no vale: va sin espacios ni comillas, y aquí nunca se escribe la clave.",
+      "save": "Usar este nombre"
+    },
+    "limits": {
+      "title": "Pon un límite",
+      "help": "Los proveedores cuentan y cobran en tokens, trozos de texto de unas cuatro letras. Al llegar a tu tope no se envía nada más.",
+      "today": "Gastado hoy",
+      "month": "Gastado este mes",
+      "spent": "{{spent}} de {{limit}} tokens",
+      "daily": "Tope diario (tokens)",
+      "monthly": "Tope mensual (tokens)",
+      "output": "Longitud máxima de cada respuesta (tokens)",
+      "error": "Escribe un número entero entre {{min}} y {{max}}.",
+      "save": "Guardar límites",
+      "priceHelp": "Opcional: si pones los precios de tu proveedor, verás el coste estimado antes de enviar. En dólares por cada millón de tokens.",
+      "input": "Precio de entrada (US$ por millón)",
+      "out": "Precio de respuesta (US$ por millón)",
+      "priceError": "Escribe un número como 3 o 0,25, hasta 1000. Déjalo vacío si no quieres estimar.",
+      "savePrices": "Guardar precios"
+    },
+    "sharing": {
+      "title": "Elige qué repositorios se comparten",
+      "help": "El asistente solo ve lo que está permitido aquí. Los excluidos y los propietarios ocultos, nunca.",
+      "public_one": "{{count}} repositorio público y sin etiqueta se comparte.",
+      "public_other": "{{count}} repositorios públicos y sin etiqueta se comparten.",
+      "private_one": "{{count}} repositorio privado o etiquetado. Incluidos: {{included}}.",
+      "private_other": "{{count}} repositorios privados o etiquetados. Incluidos: {{included}}.",
+      "filter": "Buscar un repositorio",
+      "list": "Repositorios privados o etiquetados",
+      "labelled": "Público, con etiqueta de trabajo o cliente",
+      "confirmTitle": "¿Incluir {{repo}}?",
+      "confirm": "Su nombre, sus alertas, sus PR y sus registros de CI podrán enviarse a {{host}} cuando preguntes. Si es de tu trabajo o de un cliente, comprueba antes que te lo permiten.",
+      "provider": "tu proveedor",
+      "keep": "No incluir",
+      "include": "Incluir"
+    }
+  },
+  "note": {
+    "title": "Nota semanal",
+    "folder": "Carpeta de la nota",
+    "folderHint": "Ruta completa de una carpeta que ya exista, por ejemplo /home/ejemplo/Notas.",
+    "folderError": "Escribe una ruta completa, que empiece por / y sin «..». Déjala vacía para no usar la nota.",
+    "save": "Guardar carpeta",
+    "saved": "Carpeta guardada.",
+    "automatic": "Escribirla sola cada semana",
+    "automaticHelp": "Con la aplicación abierta y datos de las últimas 24 horas. Necesita una carpeta guardada.",
+    "hidePrivate": "No nombrar repositorios privados",
+    "hidePrivateHelp": "Tampoco los de trabajo o cliente. Los excluidos y ocultos no entran en las notas nuevas; las ya escritas no cambian.",
+    "write": "Escribir ahora",
+    "writing": "Escribiendo…",
+    "written": "Nota de la semana {{week}} escrita en:",
+    "copyPath": "Copiar ruta"
+  },
+  "github": {
+    "unavailable": "«Conectar con GitHub» no está disponible en esta instalación: conecta con un token.",
+    "intro": "Autorizas la aplicación en la web de GitHub, sin crear ni pegar ningún token. Solo pide permisos de lectura.",
+    "connect": "Conectar con GitHub",
+    "useToken": "Usar un token (opción avanzada)",
+    "signInAgain": "Volver a entrar con GitHub",
+    "newCode": "Pedir otro código",
+    "onboarding": "Plutón Control solo lee. Autorízalo en GitHub y elige qué cuentas quieres ver; si lo prefieres, también puedes usar un token.",
+    "code": {
+      "open": "Abre {{address}} en el navegador.",
+      "openAction": "Abrir GitHub",
+      "type": "Escribe allí este código:",
+      "copy": "Copiar código",
+      "waiting": "Esperando a que autorices en GitHub…",
+      "left": "El código caduca en {{time}}."
+    },
+    "installations": {
+      "help": "Conecta las cuentas que quieras ver. Solo salen aquellas donde la aplicación está instalada.",
+      "none": "Has entrado, pero la aplicación no está instalada en ninguna cuenta todavía. Instálala y vuelve a mirar.",
+      "suspended": "Suspendida",
+      "suspendedHelp": "La instalación está suspendida en GitHub: reactívala allí para conectarla.",
+      "already": "Ya conectada",
+      "noRepos": "No abre ningún repositorio: cambia en GitHub a cuáles tiene acceso.",
+      "repos_one": "{{count}} repositorio",
+      "repos_other": "{{count}} repositorios",
+      "all": "(todos)",
+      "connect": "Conectar",
+      "connectOf": "Conectar {{owner}}",
+      "use": "Usar esta sesión",
+      "useOf": "Usar esta sesión para {{owner}}",
+      "app": "la aplicación",
+      "install": "Instalar en otra cuenta",
+      "refresh": "Volver a mirar",
+      "noUrl": "Para añadir otra cuenta, instala la aplicación en ella desde GitHub."
+    },
+    "session": {
+      "active": "Has iniciado sesión con «Conectar con GitHub» en este equipo.",
+      "expired": "Tu sesión de GitHub ha caducado: las cuentas conectadas con ella no se actualizan.",
+      "signOut": "Cerrar sesión de GitHub",
+      "confirm": "Se borra la sesión de este equipo. Las cuentas conectadas con ella dejan de actualizarse hasta que vuelvas a entrar.",
+      "remains": "En GitHub la autorización sigue. Para quitarla: GitHub, Settings, Applications, Authorized GitHub Apps, y «Revoke» en esta aplicación.",
+      "signedOut": "Sesión cerrada en este equipo. La autorización sigue en GitHub hasta que la quites allí.",
+      "manage": "Quitar la autorización en GitHub"
+    }
   }
 }

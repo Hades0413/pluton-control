@@ -8,6 +8,10 @@
   color: var(--color-text);
 }
 
+.wide {
+  width: var(--dialog-wide);
+}
+
 .dialog::backdrop {
   background: var(--color-surface);
   opacity: 0.8;
@@ -15,8 +19,10 @@
 
 .content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   padding: var(--space-6);
+  overflow-wrap: anywhere;
 }
 
 .actions {

@@ -172,6 +172,13 @@ async fn paths(server: &MockServer) -> Vec<String> {
 
 /// Ninguna petición nombra lo excluido; y sí se ha pedido algo, o la comprobación no diría nada.
 async fn assert_nothing_hidden(server: &MockServer) {
+    // Y todo lo pedido a la API es de lectura.
+    let requests = server.received_requests().await.unwrap();
+    assert!(
+        requests
+            .iter()
+            .all(|request| request.method.as_str() == "GET")
+    );
     let sent = paths(server).await;
     let leaked: Vec<&String> = sent
         .iter()
@@ -537,3 +544,6 @@ async fn a_hidden_owner_is_not_requested_and_keeps_its_cache() {
     );
     assert_eq!(app.cached_names().await.len(), 3);
 }
+
+#[path = "assistant_tests.rs"]
+mod assistant;

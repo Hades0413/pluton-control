@@ -7,11 +7,15 @@
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use pluton_application::Context;
-use pluton_application::ports::{DataError, NoticeStore, TriageStore};
+use pluton_application::ports::{AiStore, DataError, NoteStore, NoticeStore, TriageStore};
+use pluton_application::{Context, SessionLock};
+use pluton_domain::ai::{AiLedger, AiState, DaySpend};
 use pluton_domain::id::{AccountId, RepoId};
+use pluton_domain::note::{ItemKind, NoteState, Snapshot, Tracked};
 use pluton_domain::notice::{Known, NoticeClass, NoticeMemory};
+use pluton_domain::sync::Resource;
 use pluton_domain::time::Timestamp;
 use pluton_domain::triage::{Mute, Triage};
 use serde::de::DeserializeOwned;
@@ -24,6 +28,8 @@ const SCHEMA: u32 = 1;
 const MAX_FILE: u64 = 4 * 1024 * 1024;
 const TRIAGE: &str = "triage.json";
 const NOTICES: &str = "notices.json";
+const AI: &str = "ai.json";
+const NOTE: &str = "note.json";
 
 /// `state_home` es `XDG_STATE_HOME`; si falta o no es absoluto se usa `~/.local/state`.
 #[must_use]
@@ -328,6 +334,255 @@ impl NoticeStore for LocalState {
     ) -> impl Future<Output = Result<(), DataError>> + Send {
         let file = memory_file(memory);
         std::future::ready(self.rewrite(NOTICES, |_: NoticeFile| (file, ())))
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct DayFile {
+    day: i64,
+    tokens: u64,
+    #[serde(default)]
+    noticed_on: Option<i64>,
+}
+
+/// Lo gastado y lo decidido sobre el asistente. Sin claves ni conversaciones.
+#[derive(Serialize, Deserialize, Default)]
+struct AiFile {
+    #[serde(default)]
+    included: Vec<String>,
+    #[serde(default)]
+    acknowledged: Vec<String>,
+    #[serde(default)]
+    previewed: Vec<String>,
+    #[serde(default)]
+    days: Vec<DayFile>,
+}
+
+fn ai_of(file: AiFile) -> AiState {
+    let days = file.days.into_iter().map(|each| {
+        let spend = DaySpend {
+            tokens: each.tokens,
+            noticed_on: each.noticed_on,
+        };
+        (each.day, spend)
+    });
+    AiState {
+        included: file.included,
+        acknowledged: file.acknowledged,
+        previewed: file.previewed,
+        ledger: AiLedger {
+            days: days.collect(),
+        },
+    }
+}
+
+fn ai_file(state: AiState) -> AiFile {
+    let days = state.ledger.days.into_iter().map(|(day, spend)| DayFile {
+        day,
+        tokens: spend.tokens,
+        noticed_on: spend.noticed_on,
+    });
+    AiFile {
+        included: state.included,
+        acknowledged: state.acknowledged,
+        previewed: state.previewed,
+        days: days.collect(),
+    }
+}
+
+/// Un archivo de topes dañado no puede valer como «nada gastado».
+impl LocalState {
+    fn ai_rewrite<R>(&self, change: impl FnOnce(&mut AiState) -> R) -> Result<R, DataError> {
+        // Leer primero: un archivo dañado o más nuevo corta en vez de empezar de cero.
+        self.read::<AiFile>(AI)?;
+        self.rewrite(AI, |file| {
+            let mut state = ai_of(file);
+            let result = change(&mut state);
+            (ai_file(state), result)
+        })
+    }
+}
+
+impl AiStore for LocalState {
+    fn ai_state(&self, _ctx: &Context) -> impl Future<Output = Result<AiState, DataError>> + Send {
+        std::future::ready(self.read(AI).map(ai_of))
+    }
+
+    fn update_ai<T: Send>(
+        &self,
+        _ctx: &Context,
+        change: impl FnOnce(&mut AiState) -> T + Send,
+    ) -> impl Future<Output = Result<T, DataError>> + Send {
+        std::future::ready(self.ai_rewrite(change))
+    }
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct NoteStateFile {
+    #[serde(default)]
+    weeks: Vec<SnapshotRecord>,
+    #[serde(default)]
+    automatic_week: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SnapshotRecord {
+    week: String,
+    taken_at: i64,
+    covered: Vec<(u64, u8)>,
+    items: Vec<TrackedRecord>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct TrackedRecord {
+    key: String,
+    repo: u64,
+    kind: u8,
+    number: Option<u32>,
+}
+
+const RESOURCES: [(u8, Resource); 6] = [
+    (0, Resource::Repos),
+    (1, Resource::DependabotAlerts),
+    (2, Resource::SecretAlerts),
+    (3, Resource::PullRequests),
+    (4, Resource::Runs),
+    (5, Resource::Deployments),
+];
+
+const KINDS: [(u8, ItemKind); 6] = [
+    (0, ItemKind::Secret),
+    (1, ItemKind::CriticalAlert),
+    (2, ItemKind::HighAlert),
+    (3, ItemKind::BrokenCi),
+    (4, ItemKind::FailedDeployment),
+    (5, ItemKind::GreenPullRequest),
+];
+
+fn code_of<T: PartialEq + Copy>(table: &[(u8, T)], value: T) -> Option<u8> {
+    table
+        .iter()
+        .find(|(_, each)| *each == value)
+        .map(|&(code, _)| code)
+}
+
+fn value_of<T: Copy>(table: &[(u8, T)], code: u8) -> Option<T> {
+    table
+        .iter()
+        .find(|(each, _)| *each == code)
+        .map(|&(_, value)| value)
+}
+
+fn note_of(file: NoteStateFile) -> NoteState {
+    NoteState {
+        automatic_week: file.automatic_week,
+        weeks: file
+            .weeks
+            .into_iter()
+            .map(|week| Snapshot {
+                week: week.week,
+                taken_at: Timestamp(week.taken_at),
+                covered: week
+                    .covered
+                    .into_iter()
+                    .filter_map(|(repo, code)| Some((RepoId(repo), value_of(&RESOURCES, code)?)))
+                    .collect(),
+                items: week
+                    .items
+                    .into_iter()
+                    .filter_map(|item| {
+                        Some(Tracked {
+                            key: item.key,
+                            repo: RepoId(item.repo),
+                            kind: value_of(&KINDS, item.kind)?,
+                            number: item.number,
+                        })
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
+}
+
+fn note_file(state: NoteState) -> NoteStateFile {
+    NoteStateFile {
+        automatic_week: state.automatic_week,
+        weeks: state
+            .weeks
+            .into_iter()
+            .map(|week| SnapshotRecord {
+                week: week.week,
+                taken_at: week.taken_at.0,
+                covered: week
+                    .covered
+                    .into_iter()
+                    .filter_map(|(repo, resource)| Some((repo.0, code_of(&RESOURCES, resource)?)))
+                    .collect(),
+                items: week
+                    .items
+                    .into_iter()
+                    .filter_map(|item| {
+                        Some(TrackedRecord {
+                            key: item.key,
+                            repo: item.repo.0,
+                            kind: code_of(&KINDS, item.kind)?,
+                            number: item.number,
+                        })
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
+}
+
+impl NoteStore for LocalState {
+    fn note_state(
+        &self,
+        _ctx: &Context,
+    ) -> impl Future<Output = Result<NoteState, DataError>> + Send {
+        std::future::ready(self.read(NOTE).map(note_of))
+    }
+
+    fn update_note<T: Send>(
+        &self,
+        _ctx: &Context,
+        change: impl FnOnce(&mut NoteState) -> T + Send,
+    ) -> impl Future<Output = Result<T, DataError>> + Send {
+        std::future::ready(self.rewrite(NOTE, |file| {
+            let mut state = note_of(file);
+            let result = change(&mut state);
+            (note_file(state), result)
+        }))
+    }
+}
+
+/// Lo que se espera a que otro proceso acabe de renovar la sesión.
+const LOCK_WAIT: Duration = Duration::from_secs(30);
+const LOCK_RETRY: Duration = Duration::from_millis(50);
+
+impl SessionLock for LocalState {
+    type Guard = File;
+
+    async fn lock(&self) -> Result<File, DataError> {
+        let dir = self.dir.as_deref().ok_or(DataError)?;
+        create_dir(dir).map_err(|_| DataError)?;
+        let file = File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(dir.join("github-app.lock"))
+            .map_err(|_| DataError)?;
+        restrict(&dir.join("github-app.lock")).map_err(|_| DataError)?;
+        // Sin bloquear el hilo: el que lo tiene puede ser otra tarea de este mismo proceso.
+        let waiting = async {
+            while file.try_lock().is_err() {
+                tokio::time::sleep(LOCK_RETRY).await;
+            }
+        };
+        tokio::time::timeout(LOCK_WAIT, waiting)
+            .await
+            .map_err(|_| DataError)?;
+        Ok(file)
     }
 }
 

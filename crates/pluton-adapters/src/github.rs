@@ -6,6 +6,7 @@
 
 mod cache;
 mod details;
+mod device;
 mod dto;
 mod redact;
 mod sources;
@@ -70,6 +71,8 @@ impl Default for Config {
         }
     }
 }
+
+pub use device::DeviceFlow;
 
 /// Implementa todas las fuentes de GitHub. Se crea una vez y se reutiliza: guarda en memoria las respuestas con su
 /// `ETag` y los límites de peticiones, separados por token.

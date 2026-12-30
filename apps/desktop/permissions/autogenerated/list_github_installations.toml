@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-github-installations"
+description = "Enables the list_github_installations command without any pre-configured scope."
+commands.allow = ["list_github_installations"]
+
+[[permission]]
+identifier = "deny-list-github-installations"
+description = "Denies the list_github_installations command without any pre-configured scope."
+commands.deny = ["list_github_installations"]

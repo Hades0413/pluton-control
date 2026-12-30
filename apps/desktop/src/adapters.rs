@@ -4,19 +4,24 @@ use std::env;
 use std::path::PathBuf;
 
 use pluton_adapters::{
-    Autostart, CacheError, GitHubClient, LocalConfig, LocalState, SecretServiceStore,
-    SqliteRepository, SystemClock, cache_path, config_dir, installed_fonts, state_dir,
+    AiHttp, Autostart, CacheError, DeviceFlow, GitHubClient, LocalConfig, LocalNoteFiles,
+    LocalState, SecretServiceStore, SqliteRepository, SystemClock, cache_path, config_dir,
+    installed_fonts, state_dir,
 };
+use pluton_application::AppSecrets;
 use pluton_contract::ErrorCodeDto;
 
+use crate::assistant::Chat;
 use crate::backend::{Core, Ports};
+use crate::github_app::Login;
 use crate::settings::Desktop;
 
 pub struct System;
 
 impl Ports for System {
     type GitHub = GitHubClient;
-    type Secrets = SecretServiceStore;
+    // Las cuentas conectadas con la GitHub App se resuelven (y renuevan) aquí; las de token, como siempre.
+    type Secrets = AppSecrets<SecretServiceStore, DeviceFlow, SystemClock, LocalState>;
     type Data = SqliteRepository;
     type Config = LocalConfig;
     type Clock = SystemClock;
@@ -46,11 +51,21 @@ pub fn open(config: LocalConfig) -> Result<Core<System>, ErrorCodeDto> {
     Ok(Core {
         cache_recreated: data.was_recreated(),
         github,
-        secrets: SecretServiceStore::new(),
+        secrets: AppSecrets::new(
+            SecretServiceStore::new(),
+            DeviceFlow::default(),
+            SystemClock,
+            state.clone(),
+        ),
         data,
         config,
         clock: SystemClock,
         state,
+        ai: AiHttp::default(),
+        chat: Chat::default(),
+        note_files: LocalNoteFiles::default(),
+        device: DeviceFlow::default(),
+        login: Login::default(),
     })
 }
 

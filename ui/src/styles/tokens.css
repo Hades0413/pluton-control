@@ -42,6 +42,9 @@
   --header-field-width: 14rem;
   --header-field-narrow: 8rem;
   --dialog-width: 30rem;
+  --dialog-wide: 44rem;
+  --code-size: 2rem;
+  --code-spacing: 0.12em;
   --panel-min: 24rem;
   --panel-max: 46rem;
   --measure: 75ch;

@@ -12,7 +12,7 @@ import { fakeData } from './fixtures';
 i18n.addResourceBundle('es', 'translation', es);
 
 // Las pantallas se cargan al visitarlas: con el equipo ocupado, un segundo no siempre basta.
-configure({ asyncUtilTimeout: 5000 });
+configure({ asyncUtilTimeout: 10_000 });
 
 /** jsdom no trae los diálogos: lo justo para abrirlos y cerrarlos. */
 HTMLDialogElement.prototype.showModal = function showModal() {

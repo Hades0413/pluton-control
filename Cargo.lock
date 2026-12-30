@@ -2761,7 +2761,7 @@ dependencies = [
 
 [[package]]
 name = "pluton-adapters"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "keyring-core",
  "pluton-application",
@@ -2786,7 +2786,7 @@ dependencies = [
 
 [[package]]
 name = "pluton-application"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "pluton-domain",
  "secrecy",
@@ -2796,7 +2796,7 @@ dependencies = [
 
 [[package]]
 name = "pluton-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "pluton-adapters",
@@ -2814,7 +2814,7 @@ dependencies = [
 
 [[package]]
 name = "pluton-contract"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "pluton-application",
  "pluton-domain",
@@ -2825,7 +2825,7 @@ dependencies = [
 
 [[package]]
 name = "pluton-desktop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "glib",
@@ -2846,7 +2846,7 @@ dependencies = [
 
 [[package]]
 name = "pluton-domain"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "semver",
 ]

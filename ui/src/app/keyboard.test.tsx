@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { renderApp } from '../test/render';
 import { REAL_SIZE, synthetic } from '../test/synthetic';
 import { createFakeTransport } from '../transport/fake';
+import { readyAssistant } from '../test/assistant';
 import { ROUTES } from './router';
 
 afterEach(() => {
@@ -13,13 +14,18 @@ afterEach(() => {
   window.location.hash = '';
 });
 
-const open = (route: string) =>
-  renderApp(
-    createFakeTransport(synthetic({ ...REAL_SIZE, now: Math.floor(Date.now() / 1000) })),
-    `#/${route}`,
-  );
+const open = (route: string) => {
+  const data = synthetic({ ...REAL_SIZE, now: Math.floor(Date.now() / 1000) });
+  data.assistant = readyAssistant;
+  return renderApp(createFakeTransport(data), `#/${route}`);
+};
 
-const READY = { today: 'Actualizado', repos: 'Lo urgente primero', ci: 'production: correcto' };
+const READY = {
+  today: 'Actualizado',
+  repos: 'Lo urgente primero',
+  ci: 'production: correcto',
+  assistant: 'Se envía a api.anthropic.com',
+};
 
 async function tour(user: ReturnType<typeof userEvent.setup>) {
   const reached = new Set<Element>();
@@ -50,9 +56,9 @@ describe('keyboard', () => {
 
       const reached = await tour(user);
 
-      const controls = [...document.querySelectorAll('button, a[href], input, select')].filter(
-        (each) => !each.hasAttribute('disabled'),
-      );
+      const controls = [
+        ...document.querySelectorAll('button, a[href], input, select, textarea'),
+      ].filter((each) => !each.matches(':disabled, input[type=radio]:not(:checked)'));
       expect(controls.filter((each) => !reached.has(each))).toEqual([]);
       expect([...reached][0]?.textContent).toBe('Saltar al contenido');
     },
@@ -74,7 +80,8 @@ describe('keyboard', () => {
     const connect = await screen.findByRole('button', { name: 'Conectar cuenta' });
     connect.focus();
     await user.keyboard('{Enter}');
-    expect(document.activeElement).toBe(screen.getByLabelText('Propietario'));
+    const owner = await screen.findByLabelText('Propietario');
+    expect(document.activeElement).toBe(owner);
     screen.getByRole('button', { name: 'Cancelar' }).focus();
     await user.keyboard('{Enter}');
     expect(document.activeElement).toBe(connect);

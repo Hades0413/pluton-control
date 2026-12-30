@@ -3,7 +3,7 @@
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::os::fd::AsFd;
 
-use pluton_application::SecretString;
+use pluton_application::{MAX_KEY, SecretString};
 use pluton_domain::account::{MAX_TOKEN_LENGTH as MAX_TOKEN, is_token_shaped};
 use rustix::io::Errno;
 use rustix::termios::{
@@ -29,6 +29,15 @@ pub trait Input {
     /// Si se cancela, no se puede leer o lo leído no puede ser un token.
     fn token(&mut self, prompt: &mut dyn Write) -> Result<SecretString, InputError>;
 
+    /// Como [`Self::token`], para la clave de un proveedor de IA, que puede ser más larga.
+    ///
+    /// # Errors
+    ///
+    /// Los de [`Self::token`].
+    fn api_key(&mut self, prompt: &mut dyn Write) -> Result<SecretString, InputError> {
+        self.token(prompt)
+    }
+
     /// Una respuesta afirmativa («s» o «sí»).
     fn confirm(&mut self) -> bool;
 }
@@ -44,6 +53,10 @@ impl Input for StdinInput {
     fn token(&mut self, prompt: &mut dyn Write) -> Result<SecretString, InputError> {
         // Se lee del descriptor, sin el búfer de `Stdin`: no queda ninguna copia en él.
         read_token(&io::stdin(), prompt)
+    }
+
+    fn api_key(&mut self, prompt: &mut dyn Write) -> Result<SecretString, InputError> {
+        read_secret::<{ MAX_KEY + 3 }>(&io::stdin(), prompt, "Clave de API (no se muestra): ")
     }
 
     fn confirm(&mut self) -> bool {
@@ -94,23 +107,33 @@ impl<F: AsFd> Drop for Silenced<F> {
 ///
 /// Si se cancela, no se puede leer o lo leído no puede ser un token.
 pub fn read_token(source: &impl AsFd, prompt: &mut dyn Write) -> Result<SecretString, InputError> {
+    let label = "Token de solo lectura (no se muestra): ";
+    read_secret::<{ MAX_TOKEN + 3 }>(source, prompt, label)
+}
+
+/// Un secreto de una sola palabra que cabe en `N - 3` bytes.
+fn read_secret<const N: usize>(
+    source: &impl AsFd,
+    prompt: &mut dyn Write,
+    label: &str,
+) -> Result<SecretString, InputError> {
     if !rustix::termios::isatty(source) {
-        return collect(source, false);
+        return collect::<N>(source, false);
     }
     let silenced = Silenced::new(source.as_fd()).map_err(|_| InputError::Unreadable)?;
     // La petición va después de quitar el eco: nada de lo que se teclee al verla se muestra.
-    write!(prompt, "Token de solo lectura (no se muestra): ")
+    write!(prompt, "{label}")
         .and_then(|()| prompt.flush())
         .map_err(|_| InputError::Unreadable)?;
-    let token = collect(source, true);
+    let secret = collect::<N>(source, true);
     drop(silenced);
     writeln!(prompt).ok();
-    token
+    secret
 }
 
 /// Byte a byte sobre un búfer de tamaño fijo, que se borra al acabar.
-fn collect(source: &impl AsFd, terminal: bool) -> Result<SecretString, InputError> {
-    let mut buffer = Buffer([0; MAX_TOKEN + 3]);
+fn collect<const N: usize>(source: &impl AsFd, terminal: bool) -> Result<SecretString, InputError> {
+    let mut buffer = Buffer([0; N]);
     let mut length = 0_usize;
     loop {
         let mut byte = [0];
@@ -141,14 +164,21 @@ fn collect(source: &impl AsFd, terminal: bool) -> Result<SecretString, InputErro
     }
     std::str::from_utf8(token)
         .ok()
-        .filter(|token| is_token_shaped(token))
+        .filter(|token| {
+            let longest = N - 3;
+            if longest == MAX_TOKEN {
+                is_token_shaped(token)
+            } else {
+                token.len() <= longest && token.bytes().all(|byte| byte.is_ascii_graphic())
+            }
+        })
         .map(SecretString::from)
         .ok_or(InputError::Invalid)
 }
 
-struct Buffer([u8; MAX_TOKEN + 3]);
+struct Buffer<const N: usize>([u8; N]);
 
-impl Drop for Buffer {
+impl<const N: usize> Drop for Buffer<N> {
     fn drop(&mut self) {
         self.0.fill(0);
         // Que el compilador no descarte el borrado.

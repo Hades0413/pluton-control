@@ -28,7 +28,7 @@ z.config({ jitless: true });
 
 type Exact<T, U> = [T] extends [U] ? ([U] extends [T] ? unknown : never) : never;
 
-function contract<T>() {
+export function contract<T>() {
   return <S extends z.ZodType<T>>(schema: S & Exact<T, z.output<S>>): z.ZodType<T> => schema;
 }
 

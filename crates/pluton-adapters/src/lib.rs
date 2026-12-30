@@ -1,11 +1,14 @@
 //! Implementaciones de los puertos del dominio.
 
+mod ai;
 #[cfg(unix)]
 mod autostart;
 mod config;
 mod fonts;
 mod github;
 mod local;
+#[cfg(unix)]
+mod note_files;
 #[cfg(unix)]
 mod sqlite;
 #[cfg(unix)]
@@ -17,14 +20,21 @@ pub use state::{LocalState, state_dir};
 #[cfg(unix)]
 pub use sqlite::{CacheError, SqliteRepository, cache_path};
 
+pub use ai::{AiHttp, Timeouts as AiTimeouts};
 #[cfg(unix)]
 pub use autostart::{Autostart, HIDDEN_ARGUMENT};
 pub use config::{
     ConfigWriteError, EditRefused, LabelsEdit, LoadedPreferences, LocalConfig, config_dir,
 };
 pub use fonts::{FontFamilies, installed_fonts};
-pub use github::{ClientError, GitHubClient};
+pub use github::{ClientError, DeviceFlow, GitHubClient};
+
+/// El *client ID* público con el que se compiló, si se compiló con uno. `github_app_client_id` en `config.toml` manda.
+pub const BUILT_CLIENT_ID: Option<&str> = option_env!("PLUTON_GITHUB_APP_CLIENT_ID");
+pub const BUILT_APP_SLUG: Option<&str> = option_env!("PLUTON_GITHUB_APP_SLUG");
 pub use local::SystemClock;
+#[cfg(unix)]
+pub use note_files::LocalNoteFiles;
 
 #[cfg(target_os = "linux")]
 mod keyring;

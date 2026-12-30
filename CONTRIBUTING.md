@@ -49,6 +49,7 @@ La aprueba la persona responsable del repositorio.
 1. En una rama `release/X.Y.Z`: la misma versión en `Cargo.toml`, `package.json` y `ui/package.json`, y en
    `CHANGELOG.md` la fecha en la sección (`## [X.Y.Z] - AAAA-MM-DD`). En `README.md`, la versión de las órdenes de
    instalación. PR a `main`.
+   Después, `UPDATE_FIXTURES=1 cargo test -p pluton-desktop --locked`: los datos de ejemplo llevan la versión.
 2. Antes de fusionar, con el paquete compilado: `packaging/test-install.sh` y las mediciones
    (`python3 -I packaging/measure.py --app … --cli …`; ver su cabecera).
 3. Con la CI de `main` en verde, crear y subir la etiqueta firmada: `git tag -s vX.Y.Z && git push origin vX.Y.Z`.

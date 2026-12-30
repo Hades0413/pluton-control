@@ -1,0 +1,296 @@
+.page,
+.stack,
+.exchange,
+.composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.page {
+  gap: var(--space-4);
+  max-width: var(--measure);
+}
+
+.stack {
+  justify-items: start;
+}
+
+.ask {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-large);
+  background: var(--color-surface);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.actions button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.muted {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.warning {
+  color: var(--color-warning);
+}
+
+.danger {
+  color: var(--color-danger);
+}
+
+.callout {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-warning);
+  border-radius: var(--radius);
+}
+
+/* La órbita del icono marca lo que escribe el asistente. */
+.answer {
+  max-height: var(--log-height);
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: var(--orbit-width) solid var(--color-orbit);
+  color: var(--color-text-strong);
+  white-space: pre-wrap;
+  overflow: auto;
+}
+
+.working {
+  color: var(--color-info);
+}
+
+.raw {
+  justify-self: stretch;
+  max-height: var(--log-height);
+  margin: 0;
+  padding: var(--space-2);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+}
+
+/* El texto se queda junto a la punta aunque ocupe varias líneas. */
+.disclosure {
+  flex: 1;
+  min-width: 0;
+}
+
+.names {
+  max-height: var(--log-height);
+  padding-inline-start: var(--space-4);
+  overflow: auto;
+}
+
+.thread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  list-style: none;
+}
+
+.thread > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.question {
+  justify-self: end;
+  max-width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-large);
+  background: var(--color-selected);
+  color: var(--color-text-strong);
+  white-space: pre-wrap;
+}
+
+.divider {
+  padding-top: var(--space-2);
+  border-top: var(--border-width) solid var(--color-border-strong);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.textarea {
+  justify-self: stretch;
+  min-width: 0;
+  padding: var(--space-2);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+  resize: vertical;
+}
+
+.ok {
+  color: var(--color-success);
+}
+
+.about {
+  display: grid;
+  gap: var(--space-2);
+  max-width: var(--measure);
+  margin: 0;
+}
+
+.about dt {
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+
+.about dd {
+  margin: 0;
+}
+
+/* Los pasos van en orden: el número dice por cuál se va. */
+.setup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  padding-inline-start: var(--space-6);
+}
+
+.step {
+  padding-inline-start: var(--space-1);
+}
+
+.step > * + *,
+.step > .choices {
+  margin-top: var(--space-2);
+}
+
+.step::marker {
+  color: var(--color-accent);
+  font-weight: 700;
+}
+
+.step form {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: var(--dialog-width);
+}
+
+.step input:not([type='checkbox'], [type='radio']) {
+  width: 100%;
+  min-width: 0;
+}
+
+.step form > div:has(input) {
+  justify-self: stretch;
+}
+
+.choices {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: var(--target-size);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.choice:has(input:checked) {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.choice input {
+  flex: none;
+  width: var(--check-size);
+  height: var(--check-size);
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.choice > span {
+  display: grid;
+  min-width: 0;
+}
+
+.choice strong {
+  color: var(--color-text-strong);
+}
+
+.examples {
+  padding-inline-start: var(--space-4);
+  font-size: var(--font-size-small);
+}
+
+.examples code {
+  font-family: var(--font-mono);
+}
+
+.spent {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.meter {
+  width: 100%;
+  max-width: var(--dialog-width);
+  height: var(--bar-height);
+  border: 0;
+  border-radius: var(--radius-round);
+  background: var(--color-border);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.meter::-webkit-progress-bar {
+  border-radius: var(--radius-round);
+  background: var(--color-border);
+}
+
+.meter::-webkit-progress-value {
+  border-radius: var(--radius-round);
+  background: var(--color-orbit);
+}
+
+.meter::-moz-progress-bar {
+  background: var(--color-orbit);
+}
+
+.shared {
+  padding: var(--space-1) var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.shared label {
+  min-width: 0;
+}

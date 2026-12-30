@@ -23,7 +23,8 @@ secrecy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["macros"] }
+# `time`: esperar al cerrojo de la sesión sin bloquear el hilo.
+tokio = { workspace = true, features = ["macros", "time"] }
 toml_edit.workspace = true
 tracing.workspace = true
 # El archivo de un secreto filtrado se borra de la memoria tras taparlo.

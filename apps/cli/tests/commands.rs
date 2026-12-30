@@ -19,8 +19,12 @@ use fakes::{SENTINEL, World, critical, job, leaked, repo, run, success};
 use pluton_adapters::SqliteRepository;
 use pluton_application::ports::{DataRepository, FetchError, RepoResource, SecretError};
 use pluton_application::{Context, PostponeItems, SecretString};
-use pluton_cli::{App, Cli, Input, InputError, Streams, exit, parse_error_message, run as execute};
+use pluton_cli::{
+    App, Cli, Extra, Input, InputError, Streams, exit, parse_error_message, run as execute,
+    run_extra,
+};
 use pluton_domain::access::AccessState;
+use pluton_domain::ai::AiProviderKind;
 use pluton_domain::ci::{Conclusion, RunStatus, Step};
 use pluton_domain::deployment::{Deployment, DeploymentState};
 use pluton_domain::id::{DeploymentId, PullRequestId, RepoId};
@@ -909,4 +913,89 @@ fn respects_what_was_postponed_and_can_include_it() {
     assert_eq!(report["postponedCount"], 1);
     assert_eq!(report["postponed"], serde_json::json!([]));
     fs::remove_dir_all(folder).unwrap();
+}
+
+/// `pluton ai …` con el asistente encendido hacia un puerto de este equipo en el que no escucha nadie.
+fn assistant(world: &World, state: &pluton_adapters::LocalState, args: &[&str]) -> (u8, String) {
+    {
+        let mut preferences = world.config.preferences.lock().unwrap();
+        preferences.ai.enabled = true;
+        preferences.ai.provider = AiProviderKind::OpenAiCompatible;
+        "http://127.0.0.1:1/v1".clone_into(&mut preferences.ai.base_url);
+        "example-model".clone_into(&mut preferences.ai.model);
+    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let app = App {
+        state,
+        github: &world.github,
+        secrets: &world.secrets,
+        data: &world.data,
+        config: &world.config,
+        clock: &world.clock,
+    };
+    let extra = Extra {
+        ai: &pluton_adapters::AiHttp::default(),
+        files: &pluton_adapters::LocalNoteFiles::default(),
+        device: &pluton_adapters::DeviceFlow::default(),
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut keyboard = Keyboard {
+        terminal: false,
+        ..Keyboard::default()
+    };
+    let code = run_extra(
+        &app,
+        &extra,
+        &command(args),
+        &runtime,
+        &mut keyboard,
+        &mut Streams {
+            out: &mut out,
+            err: &mut err,
+        },
+        std::future::pending::<()>,
+    );
+    (code, String::from_utf8(err).unwrap())
+}
+
+fn state_dir(name: &str) -> pluton_adapters::LocalState {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("ai-{name}-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    pluton_adapters::LocalState::new(Some(dir))
+}
+
+#[test]
+fn yes_alone_does_not_skip_the_preview_of_a_new_destination() {
+    let world = World::synced();
+    let state = state_dir("yes");
+
+    let (code, err) = assistant(&world, &state, &["ai", "ask", "--yes"]);
+    assert_eq!(code, exit::USAGE, "{err}");
+    assert!(err.contains("No se ha enviado nada"), "{err}");
+
+    // Ya vista: ahora sí intenta enviarlo, y no hay nadie al otro lado.
+    let (code, err) = assistant(&world, &state, &["ai", "ask", "--yes"]);
+    assert_eq!(code, exit::FAILURE, "{err}");
+    assert!(err.contains("No se pudo hablar con el proveedor"), "{err}");
+}
+
+#[test]
+fn offline_rejects_what_needs_the_provider() {
+    let world = World::synced();
+    let state = state_dir("offline");
+
+    for args in [
+        &["--offline", "ai", "models"][..],
+        &["--offline", "ai", "ask", "--yes"],
+    ] {
+        let (code, err) = assistant(&world, &state, args);
+        assert_eq!(code, exit::USAGE, "{args:?} {err}");
+        assert!(err.contains("--offline"), "{err}");
+    }
+    let (code, err) = assistant(&world, &state, &["--offline", "ai", "ask", "--preview"]);
+    assert_eq!(code, exit::OK, "{err}");
 }
