@@ -253,6 +253,7 @@ pub struct GitCli {
     timeout: Duration,
     reading: Gate,
     tips: Mutex<BTreeMap<PathBuf, read::Tip>>,
+    refs: Mutex<BTreeMap<PathBuf, read::Listed>>,
 }
 
 impl GitCli {
@@ -270,6 +271,7 @@ impl GitCli {
             timeout: WRITE_TIMEOUT,
             reading: Gate::default(),
             tips: Mutex::default(),
+            refs: Mutex::default(),
         }
     }
 

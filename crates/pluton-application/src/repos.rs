@@ -69,7 +69,7 @@ impl<D: DataRepository, C: ConfigRepository> ListRepoHealth<'_, D, C> {
             .collect();
         let alerts = self.data.alerts(ctx).await?;
         let pull_requests = self.data.pull_requests(ctx).await?;
-        let runs = self.data.runs(ctx).await?;
+        let runs = self.data.deciding_runs(ctx).await?;
         let alerts = group(&alerts, |alert| alert.repo_id);
         let pull_requests = group(&pull_requests, |pull_request| pull_request.repo_id);
         let runs = group(&runs, |run| run.repo_id);

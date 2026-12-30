@@ -93,6 +93,7 @@ struct Capture {
     truncated: bool,
 }
 
+#[derive(Clone)]
 pub(super) struct Output {
     pub(super) code: Option<i32>,
     pub(super) stdout: Vec<u8>,

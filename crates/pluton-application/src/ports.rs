@@ -598,6 +598,13 @@ pub trait DataRepository: Send + Sync {
 
     fn runs(&self, ctx: &Context) -> impl Future<Output = Result<Vec<Run>, DataError>> + Send;
 
+    /// Las que dicen cómo está algo ahora: las de la rama principal y las del último commit de un PR abierto. Leer
+    /// todo el historial para eso es la mayor parte de lo que cuesta cada recálculo.
+    fn deciding_runs(
+        &self,
+        ctx: &Context,
+    ) -> impl Future<Output = Result<Vec<Run>, DataError>> + Send;
+
     /// Las ejecuciones en caché de un solo repositorio.
     fn repo_runs(
         &self,

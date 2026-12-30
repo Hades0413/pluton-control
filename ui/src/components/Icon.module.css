@@ -35,9 +35,9 @@
   fill: var(--color-accent);
 }
 
-/* Solo mientras responde a «Actualizar ahora». */
+/* A saltos: sin gráfica cada fotograma lo pinta el procesador, y así son unos 10 por segundo en vez de 60. */
 .spinning {
-  animation: orbit 1.6s linear infinite;
+  animation: orbit 1.6s steps(16) infinite;
   transform-origin: 46.875% 53.125%;
 }
 

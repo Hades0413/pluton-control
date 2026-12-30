@@ -142,6 +142,28 @@ fn header(line: &str, found: &mut Status) {
 
 /// El formato que hay que pedir a `for-each-ref` para [`refs`].
 pub const REFS_FORMAT: &str = "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream:short)%00%(upstream:track,nobracket)%00%(creatordate:unix)%00%(HEAD)";
+/// Lo mismo sin lo que obliga a recorrer la historia y a leer cada objeto: solo dice si algo ha cambiado. Los tres
+/// primeros campos son los de [`same_refs`].
+pub const REFS_MARK_FORMAT: &str = "--format=%(refname)%00%(objectname)%00%(HEAD)%00%(upstream)";
+
+/// Si las dos salidas son del mismo momento: las mismas referencias, en los mismos commits y con la misma rama actual.
+/// `mark` puede traer además las de sustitución.
+#[must_use]
+pub fn same_refs(mark: &[u8], full: &[u8]) -> bool {
+    let read = |output: &[u8], head: usize| {
+        let mut found: Vec<[Vec<u8>; 3]> = output
+            .split(|&byte| byte == b'\n')
+            .filter(|line| !line.is_empty() && !line.starts_with(b"refs/replace/"))
+            .map(|line| {
+                let fields: Vec<&[u8]> = line.split(|&byte| byte == 0).collect();
+                [0, 1, head].map(|at| fields.get(at).copied().unwrap_or_default().to_vec())
+            })
+            .collect();
+        found.sort_unstable();
+        found
+    };
+    read(mark, 2) == read(full, 6)
+}
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Refs {

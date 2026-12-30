@@ -6,7 +6,7 @@ use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pluton_application::{
     Announcement, Conditions, Context, LiveRuns, Refresh, RefreshRequests, Scheduler,
@@ -445,11 +445,21 @@ async fn schedule<P: Ports>(
     let due = Arc::new(Notify::new());
     let waiting = Arc::clone(&due);
     let notes = async_runtime::spawn(async move {
+        let started = Instant::now();
+        let mut noted: Option<Instant> = None;
         loop {
             waiting.notified().await;
-            // La foto de hoy para «Tendencias», con lo que acaba de llegar.
-            if let Err(code) = backend_for_note.record_trend().await {
-                tracing::debug!(?code, "today could not be added to the trends");
+            // La foto de hoy para «Tendencias», con lo que acaba de llegar. Recalcula la salud de todo, y es un punto
+            // por día: al principio, mientras se completa, siempre; después, de vez en cuando. Al abrir la pantalla se
+            // vuelve a anotar.
+            let fresh = noted.is_some_and(|at| at.elapsed() < TREND_EVERY);
+            if started.elapsed() < TREND_EVERY || !fresh {
+                match backend_for_note.record_trend().await {
+                    Ok(()) => noted = Some(Instant::now()),
+                    Err(error) => {
+                        tracing::debug!(?error, "today could not be added to the trends");
+                    }
+                }
             }
             // Sin la nota automática activada solo se lee la configuración. Ya deja en el registro lo que falle.
             backend_for_note.write_note_if_due().await.ok();
@@ -491,6 +501,8 @@ async fn schedule<P: Ports>(
     audits.abort();
 }
 
+/// Cada cuánto se rehace la foto del día.
+const TREND_EVERY: Duration = Duration::from_mins(15);
 /// Cuánto se agrupan los avisos de datos nuevos.
 const SETTLED: Duration = Duration::from_secs(10);
 
