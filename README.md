@@ -7,9 +7,12 @@ and CI/CD across your GitHub accounts, in one prioritized inbox. Linux first (Ta
 Ubuntu 24.04, x86-64. The user guide is
 [in Spanish](#guía-en-español).
 
-- Read-only: it only sends `GET` requests to the GitHub API. The optional «Connect with GitHub» also sends `POST` to
+- Read-only on the GitHub API: it only sends `GET` requests to it. The optional «Connect with GitHub» also sends `POST` to
   two paths on github.com (`/login/device/code` and `/login/oauth/access_token`): to sign in, while polling for your
   approval and every time the session is renewed.
+- **Local Git** works on the repositories of your computer that you add, with your own `git` (2.31 or newer), its
+  configuration, signing, hooks and credentials. It connects to a remote only when you press fetch, pull, push or
+  clone. It never skips hooks or signing and never force-pushes blindly; discarding changes leaves a copy in the stash.
 - Tokens and API keys are stored only in the system keyring.
 - No telemetry. It only talks to GitHub, unless you turn the optional AI assistant on; then it also sends what you ask
   about to the provider you chose. The first time for each destination you have to see the preview of exactly what
@@ -29,6 +32,8 @@ pluton                            # same as `pluton today`
 pluton today --all                # also what was postponed or hidden in the app
 pluton repos --json
 pluton ci --offline               # only reads the local cache
+pluton audit                      # what each repository meets and misses, and how to fix it
+pluton expirations --ics "$HOME/expirations.ics"   # token and manual expiry dates, also as a calendar file
 pluton today --owner example-org  # one connected owner
 pluton account list
 pluton account remove example-user
@@ -75,6 +80,10 @@ comments.
   `ai_base_url`, `ai_model`, `ai_max_output_tokens`, `ai_daily_tokens`, `ai_monthly_tokens`, `ai_input_price` and
   `ai_output_price` (USD per million tokens, yours); `note_weekly`, `note_folder`, `note_hide_private`;
   `github_app_client_id` and `github_app_slug`.
+  The app also remembers there what you leave set: `selected_owner`, `page_size` (25, 50 or 100), `show_help`,
+  `start_screen`, `module_order`, `hidden_modules` (`today` and `settings` cannot be hidden) and `saved_views` (at most
+  20, names of up to 40 characters).
+  `custom_theme` names a file in `themes/` (without `.toml`); `my_pc` (off by default) turns on the “This PC” screen.
 - `labels.toml`: labels and exclusions, by owner or `owner/repository`. It may hold private names: keep it out of public
   dotfiles. If anything in it cannot be understood, nothing is queried or shown until it is fixed.
 
@@ -110,12 +119,12 @@ cuentas de GitHub en una sola bandeja priorizada. Solo lee. Cambios de cada vers
 
 Descarga el `.deb` y `SHA256SUMS` de la última versión de
 [Releases](https://github.com/Hades0413/pluton-control/releases) en una misma carpeta y compruébalos. En estas órdenes,
-cambia `0.2.0` por la versión que hayas descargado:
+cambia `0.3.0` por la versión que hayas descargado:
 
 ```sh
 sha256sum --check SHA256SUMS
-gh attestation verify pluton-control_0.2.0_amd64.deb --repo Hades0413/pluton-control \
-  --signer-workflow Hades0413/pluton-control/.github/workflows/release.yml --source-ref refs/tags/v0.2.0
+gh attestation verify pluton-control_0.3.0_amd64.deb --repo Hades0413/pluton-control \
+  --signer-workflow Hades0413/pluton-control/.github/workflows/release.yml --source-ref refs/tags/v0.3.0
 ```
 
 El primer comando detecta una descarga dañada. El segundo (con [GitHub CLI](https://cli.github.com) y la sesión
@@ -123,7 +132,7 @@ iniciada) comprueba que el paquete lo compiló el flujo de publicación de este 
 instales.
 
 ```sh
-sudo apt install ./pluton-control_0.2.0_amd64.deb
+sudo apt install ./pluton-control_0.3.0_amd64.deb
 ```
 
 Instala la aplicación «Plutón Control» y la orden `pluton`. Las licencias y los avisos de copyright del código de
@@ -131,7 +140,18 @@ terceros que llevan dentro están en `/usr/share/doc/pluton-control/THIRD-PARTY-
 
 ### Actualizar
 
-No hay actualización automática. Cierra la aplicación, descarga la versión nueva, compruébala e instálala con el mismo
+No hay actualización automática: nada se descarga ni se instala sin que lo pidas. Si instalaste el `.deb`, cuando hay
+una versión nueva el aviso (y **Ajustes → Versión**) ofrece **Descargar**: baja el paquete de la publicación de este
+repositorio a `~/.cache/pluton-control/updates/` (sin token, solo por HTTPS y desde los servidores de descargas de
+GitHub, con un máximo de 200 MiB) y, con **Abrir con el instalador**, se lo pasa al sistema, que es quien pide la
+contraseña. Plutón Control nunca pide privilegios ni ejecuta `apt`, `pkexec` ni `sudo`. Si tu escritorio abre el `.deb`
+con otro programa, ábrelo desde el gestor de archivos o instálalo como la primera vez.
+
+Antes de ofrecerlo compara el SHA-256 con el `SHA256SUMS` de la publicación (y con el que da la API de GitHub, si lo
+da). Eso demuestra que **el archivo llegó entero**, no **quién lo compiló**: las dos cosas salen del mismo sitio. Para
+comprobar el origen usa la atestación, con la orden que enseña la aplicación o la de [Instalar](#instalar).
+
+También se puede hacer a mano: cierra la aplicación, descarga la versión nueva, compruébala e instálala con el mismo
 `sudo apt install`. La aplicación y `pluton` se actualizan juntas: comparten la caché, y una `pluton` antigua
 (por ejemplo, instalada antes con `cargo install`) la recrea y se pierden las cuentas conectadas. Si la tienes,
 quítala con `cargo uninstall pluton-cli`.
@@ -154,7 +174,45 @@ quítala con `cargo uninstall pluton-cli`.
   antes de llegar a la ventana y no se guarda. Lo que la rodea se tapa por reglas (prefijos conocidos, cadenas de
   aspecto aleatorio, valores de nombres como `password` o `token`, y todo valor en `.env` y claves), que pueden no
   reconocer alguna otra credencial: una contraseña corta sin un nombre que la delate puede verse.
-- **Listas largas.** Van por páginas; el tamaño (25, 50 o 100) se elige abajo.
+- **Ejecuciones.** Al abrir una se piden sus datos, los avisos de los trabajos fallidos, el archivo del flujo y, si lo
+  pides, su historial en la rama. Las claves del archivo se tapan con las mismas reglas. Si GitHub no deja leer los
+  avisos (permiso Checks), lo dice y sigue sin ellos.
+- **Ramas.** El grafo enseña la rama principal y hasta 8 más (primero las que tienen PR o CI reciente) y sus cambios
+  recientes, como mucho 300, con sus versiones. Se pide al abrirlo: hasta 11 lecturas a GitHub.
+- **Cambios y diferencias.** Al abrir un cambio o un PR se piden sus archivos y las líneas cambiadas. Las claves se tapan
+  con las mismas reglas y sus mismos límites; los archivos que suelen guardar claves no se enseñan.
+- **Pull requests.** Todos los abiertos, agrupados por lo que toca hacer. Salen de lo ya sincronizado, sin pedir nada más.
+- **Ficha de repositorio.** Descripción, lenguajes, licencia, última versión, actividad y contribuyentes: se piden al
+  abrirla.
+- **Guía.** Cómo se usa cada pantalla, cómo funciona la aplicación y qué hacer si algo falla.
+- **Listas largas.** Van por páginas; el tamaño (25, 50 o 100) se elige abajo y se recuerda.
+- **Buscar en «Hoy».** Por repositorio, texto o paquete, sin distinguir mayúsculas ni tildes (**Ctrl+F**), y acotando a
+  lo crítico o a una etiqueta. El paquete se conoce a partir de la primera sincronización tras actualizar.
+- **Vistas.** En «Hoy» y «Repos», **Guardar vista** pone nombre a los filtros puestos; **Gestionar vistas** las renombra
+  o borra. Vienen hechas «Solo críticos», «Clientes» y, en «Repos», «Sin vigilar».
+- **A tu manera.** Se recuerdan el propietario elegido y «Mostrar explicaciones». En **Ajustes → Menú** se elige qué
+  secciones se ven, su orden y la pantalla de inicio («Hoy» y «Ajustes» siempre se ven).
+- **Paleta.** **Ctrl+K**, o **Buscar** en la cabecera: ir a una pantalla, abrir un repositorio, aplicar una
+  vista, actualizar ahora, cambiar de propietario o de tema. No distingue mayúsculas ni tildes y no borra nada.
+- **Tendencias.** Una foto al día de las alertas por gravedad, los PR abiertos y los repos con la rama principal en
+  rojo, sumando todos los propietarios visibles (lo pospuesto incluido). Se toma con la aplicación abierta y datos de
+  las últimas 24 horas; un día sin foto se ve como hueco, no como cero. Se guardan 400 días. Si cambian las
+  exclusiones, los propietarios ocultos o las cuentas, se marca el día y lo anterior no se recalcula.
+- **Temas propios.** En **Ajustes → Apariencia**, **Exportar el tema actual** deja un `.toml` en
+  `~/.config/pluton-control/themes/`; cámbialo, y elígelo en **Tema** (o **Importar un tema**). Lleva `name`, `base`
+  (`dark` o `light`) y en `[colors]` los 22 colores como `"#rrggbb"`, nada más. Si falta algo o algún texto no se
+  leería (contraste AA), no se usa y se dice qué corregir. El nombre del archivo, en minúsculas, cifras, `-` y `_`.
+- **Mi PC.** Apagado por defecto. Se activa en **Ajustes → Mi PC** y solo lee mientras ves la pantalla, sin ser
+  administrador ni ejecutar programas: discos locales (`/proc/self/mounts`; los de red no), memoria
+  (`/proc/meminfo`), tiempo encendido (`/proc/uptime`), reinicio pendiente (`/var/run/reboot-required`) y el aviso de
+  actualizaciones de Ubuntu (`/var/lib/update-notifier/updates-available`, tal como lo escribe el sistema; puede estar
+  atrasado o no existir). No va al asistente ni a la nota semanal.
+- **Buenas prácticas.** En **Repos**, compara cada repositorio con una lista fija de reglas y dice qué falta, por qué
+  importa y cómo se arregla. «No se sabe» (sin permiso, o el plan no lo ofrece) y «No aplica» (archivado, copia, sin
+  código) no cuentan como fallo ni como cumplido. No escribe en GitHub.
+- **Caducidades.** Tus tokens conectados y las fechas que apuntes, con aviso previo y exportación a `.ics`. No guardes
+  claves: la aplicación rechaza los textos que parecen una, pero no puede reconocerlas todas.
+- **Limpieza.** En **Repos**, propone archivar lo que lleva 3, 6, 12 o 24 meses parado. Archivar se hace en GitHub.
 - **Propietarios.** Con dos o más, **Viendo**, en la cabecera, deja ver solo uno. En **Ajustes**, *Ocultar* hace que
   un propietario deje de verse y de consultarse sin borrar su cuenta ni su token; para eso está **Desconectar**.
 - **Posponer.** En el detalle de un elemento, o bajo los de un repositorio, **Posponer** lo aparta 1 día, 1 semana o
@@ -179,15 +237,21 @@ quítala con `cargo uninstall pluton-cli`.
 | Caché de repositorios, alertas, PR y CI (incluye nombres de repos privados) | `~/.local/share/pluton-control/` (solo tu usuario) |
 | Preferencias, etiquetas y exclusiones | `~/.config/pluton-control/` |
 | Lo pospuesto y lo ya avisado (claves de elementos y nombres de repos) | `~/.local/state/pluton-control/` (solo tu usuario) |
+| Reglas elegidas y repos que conservas (`planning.json`); caducidades apuntadas (`expirations.json`) | `~/.local/state/pluton-control/` (solo tu usuario) |
 | Tokens gastados y repos incluidos en el asistente (`ai.json`); foto de cada semana para la nota (`note.json`) | `~/.local/state/pluton-control/` |
+| La evolución para «Tendencias»: solo números y días (`trends.json`) | `~/.local/state/pluton-control/` |
+| Tus temas | `~/.config/pluton-control/themes/` (solo tu usuario) |
 | La nota semanal | La carpeta que elijas (`note_folder`) |
+| El paquete de una actualización, si lo descargas (se guarda solo el último) | `~/.cache/pluton-control/updates/` (solo tu usuario) |
 | Datos del motor web (WebKitGTK) | `~/.local/share/io.github.hades0413.plutoncontrol/` |
 
 No hay telemetría. Con el asistente apagado (como viene), la aplicación solo se conecta a GitHub, con peticiones de
 lectura («Conectar con GitHub», si lo usas, envía además las dos peticiones de inicio de sesión a github.com). Como mucho una vez al día puede
 mirar si hay una versión nueva, sin token (GitHub ve tu dirección IP); se apaga con `check_updates = false`. Los
-registros de un trabajo los sirve GitHub desde su almacenamiento, en otro servidor, que nunca recibe el token. Si tienes
-un proxy configurado en el entorno, se usa.
+registros de un trabajo los sirve GitHub desde su almacenamiento, en otro servidor, que nunca recibe el token. Si pides
+comprobar las dependencias de un repositorio local, los nombres y versiones de sus paquetes públicos se envían a la base
+de avisos de GitHub, sin token; los que se sabe que son privados no se envían. Si tienes un proxy
+configurado en el entorno, se usa.
 
 ### Asistente de IA (opcional)
 
@@ -253,13 +317,20 @@ buscando `pluton-control`. Un token borrado aquí sigue siendo válido en GitHub
 ### Límites conocidos
 
 - Solo lee: no fusiona, relanza ni cambia nada.
-- Un propietario excluido sigue apareciendo en la lista de cuentas, para poder desconectarlo; sus repositorios no.
+- La cuenta de un propietario excluido no se enseña ni se abren sus enlaces; para desconectarla desde la aplicación,
+  vuelve a incluirlo (o usa `pluton account remove`).
+- Si un propietario cambia de nombre en GitHub, vuelve a conectarlo: la cuenta no se duplica y el token antiguo se
+  borra. Las reglas de `hidden_owners` y `labels.toml` van por nombre: cámbialas tú.
 - Con un error en `labels.toml` no se consulta ni se enseña nada hasta corregirlo: es a propósito, para no saltarse una
   exclusión. La aplicación indica la línea.
 - El icono de bandeja necesita una extensión de AppIndicator (Ubuntu la trae activada). Sin ella, cerrar la ventana
   cierra la aplicación.
+- Tras 5 minutos oculta en la bandeja, la ventana se cierra por dentro para liberar memoria. Abrirla de nuevo tarda como
+  al arrancar y vuelve a donde estabas.
 - El registro de un paso en marcha no está disponible en GitHub hasta que el paso termina.
 - Con funciones de seguridad desactivadas en un repositorio, sus alertas aparecen como «no disponible».
+- Buenas prácticas no mira las acciones compuestas ni si `dependabot.yml` cubre cada carpeta; lee como mucho 30
+  flujos de 256 KB por repositorio.
 
 ### Compilar el paquete
 

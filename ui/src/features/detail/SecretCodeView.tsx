@@ -70,9 +70,15 @@ export function SecretCodeView({
           <div className={styles['snippet']}>
             {(code.title ?? code.author ?? code.committedAt) !== null && (
               <p className={styles['muted']}>
-                {code.title && <strong>{code.title}</strong>}{' '}
-                {code.author && t('detail.secret.code.by', { author: code.author })}{' '}
-                {code.committedAt !== null && <Age at={code.committedAt} />}
+                {code.title
+                  ? t('detail.secret.code.commitTitled', { title: code.title })
+                  : t('detail.secret.code.commit')}
+                {code.author && `, ${t('detail.secret.code.by', { author: code.author })}`}
+                {code.committedAt !== null && (
+                  <>
+                    , <Age at={code.committedAt} />
+                  </>
+                )}
               </p>
             )}
             <Lines path={code.path} lines={code.lines} />

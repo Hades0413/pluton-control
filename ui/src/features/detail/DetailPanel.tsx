@@ -147,7 +147,7 @@ export function DetailPanel({
       {(link || why) && (
         <div className={styles['primary']}>
           {link && (
-            <div>
+            <div className={styles['action']}>
               <OpenLink
                 key={link.url}
                 url={link.url}

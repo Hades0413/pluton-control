@@ -10,6 +10,7 @@ mod assistant;
 mod commands;
 mod github_app;
 mod input;
+mod planning;
 mod render;
 mod text;
 
@@ -17,6 +18,7 @@ pub use args::{AccountCommand, AiCommand, Cli, Command, parse_error_message};
 pub use assistant::{Extra, run_extra};
 pub use commands::{App, Streams, run};
 pub use input::{Input, InputError, StdinInput, read_token};
+pub use planning::run_planning;
 pub use text::describe;
 
 /// Códigos de salida. Están documentados en el README.

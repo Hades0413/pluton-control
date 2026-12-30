@@ -23,16 +23,37 @@
   gap: var(--space-3);
 }
 
+/* Estrecho: el índice es una tira que se desplaza y se queda a la vista. */
+.index {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  min-width: 0;
+  padding-block: var(--space-1);
+  border-bottom: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+}
+
 .index ul {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
   gap: var(--space-1);
+  overflow-x: auto;
   list-style: none;
+}
+
+.index li {
+  flex: none;
+}
+
+.sections h2 {
+  scroll-margin-top: calc(var(--control-height) * 3);
 }
 
 .index button {
   width: 100%;
-  min-height: var(--target-size);
+  min-height: var(--control-height);
+  white-space: nowrap;
   padding: var(--space-1) var(--space-3);
   border: 0;
   border-radius: var(--radius);
@@ -54,19 +75,52 @@
   color: var(--color-text-strong);
 }
 
+/* Muy estrecho: la tira dejaba secciones fuera sin decirlo; se ven todas y no tapa lo de debajo. */
+@container (max-width: 30rem) {
+  .index {
+    position: static;
+  }
+
+  .index ul {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .sections h2 {
+    scroll-margin-top: var(--space-4);
+  }
+}
+
 @container (min-width: 46rem) {
   .layout {
     grid-template-columns: var(--column-width) minmax(0, 1fr);
   }
 
   .index {
-    position: sticky;
     top: var(--space-4);
+    padding: 0;
+    border: 0;
   }
 
   .index ul {
     display: grid;
+    overflow: visible;
   }
+
+  .index button {
+    white-space: normal;
+  }
+
+  .sections h2 {
+    scroll-margin-top: var(--space-6);
+  }
+}
+
+.sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--panel-min), 100%), 1fr));
+  align-items: start;
+  gap: var(--space-4) var(--space-8);
 }
 
 .section,
@@ -95,7 +149,6 @@
 
 .table {
   width: 100%;
-  max-width: calc(var(--dialog-width) * 1.5);
   border-collapse: collapse;
   text-align: start;
 }
@@ -121,11 +174,59 @@
   font-size: var(--font-size-small);
 }
 
+/* Una fila por ajuste: el nombre a la izquierda y su control a la derecha, todos a la misma altura. */
 .controls {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(var(--column-width), 100%), 1fr));
-  gap: var(--space-3) var(--space-4);
-  max-width: calc(var(--dialog-width) * 1.5);
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--panel-min), 100%), 1fr));
+  gap: 0 var(--space-8);
+}
+
+.controls > div {
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--column-width));
+  align-items: center;
+  align-content: center;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+/* Las casillas, igual: el texto a la izquierda y la marca en el borde derecho. */
+.section > label,
+.group > label {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  gap: var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+/* En ancho la marca no se aleja de su texto: las casillas van en columnas y las sueltas se acotan. */
+.section > label {
+  max-width: var(--measure);
+}
+
+/* Mismo ancho en todas las cuentas: así lo de su izquierda queda en columna. */
+.expiry {
+  width: calc(var(--column-width) + var(--space-8));
+  max-width: 100%;
+}
+
+.end {
+  margin-inline-start: auto;
+}
+
+.modules li > label {
+  min-width: 0;
+}
+
+@container (max-width: 30rem) {
+  .controls > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .actions > button {
+    width: 100%;
+  }
 }
 
 .problems {
@@ -136,8 +237,8 @@
 
 .group {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--panel-min), 100%), 1fr));
+  gap: var(--space-1) var(--space-8);
   margin: 0;
   padding: 0;
   border: 0;
@@ -156,10 +257,24 @@
 }
 
 .time input {
-  min-height: var(--target-size);
+  min-height: var(--control-height);
   padding-inline: var(--space-2);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface-raised);
   color: var(--color-text);
+}
+
+.modules {
+  display: grid;
+  gap: var(--space-1) var(--space-8);
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--panel-min), 100%), 1fr));
+  list-style: none;
+}
+
+.modules li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
 }

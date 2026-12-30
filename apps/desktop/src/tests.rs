@@ -7,30 +7,46 @@ mod fakes;
 
 use std::fmt::Write as _;
 use std::fs;
+use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
+use crate::insights::Insights;
 use fakes::{
-    FakeClock, FakeConfig, FakeGitHub, FakeSecrets, SENTINEL, World, critical, job, leaked, repo,
-    run, success,
+    FakeClock, FakeConfig, FakeGitHub, FakeSecrets, Remote, SENTINEL, World, critical, job, leaked,
+    repo, run, success,
 };
 use pluton_adapters::{
-    Autostart, FontFamilies, LocalConfig, LocalState, SqliteRepository, config_dir,
+    Autostart, FontFamilies, GitCli, LocalConfig, LocalPackages, LocalState, SqliteRepository,
+    config_dir,
 };
+use pluton_application::LocalGit;
 use pluton_application::{
-    Context, GetRunDetail, LiveRuns, RefreshRequests, SecretString, SyncData,
+    Context, GetRunDetail, GetRunInsight, LiveRuns, RefreshRequests, SecretString, SyncData,
 };
 use pluton_contract::AiSubjectDto;
 use pluton_contract::{ErrorCodeDto, RunUpdateDto};
+use pluton_domain::alert::{Alert, AlertKind};
 use pluton_domain::ci::{Conclusion, RunStatus, Step};
+use pluton_domain::commit::CommitDetail;
 use pluton_domain::deployment::{Deployment, DeploymentState};
+use pluton_domain::detail::CodeLine;
+use pluton_domain::detail::{ChangedFile, FileStatus};
+use pluton_domain::diff::{Diff, DiffHunk, DiffLine, DiffLineKind, NoDiff};
+use pluton_domain::graph::{BranchHead, BranchList, Commit};
 use pluton_domain::id::{DeploymentId, PullRequestId, RepoId, RunId};
+use pluton_domain::insight::{
+    HistoryRun, OutlineJob, RunInfo, RunInsight, WorkflowRead, WorkflowSource,
+};
+use pluton_domain::labels::Scope;
 use pluton_domain::link::GitHubUrl;
+use pluton_domain::profile::{Contributor, Language, LatestVersion, RepoProfile};
 use pluton_domain::pull_request::PullRequest;
-use pluton_domain::release::Release;
+use pluton_domain::release::{Package, Release};
 use pluton_domain::time::Timestamp;
 use serde_json::{Value, json};
 use tauri::async_runtime::block_on;
@@ -41,8 +57,10 @@ use tauri::{WebviewWindow, WebviewWindowBuilder};
 
 use crate::backend::{Core, Ports, code, run_update};
 use crate::commands;
+use crate::git::GitDesk;
 use crate::session::{MAX_WATCHES, Session, parse_id};
 use crate::settings::Desktop;
+use crate::update::Updater;
 
 /// Respuestas que también comprueban las pruebas de la interfaz. Se regeneran con `UPDATE_FIXTURES=1 cargo test`.
 const FIXTURES: &str = concat!(
@@ -112,6 +130,160 @@ fn step(number: u32, name: &str, running: bool) -> Step {
     }
 }
 
+fn placed_secret() -> Alert {
+    let mut secret = leaked(20, 2);
+    secret.kind = AlertKind::SecretScanning {
+        secret_type: "example".to_owned(),
+        path: Some("config/example.env".to_owned()),
+        line: Some(3),
+    };
+    secret
+}
+
+/// Lo que solo se pide al abrir una ejecución o el grafo.
+fn seed_insight(remote: &mut Remote) {
+    let sha = |digit: char| digit.to_string().repeat(40);
+    remote.info = Some(RunInfo {
+        title: "Example change".to_owned(),
+        number: 12,
+        attempt: 1,
+        workflow_path: Some(".github/workflows/build.yml".to_owned()),
+        workflow_id: 5,
+        branch: "main".to_owned(),
+        sha: sha('a'),
+        commit_message: Some("Example change (#3)".to_owned()),
+        author: Some("someone".to_owned()),
+        pull_request: None,
+    });
+    let line = |number, text: &str| CodeLine {
+        number,
+        text: text.to_owned(),
+        flagged: false,
+    };
+    remote.workflows.insert(
+        ".github/workflows/build.yml".to_owned(),
+        WorkflowSource {
+            read: WorkflowRead::Understood(vec![OutlineJob {
+                id: "test".to_owned(),
+                ..OutlineJob::default()
+            }]),
+            content: Ok(vec![line(1, "jobs:"), line(2, "  test:")]),
+        },
+    );
+    let history = |id, conclusion, at| HistoryRun {
+        run: RunId(id),
+        status: RunStatus::Completed(conclusion),
+        title: "Example change".to_owned(),
+        sha: sha(if id == 4 { 'b' } else { 'c' }),
+        started_at: Some(Timestamp(at)),
+        duration: Some(Duration::from_secs(90)),
+    };
+    remote.history = vec![
+        history(3, Conclusion::Success, 1000),
+        history(4, Conclusion::Failure, 2000),
+    ];
+    remote.branches = BranchList {
+        branches: vec![BranchHead {
+            name: "main".to_owned(),
+            sha: sha('a'),
+            protected: Some(true),
+        }],
+        more: false,
+    };
+    remote.tags = vec![("v1.0.0".to_owned(), sha('a'))];
+    seed_overview(&mut *remote);
+    remote.commits.insert(
+        sha('a'),
+        vec![Commit {
+            sha: sha('a'),
+            parents: Vec::new(),
+            message: "Example change (#3)".to_owned(),
+            author: Some("someone".to_owned()),
+            date: Some(Timestamp(9_000_000)),
+        }],
+    );
+}
+
+fn seed_overview(remote: &mut Remote) {
+    let sha = "a".repeat(40);
+    let line = |kind, old, new, text: &str| DiffLine {
+        kind,
+        old,
+        new,
+        text: text.to_owned(),
+    };
+    let file = |path: &str, diff| ChangedFile {
+        path: path.to_owned(),
+        previous_path: None,
+        status: FileStatus::Modified,
+        additions: 1,
+        deletions: 0,
+        diff,
+    };
+    remote.commit_detail = Some(CommitDetail {
+        sha: sha.clone(),
+        title: "Example change".to_owned(),
+        body: "Example body".to_owned(),
+        body_truncated: false,
+        author: Some("someone".to_owned()),
+        committed_at: Some(Timestamp(9_000_000)),
+        additions: 1,
+        deletions: 0,
+        files: vec![
+            file(
+                "src/lib.rs",
+                Diff::Lines {
+                    hunks: vec![DiffHunk {
+                        header: "@@ -1 +1,2 @@".to_owned(),
+                        lines: vec![
+                            line(DiffLineKind::Context, Some(1), Some(1), "one"),
+                            line(DiffLineKind::Added, None, Some(2), "two"),
+                        ],
+                    }],
+                    truncated: false,
+                },
+            ),
+            file(".env", Diff::Withheld(NoDiff::SecretsFile)),
+        ],
+        more_files: false,
+        verified: Some(true),
+        parents: vec!["b".repeat(40)],
+    });
+    remote.profile = Some(RepoProfile {
+        description: Some("Example repository".to_owned()),
+        topics: vec!["example".to_owned()],
+        license: Some("MIT".to_owned()),
+        languages: vec![Language {
+            name: "Rust".to_owned(),
+            tenths: 1000,
+        }],
+        stars: 1,
+        forks: 0,
+        watchers: 1,
+        size_kb: 10,
+        created_at: Some(Timestamp(1_000_000)),
+        pushed_at: Some(Timestamp(9_000_000)),
+        latest_release: Some(LatestVersion {
+            tag: "v1.0.0".to_owned(),
+            name: "First".to_owned(),
+            published_at: None,
+            url: "https://github.com/example-user/alpha/releases/tag/v1.0.0".to_owned(),
+        }),
+        recent_commits: vec![Commit {
+            sha,
+            parents: Vec::new(),
+            message: "Example change".to_owned(),
+            author: None,
+            date: None,
+        }],
+        contributors: vec![Contributor {
+            login: "someone".to_owned(),
+            commits: 3,
+        }],
+        partial: false,
+    });
+}
+
 /// Dos cuentas ficticias con datos de cada clase, ya en la caché.
 fn seeded() -> (Core<Fakes>, Folder) {
     let world = World::new();
@@ -124,7 +296,7 @@ fn seeded() -> (Core<Fakes>, Folder) {
             repo(10, 1, "example-user", "alpha"),
             repo(20, 2, "example-org", "beta"),
         ];
-        remote.alerts = vec![critical(10, 1), leaked(20, 2)];
+        remote.alerts = vec![critical(10, 1), placed_secret()];
         let mut running = run(2, 10, RunStatus::InProgress);
         running.started_at = Some(Timestamp(9_999_900));
         remote.runs = vec![running, success(1, 10)];
@@ -155,6 +327,7 @@ fn seeded() -> (Core<Fakes>, Folder) {
             created_at: None,
         }];
         remote.step_log = Some(Ok("line one\nline two\n".to_owned()));
+        seed_insight(&mut remote);
         remote.release = Some(Ok(Some(Release {
             version: "9.0.0".to_owned(),
             published_at: Some(Timestamp(9_000_000)),
@@ -177,6 +350,7 @@ fn seeded() -> (Core<Fakes>, Folder) {
         note_files: pluton_adapters::LocalNoteFiles::default(),
         device: pluton_adapters::DeviceFlow::default(),
         login: crate::github_app::Login::default(),
+        audit: crate::planning::AuditState::default(),
     };
     block_on(async {
         use crate::backend::Backend;
@@ -231,6 +405,14 @@ fn settings(folder: &Folder) -> Arc<Desktop> {
     ))
 }
 
+fn updater(folder: &Folder) -> Updater {
+    Updater::new(
+        LocalPackages::assume(Some(folder.0.join("updates")), true),
+        Some(folder.0.clone()),
+        record_link,
+    )
+}
+
 struct App {
     session: Arc<Session>,
     core: Arc<Core<Fakes>>,
@@ -238,6 +420,32 @@ struct App {
     // Vive lo que la ventana.
     _running: tauri::App<MockRuntime>,
     folder: Folder,
+}
+
+/// Lo que «elige» la persona en el selector: una carpeta de prueba con el mismo nombre en cada aplicación.
+fn chosen_folder(
+    _title: &'static str,
+) -> Pin<Box<dyn Future<Output = Result<Option<PathBuf>, ()>> + Send>> {
+    let folder = CHOSEN.lock().unwrap().clone();
+    Box::pin(async move { Ok(folder) })
+}
+
+static CHOSEN: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// `git` de verdad, con `HOME` y lista propios dentro de la carpeta de la prueba.
+fn git_desk(folder: &Folder) -> GitDesk {
+    let home = folder.0.join("home");
+    let env = [
+        ("HOME".into(), home.clone().into_os_string()),
+        ("PATH".into(), std::env::var_os("PATH").unwrap()),
+        ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
+    ];
+    let state = LocalState::new(Some(folder.0.join("state")));
+    GitDesk::new(
+        LocalGit::new(GitCli::new(env), state, Some(home)),
+        chosen_folder,
+        record_link,
+    )
 }
 
 /// La aplicación sin planificador: nada cambia solo entre una orden y la siguiente.
@@ -250,6 +458,8 @@ fn app() -> App {
     let app = mock_builder()
         .manage(Arc::clone(&session))
         .manage(settings(&folder))
+        .manage(Arc::new(updater(&folder)))
+        .manage(Arc::new(git_desk(&folder)))
         .invoke_handler(commands::handler())
         .build(mock_context(tauri::test::noop_assets()))
         .unwrap();
@@ -328,6 +538,28 @@ fn cases() -> Vec<(&'static str, Value)> {
             json!({ "enabled": false, "hidden": false }),
         ),
         ("list_fonts", json!({})),
+        ("get_trends", json!({})),
+        ("get_themes", json!({})),
+        (
+            "import_theme",
+            json!({ "fileName": "roto.toml", "text": "name = \"Roto\"\nbase = \"dark\"\ncss = 1\n[colors]\ntext = \"red\"\n" }),
+        ),
+        ("get_pc", json!({})),
+        (
+            "set_preference",
+            json!({ "change": { "key": "myPc", "value": true } }),
+        ),
+        ("get_pc", json!({})),
+    ]
+    .into_iter()
+    .chain(item_cases())
+    .chain(planning_cases())
+    .collect()
+}
+
+/// Los detalles y lo que se cambia sobre un elemento.
+fn item_cases() -> Vec<(&'static str, Value)> {
+    vec![
         (
             "get_dependency_alert",
             json!({ "repoId": "10", "number": 1 }),
@@ -339,6 +571,23 @@ fn cases() -> Vec<(&'static str, Value)> {
         ),
         ("get_pull_request", json!({ "repoId": "10", "number": 3 })),
         ("get_pull_request", json!({ "repoId": "999", "number": 3 })),
+        ("get_workflow_file", json!({ "repoId": "10", "runId": "2" })),
+        (
+            "get_workflow_file",
+            json!({ "repoId": "10", "runId": "2", "path": "README.md" }),
+        ),
+        ("get_run_history", json!({ "repoId": "10", "runId": "2" })),
+        ("get_run_history", json!({ "repoId": "999", "runId": "2" })),
+        ("get_branch_graph", json!({ "repoId": "10" })),
+        ("get_branch_graph", json!({ "repoId": "999" })),
+        (
+            "get_commit",
+            json!({ "repoId": "10", "sha": "a".repeat(40) }),
+        ),
+        ("get_commit", json!({ "repoId": "10", "sha": "../../user" })),
+        ("list_pull_requests", json!({})),
+        ("get_repo_overview", json!({ "repoId": "10" })),
+        ("get_repo_overview", json!({ "repoId": "999" })),
         ("check_update", json!({ "force": false })),
         (
             "postpone_items",
@@ -374,6 +623,33 @@ fn cases() -> Vec<(&'static str, Value)> {
     ]
 }
 
+/// El auditor, las caducidades y la limpieza. Se lee cada cosa antes de cambiarla: así el falso de la interfaz,
+/// que parte de estas respuestas, contesta igual.
+fn planning_cases() -> Vec<(&'static str, Value)> {
+    let entry = |name: &str| {
+        json!({ "entry": {
+            "id": null, "name": name, "date": "1970-05-10", "purpose": "Example website",
+            "renewAt": "https://example.test", "noticeDays": 30,
+        } })
+    };
+    vec![
+        ("get_audit", json!({})),
+        ("run_audit", json!({})),
+        (
+            "set_audit_rule",
+            json!({ "rule": "readme", "level": "off" }),
+        ),
+        ("get_calendar", json!({})),
+        ("save_expiration", entry("Example domain")),
+        ("save_expiration", entry("ghp_exampleexample1234")),
+        ("delete_expiration", json!({ "id": 1 })),
+        ("export_calendar", json!({ "path": "relative.ics" })),
+        ("get_inventory", json!({})),
+        ("set_repo_kept", json!({ "repo": "999", "kept": true })),
+        ("set_inventory_months", json!({ "months": 12 })),
+    ]
+}
+
 /// Los dos tipos de novedad de una ejecución, que viajan por un `Channel`.
 fn run_updates(app: &App) -> Vec<Value> {
     let detail = block_on(
@@ -387,10 +663,24 @@ fn run_updates(app: &App) -> Vec<Value> {
         .execute(&Context::local(), RepoId(10), RunId(2)),
     )
     .unwrap();
+    let insight = block_on(
+        GetRunInsight {
+            github: &app.core.github,
+            secrets: &app.core.secrets,
+            data: &app.core.data,
+            config: &app.core.config,
+        }
+        .execute(&Context::local(), &detail),
+    );
     let now = Timestamp(10_000_000);
     [
-        run_update(Ok(detail), false, now),
-        run_update(Err(pluton_application::AppError::NotFound), true, now),
+        run_update(Ok(detail), insight, false, now),
+        run_update(
+            Err(pluton_application::AppError::NotFound),
+            RunInsight::default(),
+            true,
+            now,
+        ),
     ]
     .iter()
     .map(|update| serde_json::to_value(update).unwrap())
@@ -639,6 +929,24 @@ fn one_scheduler_runs_in_the_background_and_stops_cleanly() {
 }
 
 #[test]
+fn a_window_that_is_not_seen_is_told_once_when_it_comes_back() {
+    let session = Session::new(record_link);
+
+    assert!(session.news_for_window());
+    assert!(session.activity_for_window());
+    assert!(!session.take_news());
+
+    assert!(session.set_visible(false));
+    assert!(!session.news_for_window());
+    assert!(!session.news_for_window());
+    assert!(!session.activity_for_window());
+
+    assert!(session.set_visible(true));
+    assert!(session.take_news());
+    assert!(!session.take_news());
+}
+
+#[test]
 fn watched_runs_are_bounded_and_released() {
     let app = app();
     block_on(async {
@@ -820,7 +1128,11 @@ fn listed(source: &str, marker: &str) -> Vec<String> {
     let length = source[start..].find(']').unwrap();
     source[start..start + length]
         .split(',')
-        .map(|name| name.trim().trim_matches('"').to_owned())
+        // En otro módulo se registra con su ruta.
+        .map(|name| {
+            let name = name.trim().trim_matches('"');
+            name.rsplit("::").next().unwrap_or(name).to_owned()
+        })
         .filter(|name| !name.is_empty())
         .collect()
 }
@@ -918,4 +1230,325 @@ fn a_stopped_answer_does_not_enter_the_new_conversation() {
             assert_eq!(prepare(true).await.unwrap().messages.len(), 1);
         }
     });
+}
+
+#[test]
+fn a_link_of_an_excluded_owner_or_repository_is_not_opened() {
+    let app = app();
+    let open = |url: &str| app.call("open_link", &json!({ "url": url }));
+    let exclude = |owner: &str, repo: Option<&str>| {
+        let args = json!({ "target": { "owner": owner, "repo": repo }, "excluded": true });
+        app.call("set_exclusion", &args).unwrap();
+    };
+    exclude("example-org", Some("beta"));
+    exclude("hidden-org", None);
+
+    for url in [
+        "https://github.com/example-org/beta/pull/1",
+        "https://github.com/Example-Org/BETA.git",
+        "https://github.com/hidden-org/anything",
+        "https://github.com/orgs/hidden-org/people",
+    ] {
+        assert_eq!(
+            app.code("open_link", &json!({ "url": url })),
+            "linkExcluded"
+        );
+        assert!(!OPENED.lock().unwrap().iter().any(|opened| opened == url));
+    }
+    open("https://github.com/example-org/other").unwrap();
+    open("https://github.com/settings/tokens").unwrap();
+
+    // Sin saber qué está excluido no se abre nada que sea de alguien.
+    fs::write(
+        app.folder.0.join(".config/pluton-control/labels.toml"),
+        "exclude = [\n",
+    )
+    .unwrap();
+    let url = "https://github.com/example-org/other";
+    assert_eq!(app.code("open_link", &json!({ "url": url })), "config");
+    open("https://github.com/settings/tokens").unwrap();
+}
+
+#[test]
+fn the_account_of_an_excluded_owner_is_not_listed_but_can_still_be_disconnected() {
+    let app = app();
+    app.core
+        .config
+        .rules
+        .lock()
+        .unwrap()
+        .excluded
+        .push(Scope::Owner("example-org".to_owned()));
+
+    let accounts = app.call("list_accounts", &json!({})).unwrap();
+
+    let owners: Vec<_> = accounts["accounts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|account| account["owner"].clone())
+        .collect();
+    assert_eq!(owners, ["example-user"]);
+    app.call("disconnect_account", &json!({ "accountId": "2" }))
+        .unwrap();
+}
+
+#[test]
+fn a_second_refresh_right_away_is_reported_as_ignored() {
+    let app = app();
+    let first = app.call("sync_now", &json!({})).unwrap();
+    let second = app.call("sync_now", &json!({})).unwrap();
+
+    assert_eq!(first, json!({ "accepted": true, "retryAfterSecs": 0 }));
+    assert_eq!(second, json!({ "accepted": false, "retryAfterSecs": 30 }));
+}
+
+#[test]
+fn an_update_is_downloaded_checked_and_opened_only_when_asked() {
+    let app = app();
+    assert_eq!(app.code("open_update", &json!({})), "updateUnavailable");
+    let name = format!(
+        "pluton-control_9.0.0_{}.deb",
+        if cfg!(target_arch = "aarch64") {
+            "arm64"
+        } else {
+            "amd64"
+        }
+    );
+    let sum = "bc4a71180870f7945155fbb02f4b0a2e3faa2a62d6d31b7039013055ed19869a";
+    {
+        let mut remote = app.core.github.0.lock().unwrap();
+        remote.package = Some(Package {
+            version: "9.0.0".to_owned(),
+            name: name.clone(),
+            size: 7,
+            digest: None,
+        });
+        remote.sums = format!("{sum}  {name}\n");
+        remote.asset = b"package".to_vec();
+    }
+    let args = json!({ "onProgress": "__CHANNEL__:7" });
+
+    let state = app.call("download_update", &args).unwrap();
+
+    let path = app.folder.0.join("updates").join(&name);
+    assert_eq!(fs::read(&path).unwrap(), b"package");
+    assert_eq!(state["ready"]["path"], format!("~/updates/{name}"));
+    assert_eq!(state["ready"]["sha256"], sum);
+    let opened = |path: &Path| {
+        let path = path.to_str().unwrap();
+        OPENED.lock().unwrap().iter().any(|each| each == path)
+    };
+    assert!(!opened(&path));
+    app.call("open_update", &json!({})).unwrap();
+    assert!(opened(&path));
+
+    // Cambiado después de comprobarlo: no se abre.
+    OPENED.lock().unwrap().clear();
+    fs::write(&path, b"another").unwrap();
+    assert_eq!(app.code("open_update", &json!({})), "updateUnverified");
+    assert!(!opened(&path));
+}
+
+#[test]
+fn what_is_added_to_a_run_is_asked_once_while_its_jobs_do_not_change() {
+    let app = app();
+    let use_case = GetRunDetail {
+        ci: &app.core.github,
+        secrets: &app.core.secrets,
+        data: &app.core.data,
+        config: &app.core.config,
+        clock: &app.core.clock,
+    };
+    let mut detail = block_on(use_case.execute(&Context::local(), RepoId(10), RunId(2))).unwrap();
+    let asked = || {
+        let calls = app.core.github.0.lock().unwrap().calls.clone();
+        calls.iter().filter(|c| c.starts_with("run_info")).count()
+    };
+    let mut insights = Insights::default();
+
+    let first = block_on(insights.of(app.core.as_ref(), Some(&detail)));
+    let again = block_on(insights.of(app.core.as_ref(), Some(&detail)));
+    assert_eq!((first == again, asked()), (true, 1));
+
+    // Sin trabajos nuevos no se pregunta; con ellos cambiados, sí.
+    detail.refresh_error = Some(pluton_application::AppError::MissingToken);
+    detail.jobs.clear();
+    assert_eq!(
+        block_on(insights.of(app.core.as_ref(), Some(&detail))),
+        first
+    );
+    assert_eq!(asked(), 1);
+    detail.refresh_error = None;
+    block_on(insights.of(app.core.as_ref(), Some(&detail)));
+    assert_eq!(asked(), 2);
+}
+
+/// Las órdenes de lo avanzado, sobre un repositorio aún sin commits.
+fn advanced_git_commands(app: &App, id: &Value) {
+    let lost = app.call("get_lost_commits", &json!({ "id": id })).unwrap();
+    assert_eq!(lost["commits"], json!([]));
+    for (command, args) in [
+        ("get_rebase_plan", json!({ "id": id, "base": "HEAD" })),
+        ("get_conflict", json!({ "id": id, "path": "../x" })),
+        ("preview_merge", json!({ "id": id, "branch": "--x" })),
+        (
+            "compare_commits",
+            json!({ "id": id, "from": "HEAD", "to": null }),
+        ),
+    ] {
+        assert_eq!(app.code(command, &args), "invalidId", "{command}");
+    }
+    let tree = app
+        .call("add_worktree", &json!({ "id": id, "branch": "none" }))
+        .unwrap();
+    assert_eq!(tree["kind"], "failed");
+    assert_eq!(
+        app.code("open_worktree", &json!({ "id": id, "worktree": "00" })),
+        "notFound"
+    );
+}
+
+/// La revisión: nada de lo que sale lleva la credencial, y las entradas se validan.
+fn review_commands(app: &App, id: &Value, folder: &Path) {
+    let key = format!("ghp_{}", "a1B2".repeat(8));
+    fs::write(folder.join("key.txt"), format!("{key}\n")).unwrap();
+    fs::write(
+        folder.join("package-lock.json"),
+        r#"{"lockfileVersion":3,"packages":{"node_modules/a":{"version":"1.0.0"}}}"#,
+    )
+    .unwrap();
+    app.call(
+        "git_act",
+        &json!({ "id": id, "action": { "kind": "stageAll" } }),
+    )
+    .unwrap();
+
+    let review = app
+        .call("review_repo", &json!({ "id": id, "scope": "all" }))
+        .unwrap();
+    assert_eq!(review["findings"][0]["kind"], "secret");
+    assert_eq!(review["findings"][0]["severity"], "critical");
+    assert_eq!(review["findings"][0]["path"], "key.txt");
+    assert_eq!(review["lockfiles"][0]["packages"], 1);
+    assert_eq!(review["complete"], true);
+    assert!(!review.to_string().contains(&key));
+
+    let report = app
+        .call("check_dependencies", &json!({ "id": id }))
+        .unwrap();
+    assert_eq!(report["packages"], 1);
+    assert_eq!(report["vulnerabilities"], json!([]));
+
+    assert!(
+        app.call("review_repo", &json!({ "id": id, "scope": "everything" }))
+            .is_err()
+    );
+    for command in ["review_repo", "check_dependencies"] {
+        assert_eq!(
+            app.code(command, &json!({ "id": "../x", "scope": "all" })),
+            "notFound",
+            "{command}"
+        );
+    }
+}
+
+/// El recorrido de «Git local» por las órdenes: la ventana solo manda ids.
+#[test]
+fn the_local_git_commands_work_by_id_only() {
+    let app = app();
+    let code = app.folder.0.join("home/code");
+    fs::create_dir_all(code.join("app")).unwrap();
+    let init = std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(code.join("app"))
+        .status()
+        .unwrap();
+    assert!(init.success());
+    fs::write(code.join("app/a.txt"), "one\n").unwrap();
+    *CHOSEN.lock().unwrap() = Some(code.clone());
+
+    let found = app.call("find_local_repos", &json!({})).unwrap();
+    assert_eq!(found["folder"], "~/code");
+    let listed = app
+        .call(
+            "add_local_repos",
+            &json!({ "ids": [found["repos"][0]["id"]] }),
+        )
+        .unwrap();
+    let id = listed["repos"][0]["id"].clone();
+    assert_eq!(listed["repos"][0]["folder"], "~/code/app");
+    assert_eq!(listed["repos"][0]["changed"], 1);
+
+    let act = |action: Value| {
+        app.call("git_act", &json!({ "id": id, "action": action }))
+            .unwrap()
+    };
+    let staged = act(json!({ "kind": "stageAll" }));
+    assert_eq!(staged["kind"], "done");
+    assert_eq!(staged["state"]["staged"][0]["path"], "a.txt");
+    let refused = act(json!({ "kind": "switchBranch", "name": "--force" }));
+    assert_eq!(refused["problem"], "invalid");
+    assert!(
+        app.call(
+            "git_act",
+            &json!({ "id": id, "action": { "kind": "stage", "paths": ["a.txt"], "x": 1 } })
+        )
+        .is_err()
+    );
+    let state = app.call("get_git_state", &json!({ "id": id })).unwrap();
+    assert_eq!(state["kind"], "done");
+    let diff = app
+        .call(
+            "get_local_diff",
+            &json!({ "id": id, "area": "staged", "path": "a.txt" }),
+        )
+        .unwrap();
+    assert_eq!(diff["file"]["additions"], 1);
+    let history = app
+        .call(
+            "get_local_history",
+            &json!({ "id": id, "limit": 10, "path": null }),
+        )
+        .unwrap();
+    assert_eq!(history["commits"], json!([]));
+    app.call("cancel_git", &json!({ "id": id })).unwrap();
+    advanced_git_commands(&app, &id);
+    review_commands(&app, &id, &code.join("app"));
+    app.call("open_local_folder", &json!({ "id": id })).unwrap();
+    assert!(
+        OPENED
+            .lock()
+            .unwrap()
+            .contains(&code.join("app").display().to_string())
+    );
+
+    let path = code.join("app").display().to_string();
+    assert_eq!(
+        app.code("get_git_state", &json!({ "id": path })),
+        "notFound"
+    );
+    assert_eq!(
+        app.code("add_local_repos", &json!({ "ids": [path] })),
+        "notFound"
+    );
+    assert_eq!(
+        app.code("get_blame", &json!({ "id": id, "path": "../x" })),
+        "invalidId"
+    );
+    assert_eq!(
+        app.code("get_local_commit", &json!({ "id": id, "sha": "HEAD" })),
+        "invalidId"
+    );
+    let gone = app.call("remove_local_repo", &json!({ "id": id })).unwrap();
+    assert_eq!(gone["repos"], json!([]));
+    assert!(code.join("app/a.txt").exists());
+
+    *CHOSEN.lock().unwrap() = None;
+    let none = app.call("find_local_repos", &json!({})).unwrap();
+    assert_eq!(none["folder"], Value::Null);
+    let clone = app
+        .call("clone_repo", &json!({ "repoId": "10", "ssh": true }))
+        .unwrap();
+    assert_eq!(clone["kind"], "noFolder");
 }

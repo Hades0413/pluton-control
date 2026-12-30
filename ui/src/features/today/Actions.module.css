@@ -24,7 +24,6 @@
 
 .step > button {
   grid-column: 2;
-  justify-self: start;
 }
 
 /* La órbita: un trazo que une un paso con el siguiente. */
@@ -90,15 +89,21 @@
   color: var(--color-text-muted);
 }
 
+/* En ancho, los tres botones comparten columna y por tanto ancho. */
 @container (min-width: 38rem) {
-  .step {
+  .steps {
     grid-template-columns: var(--step-size) minmax(0, 1fr) auto;
+    column-gap: var(--space-4);
+  }
+
+  .step {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
   }
 
   .step > button {
     grid-column: 3;
     align-self: center;
-    justify-self: end;
   }
 }
 

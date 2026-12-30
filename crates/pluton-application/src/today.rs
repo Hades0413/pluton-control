@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 use pluton_domain::account::Account;
-use pluton_domain::inbox::{InboxItem, InboxSources, today};
+use pluton_domain::expiry::Date;
+use pluton_domain::inbox::{InboxItem, InboxSources, expiration_items, sort, today};
 use pluton_domain::status::{IconColor, all_good, icon_color};
 use pluton_domain::sync::{Resource, SyncState};
 use pluton_domain::triage::{Postponed, Triage};
@@ -52,12 +53,12 @@ impl<D: DataRepository, C: ConfigRepository, K: Clock, T: TriageStore>
         let repos = scope::repos(self.data, ctx, &accounts, &rules).await?;
         let alerts = self.data.alerts(ctx).await?;
         let pull_requests = self.data.pull_requests(ctx).await?;
-        let runs = self.data.runs(ctx).await?;
+        let runs = self.data.deciding_runs(ctx).await?;
         let deployments = self.data.deployments(ctx).await?;
         let states = self.data.sync_states(ctx).await?;
         let now = self.clock.now();
 
-        let all = today(
+        let mut all = today(
             &InboxSources {
                 accounts: &accounts,
                 repos: &repos,
@@ -69,6 +70,18 @@ impl<D: DataRepository, C: ConfigRepository, K: Clock, T: TriageStore>
             &rules,
             now,
         );
+        // Lo apuntado es de la persona, no de una cuenta: mirando una sola no sale.
+        let mut entries_readable = true;
+        if ctx.account.is_none() {
+            match self.triage.expirations(ctx).await {
+                Ok(entries) => {
+                    let day = Date::local(now, self.clock.utc_offset(now));
+                    all.extend(expiration_items(&entries, day));
+                    sort(&mut all);
+                }
+                Err(_) => entries_readable = false,
+            }
+        }
         let stored = self.triage.triage(ctx).await;
         let triage_readable = stored.is_ok();
         let (items, postponed) = stored.unwrap_or_else(|_| Triage::default()).split(all, now);
@@ -81,7 +94,10 @@ impl<D: DataRepository, C: ConfigRepository, K: Clock, T: TriageStore>
         );
 
         Ok(TodayInbox {
-            all_good: pending == 0 && postponed.is_empty() && all_good(&items, &sources),
+            all_good: entries_readable
+                && pending == 0
+                && postponed.is_empty()
+                && all_good(&items, &sources),
             icon: icon_color(&items, &sources, now, max_age),
             items,
             postponed,

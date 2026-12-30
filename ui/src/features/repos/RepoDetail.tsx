@@ -3,21 +3,33 @@ import { useTranslation } from 'react-i18next';
 import { useToday } from '../../app/queries';
 import type { InboxItem } from '../../bindings/InboxItem';
 import type { RepoReport } from '../../bindings/RepoReport';
-import { Age } from '../../components/Age';
+import type { Tone } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { OpenLink } from '../../components/OpenLink';
 import { List } from '../../components/List';
 import { Available } from '../../components/States';
 import { DetailPanel, GonePanel } from '../detail/DetailPanel';
 import { ItemDetail } from '../detail/ItemDetail';
-import { Facts, Section } from '../detail/parts';
+import { Section, Status } from '../detail/parts';
+import detail from '../detail/Detail.module.css';
 import type { Selection } from '../detail/selection';
 import { ScopeRules } from '../rules/ScopeRules';
 import { ItemDate } from '../today/ItemDate';
 import { itemKey, useItemText } from '../today/sections';
+import { Overview } from './Overview';
 import { SEVERITIES } from './RepoRow';
-import { repoVerdict } from './verdict';
+import { repoVerdict, type Level } from './verdict';
 import styles from './Repos.module.css';
+
+const TONES: Record<Level, Tone> = {
+  critical: 'danger',
+  broken: 'danger',
+  high: 'warning',
+  unwatched: 'warning',
+  unknown: 'neutral',
+  low: 'neutral',
+  ok: 'ok',
+};
 
 function Pending({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
   const text = useItemText(item);
@@ -38,32 +50,64 @@ function Content({ report }: { report: RepoReport }) {
   const { repo, health } = report;
   const today = useToday().data;
   // Lo suyo de «Hoy», que se puede abrir aquí mismo.
-  const items = (today?.items ?? []).filter(
-    (item) => item.kind !== 'token' && item.repo.id === repo.id,
-  );
+  const items = (today?.items ?? []).filter((item) => 'repo' in item && item.repo.id === repo.id);
   const [open, setOpen] = useState<string | null>(null);
   const item = items.find((each) => itemKey(each) === open);
 
   if (item) {
     return (
       <>
-        <div>
+        <div className={detail['action']}>
           <Button onClick={() => setOpen(null)}>{t('detail.repo.back')}</Button>
         </div>
         <ItemDetail item={item} />
       </>
     );
   }
-  const { reasons } = repoVerdict(report);
+  const { level, reasons } = repoVerdict(report);
   return (
     <>
+      <Status
+        tone={TONES[level]}
+        title={t(`verdict.level.${level}`)}
+        figures={[
+          [
+            t('repos.dependabot'),
+            <Available key="alerts" value={health.dependabot}>
+              {(counts) =>
+                SEVERITIES.filter((severity) => counts[severity] > 0)
+                  .map((severity) => `${t(`repos.severity.${severity}`)} ${counts[severity]}`)
+                  .join(', ') || t('detail.repo.noAlerts')
+              }
+            </Available>,
+          ],
+          [
+            t('repos.secrets'),
+            <Available key="secrets" value={health.secrets}>
+              {(count) => count}
+            </Available>,
+          ],
+          [
+            t('repos.pullRequests'),
+            <Available key="pulls" value={health.openPullRequests}>
+              {(count) => count}
+            </Available>,
+          ],
+          [
+            t('repos.ci'),
+            <Available key="ci" value={health.defaultBranchCi}>
+              {(status) => t(`ciStatus.${status}`)}
+            </Available>,
+          ],
+        ]}
+      />
       <Section title={t('detail.repo.happening')}>
         {reasons.length === 0 ? (
           <p>{t('detail.repo.fine')}</p>
         ) : (
-          <ul className={styles['reasons']}>
+          <ul className={detail['rows']}>
             {reasons.map(({ key, count }) => (
-              <li key={key}>
+              <li key={key} className={detail['reason']}>
                 <strong>{t(`verdict.reason.${key}`, { count })}</strong>
                 <span>{t(`verdict.why.${key}`)}</span>
               </li>
@@ -102,45 +146,9 @@ function Content({ report }: { report: RepoReport }) {
           </List>
         )}
       </Section>
+      <Overview report={report} />
       <Section title={t('rules.local')}>
         <ScopeRules target={{ owner: repo.owner, repo: repo.name }} />
-      </Section>
-      <Section title={t('detail.technical')}>
-        <Facts
-          items={[
-            [t('filters.visibility'), t(`visibility.${repo.visibility}`)],
-            [t('detail.repo.branch'), repo.defaultBranch],
-            [t('detail.repo.activity'), <Age key="age" at={repo.lastActivity} />],
-            [
-              t('repos.dependabot'),
-              <Available key="alerts" value={health.dependabot}>
-                {(counts) =>
-                  SEVERITIES.filter((severity) => counts[severity] > 0)
-                    .map((severity) => `${t(`repos.severity.${severity}`)} ${counts[severity]}`)
-                    .join(', ') || t('detail.repo.noAlerts')
-                }
-              </Available>,
-            ],
-            [
-              t('repos.secrets'),
-              <Available key="secrets" value={health.secrets}>
-                {(count) => count}
-              </Available>,
-            ],
-            [
-              t('repos.pullRequests'),
-              <Available key="pulls" value={health.openPullRequests}>
-                {(count) => count}
-              </Available>,
-            ],
-            [
-              t('repos.ci'),
-              <Available key="ci" value={health.defaultBranchCi}>
-                {(status) => t(`ciStatus.${status}`)}
-              </Available>,
-            ],
-          ]}
-        />
       </Section>
     </>
   );

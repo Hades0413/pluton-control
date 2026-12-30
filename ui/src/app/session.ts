@@ -4,6 +4,9 @@
  */
 import { createContext, use, useSyncExternalStore } from 'react';
 
+/** Está mientras haya algo preguntado al asistente. */
+export const CHAT_HELD = 'assistant.held';
+
 export class SessionStore {
   readonly #values = new Map<string, unknown>();
   readonly #listeners = new Set<() => void>();
@@ -26,6 +29,11 @@ export class SessionStore {
   set(key: string, value: unknown): void {
     this.#values.set(key, value);
     this.#emit();
+  }
+
+  /** Todo lo recordado, para guardarlo mientras no hay ventana. */
+  entries(): Record<string, unknown> {
+    return Object.fromEntries(this.#values);
   }
 
   /** Olvida todo lo que empiece por `prefix`: vuelve a su valor inicial. */

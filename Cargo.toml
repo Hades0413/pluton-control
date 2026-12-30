@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "apps/cli", "apps/desktop"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.101"
 license = "AGPL-3.0-or-later"
@@ -17,6 +17,10 @@ pluton-contract = { path = "crates/pluton-contract" }
 pluton-domain = { path = "crates/pluton-domain" }
 
 anyhow = "1.0.105"
+# Zona horaria del sistema, para saber qué día es en las caducidades. La CLI no enlaza GLib.
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+# Leer los flujos de Actions y `dependabot.yml` por eventos (sin expandir alias). Solo lectura, sin `encoding`.
+yaml-rust2 = { version = "0.10", default-features = false }
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 # Solo la hora local, para el horario de silencio. Ya la compila GTK (vía Tauri): no añade código al árbol.
 glib = { version = "0.22", default-features = false }
@@ -33,6 +37,8 @@ serde_json = { version = "1.0.157", default-features = false, features = ["std"]
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache"] }
 rusqlite_migration = { version = "2.9.0", default-features = false }
 secrecy = { version = "0.10.3", default-features = false }
+# Comprobar el SHA-256 del paquete de una actualización; ya estaba en el árbol (`Cargo.lock`).
+sha2 = { version = "0.11", default-features = false }
 # Borrar de la memoria el archivo con secretos tras taparlo. Ya venía con `secrecy`.
 zeroize = { version = "1", default-features = false, features = ["alloc"] }
 # Comparar la versión instalada con la publicada; ya venía en el árbol por Tauri.

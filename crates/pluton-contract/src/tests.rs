@@ -68,11 +68,13 @@ fn an_account_has_no_room_for_a_token_and_keeps_big_ids_exact() {
 }
 
 #[test]
-fn a_leaked_secret_only_carries_its_type() {
+fn a_leaked_secret_carries_its_type_and_place_but_never_its_value() {
     let dto = InboxItemDto::from(InboxItem::LeakedSecret {
         repo: repo_ref(),
         number: 1,
         secret_type: "Sample token type".to_owned(),
+        path: Some("config/example.env".to_owned()),
+        line: Some(3),
         url: url(),
         created_at: Timestamp(7),
     });
@@ -81,7 +83,8 @@ fn a_leaked_secret_only_carries_its_type() {
         to_json(&dto),
         json!({"kind": "leakedSecret", "key": "secret:9007199254740993:1",
                "repo": {"id": BIG_TEXT, "owner": "example-user", "name": "sample"},
-               "number": 1, "secretType": "Sample token type", "url": url().as_str(), "createdAt": 7})
+               "number": 1, "secretType": "Sample token type", "path": "config/example.env", "line": 3,
+               "url": url().as_str(), "createdAt": 7})
     );
 }
 
@@ -93,6 +96,7 @@ fn converts_every_kind_of_inbox_item() {
             number: 2,
             severity: pluton_domain::alert::Severity::Critical,
             summary: "sample".to_owned(),
+            package: "example".to_owned(),
             url: url(),
             created_at: Timestamp(1),
         },
@@ -205,6 +209,7 @@ fn a_repo_shows_its_labels_and_what_they_imply() {
         visibility: Visibility::Internal,
         default_branch: "main".to_owned(),
         archived: false,
+        fork: false,
         last_activity: Some(Timestamp(3)),
     };
 
@@ -225,6 +230,7 @@ fn converts_runs_jobs_and_steps() {
         id: RunId(BIG),
         repo_id: RepoId(1),
         workflow: "build".to_owned(),
+        title: String::new(),
         branch: "main".to_owned(),
         sha: "abc".to_owned(),
         event: "push".to_owned(),

@@ -4,6 +4,9 @@
 //! JSON con versión de esquema, solo para su dueño y sustituido de una vez. Un archivo que no se entiende no aparta
 //! nada y se conserva como `.bak` al escribir encima; uno de una versión más nueva no se toca.
 
+mod planning;
+mod repos;
+
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -22,6 +25,8 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::config::{create_dir, replace, restrict};
+
+mod trends;
 
 const SCHEMA: u32 = 1;
 /// Muy por encima de lo que ocupan los máximos del dominio.
@@ -163,6 +168,19 @@ impl LocalState {
     where
         F: Serialize + DeserializeOwned + Default,
     {
+        self.rewrite_keeping(name, |_| false, change)
+    }
+
+    /// Como [`Self::rewrite`]; si `loses` dice que al reescribir se perdería algo, antes deja una copia `.bak`.
+    fn rewrite_keeping<F, R>(
+        &self,
+        name: &str,
+        loses: impl FnOnce(&F) -> bool,
+        change: impl FnOnce(F) -> (F, R),
+    ) -> Result<R, DataError>
+    where
+        F: Serialize + DeserializeOwned + Default,
+    {
         let dir = self.dir.as_deref().ok_or(DataError)?;
         let write = || -> io::Result<Option<R>> {
             create_dir(dir)?;
@@ -171,7 +189,12 @@ impl LocalState {
             let path = dir.join(name);
             let current = match load::<F>(&path) {
                 Stored::Missing => F::default(),
-                Stored::Read(found) => found,
+                Stored::Read(found) => {
+                    if loses(&found) {
+                        fs::copy(&path, dir.join(format!("{name}.bak")))?;
+                    }
+                    found
+                }
                 Stored::Damaged => {
                     fs::rename(&path, dir.join(format!("{name}.bak")))?;
                     F::default()

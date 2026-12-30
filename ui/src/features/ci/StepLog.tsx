@@ -9,7 +9,7 @@ import {
   type StepRef,
   type TransportErrorCode,
 } from '../../transport/transport';
-import styles from './Run.module.css';
+import styles from './RunDetail.module.css';
 
 type State =
   { status: 'closed' | 'loading' } | { status: 'read'; log: Log } | { status: TransportErrorCode };

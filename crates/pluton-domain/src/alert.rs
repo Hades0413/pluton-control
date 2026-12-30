@@ -25,10 +25,16 @@ pub enum AlertKind {
     Dependabot {
         severity: Severity,
         summary: String,
+        /// El paquete afectado; vacío si no se sabe.
+        package: String,
     },
     /// `secret_type` es el nombre del tipo de secreto, nunca su valor.
     SecretScanning {
         secret_type: String,
+        /// Archivo de la primera ubicación, si GitHub lo da.
+        path: Option<String>,
+        /// Su línea; solo si hay `path`.
+        line: Option<u32>,
     },
 }
 
@@ -88,6 +94,7 @@ mod tests {
         AlertKind::Dependabot {
             severity,
             summary: "example".to_owned(),
+            package: "example".to_owned(),
         }
     }
 
@@ -105,6 +112,8 @@ mod tests {
                 AlertState::Open,
                 AlertKind::SecretScanning {
                     secret_type: "example".to_owned(),
+                    path: None,
+                    line: None,
                 },
             ),
         ];

@@ -3,29 +3,50 @@
 //! Se usan con genéricos (despacho estático); los adaptadores pueden implementarlos con `async fn`. Toda E/S externa de
 //! un adaptador debe tener tiempo límite. Los errores son enumeraciones cerradas para que nunca lleven un token.
 
+use std::collections::BTreeSet;
 use std::future::Future;
 use std::time::Duration;
 
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+
+use crate::install::InstallError;
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType};
 use pluton_domain::ai::{AiModel, AiPrompt, AiState, AiStop, AiUsage, Endpoint};
 use pluton_domain::alert::Alert;
+use pluton_domain::audit::{AuditFacts, Contents, Protection, RuleSettings};
 use pluton_domain::ci::{Job, Run};
+use pluton_domain::commit::CommitDetail;
 use pluton_domain::deployment::Deployment;
 use pluton_domain::detail::{
     DependencyAlertDetail, PullRequestDetail, SecretAlertDetail, SecretCode,
 };
+use pluton_domain::expiry::Expiration;
+use pluton_domain::git::lockfiles::Declared;
+use pluton_domain::git::review::{Advisory, Package as Dependency, Review, ReviewScope};
+use pluton_domain::git::{
+    Area, Blame, Compare, ConflictFile, FileDiff, Found, GitAction, GitResult, History,
+    LocalCommitDetail, LostCommits, MergePreview, RebasePlan, RepoState, RepoSummary, Rewind,
+    StoredRepo,
+};
+use pluton_domain::graph::{BranchList, Commit};
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
+use pluton_domain::insight::{Annotation, HistoryRun, RunInfo, WorkflowSource};
 use pluton_domain::labels::LabelRules;
 use pluton_domain::log::LogTail;
 use pluton_domain::note::{MarksDamaged, NoteState};
 use pluton_domain::notice::NoticeMemory;
+use pluton_domain::pc::PcStatus;
 use pluton_domain::preferences::Preferences;
+use pluton_domain::profile::RepoProfile;
 use pluton_domain::pull_request::PullRequest;
+use pluton_domain::release::Package;
 use pluton_domain::release::{Release, UpdateRecord};
 use pluton_domain::repo::Repo;
 use pluton_domain::sync::{Resource, SyncError, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
+use pluton_domain::trend::Snapshot;
 use pluton_domain::triage::Triage;
 use secrecy::SecretString;
 
@@ -219,10 +240,147 @@ pub trait DetailSource: Send + Sync {
     ) -> impl Future<Output = Result<PullRequestDetail, FetchError>> + Send;
 }
 
+/// Lo que se lee solo al abrir una ejecución, un commit, la ficha de un repositorio o el grafo de ramas. Todos los textos de terceros salen **ya tapados**
+/// (salvo los nombres de rama, que sirven para emparejar). Nada se guarda en disco.
+pub trait InsightSource: Send + Sync {
+    fn run_info(
+        &self,
+        repo: &Repo,
+        run: RunId,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<RunInfo, FetchError>> + Send;
+
+    /// Los avisos de un trabajo. Requiere el permiso «Checks».
+    fn annotations(
+        &self,
+        repo: &Repo,
+        job: JobId,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<Vec<Annotation>, FetchError>> + Send;
+
+    /// Un archivo de flujo en un commit. Que no se pueda enseñar no es un error.
+    fn workflow(
+        &self,
+        repo: &Repo,
+        path: &str,
+        commit: &str,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<WorkflowSource, FetchError>> + Send;
+
+    /// Las últimas ejecuciones de un flujo en una rama (en todas, si va vacía).
+    fn flow_runs(
+        &self,
+        repo: &Repo,
+        workflow: u64,
+        branch: &str,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<Vec<HistoryRun>, FetchError>> + Send;
+
+    /// Las etiquetas, sin tapar: `(nombre, commit)`.
+    fn tags(
+        &self,
+        repo: &Repo,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<Vec<(String, String)>, FetchError>> + Send;
+
+    /// Un commit con sus archivos y diferencias ya tapadas. `sha` es un identificador completo.
+    fn commit_detail(
+        &self,
+        repo: &Repo,
+        sha: &str,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<CommitDetail, FetchError>> + Send;
+
+    /// La ficha del repositorio. Solo falla si no se puede leer el repositorio en sí.
+    fn repo_profile(
+        &self,
+        repo: &Repo,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<RepoProfile, FetchError>> + Send;
+
+    fn branches(
+        &self,
+        repo: &Repo,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<BranchList, FetchError>> + Send;
+
+    /// Los últimos commits desde `from` (un commit o una rama). Un repositorio vacío es «no disponible».
+    fn commits(
+        &self,
+        repo: &Repo,
+        from: &str,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<Vec<Commit>, FetchError>> + Send;
+}
+
 /// La última versión publicada de la aplicación, sin ningún token.
 pub trait ReleaseSource: Send + Sync {
     /// `None` si no hay ninguna publicada. Borradores y preliminares no cuentan.
     fn latest_release(&self) -> impl Future<Output = Result<Option<Release>, FetchError>> + Send;
+}
+
+/// Los archivos de una publicación de la propia aplicación. Sin token.
+pub trait PackageSource: Send + Sync {
+    /// Lo publicado como `name` en la versión; `None` si no está.
+    fn package(
+        &self,
+        version: &str,
+        name: &str,
+    ) -> impl Future<Output = Result<Option<Package>, FetchError>> + Send;
+
+    /// El `SHA256SUMS` de la versión.
+    fn sums(&self, version: &str) -> impl Future<Output = Result<String, FetchError>> + Send;
+
+    /// Entrega el archivo por trozos, sin pasar de `max` bytes. Si `sink` devuelve `false`, se deja de pedir.
+    fn download(
+        &self,
+        version: &str,
+        name: &str,
+        max: u64,
+        sink: impl FnMut(&[u8]) -> bool + Send,
+    ) -> impl Future<Output = Result<(), FetchError>> + Send;
+}
+
+/// El paquete no se pudo escribir o leer; el adaptador ya lo ha registrado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the package could not be written or read")]
+pub struct VaultError;
+
+/// Un paquete a medio escribir. Al soltarlo sin terminar, se borra.
+pub trait PackageWriter: Send {
+    /// # Errors
+    ///
+    /// Si no se puede escribir.
+    fn write(&mut self, chunk: &[u8]) -> Result<(), VaultError>;
+
+    /// Si la suma es `expected`, lo deja con su nombre y devuelve dónde.
+    ///
+    /// # Errors
+    ///
+    /// [`InstallError::Unverified`] o [`InstallError::NotSaved`].
+    fn finish(self, expected: &str) -> Result<PathBuf, InstallError>;
+}
+
+/// Dónde se guardan los paquetes descargados y qué se sabe de esta instalación.
+pub trait PackageVault: Send + Sync {
+    type Writer: PackageWriter;
+
+    /// La arquitectura del paquete que actualizaría esta instalación; `None` si no se instaló desde el `.deb`.
+    fn arch(&self) -> Option<&'static str>;
+
+    /// Empieza `name`, borrando lo descargado antes.
+    ///
+    /// # Errors
+    ///
+    /// Si no se puede crear.
+    fn create(&self, name: &str) -> Result<Self::Writer, VaultError>;
+
+    /// La suma de un archivo ya guardado.
+    ///
+    /// # Errors
+    ///
+    /// Si no es un archivo legible.
+    fn sha256(&self, path: &Path) -> Result<String, VaultError>;
 }
 
 /// Lo que se sabe de las versiones publicadas.
@@ -440,6 +598,13 @@ pub trait DataRepository: Send + Sync {
 
     fn runs(&self, ctx: &Context) -> impl Future<Output = Result<Vec<Run>, DataError>> + Send;
 
+    /// Las que dicen cómo está algo ahora: las de la rama principal y las del último commit de un PR abierto. Leer
+    /// todo el historial para eso es la mayor parte de lo que cuesta cada recálculo.
+    fn deciding_runs(
+        &self,
+        ctx: &Context,
+    ) -> impl Future<Output = Result<Vec<Run>, DataError>> + Send;
+
     /// Las ejecuciones en caché de un solo repositorio.
     fn repo_runs(
         &self,
@@ -494,8 +659,106 @@ pub trait ConfigRepository: Send + Sync {
     ) -> impl Future<Output = Result<Preferences, ConfigError>> + Send;
 }
 
-/// Lo que la persona ha decidido apartar. No es caché: no se puede volver a descargar.
-pub trait TriageStore: Send + Sync {
+/// Lo que el auditor lee de un repositorio.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuditReading {
+    pub contents: Contents,
+    pub protection: Protection,
+}
+
+pub trait AuditSource: Send + Sync {
+    /// Los archivos y la protección de la rama principal. Con `known`, lo que no haya cambiado no se vuelve a
+    /// descargar. La falta de permiso no es un error: queda dicho en la lectura.
+    fn audit(
+        &self,
+        repo: &Repo,
+        known: Option<&AuditFacts>,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<AuditReading, FetchError>> + Send;
+}
+
+/// Caché de lo leído por el auditor. Se borra con su repositorio.
+pub trait AuditStore: Send + Sync {
+    fn audit_facts(
+        &self,
+        ctx: &Context,
+    ) -> impl Future<Output = Result<Vec<(RepoId, AuditFacts)>, DataError>> + Send;
+
+    /// Sin el repositorio en la caché no hace nada.
+    fn save_audit_facts(
+        &self,
+        ctx: &Context,
+        repo: RepoId,
+        facts: &AuditFacts,
+    ) -> impl Future<Output = Result<(), DataError>> + Send;
+}
+
+/// Lo que la persona ha elegido sobre el auditor y la limpieza.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Planning {
+    pub rules: RuleSettings,
+    /// Repositorios que no se vuelven a proponer para archivar.
+    pub kept: BTreeSet<RepoId>,
+    /// Meses sin actividad para proponerlo.
+    pub months: u16,
+}
+
+impl Default for Planning {
+    fn default() -> Self {
+        Self {
+            rules: RuleSettings::default(),
+            kept: BTreeSet::new(),
+            months: pluton_domain::archive::DEFAULT_MONTHS,
+        }
+    }
+}
+
+pub trait PlanningStore: Send + Sync {
+    fn planning(&self, ctx: &Context) -> impl Future<Output = Result<Planning, DataError>> + Send;
+
+    fn update_planning<T: Send>(
+        &self,
+        ctx: &Context,
+        change: impl FnOnce(&mut Planning) -> T + Send,
+    ) -> impl Future<Output = Result<T, DataError>> + Send;
+}
+
+/// Las caducidades apuntadas. No son caché. Nunca llevan el valor de una clave.
+pub trait ExpirationStore: Send + Sync {
+    fn expirations(
+        &self,
+        ctx: &Context,
+    ) -> impl Future<Output = Result<Vec<Expiration>, DataError>> + Send;
+
+    fn update_expirations<T: Send>(
+        &self,
+        ctx: &Context,
+        change: impl FnOnce(&mut Vec<Expiration>) -> T + Send,
+    ) -> impl Future<Output = Result<T, DataError>> + Send;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum CalendarFileError {
+    /// La ruta no es absoluta, no acaba en `.ics`, su carpeta no existe o el destino no es un archivo corriente.
+    #[error("the path cannot be used")]
+    Path,
+    #[error("the calendar could not be written")]
+    Io,
+}
+
+/// Escribe el calendario donde la persona diga.
+pub trait CalendarFiles: Send + Sync {
+    /// Devuelve la ruta escrita.
+    fn write(
+        &self,
+        path: &str,
+        text: String,
+    ) -> impl Future<Output = Result<String, CalendarFileError>> + Send;
+}
+
+/// Lo que la persona ha decidido apartar. No es caché: no se puede volver a descargar. Con las caducidades que apunta,
+/// porque «Hoy» enseña las dos cosas.
+pub trait TriageStore: ExpirationStore {
     fn triage(&self, ctx: &Context) -> impl Future<Output = Result<Triage, DataError>> + Send;
 
     /// Lee, aplica `change` y guarda de una vez.
@@ -635,7 +898,110 @@ pub trait NoteFiles: Send + Sync {
     ) -> impl Future<Output = Result<String, NoteFileError>> + Send;
 }
 
+/// La evolución guardada. No es caché: no se puede volver a descargar.
+pub trait TrendStore: Send + Sync {
+    fn trends(
+        &self,
+        ctx: &Context,
+    ) -> impl Future<Output = Result<Vec<Snapshot>, DataError>> + Send;
+
+    /// Lee, anota y guarda de una vez.
+    fn record_trend(
+        &self,
+        ctx: &Context,
+        snapshot: Snapshot,
+    ) -> impl Future<Output = Result<(), DataError>> + Send;
+}
+
+/// Lo que se puede saber de este equipo sin privilegios y sin ejecutar nada. Nunca falla: lo ilegible queda vacío.
+pub trait SystemProbe: Send + Sync {
+    fn read(&self) -> impl Future<Output = PcStatus> + Send;
+}
+
 /// La hora actual.
 pub trait Clock: Send + Sync {
     fn now(&self) -> Timestamp;
+
+    /// Segundos que la zona local lleva de adelanto sobre UTC en ese momento.
+    fn utc_offset(&self, _at: Timestamp) -> i32 {
+        0
+    }
+}
+
+/// El `git` del equipo. Todo bloquea (procesos y disco): se llama desde un hilo propio. Las rutas son las de la lista y
+/// lo que llega de la ventana ya está validado.
+#[expect(
+    clippy::missing_errors_doc,
+    reason = "los errores son los tipos, ya descritos"
+)]
+pub trait GitWorkspace: Send + Sync {
+    /// `None` si git no está instalado.
+    fn version(&self) -> Option<String>;
+    /// Un solo `git status`, sin ejecutar nada del repositorio.
+    fn summary(&self, repo: &Path) -> RepoSummary;
+    fn state(&self, repo: &Path) -> GitResult<RepoState>;
+    fn history(&self, repo: &Path, limit: u32, path: Option<&str>) -> GitResult<History>;
+    fn commit(&self, repo: &Path, sha: &str) -> GitResult<LocalCommitDetail>;
+    fn diff(&self, repo: &Path, area: Area, path: &str) -> GitResult<FileDiff>;
+    fn blame(&self, repo: &Path, path: &str) -> GitResult<Blame>;
+    /// Lo único que cambia algo. `cancel` corta la orden en marcha.
+    fn act(&self, repo: &Path, action: &GitAction, cancel: &AtomicBool) -> GitResult<()>;
+    /// Clona `url` en `target`, que no debe existir.
+    fn clone_into(&self, url: &str, target: &Path, cancel: &AtomicBool) -> GitResult<()>;
+    /// Los repositorios que hay dentro de una carpeta.
+    fn find(&self, folder: &Path) -> Found;
+    fn rebase_plan(&self, repo: &Path, base: &str) -> GitResult<RebasePlan>;
+    fn conflict(&self, repo: &Path, path: &str) -> GitResult<ConflictFile>;
+    /// Sin tocar nada del repositorio.
+    fn preview_merge(&self, repo: &Path, branch: &str) -> GitResult<MergePreview>;
+    /// `to` en `None`: la carpeta de trabajo.
+    fn compare(&self, repo: &Path, from: &str, to: Option<&str>) -> GitResult<Compare>;
+    fn lost_commits(&self, repo: &Path) -> GitResult<LostCommits>;
+    /// Crea en `parent` otra carpeta de trabajo con esa rama.
+    fn add_worktree(
+        &self,
+        repo: &Path,
+        branch: &str,
+        parent: &Path,
+        cancel: &AtomicBool,
+    ) -> GitResult<()>;
+    /// La carpeta de una de las otras carpetas de trabajo, comprobada.
+    fn worktree_folder(&self, repo: &Path, id: &str) -> GitResult<PathBuf>;
+    /// Deshacer o rehacer, comprobando que todo sigue como se esperaba.
+    fn rewind(&self, repo: &Path, rewind: &Rewind, cancel: &AtomicBool) -> GitResult<()>;
+    /// La revisión de seguridad, sin red y sin ejecutar nada del repositorio. Nunca lleva credenciales.
+    fn review(&self, repo: &Path, scope: ReviewScope) -> GitResult<Review>;
+    /// Los paquetes públicos de sus archivos de versiones.
+    fn packages(&self, repo: &Path) -> GitResult<Declared>;
+}
+
+/// Lo que ha contestado la base de avisos.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Advisories {
+    pub list: Vec<Advisory>,
+    /// Paquetes por los que se ha preguntado del todo.
+    pub asked: u32,
+    /// `false` si se ha cortado antes de preguntar por todos.
+    pub complete: bool,
+}
+
+/// La base pública de avisos de vulnerabilidades, **sin token**: solo recibe nombres y versiones.
+pub trait AdvisorySource: Send + Sync {
+    /// Los avisos que nombran alguno de estos paquetes (sin filtrar aún por versión).
+    fn advisories(
+        &self,
+        packages: &[Dependency],
+    ) -> impl Future<Output = Result<Advisories, FetchError>> + Send;
+}
+
+/// La lista de repositorios de este equipo.
+#[expect(
+    clippy::missing_errors_doc,
+    reason = "los errores son los tipos, ya descritos"
+)]
+pub trait LocalRepoStore: Send + Sync {
+    fn local_repos(&self) -> Result<Vec<StoredRepo>, DataError>;
+    /// Añade las que no estén ya.
+    fn add_local_repos(&self, paths: &[PathBuf]) -> Result<(), DataError>;
+    fn remove_local_repo(&self, id: &str) -> Result<(), DataError>;
 }

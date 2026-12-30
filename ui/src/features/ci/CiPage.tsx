@@ -1,24 +1,32 @@
+import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCi } from '../../app/queries';
+import { useInterface } from '../../app/remember';
 import { useSession, useSessionState } from '../../app/session';
 import type { CiRun } from '../../bindings/CiRun';
 import type { RepoDeployments } from '../../bindings/RepoDeployments';
-import { DisclosureButton } from '../../components/Disclosure';
-import { List } from '../../components/List';
 import { showIndex } from '../../components/pages';
 import { QueryView } from '../../components/QueryView';
-import { Empty } from '../../components/States';
+import { Loading } from '../../components/States';
+import { Glyph } from '../../components/Icon';
+import { Tabs } from '../../components/Tabs';
 import { GonePanel } from '../detail/DetailPanel';
 import { useSelection } from '../detail/selection';
-import { Explain, Why } from '../help/Help';
 import { AllHidden } from '../owner/OwnerSelect';
 import { useOwner } from '../owner/scope';
 import { DeploymentDetail, RunDetail } from './CiDetail';
 import { Deployments, useDeploymentRows } from './Deployments';
-import { countRuns, groupRuns, type RepoRuns } from './groups';
-import { openKey, RepoRunGroups } from './RepoRunGroups';
+import { countRuns, groupRuns } from './groups';
+import { openKey } from './RepoRunGroups';
 import styles from './Run.module.css';
 import { runKey, RunRow } from './RunRow';
+import { Runs, SUMMARY_CARDS, useRunGroups } from './Runs';
+import { CI_VIEW_KEY, CI_VIEWS, type CiView } from './views';
+
+// El grafo solo se carga si se abre su pestaña.
+const BranchesTab = lazy(async () => ({
+  default: (await import('../graph/BranchesTab')).BranchesTab,
+}));
 
 function Ci({
   runs,
@@ -31,51 +39,45 @@ function Ci({
 }) {
   const { t } = useTranslation();
   const session = useSession();
-  const [showRest, setShowRest] = useSessionState('ci.showRest', false);
-  const { pending, failing, dependabot, rest } = groupRuns(runs);
-  const failures = countRuns(failing);
-  const updates = countRuns(dependabot);
-  const passed = countRuns(rest);
-
+  const { pageSize } = useInterface();
+  const [view, setView] = useSessionState<CiView>(CI_VIEW_KEY, 'runs');
+  const groups = useRunGroups(runs);
   const deploymentRows = useDeploymentRows(deployments);
-  const lists = [
-    ['failing', failing],
-    ['dependabot', dependabot],
-    ['rest', rest],
-  ] as const;
-  const inOrder = (groups: readonly RepoRuns[]) =>
-    groups.flatMap(({ runs: each }) => each.map(({ run }) => runKey(run.id)));
+  // La frase de arriba cuenta todo, se esté filtrando o no.
+  const all = groupRuns(runs);
+  const failures = countRuns(all.failing);
+  const updates = countRuns(all.dependabot);
+
   // Un detalle abierto cada vez: el núcleo mira pocas ejecuciones a la vez.
   const selection = useSelection(
     'ci',
-    [
-      ...pending.map((item) => runKey(item.run.id)),
-      ...lists.flatMap(([, groups]) => inOrder(groups)),
-      ...deploymentRows.rows.map((row) => row.key),
-    ],
+    view === 'deployments' ? deploymentRows.rows.map((row) => row.key) : groups.order,
     (selected) => {
-      const running = pending.findIndex((item) => runKey(item.run.id) === selected);
-      if (running >= 0) {
-        showIndex(session, 'ci.running', running);
+      if (view === 'deployments') {
+        deploymentRows.reveal(selected);
         return;
       }
-      for (const [list, groups] of lists) {
-        for (const [index, { repo, runs: each }] of groups.entries()) {
+      const running = groups.pending.findIndex((item) => runKey(item.run.id) === selected);
+      if (running >= 0) {
+        showIndex(session, 'ci.running', running, pageSize);
+        return;
+      }
+      for (const [list, repos] of groups.lists) {
+        for (const [index, { repo, runs: each }] of repos.entries()) {
           const at = each.findIndex(({ run }) => runKey(run.id) === selected);
           if (at < 0) {
             continue;
           }
           // Se abre lo que haga falta para que la fila esté a la vista.
-          showIndex(session, `ci.${list}`, index);
+          showIndex(session, `ci.${list}`, index, pageSize);
           session.set(openKey(list, repo.id), true);
-          showIndex(session, `ci.${list}.${repo.id}`, at);
+          showIndex(session, `ci.${list}.${repo.id}`, at, pageSize);
           if (list === 'rest') {
             session.set('ci.showRest', true);
           }
           return;
         }
       }
-      deploymentRows.reveal(selected);
     },
   );
   const shownRun = runs.find((item) => runKey(item.run.id) === selection.selected);
@@ -93,78 +95,56 @@ function Ci({
 
   return (
     <>
-      <div className={styles['headline']}>
-        {/* Primero lo propio; lo de Dependabot no es una alarma del mismo tamaño. */}
-        <p className={styles['verdict']}>
-          {failures === 0 ? t('ci.summary.fine') : t('ci.summary.failing', { count: failures })}
-        </p>
-        {(updates > 0 || pending.length > 0) && (
-          <p>
-            {updates > 0 && t('ci.summary.dependabot', { count: updates })}{' '}
-            {pending.length > 0 && t('ci.summary.pending', { count: pending.length })}
-          </p>
-        )}
-        <p className={styles['terms']}>
-          <Explain term="ci" />
-          <Explain term="runner" />
-          <Explain term="dependabot" />
-        </p>
+      {/* Primero lo propio; lo de Dependabot no es una alarma del mismo tamaño. */}
+      <p className="visually-hidden">
+        {failures === 0 ? t('ci.summary.fine') : t('ci.summary.failing', { count: failures })}
+        {updates > 0 && `, ${t('ci.summary.dependabot', { count: updates })}`}
+      </p>
+      {/* El resumen con cifras es también el filtro: pulsar la puesta lo quita. */}
+      <div className={styles['cards']} role="group" aria-label={t('filters.quickLabel')}>
+        {SUMMARY_CARDS.map(({ filter, glyph }) => {
+          const pressed = view === 'runs' && groups.filter === filter;
+          return (
+            <button
+              key={filter}
+              type="button"
+              className={styles['card']}
+              data-tone={groups.counts[filter] > 0 ? filter : undefined}
+              aria-pressed={pressed}
+              onClick={() => {
+                if (view !== 'runs') {
+                  session.forget('detail.ci');
+                  setView('runs');
+                }
+                groups.setFilter(pressed ? 'all' : filter);
+              }}
+            >
+              <Glyph name={glyph} />
+              <span>{t(`ci.filter.${filter}`)}</span>
+              <span className={styles['figure']}>{groups.counts[filter]}</span>
+            </button>
+          );
+        })}
       </div>
-      <section className={styles['section']} aria-labelledby="running">
-        <h2 id="running">
-          {t('ci.running')} <span className={styles['total']}>{pending.length}</span>
-        </h2>
-        {pending.length === 0 ? (
-          <Empty>{t('ci.nothingRunning')}</Empty>
-        ) : (
-          <List
-            id="ci.running"
-            label={t('ci.running')}
-            items={pending}
-            itemKey={({ run }) => run.id}
-          >
-            {(item) => row(item, false)}
-          </List>
-        )}
-      </section>
-      <section className={styles['section']} aria-labelledby="failing">
-        <h2 id="failing">
-          {t('ci.failing')} <span className={styles['total']}>{failures}</span>
-        </h2>
-        <Why>{t('why.ciFailing')}</Why>
-        {failures === 0 ? (
-          <Empty>{runs.length === 0 ? t('ci.empty') : t('ci.noFailures')}</Empty>
-        ) : (
-          <RepoRunGroups list="failing" label={t('ci.failing')} groups={failing} row={row} />
-        )}
-      </section>
-      {updates > 0 && (
-        <section className={styles['section']} aria-labelledby="updates">
-          <h2 id="updates">
-            {t('ci.updates')} <span className={styles['total']}>{updates}</span>
-          </h2>
-          <Why>{t('why.ciUpdates')}</Why>
-          <RepoRunGroups
-            list="dependabot"
-            label={t('ci.updates')}
-            groups={dependabot}
-            collapsed
-            row={row}
-          />
-        </section>
+      <Tabs
+        label={t('ci.views.label')}
+        value={view}
+        options={CI_VIEWS.map((each) => [each, t(`ci.views.${each}`)] as const)}
+        onChange={(next) => {
+          session.forget('detail.ci');
+          setView(next);
+        }}
+      />
+      {view === 'runs' && <Runs total={runs.length} view={groups} row={row} />}
+      {view === 'deployments' && <Deployments deployments={deployments} selection={selection} />}
+      {view === 'branches' && (
+        <Suspense fallback={<Loading />}>
+          <BranchesTab runs={runs} />
+        </Suspense>
       )}
-      {passed > 0 && (
-        <section className={styles['section']} aria-label={t('ci.rest')}>
-          <DisclosureButton open={showRest} onClick={() => setShowRest(!showRest)}>
-            {t('ci.restCount', { count: passed })}
-          </DisclosureButton>
-          {showRest && <RepoRunGroups list="rest" label={t('ci.rest')} groups={rest} row={row} />}
-        </section>
-      )}
-      <Deployments deployments={deployments} selection={selection} />
       {shownRun && <RunDetail item={shownRun} selection={selection} />}
       {shownDeployment && <DeploymentDetail {...shownDeployment} selection={selection} />}
-      {selection.selected !== null && !shownRun && !shownDeployment && (
+      {view !== 'branches' && selection.selected !== null && !shownRun && !shownDeployment && (
         <GonePanel selection={selection} />
       )}
     </>

@@ -37,6 +37,8 @@ pub enum ErrorCodeDto {
     InvalidToken,
     InvalidId,
     InvalidLink,
+    /// El enlace lleva a un propietario o repositorio excluido.
+    LinkExcluded,
     OpenLinkFailed,
     /// El cambio de una preferencia no se ha podido guardar.
     ConfigNotSaved,
@@ -47,7 +49,46 @@ pub enum ErrorCodeDto {
     SecretNeedsDate,
     /// No se ha podido guardar lo pospuesto.
     StateNotSaved,
+    /// Esta instalación no se actualiza desde la aplicación.
+    UpdateUnsupported,
+    /// No hay un paquete más nuevo que descargar.
+    UpdateUnavailable,
+    /// Lo descargado no coincide con su suma.
+    UpdateUnverified,
+    UpdateNotSaved,
+    /// La persona ha cancelado.
+    Cancelled,
+    /// Falta el nombre o la fecha, o algo es demasiado largo.
+    EntryInvalid,
+    /// Lo escrito parece una clave: no se guarda.
+    EntryCredential,
+    /// Ya no caben más caducidades.
+    EntryFull,
+    /// La ruta del calendario no vale.
+    ExportPath,
+    ExportFailed,
     Internal,
+}
+
+/// Qué está haciendo la aplicación con GitHub.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export, rename = "SyncActivity")]
+pub struct SyncActivityDto {
+    /// Hay datos pidiéndose ahora.
+    pub syncing: bool,
+    /// Se está atendiendo un «actualizar ahora».
+    pub refreshing: bool,
+}
+
+/// Respuesta a «actualizar ahora».
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "SyncRequest")]
+pub struct SyncRequestDto {
+    /// `false`: se ignora porque el anterior es muy reciente.
+    pub accepted: bool,
+    /// Cuánto falta para que se atienda otro; 0 si se ha aceptado.
+    pub retry_after_secs: u32,
 }
 
 /// El error de cualquier orden.

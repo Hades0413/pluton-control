@@ -279,24 +279,29 @@ pub async fn run(app: AppHandle, refresh: Arc<Notify>, start_hidden: bool) {
     let session = Arc::clone(app.state::<Arc<Session>>().inner());
     let desktop = Arc::clone(app.state::<Arc<Desktop>>().inner());
     let (send, mut host) = watch::channel(false);
-    let bus = desktop_bus::session_bus().await;
-    let mut watching = bus.is_some();
-    if let Some(bus) = bus.clone() {
-        tauri::async_runtime::spawn(async move {
-            desktop_bus::follow_tray_host(&bus, |available| {
-                send.send_replace(available);
-            })
-            .await;
-        });
-    }
+    // En su propia tarea: mientras se busca el bus, la ventana se puede rescatar igual.
+    let (found, mut search) = watch::channel(None);
+    tauri::async_runtime::spawn(async move {
+        desktop_bus::follow_tray(found, |available| {
+            send.send_replace(available);
+        })
+        .await;
+    });
+    let mut watching = true;
+    let mut searching = true;
     let mut rescue = Rescue::new(start_hidden, Instant::now());
     let mut tray: Option<Tray> = None;
-    let mut unsupported = bus.is_none();
+    // Sin biblioteca de bandeja no se vuelve a intentar.
+    let mut failed = false;
     loop {
+        let bus = search.borrow_and_update().clone();
+        let mut unsupported = failed || matches!(bus, Some(None));
+        let bus = bus.flatten();
         let available = *host.borrow_and_update();
         if available && tray.is_none() && !unsupported {
             tray = create(&app).await;
-            unsupported = tray.is_none();
+            failed = tray.is_none();
+            unsupported |= failed;
         }
         let ready = available && tray.is_some();
         let changed = desktop.set_tray_ready(ready);
@@ -331,6 +336,7 @@ pub async fn run(app: AppHandle, refresh: Arc<Notify>, start_hidden: bool) {
         let surface = rescue.deadline();
         tokio::select! {
             changed = host.changed(), if watching => watching = changed.is_ok(),
+            changed = search.changed(), if searching => searching = changed.is_ok(),
             () = refresh.notified() => {}
             () = tokio::time::sleep_until(surface.unwrap_or_else(Instant::now)), if surface.is_some() => {}
             () = tokio::time::sleep(wait) => {}
@@ -338,9 +344,10 @@ pub async fn run(app: AppHandle, refresh: Arc<Notify>, start_hidden: bool) {
     }
 }
 
+/// Soltada también cuenta: hay que poder volver a ella.
 fn is_hidden(app: &AppHandle) -> bool {
     app.get_webview_window("main")
-        .is_some_and(|window| matches!(window.is_visible(), Ok(false)))
+        .is_none_or(|window| matches!(window.is_visible(), Ok(false)))
 }
 
 #[cfg(test)]

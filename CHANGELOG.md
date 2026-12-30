@@ -3,6 +3,118 @@
 Lo que cambia en cada versión para quien usa Plutón Control. Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/);
 versiones según [SemVer](https://semver.org/lang/es/).
 
+## [0.3.0] - 2026-12-30
+
+### Qué puedes hacer
+
+- **Git local**: trabajar con los repositorios de tu equipo sin salir de la aplicación. Usa el `git` instalado, con tu
+  configuración, tu firma, tus *hooks* y tus credenciales.
+  - Ver los cambios, en una o dos columnas; preparar archivos, bloques o líneas sueltas; hacer commit, corregir el
+    último o deshacerlo.
+  - Crear, cambiar, renombrar, mezclar, recolocar y borrar ramas; etiquetas; llevar un commit a otra rama o revertirlo.
+  - Traer, bajar y subir, siempre al pulsar un botón. Con el agente SSH sin claves avisa antes de conectar.
+  - Guardar cambios aparte, arreglar conflictos trozo a trozo viendo cómo quedará el archivo, y cancelar una mezcla a
+    medias. Antes de mezclar se avisa de qué archivos chocarán.
+  - Deshacer y rehacer (Ctrl+Z) lo último hecho desde la aplicación, mientras el repositorio siga igual.
+  - *Rebase* interactivo: ordenar, unir, quitar commits y cambiar su mensaje.
+  - Arrastrar una rama sobre otra para mezclarla o recolocarla, unirla como un solo commit u ocultarla del historial.
+  - Comparar dos commits o ramas, llevar varios commits a la vez, recuperar commits perdidos y restaurar un archivo.
+  - Tener varias ramas abiertas en carpetas distintas (*worktrees*), ignorar archivos y borrar ramas del remoto.
+  - Atajos de teclado y menú con el botón derecho en ramas, commits y archivos.
+  - Historial con su grafo, historia de un archivo y quién escribió cada línea.
+  - Añadir repositorios buscándolos en una carpeta o clonando los de GitHub que ya ves.
+  - **Revisión de seguridad** antes de subir: busca en tu equipo claves y archivos delicados en los commits sin subir
+    (también los que borraste en otro commit) y flujos de GitHub Actions de riesgo. Si hay una clave, la subida se para y
+    se explica cómo quitarla. A petición, comprueba si tus dependencias tienen vulnerabilidades publicadas y qué versión
+    las arregla (npm, Rust, Python, Go, PHP, Ruby y .NET).
+  - Descartar deja una copia en lo guardado aparte, y antes de un commit se avisa si parece llevar una clave.
+- Menos memoria: la ventana se dibuja sin la tarjeta gráfica, que aquí no aportaba nada (de 344 a 190 MB en las
+  pruebas), y con NVIDIA ya no se cargan sus bibliotecas (unos 40 MB menos). Con `PLUTON_GPU=1` se usa como antes.
+- Menos trabajo de fondo: cada sincronización lee solo la CI que decide algo, no vuelve a escribir en disco lo que llega
+  igual y rehace la foto de «Tendencias» de vez en cuando. En «Git local», mirar si hay novedades y abrir un archivo ya
+  no recorren el repositorio entero.
+- Cambiar de pantalla es bastante más rápido: se prepara al acercar el ratón a su enlace y ya no pasa por «Cargando…».
+  «Hoy» aparece entera de una vez, sin que la lista se mueva. Con Ctrl+1…9 se va a cada pantalla por su orden.
+- Buscar en «Hoy» por repositorio, texto o paquete (Ctrl+F) y acotar a lo crítico o a una etiqueta.
+- Guardar los filtros de «Hoy» y «Repos» como vistas, renombrarlas y borrarlas; vienen hechas «Solo críticos»,
+  «Clientes» y «Sin vigilar».
+- Se recuerdan el propietario elegido, el tamaño de página, «Mostrar explicaciones», la pantalla de inicio y qué
+  secciones se ven y en qué orden.
+- Si instalaste el `.deb`: descargar la versión nueva desde la aplicación, comprobada con su SHA-256, y abrirla con el
+  instalador del sistema. Nada se descarga solo.
+- Paleta de comandos (Ctrl+K): ir a una pantalla o a un repositorio, aplicar una vista, actualizar y cambiar de
+  propietario o de tema.
+- «Tendencias»: la evolución diaria de alertas, PR abiertos y ramas principales en rojo, con tabla equivalente. Se
+  guarda solo en tu equipo y solo números.
+- Temas propios en `themes/`, con comprobación de contraste; exportar el actual e importar uno.
+- «Mi PC» (apagado por defecto): discos, memoria, tiempo encendido, reinicio y actualizaciones pendientes, solo para
+  mirar.
+- Ver en **Repos → Buenas prácticas** qué cumple cada repositorio y qué no, con el porqué y cómo arreglarlo: búsqueda
+  de secretos, alertas y archivo de Dependabot, rama principal protegida, flujos con acciones fijadas y permisos
+  mínimos, CI, licencia, README, SECURITY y más. Lo que no se puede saber o no aplica se dice aparte y no cuenta. Cada
+  regla se puede cambiar de nivel o apagar, y se ofrece el `dependabot.yml` que falta para copiarlo.
+- Llevar en **Caducidades** las fechas de tus tokens conectados y las que apuntes (dominios, certificados, claves), con
+  aviso previo en «Hoy» y en el escritorio, y exportarlas a `.ics`. No guarda claves: rechaza lo que parece una.
+- Revisar en **Repos → Limpieza** qué repositorios quizá convenga archivar y por qué. Solo es una sugerencia, con
+  enlace a GitHub; puedes decir «Conservar».
+- Ver en **CI/CD → Ramas** el grafo de un repositorio: ramas y versiones con su color, los cambios recientes, dónde se
+  separó y se unió cada una, cuánto va por delante o por detrás de la principal y en qué cambio empezó el fallo. Se
+  puede buscar por mensaje, autor o código.
+- Abrir un cambio o un PR y ver sus archivos y las líneas añadidas y quitadas, con las claves tapadas. Los archivos que
+  suelen guardar claves no se enseñan.
+- **Pull requests**: todos los abiertos de todos tus repositorios, agrupados por lo que toca hacer (listos, con la CI
+  rota, en marcha, borradores). Los automáticos del mismo paquete van juntos.
+- **Guía**: cómo se usa cada pantalla, cómo funciona, privacidad, atajos, vocabulario y qué hacer si algo falla.
+- La ficha de un repositorio enseña su descripción, lenguajes, licencia, última versión, últimos cambios y quién
+  contribuye. Se pide solo al abrirla.
+- Abrir una ejecución y ver el commit, el PR, los avisos de GitHub, de qué trabajos depende cada uno, el archivo del
+  flujo con las claves tapadas y desde qué ejecución falla. Si el flujo no llegó a empezar, dice en qué línea está mal
+  escrito, cuando se ve en el archivo.
+- `pluton audit` y `pluton expirations` (`--ics RUTA`), con `--json` y `--offline`.
+
+### Cambios
+
+- «Hoy» dice qué clave se ha filtrado y en qué archivo y línea, y distingue «sin conexión», «GitHub va lento» y «falta
+  un dato» en vez de llamarlo todo falta de red.
+- CI/CD se reparte en **Ejecuciones**, **Ramas** y **Despliegues**, con buscador y filtros, y cada ejecución enseña el
+  título de su commit o PR.
+- Con la ventana 5 minutos oculta en la bandeja se libera su memoria. Al abrirla vuelve a donde estaba; los avisos y la
+  sincronización siguen. Se queda como está si hay algo a medias.
+- Las pantallas aprovechan todo el ancho, con columnas, botones y campos alineados, y se adaptan desde un móvil hasta una
+  ventana de 2560 px.
+- Los detalles de alertas, claves, PR y ejecuciones empiezan por su estado, los datos clave y qué hacer.
+- Las descripciones de PR y alertas se ven con su formato (títulos, listas, tablas, código). No cargan imágenes y solo se
+  abren enlaces de GitHub.
+- Las fechas de hace más de un día se dicen («26 dic, hace 3 días») en vez de «ayer» o «el mes pasado».
+- «Tendencias», «Caducidades» y «Mi PC», con las cifras a la vista; CI/CD empieza por cuántos flujos fallan, están en
+  marcha o van bien.
+- Menos consumo con la ventana oculta: se consulta a GitHub con menos frecuencia (cada 5 a 15 minutos en los repositorios
+  con actividad) y la ventana no trabaja hasta que vuelve a verse, que se pone al día en el acto. Un aviso puede tardar
+  unos minutos más.
+- Mientras se sincroniza, la pantalla se rehace como mucho cada 10 segundos en vez de con cada tanda.
+- La auditoría lee los archivos y la rama principal de cada repositorio una vez al día, poco a poco. Usa los permisos
+  de lectura que ya se pedían (Contents y Metadata): no hay que cambiar el token.
+
+- Cuando falta un dato, la barra dice cuál, de quién, desde cuándo es lo que ves y cuándo se reintenta, con un botón
+  «Reintentar». Solo alarma si tienes que hacer algo.
+- Los campos de búsqueda tienen botón para borrarlos y los textos largos ya no se salen de su botón.
+
+### Arreglos
+
+- Una conexión cortada, por ejemplo al volver de la suspensión, se reintenta en el acto en vez de dar el dato por
+  perdido durante minutos.
+- Los nombres de rama de Dependabot para npm ya no salen tapados como si fueran una clave.
+- Al volver de la bandeja ya no sale «Datos antiguos» solo porque muchos repositorios tocaban a la vez.
+- Las duraciones imposibles («2160 h») de ejecuciones antiguas ya no salen.
+- El consejo para las claves de Firebase ya no pide revocarlas sin más: explica cuándo son públicas por diseño.
+- Conectar de nuevo un propietario que cambió de nombre ya no deja el token antiguo en el llavero. Si otra cuenta se
+  queda con ese nombre, al conectarla se quita la que lo tenía: vuelve al conectarla con el suyo.
+- Interrumpir el alta de una cuenta ya no puede dejar un token sin cuenta.
+- La lista de cuentas no enseña propietarios excluidos y sus enlaces no se abren.
+- El foco no se pierde si una ejecución termina con su detalle abierto.
+- El icono de la bandeja aparece aunque el bus de la sesión tarde en responder.
+- La aplicación sabe de verdad si está sincronizando y avisa cuando «Actualizar ahora» se ignora por repetido.
+
 ## [0.2.0] - 2026-12-29
 
 ### Qué puedes hacer

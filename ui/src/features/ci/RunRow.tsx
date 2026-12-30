@@ -63,23 +63,30 @@ export function RunRow({
 
   return (
     <div className={styles['run']} data-clickable="" data-selected={selected ? '' : undefined}>
-      <div className={styles['summary']}>
+      <div className={styles['summary']} data-live={finished ? undefined : ''}>
         <div className={styles['facts']}>
           <RowButton rowKey={runKey(run.id)} selected={selected} onOpen={onOpen}>
-            <span className={styles['line']}>
+            <span className={styles['head']}>
               <Badge tone={runTone(run.status)}>{t(runLabel(run.status))}</Badge>
-              <span className={styles['title']}>{describeRun(run.workflow, t)}</span>
-              {grouped ? (
-                <span className="visually-hidden">{`${repo.owner}/${repo.name}`}</span>
-              ) : (
-                <span>
-                  <RepoName owner={repo.owner} name={repo.name} />
-                </span>
-              )}
+              <span className={styles['line']}>
+                <span className={styles['title']}>{describeRun(run.workflow, t)}</span>
+                {grouped ? (
+                  <span className="visually-hidden">{`${repo.owner}/${repo.name}`}</span>
+                ) : (
+                  <span>
+                    <RepoName owner={repo.owner} name={repo.name} />
+                  </span>
+                )}
+              </span>
             </span>
           </RowButton>
-          {!finished && (
-            <>
+          <div className={styles['context']}>
+            {run.title !== '' && (
+              <p className={styles['commit']} title={run.title}>
+                {run.title}
+              </p>
+            )}
+            {!finished && (
               <p className={styles['line']}>
                 <span className={styles['mono']}>{run.branch}</span>
                 <span className={styles['mono']}>{run.sha.slice(0, 7)}</span>
@@ -87,27 +94,34 @@ export function RunRow({
                   {t('ci.by', { actor: run.actor, event: describeEvent(run.event, t) })}
                 </span>
               </p>
+            )}
+          </div>
+          {!finished && (
+            <div className={styles['context']}>
               {/* En cola no corre en ningún sitio todavía: no hay nada que decir. */}
               {jobs.length === 0 && run.status.state === 'inProgress' && (
                 <p className={styles['muted']}>{t('ci.noRunner')}</p>
               )}
               <Where jobs={jobs} />
               <Elapsed run={run} readAt={readAt} />
-            </>
+            </div>
           )}
         </div>
-        <div className={styles['actions']}>
+        <div className={styles['meta']}>
           {finished && (
             <>
-              <span className={styles['mono']}>{run.branch}</span>
-              {run.elapsedSecs !== null && (
-                <span className={styles['muted']}>
+              <span className={`${styles['mono']} ${styles['branch']}`}>{run.branch}</span>
+              {/* Sin una duración creíble no se dice nada: nunca «duró 0 s». */}
+              {run.elapsedSecs !== null && run.elapsedSecs > 0 && (
+                <span className={`${styles['muted']} ${styles['took']}`}>
                   {t('ci.took', { time: duration(run.elapsedSecs, i18n.language) })}
                 </span>
               )}
             </>
           )}
-          <Age at={run.startedAt} />
+          <span className={styles['when']}>
+            <Age at={run.startedAt} />
+          </span>
         </div>
       </div>
     </div>

@@ -14,8 +14,8 @@ use zbus::{OwnedVariant, Variant};
 
 use super::{
     NOTIFICATIONS, NOTIFICATIONS_PATH, Notifications, PORTAL, PORTAL_PATH, Patience, SETTINGS,
-    WATCHER, WATCHER_PATH, color_scheme, follow, follow_color_scheme, follow_tray_host, retrying,
-    screen_locked, tray_host_available,
+    WATCHER, WATCHER_PATH, color_scheme, follow, follow_color_scheme, follow_tray_host,
+    follow_tray_with, retrying, screen_locked, tray_host_available,
 };
 
 /// Un bus sin servicios que arranquen solos: con la configuración del sistema, preguntar por el portal activaría el
@@ -221,6 +221,50 @@ async fn without_portal_or_tray_the_answer_is_no() {
 
     assert_eq!(color_scheme(&client).await, None);
     assert!(!tray_host_available(&client).await);
+}
+
+#[tokio::test]
+async fn the_tray_is_followed_although_the_bus_answers_late() {
+    let bus = Bus::start();
+    let service = bus.connect().await;
+    let registered = Arc::new(AtomicBool::new(true));
+    service
+        .object_server()
+        .at(WATCHER_PATH, Watcher(registered))
+        .await
+        .unwrap();
+    service.request_name(WATCHER).await.unwrap();
+    // El primer intento no encuentra el bus.
+    let mut answers = vec![Some(bus.connect().await), None];
+    let (found, search) = tokio::sync::watch::channel(None);
+    let (send, mut seen) = mpsc::channel(8);
+    let following = tokio::spawn(async move {
+        follow_tray_with(
+            move || std::future::ready(answers.pop().flatten()),
+            &[Duration::from_millis(1)],
+            found,
+            |available| send.try_send(available).unwrap(),
+        )
+        .await;
+    });
+
+    assert!(received(&mut seen).await);
+    assert!(search.borrow().as_ref().is_some_and(Option::is_some));
+    following.abort();
+}
+
+#[tokio::test]
+async fn a_bus_that_never_answers_is_given_up() {
+    let (found, search) = tokio::sync::watch::channel(None);
+    follow_tray_with(
+        || std::future::ready(None),
+        &[Duration::from_millis(1)],
+        found,
+        |_| panic!("there is nothing to follow"),
+    )
+    .await;
+
+    assert!(search.borrow().as_ref().is_some_and(Option::is_none));
 }
 
 #[tokio::test]
@@ -479,4 +523,71 @@ async fn without_a_notification_service_nothing_is_sent() {
     let notifications = Notifications::new(&bus.connect().await).await.unwrap();
 
     assert_eq!(notifications.send("Title", "Body", "Open").await, None);
+}
+
+/// Contesta como un portal: con la carpeta elegida o diciendo que se ha cerrado.
+struct Chooser {
+    code: u32,
+}
+
+#[interface(name = "org.freedesktop.portal.FileChooser")]
+impl Chooser {
+    async fn open_file(
+        &self,
+        #[zbus(connection)] connection: &Connection,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+        parent: &str,
+        title: &str,
+        options: std::collections::HashMap<String, OwnedVariant>,
+    ) -> zbus::fdo::Result<zbus::OwnedObjectPath> {
+        assert_eq!((parent, title), ("", "Elige"));
+        assert_eq!(bool::try_from(&options["directory"]), Ok(true));
+        let token: &str = (&options["handle_token"]).try_into().unwrap();
+        let sender = header
+            .sender()
+            .unwrap()
+            .trim_start_matches(':')
+            .replace('.', "_");
+        let path = format!("{PORTAL_PATH}/request/{sender}/{token}");
+        let uris = Variant::from(vec!["file:///srv/code%20here".to_owned()]);
+        let results = std::collections::HashMap::from([("uris", uris)]);
+        connection
+            .emit_signal(
+                None::<&str>,
+                path.as_str(),
+                "org.freedesktop.portal.Request",
+                "Response",
+                &(self.code, results),
+            )
+            .await
+            .unwrap();
+        Ok(zbus::OwnedObjectPath::try_from(path).unwrap())
+    }
+}
+
+#[tokio::test]
+async fn the_folder_picker_answers_the_chosen_folder_or_nothing() {
+    for (code, expected) in [(0, Some("/srv/code here")), (1, None)] {
+        let bus = Bus::start();
+        let service = bus.connect().await;
+        service
+            .object_server()
+            .at(PORTAL_PATH, Chooser { code })
+            .await
+            .unwrap();
+        service.request_name(PORTAL).await.unwrap();
+
+        let picked = super::pick_folder(&bus.connect().await, "Elige").await;
+
+        assert_eq!(picked, Ok(expected.map(std::path::PathBuf::from)));
+    }
+}
+
+#[tokio::test]
+async fn without_portal_there_is_no_folder_picker() {
+    let bus = Bus::start();
+
+    let picked = super::pick_folder(&bus.connect().await, "Elige").await;
+
+    assert_eq!(picked, Err(super::NoPicker));
 }

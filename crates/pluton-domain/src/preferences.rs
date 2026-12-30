@@ -7,8 +7,12 @@ use crate::ai::{
     AiProviderKind, AiSettings, MAX_OUTPUT_TOKENS, MAX_PRICE, MAX_TOKEN_LIMIT, MIN_OUTPUT_TOKENS,
     endpoint, is_model_name,
 };
+use crate::interface::{
+    InterfaceSettings, Module, PAGE_SIZES, SavedView, are_valid_views, is_selection,
+};
 use crate::note::NoteSettings;
 use crate::notice::{NoticeClass, QuietHours};
+use crate::theme::is_theme_id;
 
 /// Tamaños de letra admitidos, en píxeles.
 pub const FONT_SIZES: RangeInclusive<u8> = 12..=20;
@@ -116,6 +120,10 @@ pub struct Preferences {
     pub font_ui: Option<String>,
     pub font_mono: Option<String>,
     pub hidden_owners: HiddenOwners,
+    /// El identificador de un tema propio; si vale, sus colores mandan sobre `theme`.
+    pub custom_theme: Option<String>,
+    /// «Mi PC»: apagado por defecto.
+    pub my_pc: bool,
     /// Mirar una vez al día si hay una versión nueva.
     pub check_updates: bool,
     pub notices: NoticePreferences,
@@ -124,6 +132,8 @@ pub struct Preferences {
     /// La nota semanal; sin carpeta y sin escribirse sola por defecto.
     pub note: NoteSettings,
     pub github_app: GitHubAppSettings,
+    /// Lo que la interfaz recuerda.
+    pub interface: InterfaceSettings,
 }
 
 impl Default for Preferences {
@@ -136,11 +146,14 @@ impl Default for Preferences {
             font_ui: None,
             font_mono: None,
             hidden_owners: HiddenOwners::default(),
+            custom_theme: None,
+            my_pc: false,
             check_updates: true,
             notices: NoticePreferences::default(),
             ai: AiSettings::default(),
             note: NoteSettings::defaults(),
             github_app: GitHubAppSettings::default(),
+            interface: InterfaceSettings::default(),
         }
     }
 }
@@ -155,6 +168,8 @@ pub enum PreferenceChange {
     FontUi(Option<String>),
     FontMono(Option<String>),
     HiddenOwners(HiddenOwners),
+    CustomTheme(Option<String>),
+    MyPc(bool),
     CheckUpdates(bool),
     Notices(bool),
     /// La lista entera de clases calladas.
@@ -174,6 +189,18 @@ pub enum PreferenceChange {
     NoteAutomatic(bool),
     NoteFolder(String),
     NoteHidePrivate(bool),
+    /// Vacío: todos.
+    SelectedOwner(String),
+    PageSize(u8),
+    ShowHelp(bool),
+    ReviewDependencies(bool),
+    StartScreen(Module),
+    /// La lista entera.
+    ModuleOrder(Vec<Module>),
+    /// La lista entera.
+    HiddenModules(Vec<Module>),
+    /// La lista entera.
+    SavedViews(Vec<SavedView>),
 }
 
 impl PreferenceChange {
@@ -184,6 +211,7 @@ impl PreferenceChange {
             Self::FontSize(size) => FONT_SIZES.contains(size),
             Self::FontUi(name) | Self::FontMono(name) => name.as_deref().is_none_or(is_font_name),
             Self::HiddenOwners(owners) => owners.is_valid(),
+            Self::CustomTheme(id) => id.as_deref().is_none_or(is_theme_id),
             Self::MutedNotices(muted) => muted.len() <= NoticeClass::ALL.len(),
             Self::QuietHours(quiet) => quiet.is_none_or(QuietHours::is_valid),
             Self::AiBaseUrl(base) => {
@@ -204,7 +232,18 @@ impl PreferenceChange {
                 ..NoteSettings::default()
             }
             .is_valid(),
-            Self::AiEnabled(_)
+            Self::SelectedOwner(owner) => is_selection(owner),
+            Self::PageSize(size) => PAGE_SIZES.contains(size),
+            Self::ModuleOrder(order) => order.len() <= Module::ALL.len(),
+            Self::HiddenModules(hidden) => {
+                hidden.len() <= Module::ALL.len() && hidden.iter().all(|module| module.can_hide())
+            }
+            Self::SavedViews(views) => are_valid_views(views),
+            Self::ShowHelp(_)
+            | Self::ReviewDependencies(_)
+            | Self::MyPc(_)
+            | Self::StartScreen(_)
+            | Self::AiEnabled(_)
             | Self::AiProvider(_)
             | Self::NoteAutomatic(_)
             | Self::NoteHidePrivate(_)

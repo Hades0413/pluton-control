@@ -11,6 +11,7 @@ use pluton_application::{
     AnnounceNews, Announcement, Conditions, ForgetExcluded, PostponeItems, restore_items,
 };
 use pluton_application::{AppError, ports::TriageStore as _};
+use pluton_domain::alert::AlertKind;
 use pluton_domain::labels::Scope;
 use pluton_domain::notice::{NoticeClass, QuietHours, SETTLE};
 use pluton_domain::preferences::Preferences;
@@ -262,5 +263,27 @@ fn excluding_forgets_what_was_stored_and_decided() {
             .known
             .values()
             .all(|known| known.owner != "example-user")
+    );
+}
+
+#[test]
+fn a_notice_never_carries_where_a_secret_is() {
+    let world = watched();
+    lock(&world.config.preferences).notices.repo_names = true;
+    let mut secret = leaked(10, 7);
+    secret.kind = AlertKind::SecretScanning {
+        secret_type: "example".to_owned(),
+        path: Some("path-sentinel.env".to_owned()),
+        line: Some(4321),
+    };
+
+    world.remote().alerts = vec![critical(10, 1), secret];
+    let digest = after_sync(&world).digest.unwrap();
+
+    assert_eq!(digest.counts, [(NoticeClass::LeakedSecret, 1)]);
+    let shown = format!("{digest:?}");
+    assert!(
+        !shown.contains("path-sentinel") && !shown.contains("4321"),
+        "{shown}"
     );
 }

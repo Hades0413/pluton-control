@@ -4,6 +4,7 @@ import { RepoName } from '../../components/RepoName';
 import { RowButton } from '../../components/RowButton';
 import type { Selection } from '../detail/selection';
 import { ItemDate } from './ItemDate';
+import { SecretPlace } from './SecretPlace';
 import { itemKey, useItemText } from './sections';
 import styles from './Today.module.css';
 
@@ -24,9 +25,9 @@ export function ItemRow({
       clickable
       selected={selection.selected === key}
       aside={
-        <>
+        <span className={styles['when']}>
           <ItemDate item={item} />
-        </>
+        </span>
       }
     >
       <RowButton
@@ -34,12 +35,15 @@ export function ItemRow({
         selected={selection.selected === key}
         onOpen={() => selection.open(key)}
       >
-        {repo && (
-          <span className={styles['repo']}>
-            {typeof repo === 'string' ? repo : <RepoName {...repo} />}
-          </span>
-        )}
-        <span>{text}</span>
+        <span className={styles['item']} data-repo={repo ? '' : undefined}>
+          {repo && (
+            <span className={styles['repo']}>
+              {typeof repo === 'string' ? repo : <RepoName {...repo} />}
+            </span>
+          )}
+          <span>{text}</span>
+          {item.kind === 'leakedSecret' && <SecretPlace item={item} />}
+        </span>
       </RowButton>
     </Row>
   );

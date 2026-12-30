@@ -31,6 +31,20 @@ async function accessibilityProblems() {
 }
 
 describe('pages', () => {
+  it('forgets the search and filters of today when opening from a notice', async () => {
+    const { transport } = renderApp();
+    const box = await screen.findByRole('searchbox');
+    fireEvent.change(box, { target: { value: 'zzz-nada' } });
+    await screen.findByText('Nada de lo abierto coincide con el filtro.');
+
+    act(() => transport.emitOpenToday(transport.data.today.items[0]!.key));
+
+    await waitFor(() =>
+      expect(screen.queryByText('Nada de lo abierto coincide con el filtro.')).toBeNull(),
+    );
+    expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('');
+  });
+
   it('lists what needs attention, with its link to GitHub in the detail', async () => {
     const { transport } = renderApp();
 
@@ -58,11 +72,44 @@ describe('pages', () => {
     expect(screen.getByRole('main')).toBeDefined();
   });
 
+  it('goes to a screen of the menu with Ctrl and its position', async () => {
+    renderApp();
+    const nav = await screen.findByRole('navigation', { name: 'Secciones' });
+    const current = () => nav.querySelector('[aria-current]')?.textContent;
+
+    fireEvent.keyDown(window, { key: '2', ctrlKey: true });
+    await waitFor(() => expect(current()).toBe('Repos'));
+    // Sin Ctrl es un número que se escribe.
+    fireEvent.keyDown(window, { key: '1' });
+    expect(current()).toBe('Repos');
+  });
+
+  it('names a menu link on hover only when its text is hidden', async () => {
+    renderApp();
+    const nav = await screen.findByRole('navigation', { name: 'Secciones' });
+    const link = within(nav).getByRole('link', { name: 'Repos' });
+    const width = vi.spyOn(link.lastElementChild!, 'clientWidth', 'get').mockReturnValue(60);
+
+    fireEvent.pointerEnter(link);
+    expect(link.title).toBe('');
+    width.mockReturnValue(1);
+    fireEvent.pointerEnter(link);
+    expect(link.title).toBe('Repos');
+  });
+
   it.each([
     ['today', 'Actualizado'],
     ['repos', 'example-org/beta'],
-    ['ci', 'production: correcto'],
+    ['ci', 'Flujos que fallan'],
+    ['trends', /^Una foto al día/],
+    ['pc', /«Mi PC» está apagado/],
+    [
+      'calendar',
+      'Aún no hay nada apuntado. Empieza por el dominio o el certificado que antes venza.',
+    ],
     ['settings', 'Con acceso'],
+    ['pulls', 'Pull requests'],
+    ['guide', 'Primeros pasos'],
   ])('%s has no accessibility violations', async (route, text) => {
     renderApp(undefined, `#/${route}`);
     await screen.findAllByText(text);
@@ -71,7 +118,19 @@ describe('pages', () => {
   });
 
   it('covers every route with axe', () => {
-    expect(ROUTES).toEqual(['today', 'repos', 'ci', 'assistant', 'settings']);
+    expect(ROUTES).toEqual([
+      'today',
+      'repos',
+      'git',
+      'ci',
+      'pulls',
+      'calendar',
+      'trends',
+      'assistant',
+      'pc',
+      'guide',
+      'settings',
+    ]);
   });
 
   it('dialogs have no accessibility violations and give the focus back', async () => {

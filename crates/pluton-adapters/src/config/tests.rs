@@ -6,7 +6,10 @@ use std::thread;
 
 use pluton_application::Context;
 use pluton_application::ports::ConfigRepository;
+use std::collections::BTreeMap;
+
 use pluton_domain::config::{ConfigProblem, ProblemKind};
+use pluton_domain::interface::{Module, SavedView, ViewScreen};
 use pluton_domain::preferences::{Density, Language, PreferenceChange, Preferences, Theme};
 
 use pluton_domain::labels::{Label, LabelRules, Scope};
@@ -609,4 +612,119 @@ fn notification_preferences_round_trip_and_survive_a_reset() {
     assert_eq!(loaded.problems.len(), 2);
     assert_eq!(loaded.preferences.notices.quiet, None);
     assert_eq!(loaded.preferences.notices.muted, [NoticeClass::BrokenCi]);
+}
+
+#[test]
+fn what_the_interface_remembers_is_written_read_back_and_reset() {
+    let folder = Folder::new();
+    let config = folder.config();
+    let view = SavedView {
+        name: "Mine \"quoted\"".to_owned(),
+        screen: ViewScreen::Repos,
+        filters: BTreeMap::from([("search".to_owned(), "a # b\\".to_owned())]),
+    };
+    for change in [
+        PreferenceChange::SelectedOwner("example-org".to_owned()),
+        PreferenceChange::PageSize(50),
+        PreferenceChange::ShowHelp(false),
+        PreferenceChange::StartScreen(Module::Ci),
+        PreferenceChange::ModuleOrder(vec![Module::Ci, Module::Today]),
+        PreferenceChange::HiddenModules(vec![Module::Repos]),
+        PreferenceChange::SavedViews(vec![view.clone()]),
+    ] {
+        config.save_preference(&change).unwrap();
+    }
+
+    let loaded = config.load_preferences();
+    assert_eq!(loaded.problems.len(), 0);
+    let interface = loaded.preferences.interface;
+    assert_eq!(interface.selected_owner, "example-org");
+    assert_eq!((interface.page_size, interface.show_help), (50, false));
+    assert_eq!(interface.start_screen, Module::Ci);
+    assert_eq!(interface.module_order, [Module::Ci, Module::Today]);
+    assert_eq!(interface.hidden_modules, [Module::Repos]);
+    assert_eq!(interface.views, std::slice::from_ref(&view));
+
+    config.reset_preferences().unwrap();
+    let interface = config.load_preferences().preferences.interface;
+    assert_eq!((interface.page_size, interface.show_help), (25, true));
+    assert_eq!(interface.start_screen, Module::Today);
+    assert!(interface.module_order.is_empty() && interface.hidden_modules.is_empty());
+    // Ni el propietario ni las vistas son apariencia.
+    assert_eq!(interface.selected_owner, "example-org");
+    assert_eq!(interface.views, [view]);
+}
+
+#[test]
+fn what_cannot_be_understood_is_warned_and_the_rest_is_kept() {
+    let folder = Folder::new();
+    folder.write(
+        "config.toml",
+        r#"page_size = 7
+hidden_modules = ["today", "repos", "unknown"]
+module_order = ["ci", "ci"]
+selected_owner = "not a name"
+saved_views = [
+  { name = "Good", screen = "today", filters = { only = "critical" } },
+  { name = "", screen = "today" },
+  { name = "Elsewhere", screen = "nowhere" },
+]
+"#,
+    );
+
+    let loaded = folder.config().load_preferences();
+
+    let interface = loaded.preferences.interface;
+    assert_eq!(interface.page_size, 25);
+    assert_eq!(interface.hidden_modules, [Module::Repos]);
+    assert_eq!(interface.module_order, [Module::Ci]);
+    assert_eq!(interface.selected_owner, "");
+    assert_eq!(interface.views.len(), 1);
+    assert_eq!(loaded.problems.len(), 5);
+}
+
+#[test]
+fn a_theme_is_a_file_name_and_the_computer_stays_off_unless_asked() {
+    let folder = Folder::new();
+    folder.write(
+        "config.toml",
+        "custom_theme = \"../fuera\"\nmy_pc = \"yes\"\n",
+    );
+
+    let loaded = folder.config().load_preferences();
+
+    assert_eq!(loaded.preferences, Preferences::default());
+    assert!(!loaded.preferences.my_pc);
+    let keys: Vec<_> = loaded
+        .problems
+        .iter()
+        .filter_map(|problem| problem.key.as_deref())
+        .collect();
+    assert_eq!(keys, ["custom_theme", "my_pc"]);
+}
+
+#[test]
+fn a_menu_saved_before_the_new_sections_is_still_good() {
+    let folder = Folder::new();
+    folder.write(
+        "config.toml",
+        "module_order = [\"ci\", \"today\", \"settings\"]\n",
+    );
+    let loaded = folder.config().load_preferences();
+    assert_eq!(loaded.problems.len(), 0);
+    assert_eq!(
+        loaded.preferences.interface.module_order,
+        [Module::Ci, Module::Today, Module::Settings]
+    );
+
+    folder.write(
+        "config.toml",
+        "module_order = [\"pulls\", \"guide\"]\nhidden_modules = [\"pulls\", \"guide\"]\nstart_screen = \"guide\"\n",
+    );
+    let loaded = folder.config().load_preferences();
+    assert_eq!(loaded.problems.len(), 0);
+    assert_eq!(
+        loaded.preferences.interface.hidden_modules,
+        [Module::Pulls, Module::Guide]
+    );
 }

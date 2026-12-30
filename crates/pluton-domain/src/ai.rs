@@ -449,6 +449,7 @@ mod tests {
             visibility,
             default_branch: "main".to_owned(),
             archived: false,
+            fork: false,
             last_activity: None,
         }
     }

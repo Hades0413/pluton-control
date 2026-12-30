@@ -1,4 +1,9 @@
 import { createContext, use } from 'react';
+import type { ExtrasTransport } from './extras';
+import type { DownloadProgress } from '../bindings/DownloadProgress';
+import type { SyncActivity } from '../bindings/SyncActivity';
+import type { SyncRequest } from '../bindings/SyncRequest';
+import type { UpdateInstall } from '../bindings/UpdateInstall';
 import type { AiModel } from '../bindings/AiModel';
 import type { AiPreview } from '../bindings/AiPreview';
 import type { AiSubject } from '../bindings/AiSubject';
@@ -10,6 +15,12 @@ import type { GitHubInstallation } from '../bindings/GitHubInstallation';
 import type { NoteSettings } from '../bindings/NoteSettings';
 import type { RepoSharing } from '../bindings/RepoSharing';
 import type { WrittenNote } from '../bindings/WrittenNote';
+import type { BranchGraph } from '../bindings/BranchGraph';
+import type { CommitDetail } from '../bindings/CommitDetail';
+import type { PullsReport } from '../bindings/PullsReport';
+import type { RepoOverview } from '../bindings/RepoOverview';
+import type { RunHistory } from '../bindings/RunHistory';
+import type { WorkflowFile } from '../bindings/WorkflowFile';
 import type { AccountsReport } from '../bindings/AccountsReport';
 import type { AppInfo } from '../bindings/AppInfo';
 import type { AppStatus } from '../bindings/AppStatus';
@@ -34,6 +45,8 @@ import type { StepLog } from '../bindings/StepLog';
 import type { TodayReport } from '../bindings/TodayReport';
 import type { UpdateStatus } from '../bindings/UpdateStatus';
 import type { GitHubApp } from '../bindings/GitHubApp';
+import type { GitTransport } from './git';
+import type { PlanningTransport } from './planning';
 
 export interface RunRef {
   repoId: string;
@@ -46,7 +59,7 @@ export interface StepRef extends RunRef {
 }
 
 /** Única puerta de la interfaz hacia el núcleo (ADR-0001). Todo rechazo es un `TransportError`. */
-export interface Transport {
+export interface Transport extends ExtrasTransport, GitTransport, PlanningTransport {
   appInfo(): Promise<AppInfo>;
   appStatus(): Promise<AppStatus>;
   today(): Promise<TodayReport>;
@@ -70,9 +83,31 @@ export interface Transport {
   /** El código de una ubicación del secreto, ya tapado en Rust; `expand` pide más líneas. */
   secretCode(repoId: string, number: number, location: number, expand: number): Promise<SecretCode>;
   pullRequest(repoId: string, number: number): Promise<PullRequestDetail>;
+  /** El flujo en el commit de la ejecución, ya tapado; `path` solo puede ser uno de sus `paths`. */
+  workflowFile(run: RunRef, path?: string): Promise<WorkflowFile>;
+  /** Las últimas ejecuciones del mismo flujo y rama. */
+  runHistory(run: RunRef): Promise<RunHistory>;
+  /** Solo al pedirlo: ramas y commits recientes. */
+  branchGraph(repoId: string): Promise<BranchGraph>;
+  /** Solo al abrir un cambio: mensaje, archivos y diferencias ya tapadas. `sha` completo. */
+  commit(repoId: string, sha: string): Promise<CommitDetail>;
+  /** Todos los PR abiertos que hay en caché, sin pedir nada a GitHub. */
+  pulls(): Promise<PullsReport>;
+  /** Solo al abrir la ficha de un repositorio. */
+  repoOverview(repoId: string): Promise<RepoOverview>;
   /** Sin `force` pregunta como mucho una vez al día; no descarga ni instala nada. */
   checkUpdate(force: boolean): Promise<UpdateStatus>;
-  syncNow(): Promise<void>;
+  /** Si llega demasiado seguido, el núcleo lo ignora y lo dice. */
+  syncNow(): Promise<SyncRequest>;
+  syncActivity(): Promise<SyncActivity>;
+  /** Ha empezado o acabado una sincronización. Devuelve con qué darse de baja. */
+  onSyncChanged(listener: () => void): () => void;
+  updateInstall(): Promise<UpdateInstall>;
+  /** Solo a petición de la persona: baja el paquete oficial y lo comprueba. */
+  downloadUpdate(onProgress: (progress: DownloadProgress) => void): Promise<UpdateInstall>;
+  cancelUpdateDownload(): Promise<void>;
+  /** Lo abre con el instalador del sistema, que es quien pide la contraseña. */
+  openUpdate(): Promise<void>;
   openLink(url: string): Promise<void>;
   settings(): Promise<Settings>;
   /** Cambia una sola preferencia; devuelve cómo quedan los ajustes. */
@@ -88,6 +123,10 @@ export interface Transport {
   setLabels(target: Scope, labels: Label[]): Promise<Settings>;
   /** Se ha pulsado un aviso: abrir «Hoy», en `key` si era de un solo elemento. */
   onOpenToday(listener: (key: string | null) => void): () => void;
+  /** La ventana lleva un rato oculta: si no hay nada a medias, puede soltarse. Devuelve con qué darse de baja. */
+  onReleaseAsked(listener: () => void): () => void;
+  /** Cierra la ventana oculta para liberar memoria; `state` vuelve al abrirla. `false` si no se ha podido. */
+  releaseWindow(state: string): Promise<boolean>;
   /** Avisa sin datos: hay que volver a pedir lo que se muestre. Devuelve con qué darse de baja. */
   onDataChanged(listener: () => void): () => void;
 

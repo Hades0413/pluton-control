@@ -1,0 +1,49 @@
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.view {
+  min-height: var(--control-height);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-3);
+  overflow-wrap: anywhere;
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.view:hover {
+  border-color: var(--color-accent);
+  background: var(--color-hover);
+}
+
+.view:active {
+  background: var(--color-selected);
+}
+
+/* La puesta se marca con fondo, borde y peso: no solo con color. */
+.view[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+
+.list {
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.managed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2);
+}

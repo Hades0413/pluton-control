@@ -6,7 +6,7 @@ mirror_enum!(ResourceDto as "Resource" from Resource {
     Repos, DependabotAlerts, SecretAlerts, PullRequests, Runs, Deployments,
 });
 mirror_enum!(SyncErrorDto as "SyncError" from SyncError {
-    Network, RateLimited, Unauthorized, Forbidden, Server, InvalidResponse, Keyring,
+    Network, Slow, RateLimited, Unauthorized, Forbidden, Server, InvalidResponse, Keyring,
 });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]

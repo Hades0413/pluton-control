@@ -1,0 +1,10 @@
+/* Cada repositorio ocupa su celda entera: anchos iguales y nombres alineados. */
+.pick {
+  display: grid;
+}
+
+.pick > button {
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+  text-align: start;
+}

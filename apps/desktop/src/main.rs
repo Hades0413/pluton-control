@@ -5,13 +5,20 @@ mod assistant;
 mod backend;
 mod commands;
 mod desktop;
+mod extras;
+mod git;
 mod github_app;
+mod insights;
+mod lean;
 mod notices;
+mod planning;
+mod release;
 mod session;
 mod settings;
 #[cfg(test)]
 mod tests;
 mod tray;
+mod update;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,6 +30,7 @@ use tauri::webview::{Color, PageLoadEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindowBuilder, Window, WindowEvent};
 use tokio::sync::Notify;
 
+use crate::release::Screen;
 use crate::session::Session;
 use crate::settings::Desktop;
 
@@ -31,9 +39,13 @@ const FIRST_SCHEME: Duration = Duration::from_millis(250);
 
 /// Aviso sin carga: la interfaz vuelve a pedir lo que esté mostrando.
 const DATA_CHANGED: &str = "data-changed";
+/// Aviso sin carga: ha empezado o acabado una sincronización.
+const SYNC_CHANGED: &str = "sync-changed";
 
 fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt().init();
+    // Lo primero: después ya habría hilos y una ventana.
+    lean::restart_without_gpu();
 
     let start_hidden = std::env::args_os().any(|arg| arg == HIDDEN_ARGUMENT);
     let session = Arc::new(Session::new(desktop::open_in_browser));
@@ -51,18 +63,32 @@ fn main() -> anyhow::Result<()> {
         }))
         .manage(Arc::clone(&session))
         .manage(Arc::clone(&settings))
+        .manage(Arc::new(adapters::updater()))
+        .manage(Arc::new(Screen::default()))
+        .manage(Arc::new(adapters::git()))
         .setup(move |app| {
             let session = Arc::clone(app.state::<Arc<Session>>().inner());
             let tray = Arc::new(Notify::new());
             let news = Arc::new(Notify::new());
             let handle = app.handle().clone();
+            let told = Arc::downgrade(&session);
             let refresh = Arc::clone(&tray);
             let look = Arc::clone(&news);
             session.on_change(move || {
                 refresh.notify_one();
                 look.notify_one();
-                if let Err(error) = handle.emit(DATA_CHANGED, ()) {
-                    tracing::warn!(%error, "the window could not be told about new data");
+                if told.upgrade().is_some_and(|session| session.news_for_window()) {
+                    tell_new_data(&handle);
+                }
+            });
+            let handle = app.handle().clone();
+            let told = Arc::downgrade(&session);
+            session.on_activity(move || {
+                if !told.upgrade().is_some_and(|session| session.activity_for_window()) {
+                    return;
+                }
+                if let Err(error) = handle.emit(SYNC_CHANGED, ()) {
+                    tracing::warn!(%error, "the window could not be told about the synchronisation");
                 }
             });
             create_window(app.handle(), &settings, start_hidden)?;
@@ -85,18 +111,36 @@ fn main() -> anyhow::Result<()> {
         .build(tauri::generate_context!())
         .context("no se pudo arrancar la aplicación")?;
 
-    app.run(move |_app, event| {
-        if matches!(event, RunEvent::Exit) {
-            tauri::async_runtime::block_on(session.shutdown());
+    app.run(move |app, event| match event {
+        // Soltar la última ventana no es salir; «Salir» en la bandeja sí trae código.
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } if app.state::<Arc<Screen>>().released() => {
+            api.prevent_exit();
+            if app.state::<Arc<Screen>>().take_reopen() {
+                // Desde fuera del hilo principal: se crea cuando la anterior ya no existe.
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move { show_main_window(&app) });
+            }
         }
+        RunEvent::Exit => tauri::async_runtime::block_on(session.shutdown()),
+        _ => {}
     });
     Ok(())
+}
+
+/// La interfaz vuelve a pedir lo que esté mostrando.
+pub fn tell_new_data<R: tauri::Runtime>(app: &AppHandle<R>) {
+    if let Err(error) = app.emit(DATA_CHANGED, ()) {
+        tracing::warn!(%error, "the window could not be told about new data");
+    }
 }
 
 /// La ventana nace ya con el tema que toca; por eso no la crea la configuración de Tauri.
 fn create_window(app: &AppHandle, settings: &Desktop, hidden: bool) -> anyhow::Result<()> {
     let preferences = settings.preferences();
-    if preferences.theme == Theme::System {
+    // Al volver a crearla ya se sabe: se sigue mientras la aplicación vive.
+    if preferences.theme == Theme::System && settings.scheme().is_none() {
         // Con el portal colgado, se arranca con el tema por defecto y se corrige después.
         let scheme = tauri::async_runtime::block_on(async {
             tokio::time::timeout(FIRST_SCHEME, async {
@@ -114,12 +158,24 @@ fn create_window(app: &AppHandle, settings: &Desktop, hidden: bool) -> anyhow::R
         .windows
         .first()
         .context("falta la ventana en la configuración")?;
-    let (red, green, blue) = settings::background(preferences.theme, settings.scheme());
-    WebviewWindowBuilder::from_config(app, config)?
-        .initialization_script(settings::boot_script(&preferences, settings.scheme()))
+    let custom = settings.custom_theme(&preferences);
+    let (red, green, blue) =
+        settings::background(preferences.theme, settings.scheme(), custom.as_ref());
+    let mut builder = WebviewWindowBuilder::from_config(app, config)?;
+    let screen = Arc::clone(app.state::<Arc<Screen>>().inner());
+    if let Some(script) = screen.script() {
+        builder = builder.initialization_script(script);
+    }
+    builder
+        .initialization_script(settings::boot_script(
+            &preferences,
+            settings.scheme(),
+            custom.as_ref(),
+        ))
         .background_color(Color(red, green, blue, 0xff))
         .visible(!hidden)
         .build()?;
+    screen.clear();
     Ok(())
 }
 
@@ -163,11 +219,29 @@ fn on_window_event(window: &Window, event: &WindowEvent) {
     }
 }
 
+/// En el hilo principal, como al soltarla: así no se crea dos veces.
 pub fn show_main_window(app: &AppHandle) {
+    let handle = app.clone();
+    if let Err(error) = app.run_on_main_thread(move || show_or_create(&handle)) {
+        tracing::warn!(%error, "no se pudo enseñar la ventana principal");
+    }
+}
+
+fn show_or_create(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
-        tracing::warn!("no hay ventana principal que enseñar");
+        let settings = Arc::clone(app.state::<Arc<Desktop>>().inner());
+        match create_window(app, &settings, false) {
+            Ok(()) => app.state::<Arc<Session>>().window_changed.notify_one(),
+            Err(error) => tracing::warn!(%error, "no se pudo volver a crear la ventana"),
+        }
         return;
     };
+    // Soltarla tarda un instante: enseñar la que se está cerrando no haría nada.
+    let screen = app.state::<Arc<Screen>>();
+    if screen.released() {
+        screen.reopen_when_released();
+        return;
+    }
     let shown = window
         .show()
         .and_then(|()| window.unminimize())

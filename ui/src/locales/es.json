@@ -11,9 +11,15 @@
     "skip": "Saltar al contenido",
     "today": "Hoy",
     "repos": "Repos",
+    "git": "Git local",
     "ci": "CI/CD",
     "settings": "Ajustes",
-    "assistant": "Asistente"
+    "assistant": "Asistente",
+    "trends": "Tendencias",
+    "pc": "Mi PC",
+    "calendar": "Caducidades",
+    "pulls": "Pull requests",
+    "guide": "Guía"
   },
   "state": {
     "loading": "Cargando…",
@@ -39,20 +45,50 @@
       "requested": "Actualizando",
       "offline": "Sin conexión",
       "updating": "Actualizando",
-      "problem": "No se ha podido leer todo",
+      "problem": "Falta algo por leer",
       "never": "Todavía sin leer",
       "stale": "Datos antiguos",
-      "ok": "Al día"
+      "ok": "Al día",
+      "partial": "Datos incompletos"
     },
     "why": {
       "requested": "Pedido a GitHub. Los datos llegan por tandas en unos minutos.",
-      "offline": "Lo que ves es lo último que se leyó. Se reintenta solo en unos minutos.",
+      "offline": "Se reintenta solo en unos 5 minutos.",
       "never": "La primera lectura tarda unos minutos.",
       "staleSource": "Lo más atrasado: {{resource}} de {{owner}}.",
-      "stale": "La aplicación solo lee mientras está abierta o en la bandeja."
+      "stale": "La aplicación solo lee mientras está abierta o en la bandeja.",
+      "partial": "Falta algo por leer: que no salga aquí no significa que esté bien."
     },
     "barLabel": "Estado de los datos",
-    "whyToggle": "Por qué"
+    "whyToggle": "Por qué",
+    "and": "y",
+    "missing": "Faltan {{what}}.",
+    "missingFrom": "Faltan {{what}} de {{owners}}.",
+    "missingOf": {
+      "repos": "los repositorios",
+      "dependabotAlerts": "las alertas de Dependabot",
+      "secretAlerts": "las alertas de secretos",
+      "pullRequests": "los pull requests",
+      "runs": "las ejecuciones",
+      "deployments": "los despliegues"
+    },
+    "readAt": "Lo que ves de eso se leyó",
+    "neverRead": "Todavía no se han podido leer.",
+    "rest": "Lo demás que se puede leer está al día.",
+    "readAllAt": "Lo que ves se leyó",
+    "lastRead": "Ves lo último que se leyó.",
+    "which": "Ver cuáles",
+    "missingMany_one": "Falta {{count}} grupo de datos.",
+    "missingMany_other": "Faltan {{count}} grupos de datos.",
+    "gaps": "Falta por leer: {{list}}.",
+    "gap": {
+      "noPermission_one": "{{what}} de {{count}} repositorio (al token le falta permiso)",
+      "noPermission_other": "{{what}} de {{count}} repositorios (al token le falta permiso)",
+      "notSynced_one": "{{what}} de {{count}} repositorio (aún se está leyendo)",
+      "notSynced_other": "{{what}} de {{count}} repositorios (aún se está leyendo)",
+      "unavailable_one": "{{what}} de {{count}} repositorio (no disponible en GitHub)",
+      "unavailable_other": "{{what}} de {{count}} repositorios (no disponible en GitHub)"
+    }
   },
   "availability": {
     "noPermission": "Sin permiso",
@@ -115,7 +151,18 @@
     "githubAppRejected": "GitHub rechaza la sesión o la aplicación. Vuelve a entrar; si se repite, usa un token.",
     "githubAppExpired": "El código ha caducado. Pide otro y escríbelo antes de que acabe el tiempo.",
     "githubAppDenied": "En GitHub se ha rechazado la autorización. Si fue sin querer, pide otro código.",
-    "githubAppCancelled": "Inicio de sesión cancelado: puedes pedir otro código."
+    "githubAppCancelled": "Inicio de sesión cancelado: puedes pedir otro código.",
+    "linkExcluded": "Ese enlace es de un propietario o repositorio que tienes excluido: no se abre.",
+    "updateUnsupported": "Esta instalación no se actualiza desde la aplicación: descarga el paquete desde la publicación.",
+    "updateUnavailable": "No hay un paquete más nuevo que descargar. Vuelve a buscar versiones.",
+    "updateUnverified": "El archivo descargado no coincide con su suma SHA-256 y se ha descartado. Vuelve a descargarlo.",
+    "updateNotSaved": "No se pudo guardar el paquete en la caché: revisa el espacio libre y los permisos.",
+    "cancelled": "Descarga cancelada.",
+    "entryInvalid": "No se ha guardado: faltan el nombre o la fecha, o algún texto es demasiado largo.",
+    "entryCredential": "No se ha guardado: algo parece una clave o un token. Bórralo y describe solo para qué sirve.",
+    "entryFull": "No caben más caducidades. Borra alguna que ya no uses.",
+    "exportPath": "Esa ruta no vale. Debe empezar por / o ~/, acabar en .ics y estar en una carpeta que exista.",
+    "exportFailed": "No se pudo escribir el archivo. Revisa los permisos y el espacio libre."
   },
   "syncError": {
     "network": "Sin red",
@@ -124,7 +171,8 @@
     "forbidden": "Faltan permisos",
     "server": "Error de GitHub",
     "invalidResponse": "Respuesta no válida",
-    "keyring": "Llavero no accesible"
+    "keyring": "Llavero no accesible",
+    "slow": "GitHub va lento"
   },
   "link": {
     "open": "Ver en GitHub",
@@ -144,12 +192,9 @@
     "unknown": "Sin avisos, pero faltan datos: no se puede asegurar que todo vaya bien.",
     "pending_one": "{{count}} aviso abierto en total",
     "pending_other": "{{count}} avisos abiertos en total",
-    "summary": "Resumen por prioridad",
-    "noData": "sin datos",
     "inRepos_one": "en {{count}} repositorio",
     "inRepos_other": "en {{count}} repositorios",
     "oldest": "lo más antiguo,",
-    "ofRepo": "De {{repo}}",
     "broken": "Flujo {{workflow}} en {{branch}}",
     "deployment": "Entorno {{environment}}",
     "tally": {
@@ -178,7 +223,31 @@
     "only_postponed_one": "Nada más a la vista: hay {{count}} pospuesto.",
     "only_postponed_other": "Nada más a la vista: hay {{count}} pospuestos.",
     "postponed_one": "{{count}} pospuesto u oculto, sin contar.",
-    "postponed_other": "{{count}} pospuestos u ocultos, sin contar."
+    "postponed_other": "{{count}} pospuestos u ocultos, sin contar.",
+    "search": "Filtrar avisos",
+    "noMatch": "Nada de lo abierto coincide con el filtro.",
+    "matches_one": "{{shown}} de {{count}} aviso",
+    "matches_other": "{{shown}} de {{count}} avisos",
+    "byPriority": "Filtrar por prioridad",
+    "alertNumber": "Alerta #{{number}}",
+    "missing": {
+      "noPermission": "sin permiso",
+      "failed": "no se ha podido leer",
+      "reading": "aún leyendo",
+      "unavailable": "no disponible"
+    },
+    "missingIn": {
+      "noPermission_one": "sin permiso en {{count}} repo",
+      "noPermission_other": "sin permiso en {{count}} repos",
+      "unavailable_one": "no disponible en {{count}} repo",
+      "unavailable_other": "no disponible en {{count}} repos"
+    },
+    "howToFix": "Cómo arreglarlo",
+    "ofGroup": "De {{name}}",
+    "grouping": "Agrupar por",
+    "groupBy": "Agrupar {{section}} por",
+    "byPackage": "Librería",
+    "byRepo": "Repositorio"
   },
   "repos": {
     "empty": "No hay repositorios todavía.",
@@ -198,7 +267,8 @@
     "unwatched_one": "{{count}} repositorio sin vigilar: Dependabot está apagado o GitHub no lo ofrece en él",
     "unwatched_other": "{{count}} repositorios sin vigilar: Dependabot está apagado o GitHub no lo ofrece en ellos",
     "showUnwatched_one": "Ver el repositorio sin vigilar",
-    "showUnwatched_other": "Ver los {{count}} sin vigilar"
+    "showUnwatched_other": "Ver los {{count}} sin vigilar",
+    "dismissNotice": "Cerrar este aviso"
   },
   "ciStatus": {
     "passing": "En verde",
@@ -254,13 +324,11 @@
       "none": "Sin despliegues"
     },
     "summary": {
-      "fine": "Ningún flujo tuyo falla.",
-      "failing_one": "{{count}} flujo tuyo falla.",
-      "failing_other": "{{count}} flujos tuyos fallan.",
-      "pending_one": "{{count}} en marcha o en cola.",
-      "pending_other": "{{count}} en marcha o en cola.",
-      "dependabot_one": "Además, {{count}} fallo es de Dependabot.",
-      "dependabot_other": "Además, {{count}} fallos son de Dependabot."
+      "fine": "Ningún flujo tuyo falla",
+      "failing_one": "{{count}} flujo tuyo falla",
+      "failing_other": "{{count}} flujos tuyos fallan",
+      "dependabot_one": "{{count}} fallo de Dependabot",
+      "dependabot_other": "{{count}} fallos de Dependabot"
     },
     "failing": "Flujos que fallan",
     "updates": "Fallos de Dependabot",
@@ -281,7 +349,165 @@
     "stuck": {
       "queued": "En cola desde hace {{time}}: puede que no haya un runner disponible",
       "waiting": "Esperando aprobación desde hace {{time}}: alguien tiene que aprobarla en GitHub"
-    }
+    },
+    "views": {
+      "label": "Vistas de CI/CD",
+      "runs": "Ejecuciones",
+      "branches": "Ramas",
+      "deployments": "Despliegues"
+    },
+    "search": "Buscar por repositorio, flujo o rama",
+    "searchHint": "Repositorio, flujo o rama",
+    "filter": {
+      "all": "Todas",
+      "failing": "Fallan",
+      "running": "En marcha",
+      "dependabot": "De Dependabot",
+      "passing": "Correctas"
+    },
+    "reasonWhy": {
+      "noPermission": "El token no tiene permiso para leer sus despliegues.",
+      "unavailable": "GitHub no ofrece los despliegues de estos repositorios.",
+      "notSynced": "Todavía no se han consultado.",
+      "none": "GitHub no tiene ningún despliegue registrado en ellos: no publican en entornos o lo hacen por otra vía."
+    },
+    "jobs": "Trabajos",
+    "needs": "Depende de {{jobs}}",
+    "cause": "Dónde y por qué",
+    "place": "{{path}}, línea {{line}}",
+    "level": {
+      "failure": "Error",
+      "warning": "Aviso",
+      "notice": "Nota"
+    },
+    "allAnnotations_one": "Ver el aviso",
+    "allAnnotations_other": "Ver los {{count}} avisos",
+    "noAnnotations": "GitHub no deja leer los avisos de esta ejecución con este token.",
+    "showInGraph": "Ver en el grafo",
+    "showGraph": "Ver el grafo de ramas",
+    "outcome": {
+      "invalid": "El archivo del flujo tiene un error, así que GitHub no llegó a empezar.",
+      "invalidAt": "El archivo del flujo tiene un error en la línea {{line}}, así que GitHub no llegó a empezar.",
+      "invalidTodo": "Corrige el archivo y vuelve a subirlo: se lanzará de nuevo.",
+      "neverStarted": "No llegó a empezar ningún trabajo.",
+      "neverStartedTodo": "Abre la ejecución en GitHub por si dice algo más.",
+      "queued": "Está en cola: aún no ha empezado.",
+      "waiting": "Espera a que alguien la apruebe en GitHub.",
+      "inProgress": "Está en marcha.",
+      "success": "Terminó bien.",
+      "failure": "Falló.",
+      "cancelled": "Se canceló antes de terminar.",
+      "skipped": "Se omitió: no había nada que hacer.",
+      "neutral": "Terminó sin un resultado de éxito ni de fallo.",
+      "timedOut": "Se agotó el tiempo.",
+      "actionRequired": "Necesita que alguien actúe en GitHub.",
+      "startupFailure": "No llegó a arrancar.",
+      "stale": "Caducó sin terminar.",
+      "noDetail": "Falló, y GitHub no dice en qué trabajo.",
+      "failedAt": "Falló el trabajo «{{job}}», en el paso «{{step}}».",
+      "failedJob": "Falló el trabajo «{{job}}».",
+      "more_one": "También falló otro trabajo.",
+      "more_other": "También fallaron otros {{count}} trabajos."
+    },
+    "history": {
+      "title": "Desde cuándo falla",
+      "label_one": "Última ejecución",
+      "label_other": "Últimas {{count}} ejecuciones, de la más antigua a la más reciente",
+      "lastGood": "Última correcta",
+      "firstBad": "Primera fallida",
+      "compare": "Comparar los cambios en GitHub",
+      "since": "Falla desde el {{date}}",
+      "only": "Solo hay una ejecución de este flujo en la rama: {{state}}.",
+      "older": "Más antigua",
+      "newer": "Más reciente",
+      "key": "Qué significa cada marca"
+    },
+    "file": {
+      "title": "Archivo del flujo",
+      "choose": "Archivo",
+      "label": "Contenido de {{path}}",
+      "errorHere": "Error aquí. {{message}}",
+      "why": {
+        "notACommit": "No está en un archivo del repositorio.",
+        "binary": "El archivo es binario o no es texto UTF-8.",
+        "tooLarge": "El archivo es demasiado grande para enseñarlo.",
+        "noPermission": "Para verlo, añade al token el permiso «Contents» de solo lectura.",
+        "gone": "GitHub ya no tiene esta versión del archivo, o el token no llega a ella.",
+        "mismatch": "No se enseña porque no encaja con lo esperado."
+      }
+    },
+    "graph": {
+      "choose": "Elige un repositorio para ver sus ramas. Primero salen los que tienen fallos, marcados con una equis roja.",
+      "repos": "tus repositorios",
+      "change": "Cambiar de repositorio",
+      "failing": "Con fallos",
+      "empty": "Este repositorio no tiene cambios que enseñar.",
+      "noPermission": "Para ver las ramas, el token necesita el permiso «Contents» de solo lectura.",
+      "list": "Cambios guardados, del más reciente al más antiguo",
+      "branch": "Rama",
+      "joins": "une la rama {{from}} con {{into}}",
+      "joinsUnknown": "junta dos ramas",
+      "failedSince": "El fallo empezó en el cambio «{{commit}}», de la rama {{branch}}.",
+      "moreBranches": "Hay más ramas de las que se ven.",
+      "author": "Autor",
+      "when": "Cuándo",
+      "branches": "Rama",
+      "openPull": "Ver el PR #{{number}}",
+      "openRun": "Ver la ejecución en GitHub",
+      "checks": "Comprobaciones",
+      "noChecks": "No constan comprobaciones de este cambio.",
+      "state": {
+        "passing": "CI correcta",
+        "failing": "CI falla",
+        "running": "CI en marcha",
+        "inconclusive": "CI sin resultado",
+        "noRuns": "Sin comprobaciones"
+      },
+      "pr": "PR #{{number}}",
+      "loading": "Leyendo ramas y cambios en GitHub. Son varias peticiones: puede tardar un poco.",
+      "truncated": "Se ven los cambios más recientes.",
+      "broke": "Aquí empezó el fallo",
+      "ahead_one": "{{count}} cambio por delante de {{main}}",
+      "ahead_other": "{{count}} cambios por delante de {{main}}",
+      "behind_one": "Le falta {{count}} cambio de {{main}}",
+      "behind_other": "Le faltan {{count}} cambios de {{main}}",
+      "refs": "Ramas",
+      "refsAndTags": "Ramas y versiones",
+      "group": {
+        "main": "Principal",
+        "pull": "Con PR abierto",
+        "dependabot": "De Dependabot",
+        "other": "Otras ramas"
+      },
+      "tags": "Versiones",
+      "tag": "Versión",
+      "allTags_one": "Ver la versión",
+      "allTags_other": "Ver las {{count}} versiones",
+      "column": {
+        "refs": "Rama o versión",
+        "message": "Cambio",
+        "ci": "CI",
+        "author": "Autor",
+        "sha": "Código",
+        "date": "Fecha"
+      },
+      "by": "Autor: {{author}}",
+      "search": "Buscar un cambio",
+      "searchHint": "Mensaje o autor (tecla /)",
+      "noMatch": "Ningún cambio coincide",
+      "match": "{{at}} de {{total}}",
+      "previousMatch": "Resultado anterior",
+      "nextMatch": "Resultado siguiente",
+      "message": "Explicación del cambio",
+      "verified": "Firma verificada",
+      "unverified": "Sin firma verificada",
+      "parents_one": "Cambio anterior",
+      "parents_other": "Cambios que junta"
+    },
+    "stage": "Etapa {{number}}",
+    "noMatch": "Ninguna ejecución coincide.",
+    "reading": "Leyendo más datos…",
+    "unread": "No se han podido leer el resto de los datos de esta ejecución."
   },
   "runStatus": {
     "queued": "En cola",
@@ -364,16 +590,19 @@
     "lastOk": "Última lectura correcta",
     "state": "Estado",
     "fine": "Correcta",
-    "noSources": "Sin cuentas no hay nada que leer."
+    "noSources": "Sin cuentas no hay nada que leer.",
+    "tooSoon_one": "Ya se pidió hace un momento. Podrás repetirlo en {{count}} segundo.",
+    "tooSoon_other": "Ya se pidió hace un momento. Podrás repetirlo en {{count}} segundos."
   },
   "syncAdvice": {
-    "network": "Comprueba la conexión; se reintenta solo.",
+    "network": "La conexión ha fallado; se reintenta solo en unos 5 minutos.",
     "rateLimited": "GitHub pide esperar; se reintenta solo en unos minutos.",
-    "unauthorized": "Crea un token nuevo y vuelve a conectar la cuenta en Ajustes.",
-    "forbidden": "Añade el permiso de solo lectura al token en GitHub.",
-    "server": "Es un fallo de GitHub; se reintenta solo.",
-    "invalidResponse": "Se reintenta solo. Si no se quita, avisa del fallo en el repositorio de Plutón Control.",
-    "keyring": "Desbloquea el llavero y pulsa «Actualizar ahora»."
+    "unauthorized": "GitHub rechaza el token: crea uno nuevo y vuelve a conectar la cuenta en Ajustes.",
+    "forbidden": "Al token le falta un permiso: añade el de solo lectura en GitHub.",
+    "server": "GitHub ha fallado; se reintenta solo en unos 5 minutos.",
+    "invalidResponse": "GitHub ha respondido algo que no se entiende; se reintenta solo. Si sigue igual, avisa en el repositorio de Plutón Control.",
+    "keyring": "El llavero está cerrado: desbloquéalo y pulsa «Reintentar».",
+    "slow": "GitHub ha tardado demasiado; se reintenta solo en unos 5 minutos."
   },
   "priority": {
     "leakedSecret_one": "Secreto filtrado",
@@ -388,10 +617,11 @@
     "highAlert_other": "Alertas altas",
     "greenPullRequest_one": "PR en verde",
     "greenPullRequest_other": "PR en verde",
-    "token_one": "Token",
-    "token_other": "Tokens"
+    "token_one": "Caducidad o token",
+    "token_other": "Caducidades y tokens"
   },
   "filters": {
+    "anyLabel": "Cualquier etiqueta",
     "search": "Buscar",
     "label": "Etiqueta",
     "severity": "Gravedad",
@@ -520,7 +750,7 @@
     "all": "Todos los propietarios",
     "only": "Mostrando solo {{owner}}.",
     "showAll": "Ver todos",
-    "hide": "Ocultar {{owner}}",
+    "hideShort": "Ocultar",
     "hidden_one": "{{count}} propietario oculto: no se ve ni se consulta.",
     "hidden_other": "{{count}} propietarios ocultos: no se ven ni se consultan.",
     "allHidden": "Todos los propietarios están ocultos. Vuelve a mostrar alguno en Ajustes.",
@@ -577,7 +807,10 @@
         "notUsed": "el código vulnerable no se usa",
         "tolerableRisk": "riesgo asumido",
         "other": "otro motivo"
-      }
+      },
+      "published": "Publicado",
+      "relationshipLabel": "Tipo",
+      "scopeLabel": "Uso"
     },
     "secret": {
       "locations": "El archivo",
@@ -593,7 +826,8 @@
       "validity": {
         "active": "Activa: sigue funcionando. Revócala ya.",
         "inactive": "GitHub la da por inactiva",
-        "unknown": "No se sabe si sigue activa: trátala como activa"
+        "unknown": "No se sabe si sigue activa: trátala como activa",
+        "activeAppKey": "Activa: funciona. Comprueba qué permite usar."
       },
       "leaked": "Expuesta públicamente",
       "notLeaked": "GitHub no la marca como expuesta públicamente",
@@ -619,9 +853,7 @@
       "alert": {
         "title": "La alerta",
         "open": "Ver la alerta en GitHub",
-        "number": "Número",
         "state": "Estado",
-        "type": "Tipo",
         "provider": "Proveedor",
         "places": "Ubicaciones",
         "placesMore": "Más de {{count}}",
@@ -641,7 +873,7 @@
         "more": "Ver más líneas",
         "flagged": "Línea señalada",
         "label": "Código de {{path}}",
-        "by": "De {{author}}",
+        "by": "de {{author}}",
         "why": {
           "notACommit": "No está en un archivo del repositorio: no hay código que enseñar.",
           "binary": "Sin código: el archivo es binario o no es texto UTF-8.",
@@ -649,29 +881,41 @@
           "noPermission": "Sin código: añade al token el permiso Contents de solo lectura.",
           "gone": "Sin código: GitHub ya no tiene esta versión del archivo, o el token no llega a ella.",
           "mismatch": "Sin código: la ubicación no encaja con el archivo y no se arriesga a destapar nada."
+        },
+        "commit": "Commit",
+        "commitTitled": "Commit «{{title}}»"
+      },
+      "appKey": {
+        "check": "Puede no ser un secreto, pero compruébalo.",
+        "about": "Según la documentación de Firebase, estas claves identifican tu app y son públicas por diseño: pueden ir en el código, salvo que den acceso a otras API. Una clave con acceso a la API de Gemini nunca debe ir en el código.",
+        "step": {
+          "check": "En Google Cloud, «Credenciales», mira qué API permite usar la clave y desde qué app.",
+          "limit": "Si no tiene restricciones, limítala a las API de Firebase que usas y a tu app.",
+          "replace": "Si permite Gemini («Generative Language API») u otras API de pago, crea otra clave y revoca esta.",
+          "rules": "Comprueba las reglas de seguridad de Firebase: son las que protegen los datos.",
+          "close": "Cierra la alerta en GitHub indicando el motivo."
         }
-      }
+      },
+      "exposure": "Exposición"
     },
     "pull": {
       "author": "Autor",
       "branches": "Ramas",
-      "changes": "Cambios",
       "changed": "Archivos cambiados",
       "noDescription": "Sin descripción.",
       "files_one": "{{count}} archivo",
       "files_other": "{{count}} archivos",
       "readOnly": "Se fusiona en GitHub: la aplicación solo lee.",
-      "merge": "¿Se puede fusionar?",
       "verdict": {
-        "merged": "Ya fusionado",
-        "closed": "Cerrado",
-        "draft": "Todavía no",
-        "conflicts": "No",
-        "blocked": "Todavía no",
-        "behind": "Todavía no",
-        "unstable": "Sí, con avisos",
-        "clean": "Sí",
-        "unknown": "Sin saber"
+        "merged": "Ya está fusionado",
+        "closed": "Cerrado sin fusionar",
+        "draft": "Es un borrador: todavía no",
+        "conflicts": "No se puede fusionar",
+        "blocked": "Todavía no se puede fusionar",
+        "behind": "Todavía no se puede fusionar",
+        "unstable": "Se puede fusionar, con avisos",
+        "clean": "Se puede fusionar",
+        "unknown": "Todavía no se sabe si se puede fusionar"
       },
       "why": {
         "merged": "No queda nada que hacer.",
@@ -702,14 +946,29 @@
         "changed": "cambiado",
         "unchanged": "sin cambios"
       },
-      "moreFiles": "Hay más archivos en GitHub."
+      "moreFiles": "Hay más archivos en GitHub.",
+      "into": "hacia",
+      "opened": "Abierto",
+      "updated": "Último cambio",
+      "filesLabel": "Archivos",
+      "lines": "Líneas",
+      "linesAdded_one": "{{count}} línea añadida",
+      "linesAdded_other": "{{count}} líneas añadidas",
+      "linesRemoved_one": "{{count}} línea quitada",
+      "linesRemoved_other": "{{count}} líneas quitadas"
     },
     "ci": {
       "workflow": "Flujo",
       "branch": "Rama",
       "commit": "Commit",
       "started": "Empezó",
-      "event": "Evento"
+      "event": "Evento",
+      "number": "Ejecución",
+      "file": "Ruta del flujo",
+      "author": "Autor",
+      "duration": "Duración",
+      "attemptLabel": "Intento",
+      "numberValue": "n.º {{number}}"
     },
     "deployment": {
       "environment": "Entorno",
@@ -744,7 +1003,21 @@
       "fixed": "Ya está resuelta en GitHub",
       "open": "Abierta"
     },
-    "technical": "Datos técnicos"
+    "technical": "Datos técnicos",
+    "more": "Ver todo",
+    "less": "Ver menos",
+    "md": {
+      "code": "Código",
+      "table": "Tabla",
+      "cut": "El texto sigue en GitHub.",
+      "linkFailed": "No se pudo abrir el enlace.",
+      "done": "Hecho:",
+      "pending": "Pendiente:"
+    },
+    "copy": {
+      "version": "Copiar versión",
+      "path": "Copiar ruta"
+    }
   },
   "update": {
     "title": "Versión",
@@ -754,7 +1027,7 @@
     "open": "Ver la publicación",
     "dismiss": "Descartar",
     "daily": "Comprobar una vez al día si hay una versión nueva",
-    "about": "Se pregunta a GitHub sin token (GitHub ve tu dirección IP). No se descarga ni se instala nada.",
+    "about": "Se pregunta a GitHub sin token (GitHub ve tu dirección IP). Nada se descarga ni se instala sin que lo pidas.",
     "check": "Buscar actualizaciones",
     "checking": "Comprobando…",
     "checkedAt": "Comprobado",
@@ -762,6 +1035,20 @@
       "notChecked": "Todavía no se ha comprobado.",
       "noReleases": "Todavía no hay ninguna versión publicada.",
       "upToDate": "Tienes la última versión."
+    },
+    "install": {
+      "unsupported": "Esta copia no se instaló desde el paquete .deb, así que no se actualiza desde aquí: descárgalo desde la publicación.",
+      "download": "Descargar {{version}}",
+      "cancel": "Cancelar descarga",
+      "open": "Abrir con el instalador",
+      "downloading": "Descargando {{version}}…",
+      "label": "Progreso de la descarga",
+      "percent": "{{percent}} %",
+      "about": "Se descarga el .deb oficial de GitHub y se comprueba. La contraseña la pide el instalador del sistema, no Plutón Control.",
+      "ready": "Descargado y comprobado: {{path}}",
+      "opened": "Se ha pedido al sistema que lo abra. Si no aparece un instalador, ábrelo desde el gestor de archivos. Al terminar, cierra Plutón Control y vuelve a abrirlo.",
+      "integrity": "El SHA-256 coincide con el de la publicación: el archivo llegó entero. No demuestra quién lo compiló; para comprobar su origen, ejecuta:",
+      "sum": "SHA-256:"
     }
   },
   "notice": {
@@ -776,8 +1063,8 @@
     "ci_other": "{{count}} CI rotas en la rama principal",
     "deployments_one": "{{count}} despliegue fallido",
     "deployments_other": "{{count}} despliegues fallidos",
-    "tokens_one": "{{count}} token por caducar o rechazado",
-    "tokens_other": "{{count}} tokens por caducar o rechazados"
+    "tokens_one": "{{count}} caducidad o token por revisar",
+    "tokens_other": "{{count}} caducidades o tokens por revisar"
   },
   "postpone": {
     "title": "Posponer",
@@ -786,7 +1073,6 @@
     "month": "1 mes",
     "untilChange": "Ocultar hasta que cambie",
     "note": "Solo en este equipo: no cambia nada en GitHub. Vuelve al vencer o si empeora.",
-    "group": "Posponer lo de {{repo}}",
     "done_one": "{{count}} pospuesto. En GitHub no ha cambiado nada.",
     "done_other": "{{count}} pospuestos. En GitHub no ha cambiado nada.",
     "undo": "Deshacer",
@@ -798,11 +1084,14 @@
     "returns": "Vuelve",
     "hidden": "Oculto hasta que cambie",
     "unreadable": "No se pudo leer lo pospuesto: se muestra todo.",
-    "short": "Posponer"
+    "group_one": "Posponer este {{count}} aviso de {{name}}",
+    "group_other": "Posponer estos {{count}} avisos de {{name}}",
+    "short_one": "Posponer este {{count}}",
+    "short_other": "Posponer estos {{count}}"
   },
   "rules": {
     "title": "Etiquetas y exclusiones",
-    "help": "Se guardan en labels.toml. Excluir borra lo guardado y deja de pedirlo a GitHub.",
+    "help": "Se guardan en labels.toml. Excluir borra lo guardado y deja de pedirlo a GitHub. La cuenta de un propietario excluido no sale en Cuentas: para desconectarla, vuelve a incluirlo.",
     "ownersLabel": "Propietarios",
     "labelsOf": "Etiquetas de {{name}}",
     "fromOwner": "Puesta en todo el propietario.",
@@ -836,9 +1125,10 @@
     "quietHelp": "Al acabar llega, como mucho, un resumen."
   },
   "help": {
+    "guide": "Más en la guía",
     "mark": "?",
     "show": "Mostrar explicaciones",
-    "showNote": "Frases que dicen por qué importa cada cosa y botones de ayuda. Vale hasta cerrar la aplicación.",
+    "showNote": "Frases que dicen por qué importa cada cosa y botones de ayuda.",
     "pr": {
       "ask": "¿Qué es un PR?",
       "text": "Un PR (pull request) es una propuesta de cambio que espera a que alguien la revise y la una al código."
@@ -870,6 +1160,34 @@
     "deployment": {
       "ask": "¿Qué es un despliegue?",
       "text": "Publicar una versión en un entorno donde se usa, por ejemplo producción."
+    },
+    "commit": {
+      "ask": "¿Qué es un commit?",
+      "text": "Un punto guardado en la historia del proyecto: tus cambios, quién los hizo y una frase que dice qué son. Se queda en este equipo hasta que lo subes."
+    },
+    "branch": {
+      "ask": "¿Qué es una rama?",
+      "text": "Una línea de trabajo aparte. Puedes probar cosas en ella sin tocar la principal y unirlas cuando estén listas."
+    },
+    "stash": {
+      "ask": "¿Qué es guardar aparte?",
+      "text": "Apartar tus cambios sin hacer commit, para dejar la carpeta limpia y recuperarlos después."
+    },
+    "conflict": {
+      "ask": "¿Qué es un conflicto?",
+      "text": "Los dos lados cambiaron las mismas líneas y git no sabe cuál vale. Lo decides tú, archivo por archivo."
+    },
+    "rebase": {
+      "ask": "¿Qué es un rebase?",
+      "text": "Recolocar (rebase) es volver a poner tus commits, uno a uno, encima de otra rama. La historia queda en línea recta, pero son commits nuevos: mejor no hacerlo con lo que ya has subido."
+    },
+    "squash": {
+      "ask": "¿Qué es unir como un solo cambio?",
+      "text": "Unir (squash) trae todo lo de otra rama junto, como un único cambio preparado. Tú haces el commit, y su historia paso a paso no se copia."
+    },
+    "worktree": {
+      "ask": "¿Qué es una carpeta de trabajo?",
+      "text": "Una carpeta de trabajo (worktree) es otra carpeta del mismo repositorio con otra rama abierta. Sirve para mirar o arreglar algo sin guardar aparte lo que tienes a medias."
     }
   },
   "why": {
@@ -879,7 +1197,7 @@
     "failedDeployment": "La última versión no llegó a publicarse: quien la usa sigue con la anterior o con nada.",
     "highAlert": "Fallos conocidos y serios. No son lo primero, pero se acumulan.",
     "greenPullRequest": "Ya pasan las comprobaciones: esperan tu revisión y, si se dejan, se quedan atrasados.",
-    "token": "Sin un token válido, los datos dejan de actualizarse sin que se note a primera vista.",
+    "token": "Lo que caduca deja de funcionar sin avisar: con un token sin validez, los datos dejan de actualizarse.",
     "ciFailing": "Un flujo que falla deja de avisar de los errores nuevos.",
     "ciUpdates": "Dependabot no pudo preparar la actualización, o la propuso y sus comprobaciones fallan. La librería sigue como estaba.",
     "runQueued": "No empezará hasta que haya un runner libre que pueda ejecutarlo.",
@@ -888,7 +1206,8 @@
     "accounts": "De estas cuentas se lee todo. Solo se lee: no se cambia nada en GitHub.",
     "sync": "Cuándo respondió bien cada fuente y, si falla, qué hacer.",
     "ciPull": "Fallan las comprobaciones de un PR de Dependabot: no conviene unirlo así, y la librería sigue como estaba.",
-    "note": "Un resumen por semana en un archivo tuyo, para mirar atrás o compartirlo."
+    "note": "Un resumen por semana en un archivo tuyo, para mirar atrás o compartirlo.",
+    "appKey": "Puede no ser un secreto: el riesgo depende de lo que esta clave permita usar."
   },
   "plan": {
     "title": "Empieza por esto",
@@ -958,6 +1277,18 @@
       "why": "Ya pasan las comprobaciones y solo esperan a alguien.",
       "button_one": "Ver el PR",
       "button_other": "Ver el primero"
+    },
+    "expiry": {
+      "title_one": "Renueva {{count}} cosa que caduca",
+      "title_other": "Renueva {{count}} cosas que caducan",
+      "why": "Si vence, lo que dependa de ello deja de funcionar.",
+      "button_one": "Ver cuál",
+      "button_other": "Ver la primera"
+    },
+    "appKeys": {
+      "title_one": "Comprueba {{count}} clave de Google",
+      "title_other": "Comprueba {{count}} claves de Google",
+      "why": "Puede no ser un secreto, pero hay que mirar qué permite usar antes de darlo por bueno."
     }
   },
   "verdict": {
@@ -1267,6 +1598,1524 @@
       "remains": "En GitHub la autorización sigue. Para quitarla: GitHub, Settings, Applications, Authorized GitHub Apps, y «Revoke» en esta aplicación.",
       "signedOut": "Sesión cerrada en este equipo. La autorización sigue en GitHub hasta que la quites allí.",
       "manage": "Quitar la autorización en GitHub"
+    }
+  },
+  "views": {
+    "label": "Vistas",
+    "saveCurrent": "Guardar vista",
+    "saveTitle": "Guardar vista",
+    "name": "Nombre",
+    "save": "Guardar",
+    "manage": "Gestionar vistas",
+    "manageTitle": "Vistas guardadas",
+    "nameOf": "Nombre de la vista {{name}}",
+    "rename": "Renombrar",
+    "renameOf": "Renombrar {{name}}",
+    "delete": "Borrar",
+    "deleteOf": "Borrar {{name}}",
+    "full_one": "Ya hay {{count}} vista guardada, el máximo. Borra una para guardar otra.",
+    "full_other": "Ya hay {{count}} vistas guardadas, el máximo. Borra una para guardar otra.",
+    "problem": {
+      "empty": "Escribe un nombre.",
+      "taken": "Ya hay una vista con ese nombre."
+    },
+    "factory": {
+      "critical": "Solo críticos",
+      "clients": "Clientes",
+      "unwatched": "Sin vigilar"
+    },
+    "apply": "Vista {{name}}"
+  },
+  "menu": {
+    "title": "Menú",
+    "about": "Elige qué secciones se ven, en qué orden y por cuál se empieza. «Hoy» y «Ajustes» siempre se ven.",
+    "always": "{{name}} (siempre visible)",
+    "up": "Subir {{name}}",
+    "down": "Bajar {{name}}",
+    "moved": "{{name}}: posición {{position}} de {{total}}.",
+    "start": "Pantalla de inicio"
+  },
+  "palette": {
+    "open": "Ir a…",
+    "shortcut": "Ctrl K",
+    "title": "Ir a…",
+    "search": "Ir a una pantalla, un repositorio o una acción",
+    "placeholder": "Escribe a dónde ir…",
+    "goTo": "Ir a {{name}}",
+    "view": "Vista {{name}} en {{screen}}",
+    "owner": "Ver solo {{name}}",
+    "allOwners": "Ver todos los propietarios",
+    "theme": "Tema: {{name}}",
+    "none": "Nada coincide. Prueba con menos letras.",
+    "count_one": "{{count}} resultado",
+    "count_other": "{{count}} resultados",
+    "more_one": "Hay {{count}} repositorio más: escribe su nombre.",
+    "more_other": "Hay {{count}} repositorios más: escribe su nombre.",
+    "group": {
+      "go": "Pantallas",
+      "actions": "Acciones",
+      "views": "Vistas guardadas",
+      "repos": "Repositorios",
+      "local": "Git local",
+      "owners": "Propietario",
+      "themes": "Tema"
+    }
+  },
+  "trends": {
+    "about_one": "Una foto al día de todos los propietarios visibles, incluido lo pospuesto. Se guarda solo en este equipo, solo números, {{count}} día.",
+    "about_other": "Una foto al día de todos los propietarios visibles, incluido lo pospuesto. Se guarda solo en este equipo, solo números, durante {{count}} días.",
+    "empty": "Todavía no hay ninguna foto. La primera se toma tras la próxima lectura de GitHub.",
+    "noneInRange": "No hay fotos en este periodo. Elige uno más largo.",
+    "oneDay": "Todavía hay una sola foto: la evolución se verá a partir de mañana, cuando haya dos.",
+    "gaps_one": "Falta {{count}} día: se ve como una franja sombreada, no como cero. Pasa cuando la aplicación no estaba abierta o no pudo leer GitHub.",
+    "gaps_other": "Faltan {{count}} días: se ven como franjas sombreadas, no como cero. Pasa cuando la aplicación no estaba abierta o no pudo leer GitHub.",
+    "changed": "El {{day}} cambió lo que se cuenta (exclusiones, propietarios ocultos o cuentas). Lo anterior no se recalcula: no compares a través de esa raya.",
+    "changedCell": "(cambió lo que se cuenta)",
+    "range": "Periodo",
+    "days_one": "{{count}} día",
+    "days_other": "{{count}} días",
+    "on": "el {{day}}",
+    "noData": "Sin datos",
+    "same": "Igual que el {{day}}",
+    "up_one": "{{count}} más que el {{day}}",
+    "up_other": "{{count}} más que el {{day}}",
+    "down_one": "{{count}} menos que el {{day}}",
+    "down_other": "{{count}} menos que el {{day}}",
+    "partial": "Cuenta parcial: {{counted}} de {{total}} repositorios.",
+    "partialCell": "{{value}} (parcial: {{counted}} de {{total}})",
+    "summary": "{{title}}: {{value}} el {{day}}. Los números de cada día están en la tabla.",
+    "summaryNone": "{{title}}: sin datos en el periodo.",
+    "readout": "{{day}}: {{value}}",
+    "readoutGap": "{{day}}: sin datos",
+    "table": "Ver los números en una tabla",
+    "day": "Día",
+    "metric": {
+      "critical": {
+        "title": "Alertas críticas",
+        "short": "Críticas",
+        "meaning": "Si sube, hay más fallos graves en dependencias sin arreglar. Si baja, se están cerrando."
+      },
+      "high": {
+        "title": "Alertas altas",
+        "short": "Altas",
+        "meaning": "Si sube, se acumulan fallos importantes. Si baja, se están cerrando."
+      },
+      "medium": {
+        "title": "Alertas medias",
+        "short": "Medias",
+        "meaning": "Si sube, crece lo que conviene planificar. Si baja, se está limpiando."
+      },
+      "low": {
+        "title": "Alertas bajas",
+        "short": "Bajas",
+        "meaning": "Si sube, hay más avisos menores. Si baja, se están cerrando o descartando."
+      },
+      "pullRequests": {
+        "title": "PR abiertos",
+        "short": "PR",
+        "meaning": "Si sube, se abren más de los que se cierran. Si baja, la revisión va al día."
+      },
+      "broken": {
+        "title": "Repos con la rama principal en rojo",
+        "short": "CI rota",
+        "meaning": "Si sube, hay más repositorios que no se pueden publicar con confianza. Si baja, se están arreglando."
+      }
+    }
+  },
+  "themes": {
+    "title": "Temas propios",
+    "own": "Propio: {{name}}",
+    "about": "Un tema es un archivo de texto con los colores. Exporta el actual, cámbialo con un editor y elígelo arriba. Solo admite colores y se comprueba que todo se lea.",
+    "export": "Exportar el tema actual",
+    "exportName": "Mi tema",
+    "import": "Importar un tema (.toml)",
+    "imported": "Importado como «{{id}}». Elígelo en «Tema».",
+    "exported": "Guardado como «{{id}}.toml» en la carpeta de temas. Los cambios se ven al volver a la ventana.",
+    "refused": "No se ha importado. Corrige esto y vuelve a elegir el archivo:",
+    "folder": "Carpeta: {{dir}}",
+    "broken": "Temas que no valen",
+    "notValid": "«{{id}}» no se puede usar:",
+    "notInUse": "«{{id}}» ya no vale y se usa el tema de serie:",
+    "missing": "El tema elegido, «{{id}}», ya no está en la carpeta. Se usa el de serie.",
+    "problem": {
+      "unreadable": "No se puede leer el archivo.",
+      "tooLarge": "El archivo pesa más de 16 KB.",
+      "fileName": "El nombre del archivo solo admite minúsculas, cifras, guion y guion bajo (hasta 40).",
+      "syntax": "No es un archivo TOML.",
+      "syntaxLine": "No es TOML válido en la línea {{line}}.",
+      "unknownKey": "«{{key}}» no forma parte de un tema.",
+      "missingColor": "Falta el color «{{key}}».",
+      "badColor": "«{{key}}» tiene que ser un color como \"#1a2b3c\".",
+      "badName": "Falta «name», o tiene más de 40 caracteres.",
+      "badBase": "«base» tiene que ser \"dark\" o \"light\".",
+      "contrast": "«{{foreground}}» sobre «{{background}}» tiene un contraste de {{ratio}}:1; hace falta {{required}}:1."
+    }
+  },
+  "pc": {
+    "title": "Mi PC",
+    "on": "«Mi PC» está activado. Mientras ves la pantalla lee:",
+    "off": "«Mi PC» está apagado. Si lo activas, mientras ves la pantalla leerá:",
+    "reads": {
+      "disks": "El espacio de los discos locales montados.",
+      "memory": "La memoria total y disponible.",
+      "uptime": "El tiempo que lleva encendido.",
+      "reboot": "Si una actualización pide reiniciar (/var/run/reboot-required).",
+      "updates": "El aviso de actualizaciones de Ubuntu (/var/lib/update-notifier/updates-available)."
+    },
+    "privacy": "Sin contraseña de administrador y sin ejecutar programas. No muestra tu usuario, el nombre del equipo ni direcciones, y no va al asistente ni a la nota semanal.",
+    "enable": "Activar Mi PC",
+    "disable": "Desactivar Mi PC",
+    "disks": "Discos",
+    "memory": "Memoria",
+    "ram": "RAM",
+    "reboot": "Reinicio",
+    "updates": "Actualizaciones",
+    "free": "{{free}} libres de {{total}}",
+    "used": "Ocupado en {{name}}",
+    "share": "{{share}} ocupado",
+    "what": "Qué lee Mi PC",
+    "low": "Queda poco",
+    "unknown": "No se puede saber en este equipo.",
+    "rebootYes": "Hace falta reiniciar",
+    "rebootNo": "No hace falta reiniciar",
+    "uptime": "Encendido desde hace {{time}}",
+    "updatesSays": "Lo que dice el sistema:",
+    "writtenAt": "Escrito",
+    "updatesUnknown": "No hay un aviso del sistema que leer. Puede haber actualizaciones pendientes: míralo en «Actualización de software»."
+  },
+  "audit": {
+    "views": {
+      "label": "Vistas de Repos",
+      "health": "Estado",
+      "audit": "Buenas prácticas",
+      "cleanup": "Limpieza"
+    },
+    "intro": "Qué cumple cada repositorio y qué no. Solo lee: no cambia nada en GitHub.",
+    "checked": "Mirado",
+    "never": "Aún sin mirar. La primera vez tarda unos minutos.",
+    "running_one": "Leyendo GitHub… Queda {{count}} repositorio.",
+    "running_other": "Leyendo GitHub… Quedan {{count}} repositorios.",
+    "pending_one": "Queda {{count}} por mirar.",
+    "pending_other": "Quedan {{count}} por mirar.",
+    "run": "Revisar ahora",
+    "failed": "No se pudo terminar la lectura: {{reason}}. Se enseña lo último que se leyó.",
+    "empty": "No hay repositorios que revisar. Conecta una cuenta en Ajustes.",
+    "missing": "Qué falta en más repositorios",
+    "nothingMissing": "No falta nada de lo que se ha podido comprobar.",
+    "passingIn_one": "cumple {{passing}} de {{count}} repositorio",
+    "passingIn_other": "cumplen {{passing}} de {{count}} repositorios",
+    "passingRules_one": "cumple {{passing}} de {{count}} regla",
+    "passingRules_other": "cumple {{passing}} de {{count}} reglas",
+    "unknownIn_one": "en {{count}} no se puede saber",
+    "unknownIn_other": "en {{count}} no se puede saber",
+    "howTo": "Cómo arreglarlo:",
+    "where": "Repositorios donde falta",
+    "byRepo": "Por repositorio",
+    "choose": "Elegir qué se comprueba",
+    "level": {
+      "important": "Importante",
+      "recommended": "Recomendable",
+      "off": "No comprobar"
+    },
+    "state": {
+      "unread": "Sin mirar",
+      "fine": "Cumple todo",
+      "nothingMissing": "No falta nada conocido",
+      "important_one": "Falta {{count}} importante",
+      "important_other": "Faltan {{count}} importantes",
+      "recommended_one": "Falta {{count}} recomendable",
+      "recommended_other": "Faltan {{count}} recomendables",
+      "unknown_one": "{{count}} sin saber",
+      "unknown_other": "{{count}} sin saber"
+    },
+    "outcome": {
+      "fail": "Falta",
+      "unknown": "No se puede saber",
+      "pass": "Cumple",
+      "notApplicable": "No aplica"
+    },
+    "unknown": {
+      "notChecked": "aún sin mirar",
+      "noPermission": "tu token no tiene permiso para verlo",
+      "plan": "tu plan de GitHub no lo ofrece en este repositorio",
+      "incomplete": "no se ha podido leer entero"
+    },
+    "na": {
+      "archived": "Archivado",
+      "fork": "Copia de otro",
+      "empty": "Repositorio vacío",
+      "noCode": "No tiene código",
+      "notPublic": "No es público",
+      "noWorkflows": "No tiene flujos",
+      "noDependencies": "No usa dependencias reconocidas"
+    },
+    "detail": "Dónde",
+    "openSetting": "Abrir el ajuste en GitHub",
+    "file": "Texto para «{{title}}»",
+    "copy": "Copiar texto",
+    "rule": {
+      "secretScanning": {
+        "title": "Búsqueda de claves subidas, activada",
+        "why": "GitHub avisa si se sube una clave y puede frenar el envío antes de que llegue.",
+        "fix": "En Ajustes del repositorio, «Code security»: activa «Secret scanning» y «Push protection»."
+      },
+      "noEnvFiles": {
+        "title": "Sin archivos .env subidos",
+        "why": "Un archivo .env suele llevar claves, y cualquiera que vea el código las lee.",
+        "fix": "Quítalo del repositorio, añádelo a .gitignore y cambia las claves que tuviera: siguen en el historial."
+      },
+      "dependabotAlerts": {
+        "title": "Alertas de Dependabot activadas",
+        "why": "Sin ellas no te enteras de los fallos conocidos de las librerías que usas.",
+        "fix": "En Ajustes del repositorio, «Code security»: activa «Dependabot alerts»."
+      },
+      "branchProtection": {
+        "title": "Rama principal protegida",
+        "why": "Sin protección, un envío directo o un borrado llega a la versión buena sin revisión ni pruebas.",
+        "fix": "En Ajustes del repositorio, «Rules»: crea una regla para la rama principal que exija un PR con las comprobaciones en verde."
+      },
+      "safePullRequestTarget": {
+        "title": "Los PR ajenos no se ejecutan con tus claves",
+        "why": "Un flujo «pull_request_target» que descarga el código del PR deja que un desconocido lo ejecute con acceso a tus secretos.",
+        "fix": "Usa «pull_request» en su lugar, o no descargues el código del PR en ese flujo."
+      },
+      "pinnedActions": {
+        "title": "Acciones fijadas a un commit",
+        "why": "Una etiqueta como «v4» se puede mover: quien controle la acción cambia lo que ejecutas.",
+        "fix": "Sustituye la etiqueta por el SHA completo del commit y deja la versión en un comentario."
+      },
+      "workflowPermissions": {
+        "title": "Flujos con los permisos justos",
+        "why": "Sin declararlos, o con «write» para todo el flujo, sus trabajos pueden recibir permisos de escritura que no necesitan.",
+        "fix": "Declara «permissions» al principio de cada flujo solo con lectura y pide «write» únicamente en el trabajo que lo necesite."
+      },
+      "ciPresent": {
+        "title": "Comprobaciones automáticas en cada cambio",
+        "why": "Sin ellas, un cambio que rompe algo se descubre tarde.",
+        "fix": "Añade en .github/workflows un flujo que pruebe cada envío y cada PR."
+      },
+      "secretScanInCi": {
+        "title": "Las comprobaciones buscan claves",
+        "why": "Frena una clave antes de unirla, también donde GitHub no la busca por ti.",
+        "fix": "Añade un paso de gitleaks al flujo de comprobaciones."
+      },
+      "dependabotConfig": {
+        "title": "Dependencias que se actualizan solas",
+        "why": "Sin configuración, las librerías se quedan atrás hasta que hay una alerta.",
+        "fix": "Añade el archivo .github/dependabot.yml; abajo tienes uno para lo que usa este repositorio."
+      },
+      "lockfile": {
+        "title": "Versiones de dependencias anotadas",
+        "why": "Sin el archivo de bloqueo, dos instalaciones pueden traer versiones distintas, una de ellas maliciosa.",
+        "fix": "Sube el archivo de bloqueo que genera tu gestor de paquetes."
+      },
+      "gitignore": {
+        "title": "Tiene .gitignore",
+        "why": "Evita subir sin querer claves, archivos .env o lo que se genera al compilar.",
+        "fix": "Añade un .gitignore en la raíz."
+      },
+      "securityPolicy": {
+        "title": "Dice cómo avisar de un fallo de seguridad",
+        "why": "Quien encuentre un fallo sabrá avisarte en privado en vez de publicarlo.",
+        "fix": "Añade un SECURITY.md aquí, o uno en tu repositorio público .github para todos."
+      },
+      "license": {
+        "title": "Tiene licencia",
+        "why": "Sin licencia, nadie puede usar legalmente lo que publicas.",
+        "fix": "Añade un archivo LICENSE."
+      },
+      "jobTimeouts": {
+        "title": "Los trabajos tienen tiempo límite",
+        "why": "Un trabajo colgado puede gastar horas de ejecución antes de cortarse solo.",
+        "fix": "Añade «timeout-minutes» a cada trabajo."
+      },
+      "readme": {
+        "title": "Tiene README",
+        "why": "Dice qué es y cómo se usa, también para ti dentro de un año.",
+        "fix": "Añade un README.md en la raíz."
+      }
+    },
+    "snippet": {
+      "workflowPermissions": "permissions:\n  contents: read\n",
+      "jobTimeouts": "jobs:\n  test:\n    timeout-minutes: 20\n",
+      "securityPolicy": "# Seguridad\n\nSi encuentras un fallo de seguridad, no abras una incidencia pública.\nUsa «Report a vulnerability» en la pestaña Security de este repositorio.\n\nResponderemos en cuanto podamos.\n"
+    },
+    "headline": {
+      "fail_one": "Falta {{count}} cosa",
+      "fail_other": "Faltan {{count}} cosas",
+      "fine": "No falta nada conocido"
+    }
+  },
+  "cleanup": {
+    "intro": "Repositorios que quizá convenga archivar. Son sugerencias: archivar se hace en GitHub y aquí no se cambia nada.",
+    "months": "Sin actividad desde hace",
+    "monthsOption_one": "{{count}} mes",
+    "monthsOption_other": "{{count}} meses",
+    "count_one": "{{count}} propuesta",
+    "count_other": "{{count}} propuestas",
+    "empty": "Ninguno lleva tanto tiempo parado. Prueba con un plazo más corto.",
+    "suggested": "Propuestos para archivar",
+    "kept": "Los que quieres conservar",
+    "keep": "Conservar",
+    "suggestAgain": "Volver a proponer",
+    "reason": {
+      "inactive_one": "Sin actividad hace {{count}} mes",
+      "inactive_other": "Sin actividad hace {{count}} meses",
+      "noPullRequests": "Sin PR abiertos",
+      "noCi": "Sin comprobaciones",
+      "openAlerts_one": "{{count}} alerta abierta",
+      "openAlerts_other": "{{count}} alertas abiertas"
+    }
+  },
+  "calendar": {
+    "intro": "Los tokens conectados y lo que apuntes: dominios, certificados, claves. Aquí va la fecha, nunca la clave.",
+    "add": "Apuntar caducidad",
+    "edit": "Editar caducidad",
+    "editShort": "Editar",
+    "remove": "Borrar",
+    "removeTitle": "¿Borrar «{{name}}»?",
+    "removeNote": "Se borra solo de esta aplicación y deja de avisar.",
+    "removeConfirm": "Borrar caducidad",
+    "keep": "Conservar",
+    "empty": "Aún no hay nada apuntado. Empieza por el dominio o el certificado que antes venza.",
+    "noSecrets": "No escribas aquí la clave ni el token. Si algo lo parece, no se guarda.",
+    "name": "Nombre",
+    "nameHint": "Por ejemplo: dominio de la web.",
+    "date": "Caduca el",
+    "notice": "Avisar con estos días de antelación",
+    "purpose": "Para qué sirve",
+    "renewAt": "Dónde se renueva",
+    "renewAtHint": "El nombre del servicio o la dirección de su página.",
+    "renewsAt": "Se renueva en: {{where}}",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "tokenOf": "Token de GitHub de {{owner}}",
+    "group": {
+      "expired": "Vencidas",
+      "soon": "Pronto",
+      "later": "Más adelante"
+    },
+    "renewToken": "Renovar en Ajustes",
+    "advice": "Renuévalo donde corresponda y actualiza la fecha en el calendario.",
+    "open": "Abrir Caducidades",
+    "defaultPath": "~/caducidades.ics",
+    "export": {
+      "title": "Llevar a tu calendario",
+      "note": "Es una copia: si cambias algo, vuelve a exportarlo.",
+      "path": "Guardar en",
+      "hint": "Ruta completa de un archivo .ics. Si existe, se sustituye.",
+      "button": "Exportar .ics",
+      "done_one": "{{count}} fecha guardada en {{path}}",
+      "done_other": "{{count}} fechas guardadas en {{path}}"
+    }
+  },
+  "expiry": {
+    "today": "Vence hoy",
+    "in_one": "Vence en {{count}} día",
+    "in_other": "Vence en {{count}} días",
+    "ago_one": "Venció hace {{count}} día",
+    "ago_other": "Venció hace {{count}} días"
+  },
+  "names": {
+    "search": "Buscar en: {{list}}",
+    "all_one": "Ver {{count}}",
+    "all_other": "Ver los {{count}}",
+    "noMatch": "Ningún nombre coincide."
+  },
+  "search": {
+    "clear": "Borrar la búsqueda de «{{label}}»"
+  },
+  "repoCard": {
+    "about": "Sobre este repositorio",
+    "noDescription": "Sin descripción.",
+    "topics": "Temas",
+    "languages": "Lenguajes",
+    "noLanguages": "Sin lenguajes detectados.",
+    "others": "Otros",
+    "license": "Licencia",
+    "noLicense": "Sin licencia",
+    "release": "Última versión",
+    "noRelease": "Sin versiones publicadas",
+    "size": "Tamaño",
+    "stars": "Estrellas",
+    "forks": "Copias (forks)",
+    "watchers": "Lo siguen",
+    "created": "Creado",
+    "pushed": "Último envío",
+    "commits": "Últimos cambios",
+    "noCommits": "No hay cambios que enseñar.",
+    "contributors": "Quién contribuye",
+    "noContributors": "GitHub no da datos de quién contribuye.",
+    "contributions_one": "{{count}} cambio",
+    "contributions_other": "{{count}} cambios",
+    "unknown": "No consta",
+    "partial": "No se ha podido leer toda la ficha: lo que falta sale como «No consta», no como cero.",
+    "pulls": "Pull requests abiertos",
+    "noPulls": "No hay ninguno abierto.",
+    "allPulls": "Ver todos los pull requests",
+    "draft": "Borrador",
+    "ci": "Rama principal y CI",
+    "noRuns": "No consta ninguna ejecución en la rama principal."
+  },
+  "diff": {
+    "added": "añadida",
+    "removed": "quitada",
+    "old": "Antes",
+    "new": "Ahora",
+    "kind": "Qué pasó",
+    "text": "Línea",
+    "region": "Diferencias de {{path}}",
+    "hidden": "No se enseña.",
+    "hiddenShort": "no se enseña",
+    "truncated": "El archivo sigue: el resto se ve en GitHub.",
+    "withheld": {
+      "secretsFile": "Es un archivo que suele guardar claves.",
+      "binary": "No es un archivo de texto.",
+      "tooLarge": "Es demasiado grande para enseñarlo aquí.",
+      "notSent": "GitHub no envía sus diferencias."
+    }
+  },
+  "pulls": {
+    "intro": "Los pull requests abiertos, ordenados por lo que toca hacer con cada uno.",
+    "group": {
+      "ready": "Listos para revisar y fusionar",
+      "failing": "Con la CI rota",
+      "running": "En marcha",
+      "draft": "Borradores",
+      "noCi": "Sin CI o sin resultado"
+    },
+    "hint": {
+      "ready": "CI en verde y no son borradores. GitHub aún puede pedir una revisión.",
+      "failing": "Alguna comprobación ha fallado: hay que arreglarla.",
+      "running": "Las comprobaciones no han terminado.",
+      "draft": "Quien los abrió todavía los está preparando.",
+      "noCi": "No consta ninguna comprobación con resultado."
+    },
+    "author": "Quién los abre",
+    "all": "Todos",
+    "people": "Personas",
+    "bots": "Automáticos",
+    "repo": "Repositorio",
+    "allRepos": "Todos los repositorios",
+    "search": "Buscar",
+    "searchHint": "Título, autor o repositorio",
+    "list": "Pull requests: {{group}}",
+    "automatic": "automático",
+    "noDate": "Sin fecha",
+    "opened": "Abierto",
+    "empty": "No hay pull requests abiertos.",
+    "noMatch": "Ningún pull request coincide con los filtros.",
+    "clear": "Quitar los filtros",
+    "incomplete": "No se ha podido leer todo: puede faltar algún pull request.",
+    "total_one": "{{count}} pull request abierto",
+    "total_other": "{{count}} pull requests abiertos",
+    "package_one": "{{name}}: {{count}} pull request",
+    "package_other": "{{name}}: {{count}} pull requests",
+    "inRepos_one": "en {{count}} repositorio",
+    "inRepos_other": "en {{count}} repositorios",
+    "ci": {
+      "passing": "CI correcta",
+      "failing": "CI falla",
+      "running": "CI en marcha",
+      "inconclusive": "CI sin resultado",
+      "noRuns": "Sin comprobaciones"
+    }
+  },
+  "git": {
+    "lines": {
+      "more_one": "Ver más (queda {{count}} línea)",
+      "more_other": "Ver más (quedan {{count}} líneas)",
+      "wrap": "Ajustar líneas",
+      "split": "Dos columnas",
+      "hint": "Para preparar o quitar líneas sueltas, márcalas en el margen: clic, arrastrar, Mayús+flechas o Espacio.",
+      "pick": {
+        "added": "Línea añadida {{number}}",
+        "removed": "Línea quitada {{number}}"
+      },
+      "selection": "Líneas elegidas",
+      "selected_one": "{{count}} línea elegida",
+      "selected_other": "{{count}} líneas elegidas",
+      "stage_one": "Preparar {{count}} línea",
+      "stage_other": "Preparar {{count}} líneas",
+      "unstage_one": "Quitar {{count}} línea",
+      "unstage_other": "Quitar {{count}} líneas",
+      "clear": "Desmarcar",
+      "discardBlock": "Descartar este bloque…",
+      "discarded": "Bloque descartado. Hay una copia en «Guardado aparte».",
+      "undo": "Deshacer",
+      "confirm": {
+        "title": "¿Descartar este bloque?",
+        "body": "Esas líneas vuelven a como estaban antes. Primero se deja una copia en «Guardado aparte» y podrás deshacerlo.",
+        "go": "Descartar bloque"
+      }
+    },
+    "ignoring": {
+      "item": {
+        "file": "Ignorar este archivo",
+        "extension": "Ignorar los archivos {{extension}}",
+        "folder": "Ignorar la carpeta {{folder}}"
+      },
+      "title": {
+        "file": "¿Ignorar {{name}}?",
+        "extension": "¿Ignorar los archivos {{extension}}?",
+        "folder": "¿Ignorar la carpeta {{folder}}?"
+      },
+      "tracked": "Git ya sigue {{path}}: con solo ignorarlo (.gitignore) seguirá viendo sus cambios.",
+      "untrack": "Y dejar de seguirlo (el archivo se queda en tu equipo; en el próximo commit constará como borrado)",
+      "go": "Ignorar",
+      "copy": "Copiar ruta"
+    },
+    "conflictView": {
+      "open": "Arreglar por partes",
+      "label": "Arreglar el conflicto de {{path}}",
+      "mine": "Lo tuyo ({{label}})",
+      "theirs": "Lo que llega ({{label}})",
+      "mineRebase": "Lo de tu rama ({{label}})",
+      "theirsRebase": "Lo de la rama base ({{label}})",
+      "position": "Conflicto {{number}} de {{total}}",
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "allMine": "Todo lo tuyo",
+      "allTheirs": "Todo lo que llega",
+      "other": "Otras formas de arreglar este trozo",
+      "take": {
+        "current": "Quedarme con lo tuyo",
+        "incoming": "Quedarme con lo que llega",
+        "both": "Los dos: primero lo tuyo",
+        "bothReversed": "Los dos: primero lo que llega",
+        "manual": "Escribirlo a mano"
+      },
+      "manual": "Cómo quieres que quede este trozo",
+      "base": "Cómo era antes",
+      "nothing": "(nada: aquí no hay líneas)",
+      "cut": "Es muy largo: aquí solo se ve el principio. Se guarda entero.",
+      "same_one": "Ver {{count}} línea igual",
+      "same_other": "Ver {{count}} líneas iguales",
+      "fold": "Plegar",
+      "result": "Cómo quedará el archivo",
+      "undecided": "Conflicto {{number}}: sin decidir",
+      "decided": "Conflicto {{number}}",
+      "save": "Guardar y dar por arreglado",
+      "cancel": "Salir sin guardar",
+      "pending_one": "Falta {{count}} trozo por decidir.",
+      "pending_other": "Faltan {{count}} trozos por decidir.",
+      "ready": "Todo decidido.",
+      "changed": "El archivo ha cambiado mientras lo arreglabas. Se ha vuelto a leer: revisa lo que habías decidido antes de guardar.",
+      "written": "Lo que habías escrito",
+      "understood": "Entendido",
+      "none": "Este archivo ya no tiene trozos en conflicto.",
+      "leave": {
+        "title": "¿Salir sin guardar?",
+        "body": "Se pierde lo que has decidido en este archivo. El conflicto sigue como estaba.",
+        "go": "Salir"
+      },
+      "block": {
+        "binary": "No es un archivo de texto.",
+        "tooBig": "Es demasiado grande para arreglarlo aquí.",
+        "encoding": "Su codificación de texto no es UTF-8.",
+        "deleted": "Uno de los dos lados lo ha borrado.",
+        "sensitive": "Suele guardar claves: su contenido no se enseña.",
+        "special": "Es un enlace, un submódulo u otro archivo especial."
+      },
+      "whole": "Aquí no se puede arreglar por partes. Quédate con un lado entero, o arréglalo en tu editor y pulsa «Ya lo he arreglado».",
+      "side": {
+        "title": "¿Quedarte con un lado entero?"
+      }
+    },
+    "rebaseView": {
+      "title": "Ordenar commits (rebase interactivo)",
+      "about": "El más nuevo está arriba. Elige qué hacer con cada uno y arrástralos para cambiar el orden. No se toca nada hasta que pulses «Aplicar».",
+      "list": "Commits, el más nuevo arriba",
+      "drag": "Mover {{name}}",
+      "dragHint": "Arrastra, o usa Alt+flechas. Teclas: P dejar, R cambiar mensaje, S unir, D quitar.",
+      "up": "Subir {{name}}",
+      "down": "Bajar {{name}}",
+      "action": "Qué hacer con {{name}}",
+      "choice": {
+        "pick": "Dejar",
+        "reword": "Cambiar mensaje",
+        "squash": "Unir al anterior",
+        "drop": "Quitar"
+      },
+      "first": "Es el más antiguo: no tiene ninguno anterior al que unirse.",
+      "fixup": "Descartar su mensaje y conservar solo el del anterior (fixup)",
+      "pushed": "ya en el remoto",
+      "alreadyPushed": "Algunos de estos commits ya están en el remoto. Después habrá que subir reemplazando (push forzado), y avisar a quien trabaje en la rama.",
+      "result": "Cómo quedará",
+      "empty": "No quedará ningún commit: se quitan todos.",
+      "reworded": "mensaje nuevo",
+      "joined_one": "une {{count}} commit más",
+      "joined_other": "une {{count}} commits más",
+      "orphan": "El más antiguo que conservas no puede unirse al anterior: no hay ninguno. Cámbialo a «Dejar» o muévelo más arriba.",
+      "noMessage": "Falta el resumen de un mensaje que quieres cambiar.",
+      "run_one": "Aplicar a {{count}} commit",
+      "run_other": "Aplicar a {{count}} commits",
+      "reset": "Restablecer",
+      "cancel": "Salir",
+      "unchanged": "Aún no has cambiado nada.",
+      "moved": "{{name}}: posición {{number}} de {{total}}.",
+      "leave": {
+        "title": "¿Salir sin rehacer?",
+        "body": "Se pierde el orden que has preparado. El historial sigue como estaba.",
+        "go": "Salir"
+      },
+      "block": {
+        "merges": "Entre estos commits hay mezclas (merge) y ordenarlos a mano las desharía. Elige un commit posterior a la última mezcla.",
+        "tooMany": "Son demasiados commits para ordenarlos a mano. Elige un punto más reciente.",
+        "notBelow": "Ese commit no está por debajo de la rama actual. Elige uno de su historial.",
+        "nothing": "No hay ningún commit por encima de ese: no hay nada que ordenar.",
+        "busy": "Hay algo a medias o cambios sin guardar. Termínalo (o guárdalos aparte) y vuelve a intentarlo."
+      }
+    },
+    "repo": {
+      "label": "Repositorio",
+      "all": "Todos mis repositorios",
+      "add": "Añadir repositorio",
+      "find": "Buscar en mi equipo",
+      "clone": "Clonar de GitHub",
+      "remove": "Quitar de la lista",
+      "option": "{{name}} ({{detail}})",
+      "noBranch": "sin rama",
+      "changes_one": "{{count}} cambio",
+      "changes_other": "{{count}} cambios",
+      "clean": "sin cambios",
+      "problem": {
+        "missing": "La carpeta ya no está.",
+        "notARepo": "La carpeta ya no es un repositorio.",
+        "notTrusted": "Git no se fía de esta carpeta: es de otro usuario.",
+        "unreadable": "No se puede leer la carpeta."
+      },
+      "gone": "Recupera la carpeta o quítalo de la lista. Quitarlo no borra nada del disco."
+    },
+    "empty": {
+      "title": "Trabaja con tus repositorios sin salir de aquí",
+      "about": "Un repositorio local es la carpeta de un proyecto en este equipo, con su historia. Aquí puedes ver qué has cambiado, guardarlo (commit), cambiar de rama y subirlo o bajarlo, sin escribir órdenes.",
+      "safe": "Nada se sube, se baja ni se borra si no lo pides.",
+      "noGit": "No se ha encontrado git en este equipo. Instálalo (en Ubuntu: sudo apt install git) y vuelve a esta pantalla."
+    },
+    "find": {
+      "title": "Buscar en mi equipo",
+      "searching": "Buscando repositorios…",
+      "about": "Elige la carpeta donde guardas tus proyectos. Se miran sus subcarpetas; no se cambia nada.",
+      "again": "Elegir otra carpeta",
+      "none": "En esa carpeta no hay ningún repositorio.",
+      "added": "ya está en la lista",
+      "truncated": "Había demasiadas carpetas para mirarlas todas. Elige una más concreta si falta alguno.",
+      "all": "Marcar todos",
+      "add_one": "Añadir {{count}} repositorio",
+      "add_other": "Añadir {{count}} repositorios",
+      "addNone": "Marca lo que quieras añadir",
+      "cancel": "Cancelar"
+    },
+    "clone": {
+      "title": "Clonar de GitHub",
+      "about": "Clonar es descargar el repositorio entero, con su historia, a una carpeta que elijas.",
+      "search": "Buscar repositorio",
+      "list": "Repositorios de GitHub",
+      "none": "Ningún repositorio coincide.",
+      "more": "Se muestran {{shown}} de {{total}}. Escribe para afinar.",
+      "how": "Cómo conectarse",
+      "ssh": "SSH, con tu clave",
+      "https": "HTTPS, con usuario y contraseña de git",
+      "go": "Elegir carpeta y clonar",
+      "busy": "Clonando…",
+      "stop": "Cancelar el clonado"
+    },
+    "all": {
+      "title": "Mis repositorios",
+      "name": "Repositorio",
+      "branch": "Rama",
+      "changes": "Cambios",
+      "ahead": "Por subir",
+      "behind": "Por bajar",
+      "open": "Abrir {{name}}",
+      "remove": "Quitar {{name}} de la lista",
+      "note": "Los números «por subir» y «por bajar» son de la última vez que se habló con GitHub."
+    },
+    "tabs": {
+      "label": "Partes del repositorio",
+      "changes": "Cambios",
+      "commit": "Commit",
+      "history": "Historial",
+      "refs": "Ramas"
+    },
+    "bar": {
+      "label": "Acciones del repositorio",
+      "fetch": "Traer (fetch)",
+      "fetchHint": "Mira qué hay nuevo en el remoto, sin tocar tus archivos.",
+      "pull": "Bajar (pull)",
+      "pullHint": "Trae lo nuevo del remoto y lo pone en tu rama.",
+      "pullModes": "Otras formas de bajar",
+      "pullFast": "Solo avanzar (si no tienes commits propios)",
+      "pullMerge": "Bajar y mezclar (merge)",
+      "pullRebase": "Bajar y recolocar lo tuyo (rebase)",
+      "push": "Subir (push)",
+      "publish": "Publicar rama (push)",
+      "pushHint": "Envía tus commits al remoto.",
+      "pushModes": "Otras formas de subir",
+      "pushReplace": "Subir reemplazando lo del remoto…",
+      "branch": "Rama nueva",
+      "branchHint": "Una línea de trabajo aparte, sin tocar la actual.",
+      "stash": "Guardar aparte (stash)",
+      "stashHint": "Aparta los cambios sin hacer commit, para recuperarlos luego.",
+      "undo": "Deshacer",
+      "undoHint": "Quita el último commit y deja sus cambios preparados.",
+      "folder": "Abrir carpeta",
+      "cancel": "Cancelar",
+      "fetched": "Traído del remoto",
+      "neverFetched": "Aún no se ha traído nada del remoto.",
+      "redo": "Rehacer",
+      "undoNone": "No hay nada que deshacer desde aquí.",
+      "redoNone": "No hay nada que rehacer.",
+      "more": "Más",
+      "undoCommit": "Deshacer el último commit",
+      "lost": "Recuperar commits perdidos…",
+      "shortcuts": "Atajos de teclado",
+      "review": "Revisar",
+      "reviewHint": "Busca claves, archivos delicados y dependencias con fallos antes de subir."
+    },
+    "busy": {
+      "fetch": "Trayendo…",
+      "pull": "Bajando…",
+      "push": "Subiendo…",
+      "commit": "Guardando…",
+      "generic": "Trabajando…",
+      "check": "Comprobando dependencias…"
+    },
+    "done": {
+      "stageLines": "Líneas preparadas.",
+      "unstageLines": "Líneas quitadas de lo preparado.",
+      "discardHunk": "Bloque descartado.",
+      "saveConflict": "Conflicto arreglado.",
+      "rebaseInteractive": "Commits rehechos.",
+      "ignore": "Añadido a .gitignore.",
+      "stage": "Preparado.",
+      "stageAll": "Todo preparado.",
+      "unstage": "Quitado de lo preparado.",
+      "unstageAll": "Nada queda preparado.",
+      "stageHunk": "Bloque preparado.",
+      "unstageHunk": "Bloque quitado de lo preparado.",
+      "discard": "Cambios descartados. Hay una copia en «Guardado aparte».",
+      "commit": "Commit guardado.",
+      "undoCommit": "Último commit deshecho: sus cambios están preparados.",
+      "createBranch": "Rama creada.",
+      "switchBranch": "Has cambiado de rama.",
+      "trackBranch": "Rama traída y puesta como actual.",
+      "renameBranch": "Rama renombrada.",
+      "deleteBranch": "Rama borrada.",
+      "merge": "Ramas mezcladas.",
+      "rebase": "Rama recolocada.",
+      "cherryPick": "Commit copiado a tu rama.",
+      "revert": "Hecho un commit que deshace el elegido.",
+      "resetTo": "La rama ha vuelto a ese commit.",
+      "resolveConflict": "Archivo resuelto.",
+      "continueOperation": "Operación terminada.",
+      "abortOperation": "Cancelado: todo está como antes.",
+      "fetch": "Traído lo nuevo del remoto.",
+      "pull": "Bajado.",
+      "push": "Subido.",
+      "stashSave": "Cambios guardados aparte.",
+      "stashApply": "Cambios recuperados.",
+      "stashDrop": "Guardado borrado.",
+      "createTag": "Etiqueta creada.",
+      "deleteTag": "Etiqueta borrada.",
+      "pushTag": "Etiqueta subida.",
+      "undo": "Deshecho.",
+      "redo": "Rehecho.",
+      "addWorktree": "Carpeta de trabajo creada.",
+      "squashMerge": "Unido: los cambios están preparados, falta guardarlos (commit).",
+      "cherryPickMany": "Commits copiados a tu rama.",
+      "restoreFile": "Archivo dejado como estaba: revísalo y guárdalo.",
+      "deleteRemoteBranch": "Rama del remoto borrada.",
+      "removeWorktree": "Carpeta de trabajo quitada."
+    },
+    "undoDiscard": "Deshacer (recuperar lo descartado)",
+    "problem": {
+      "said": "Qué dijo git",
+      "close": "Cerrar aviso",
+      "retry": "Reintentar",
+      "gitMissing": {
+        "title": "No se encuentra git.",
+        "todo": "Instálalo y vuelve a intentarlo."
+      },
+      "repoUnavailable": {
+        "title": "No se puede abrir el repositorio.",
+        "todo": "Comprueba que la carpeta sigue ahí y que puedes leerla."
+      },
+      "invalid": {
+        "title": "Ese nombre o ese texto no vale.",
+        "todo": "Las ramas y etiquetas no admiten espacios ni signos como ~ ^ : ? *. El mensaje del commit no puede estar vacío."
+      },
+      "changed": {
+        "title": "El repositorio ha cambiado mientras tanto.",
+        "todo": "Ya se ve como está ahora. Vuelve a intentarlo."
+      },
+      "nothingToCommit": {
+        "title": "No hay nada que guardar.",
+        "todo": "Cambia o prepara algún archivo primero."
+      },
+      "noAuthor": {
+        "title": "Git no sabe quién eres.",
+        "todo": "Cada commit lleva tu nombre y tu correo. Ejecuta estas dos órdenes una vez, con tus datos, y vuelve a intentarlo."
+      },
+      "secrets": {
+        "title": "Parece que vas a guardar claves o contraseñas.",
+        "todo": "Quítalos de lo preparado. Una clave que llega a la historia hay que darla por perdida y cambiarla."
+      },
+      "signingFailed": {
+        "title": "No se ha podido firmar el commit.",
+        "todo": "Desbloquea tu llavero o tu clave de firma y reintenta. No se guarda nunca sin firma."
+      },
+      "hookFailed": {
+        "title": "Una comprobación del repositorio ha rechazado el commit.",
+        "todo": "Lee lo que dijo, corrígelo y vuelve a intentarlo."
+      },
+      "conflicts": {
+        "title": "Hay conflictos: los dos lados cambiaron lo mismo.",
+        "todo": "Elige en cada archivo con qué te quedas. Si lo has arreglado a mano, quita antes las marcas <<<<<<< y >>>>>>> y guárdalo."
+      },
+      "dirtyTree": {
+        "title": "Tienes cambios sin guardar que se perderían.",
+        "todo": "Guárdalos aparte (o haz commit) y repite."
+      },
+      "ignoredFiles": {
+        "title": "Se perderían archivos que git ignora.",
+        "todo": "La otra versión trae archivos con el mismo nombre. Cópialos o cámbiales el nombre y repite."
+      },
+      "notPossible": {
+        "title": "Esto no se puede hacer aquí sin riesgo.",
+        "todo": "No se ha tocado nada. Pasa con submódulos, copias parciales del historial o archivos especiales. Si hay algo a medias, termínalo o abandónalo primero; si no deja continuar, abandónalo y repite."
+      },
+      "branchExists": {
+        "title": "Ya hay una rama con ese nombre.",
+        "todo": "Usa otro nombre o cambia a la que ya existe."
+      },
+      "branchNotMerged": {
+        "title": "La rama tiene commits que no están en ninguna otra.",
+        "todo": "Si la borras, se pierden."
+      },
+      "remoteAhead": {
+        "title": "En el remoto hay commits que tú no tienes.",
+        "todo": "Bájalos primero y después sube."
+      },
+      "diverged": {
+        "title": "Tú y el remoto tenéis commits distintos.",
+        "todo": "Mezclar une las dos líneas con un commit más. Recolocar pone tus commits encima de los del remoto, sin commit de mezcla."
+      },
+      "noRemote": {
+        "title": "Este repositorio no tiene remoto.",
+        "todo": "No hay a dónde subir ni de dónde traer. Añádelo con git remote add."
+      },
+      "agentEmpty": {
+        "title": "Tu llavero SSH está bloqueado.",
+        "todo": "Desbloquea tu llavero SSH (por ejemplo, abre KeePassXC) y reintenta. No se ha llegado a conectar."
+      },
+      "authFailed": {
+        "title": "El remoto no te ha dejado entrar.",
+        "todo": "Revisa tu clave SSH o tus credenciales de git y que tengas permiso en el repositorio."
+      },
+      "network": {
+        "title": "No se ha podido conectar con el remoto.",
+        "todo": "Comprueba la conexión y reintenta."
+      },
+      "rejected": {
+        "title": "El remoto ha rechazado el cambio.",
+        "todo": "La rama puede estar protegida: crea otra rama, súbela y abre un pull request."
+      },
+      "timedOut": {
+        "title": "Git no ha llegado a terminar.",
+        "todo": "Si era con el remoto, reintenta en un momento. Si ha quedado algo a medias, déjalo como estaba."
+      },
+      "cancelled": {
+        "title": "Cancelado.",
+        "todo": "No se ha cambiado nada más."
+      },
+      "locked": {
+        "title": "El repositorio está ocupado.",
+        "todo": "Hay otra acción en marcha, o lo está usando otro programa. Espera a que acabe y reintenta."
+      },
+      "failed": {
+        "title": "Git no ha podido hacerlo.",
+        "todo": "Mira lo que dijo git."
+      }
+    },
+    "fix": {
+      "pull": "Bajar (pull)",
+      "stash": "Guardar aparte",
+      "anyway": "Conectar igualmente",
+      "unstage": "Quitar de lo preparado",
+      "commitAnyway": "Guardar de todos modos",
+      "merge": "Mezclar (merge)",
+      "rebase": "Recolocar (rebase)",
+      "copyName": "Copiar orden del nombre",
+      "copyEmail": "Copiar orden del correo"
+    },
+    "op": {
+      "merge": {
+        "title": "Mezcla a medias",
+        "about": "Se está uniendo otra rama a {{branch}}.",
+        "current": "Con lo mío ({{branch}})",
+        "incoming": "Con lo que llega",
+        "legend": "«Lo mío» es lo que ya tenía {{branch}}. «Lo que llega» es lo de la rama que se está mezclando."
+      },
+      "rebase": {
+        "title": "Recolocación (rebase) a medias",
+        "about": "Tus commits se están poniendo, uno a uno, encima de la rama base.",
+        "current": "Lo de mi rama",
+        "incoming": "Lo de la rama base",
+        "legend": "«Lo de mi rama» es tu trabajo. «Lo de la rama base» es lo que ya había allí donde lo estás recolocando."
+      },
+      "cherryPick": {
+        "title": "Copia de un commit a medias",
+        "about": "Se está copiando un commit a {{branch}}.",
+        "current": "Con lo mío ({{branch}})",
+        "incoming": "Con lo del commit",
+        "legend": "«Lo mío» es lo que ya tenía {{branch}}. «Lo del commit» es lo que trae el que estás copiando."
+      },
+      "revert": {
+        "title": "Deshacer un commit, a medias",
+        "about": "Se está haciendo un commit que deshace otro.",
+        "current": "Dejar como está ahora",
+        "incoming": "Aplicar el deshacer",
+        "legend": "«Como está ahora» ignora el deshacer en ese archivo."
+      },
+      "conflicts": {
+        "title": "Archivos en conflicto",
+        "about": "Al recuperar lo guardado, los dos lados habían cambiado lo mismo.",
+        "current": "Con lo que había",
+        "incoming": "Con lo recuperado",
+        "legend": "Elige en cada archivo con qué te quedas."
+      },
+      "left_one": "Queda {{count}} archivo en conflicto.",
+      "left_other": "Quedan {{count}} archivos en conflicto.",
+      "solved": "No quedan conflictos. Pulsa «Continuar» para terminar.",
+      "fixed": "Ya lo he arreglado",
+      "keep": "Quedarme…",
+      "sides": "Qué hacer con {{path}}",
+      "continue": "Continuar",
+      "abort": "Cancelar y volver a como estaba",
+      "overwrites": "Elegir un lado sustituye el archivo entero: lo que hayas arreglado a mano en él se pierde, sin copia."
+    },
+    "refs": {
+      "title": "Ramas y etiquetas",
+      "search": "Rama o etiqueta",
+      "current": "Rama actual",
+      "local": "Otras ramas",
+      "remote": "Solo en el remoto",
+      "tags": "Etiquetas",
+      "stashes": "Guardado aparte (stash)",
+      "none": "Nada coincide.",
+      "empty": {
+        "local": "Solo tienes la rama actual.",
+        "remote": "Nada que traer.",
+        "tags": "Sin etiquetas.",
+        "stashes": "Nada guardado aparte."
+      },
+      "actions": "Acciones de {{name}}",
+      "ahead_one": "{{count}} commit por subir",
+      "ahead_other": "{{count}} commits por subir",
+      "behind_one": "{{count}} commit por bajar",
+      "behind_other": "{{count}} commits por bajar",
+      "merged": "ya mezclada",
+      "gone": "borrada en el remoto",
+      "unpublished": "sin subir",
+      "backup": "copia antes de descartar",
+      "switch": "Cambiar a esta rama",
+      "merge": "Mezclar en {{branch}} (merge)",
+      "rebase": "Recolocar {{branch}} encima (rebase)",
+      "rename": "Cambiar el nombre…",
+      "delete": "Borrar rama…",
+      "newFrom": "Rama nueva desde aquí…",
+      "show": "Ver en el historial",
+      "track": "Traer y cambiar a ella",
+      "pushTag": "Subir etiqueta",
+      "deleteTag": "Borrar etiqueta",
+      "apply": "Recuperar (se conserva)",
+      "pop": "Recuperar y quitar de la lista",
+      "drop": "Borrar…",
+      "hide": "Ocultar {{name}} del historial",
+      "hideIt": "Ocultar del historial",
+      "unhide": "Volver a enseñar en el historial",
+      "solo": "Ver solo esta",
+      "squash": "Unir {{name}} a {{branch}} como un solo cambio",
+      "interactive": "Rebase interactivo sobre {{name}} (ordenar commits)",
+      "deleteRemote": "Borrar {{name}} del remoto…",
+      "worktree": "Abrir en otra carpeta…"
+    },
+    "history": {
+      "label": "Historial de commits",
+      "changes": "Cambios sin guardar ({{count}})",
+      "empty": "Todavía no hay ningún commit. Prepara archivos y guarda el primero.",
+      "truncated": "Se muestran los {{count}} commits más recientes.",
+      "loading": "Leyendo la historia…",
+      "by": "de {{author}}",
+      "merge": "commit de mezcla",
+      "current": "rama actual",
+      "remote": "en el remoto",
+      "tag": "etiqueta",
+      "branch": "rama",
+      "searchHint": "Mensaje, sha o autor:nombre",
+      "columns": "Columnas del historial",
+      "column": {
+        "author": "Autor",
+        "sha": "Identificador (sha)",
+        "date": "Fecha"
+      },
+      "hiddenBranches_one": "{{count}} rama oculta",
+      "hiddenBranches_other": "{{count}} ramas ocultas",
+      "soloBranch": "Se ve solo {{name}}",
+      "showAll": "Mostrar todas",
+      "marked": "marcado",
+      "picked_one": "{{count}} commit marcado",
+      "picked_other": "{{count}} commits marcados",
+      "pickAll": "Copiar a {{branch}} (cherry-pick)",
+      "unmark": "Quitar marcas",
+      "commitMenu": "Acciones del commit {{sha}}"
+    },
+    "changes": {
+      "title": "Cambios",
+      "clean": "No has cambiado nada desde el último commit.",
+      "conflicts": "En conflicto",
+      "unstaged": "Sin preparar",
+      "staged": "Preparado",
+      "unstagedHint": "Cambios que no irán en el próximo commit.",
+      "stagedHint": "Lo que se guardará en el commit.",
+      "noneUnstaged": "Todo está preparado.",
+      "noneStaged": "Prepara los archivos que quieras guardar.",
+      "stageAll": "Preparar todo",
+      "unstageAll": "Quitar todo",
+      "stage": "Preparar",
+      "unstage": "Quitar",
+      "stageFile": "Preparar {{path}}",
+      "unstageFile": "Quitar de lo preparado {{path}}",
+      "more": "Acciones de {{path}}",
+      "open": "Ver diferencias",
+      "fileHistory": "Historia del archivo",
+      "blame": "Quién escribió cada línea",
+      "discard": "Descartar cambios…",
+      "discardAll": "Descartar todo…",
+      "moreUnstaged": "Más acciones con lo no preparado",
+      "truncated": "Hay más archivos de los que caben aquí. «Preparar todo» y «Quitar todo» sí cuentan con todos.",
+      "sensitive": "puede llevar claves",
+      "status": {
+        "added": "Nuevo",
+        "modified": "Modificado",
+        "deleted": "Borrado",
+        "renamed": "Renombrado",
+        "untracked": "Nuevo",
+        "typeChanged": "Cambiado de tipo",
+        "conflicted": "En conflicto"
+      },
+      "showMore_one": "Ver más (queda {{count}} archivo)",
+      "showMore_other": "Ver más (quedan {{count}} archivos)",
+      "noneSeen": "Ninguno entre los que caben aquí."
+    },
+    "commit": {
+      "title": "Guardar (commit)",
+      "subject": "Qué has cambiado",
+      "placeholder": "Resumen corto",
+      "count": "{{count}} de 72",
+      "long": "{{count}} de 72: mejor más corto",
+      "body": "Detalles (opcional)",
+      "amend": "Corregir el último commit",
+      "saveNone": "Guardar en {{branch}}",
+      "save_one": "Guardar {{count}} archivo en {{branch}}",
+      "save_other": "Guardar {{count}} archivos en {{branch}}",
+      "amendSave": "Corregir el último commit de {{branch}}",
+      "needFiles": "Prepara algún archivo.",
+      "needMessage": "Escribe qué has cambiado.",
+      "signs": "Se firmará como {{author}}.",
+      "as": "A nombre de {{author}}.",
+      "hiddenMessage": "El mensaje anterior no se muestra porque llevaba una credencial. Déjalo vacío para conservarlo, o escribe otro.",
+      "shortcut": "Ctrl+Intro para guardar",
+      "duringOperation": "Para guardar, resuelve los conflictos y pulsa «Continuar».",
+      "thisBranch": "la rama actual",
+      "stagedOnly": "Todo preparado. Revisa el título del commit y guárdalo.",
+      "saveAll": "Guardar todo lo preparado en {{branch}}"
+    },
+    "palette": {
+      "open": "Git local: {{name}}",
+      "action": "{{action}} en {{name}}",
+      "actions": {
+        "fetch": "Traer (fetch)",
+        "pull": "Bajar (pull)",
+        "push": "Subir (push)",
+        "branch": "Rama nueva",
+        "stash": "Guardar aparte",
+        "stageAll": "Preparar todo",
+        "undo": "Deshacer",
+        "redo": "Rehacer",
+        "lost": "Recuperar commits perdidos",
+        "shortcuts": "Atajos de Git local",
+        "review": "Revisión de seguridad"
+      }
+    },
+    "error": {
+      "notFound": "Eso ya no está: el repositorio, el archivo o el commit han cambiado. Vuelve a elegirlo.",
+      "invalidId": "No se admite esa petición. Vuelve a abrir el repositorio e inténtalo de nuevo.",
+      "sourceUnavailable": "No se puede leer. Comprueba que git está instalado, que la carpeta sigue ahí y que tu escritorio permite elegir carpetas.",
+      "stateNotSaved": "No se ha podido guardar la lista de repositorios. Revisa los permisos y el espacio libre."
+    },
+    "detail": {
+      "label": "Commit elegido",
+      "back": "Volver a mis cambios",
+      "files_one": "{{count}} archivo cambiado",
+      "files_other": "{{count}} archivos cambiados",
+      "moreFiles": "Hay más archivos de los que se enseñan.",
+      "actions": "Más acciones",
+      "branch": "Rama desde aquí…",
+      "tag": "Etiquetar…",
+      "cherryPick": "Copiar a {{branch}} (cherry-pick)",
+      "revert": "Deshacer con un commit nuevo (revert)",
+      "reset": "Volver a este commit…",
+      "github": "Ver en GitHub",
+      "copy": "Copiar identificador",
+      "parent": "Anterior: {{sha}}",
+      "rebaseHere": "Rebase interactivo desde aquí (ordenar commits)",
+      "compareFolder": "Comparar con la carpeta",
+      "compareWith": "Comparar con otro commit…",
+      "restore": "Dejarlo como estaba aquí"
+    },
+    "file": {
+      "label": "Archivo {{path}}",
+      "back": "Volver al historial",
+      "views": "Qué ver del archivo",
+      "diff": "Cambios",
+      "history": "Historia del archivo",
+      "blame": "Quién y cuándo",
+      "stageBlock": "Preparar este bloque",
+      "unstageBlock": "Quitar este bloque",
+      "blockNumber": "bloque {{number}}",
+      "loading": "Leyendo el archivo…",
+      "noHistory": "Ningún commit ha tocado este archivo todavía.",
+      "blameWithheld": "No se enseña: es binario, demasiado grande o suele guardar claves.",
+      "blameTruncated": "El archivo sigue: aquí solo se ve el principio.",
+      "unsaved": "Sin guardar",
+      "lines": "Líneas del archivo y quién las escribió",
+      "lineNumber": "Línea",
+      "author": "Quién",
+      "text": "Texto",
+      "gone": "Este archivo ya no tiene cambios ahí."
+    },
+    "dialog": {
+      "branch": {
+        "title": "Rama nueva",
+        "name": "Nombre de la rama",
+        "hint": "Sin espacios. Por ejemplo: funcion/cupones",
+        "from": "Parte de {{from}}.",
+        "switch": "Cambiar a ella al crearla",
+        "go": "Crear rama"
+      },
+      "rename": {
+        "title": "Cambiar el nombre de {{name}}",
+        "go": "Cambiar nombre"
+      },
+      "tag": {
+        "title": "Etiqueta nueva",
+        "name": "Nombre de la etiqueta",
+        "hint": "Suele ser una versión, por ejemplo v1.4.0",
+        "message": "Mensaje (opcional)",
+        "go": "Crear etiqueta"
+      },
+      "stash": {
+        "title": "Guardar aparte (stash)",
+        "about": "Tus cambios salen de la carpeta y quedan en «Guardado aparte», de donde los recuperas cuando quieras.",
+        "message": "Para qué son (opcional)",
+        "untracked": "Incluir los archivos nuevos",
+        "go": "Guardar aparte"
+      },
+      "reset": {
+        "title": "¿Volver a «{{commit}}»?",
+        "body": "La rama {{branch}} dejará de tener los commits posteriores. Sus cambios no se pierden: eliges cómo quedan.",
+        "mode": "Cómo quedan los cambios",
+        "soft": "Preparados para otro commit",
+        "mixed": "Sin preparar",
+        "go": "Volver a este commit"
+      }
+    },
+    "confirm": {
+      "discard": {
+        "title": "¿Descartar los cambios?",
+        "body_one": "{{count}} archivo vuelve a como estaba en el último commit. Antes se deja una copia en «Guardado aparte» y podrás deshacerlo.",
+        "body_other": "{{count}} archivos vuelven a como estaban en el último commit. Antes se deja una copia en «Guardado aparte» y podrás deshacerlo.",
+        "go": "Descartar"
+      },
+      "deleteBranch": {
+        "title": "¿Borrar la rama {{name}}?",
+        "body": "Tiene commits que no están en la rama actual. Si no están en ningún otro sitio, se pierden.",
+        "go": "Borrar rama"
+      },
+      "replace": {
+        "title": "¿Subir reemplazando lo del remoto?",
+        "body": "La rama {{branch}} del remoto quedará como la tuya y los commits que solo estén allí desaparecerán. Si alguien ha subido algo desde tu último «Traer», git se negará.",
+        "go": "Reemplazar"
+      },
+      "drop": {
+        "title": "¿Borrar este guardado?",
+        "body": "«{{message}}» se borra y no se puede recuperar desde aquí.",
+        "go": "Borrar guardado"
+      },
+      "amend": {
+        "title": "El último commit ya está subido",
+        "body": "Si lo cambias, tu rama dejará de coincidir con la del remoto y habrá que subir reemplazando. Otras personas pueden tenerlo ya.",
+        "go": "Cambiarlo igualmente"
+      },
+      "cancel": "Cancelar",
+      "undo": {
+        "body": "Esto ya está en el remoto. Si lo deshaces aquí, tu rama deja de coincidir con la de los demás."
+      },
+      "restore": {
+        "title": "¿Dejarlo como estaba?",
+        "body": "{{path}} tiene cambios sin guardar y se van a reemplazar. Antes queda una copia en «Guardado aparte».",
+        "go": "Reemplazar"
+      },
+      "deleteRemote": {
+        "title": "¿Borrar la rama {{name}} del remoto?",
+        "body": "«{{name}}» dejará de existir en el remoto para todo el mundo. Tu rama local, si la tienes, no se toca.",
+        "go": "Borrar del remoto"
+      },
+      "worktree": {
+        "title": "¿Quitar la carpeta de trabajo {{name}}?",
+        "body": "Se borra la carpeta {{folder}}. La rama y sus commits se quedan. Con cambios sin guardar no se quita.",
+        "go": "Quitar carpeta"
+      }
+    },
+    "step": {
+      "commit": "commit en {{subject}}",
+      "amend": "corrección del commit en {{subject}}",
+      "undoCommit": "quitar el commit de {{subject}}",
+      "switchBranch": "cambio a {{subject}}",
+      "createBranch": "rama nueva {{subject}}",
+      "renameBranch": "renombrar a {{subject}}",
+      "deleteBranch": "borrar {{subject}}",
+      "merge": "mezcla de {{subject}}",
+      "rebase": "recolocar {{subject}} (rebase)",
+      "cherryPick": "copia de {{subject}}",
+      "revert": "reversión de {{subject}}",
+      "reset": "volver a {{subject}}",
+      "pull": "bajar en {{subject}}"
+    },
+    "worktrees": {
+      "title": "Carpetas de trabajo",
+      "current": "abierta ahora",
+      "main": "carpeta principal",
+      "locked": "bloqueada",
+      "missing": "ya no está",
+      "open": "Abrir",
+      "remove": "Quitar carpeta…"
+    },
+    "drag": {
+      "menu": "{{source}} sobre {{target}}",
+      "merge": "Mezclar {{source}} en {{target}} (merge)",
+      "squash": "Unir como un solo cambio (squash)",
+      "rebase": "Recolocar {{source}} sobre {{target}} (rebase)",
+      "onlyCurrent": "Solo se puede mezclar o recolocar la rama en la que estás ({{branch}}).",
+      "switch": "Cambiar a {{name}}"
+    },
+    "preview": {
+      "title": {
+        "merge": "Mezclar {{branch}} en {{current}}",
+        "squash": "Unir {{branch}} a {{current}} como un solo cambio",
+        "rebase": "Recolocar {{current}} sobre {{branch}}",
+        "pull": "Bajar en {{current}}"
+      },
+      "go": {
+        "merge": "Mezclar",
+        "squash": "Unir",
+        "rebase": "Recolocar",
+        "pull": "Bajar"
+      },
+      "nothing": "{{branch}} no tiene nada que no tengas ya.",
+      "incoming_one": "Llega {{count}} commit.",
+      "incoming_other": "Llegan {{count}} commits.",
+      "moved_one": "Se moverá {{count}} commit tuyo",
+      "moved_other": "Se moverán {{count}} commits tuyos",
+      "onTop_one": "encima de {{count}} nuevo.",
+      "onTop_other": "encima de {{count}} nuevos.",
+      "clean": "Sin conflictos.",
+      "clash_one": "Chocará {{count}} archivo:",
+      "clash_other": "Chocarán {{count}} archivos:",
+      "mayClash_one": "Puede chocar {{count}} archivo:",
+      "mayClash_other": "Pueden chocar {{count}} archivos:",
+      "unknown": "No se ha podido comprobar si habrá conflictos. Si los hay, podrás arreglarlos o cancelar.",
+      "squash": "Los cambios quedan preparados: el commit lo haces tú.",
+      "lastFetch": "Según lo último que se trajo del remoto."
+    },
+    "compare": {
+      "picking": "Comparando desde {{sha}}: elige el otro commit.",
+      "folder": "la carpeta",
+      "label": "Comparación de {{from}} con {{to}}",
+      "title": "{{from}} → {{to}}",
+      "ahead_one": "{{count}} commit solo está en {{sha}}.",
+      "ahead_other": "{{count}} commits solo están en {{sha}}.",
+      "behind_one": "{{count}} solo está en {{sha}}.",
+      "behind_other": "{{count}} solo están en {{sha}}.",
+      "same": "No hay diferencias en los archivos."
+    },
+    "lost": {
+      "title": "Recuperar commits perdidos",
+      "about": "Al borrar una rama o volver atrás, sus commits no desaparecen enseguida: git los guarda un tiempo. Crea una rama en el que quieras recuperar.",
+      "none": "No hay ningún commit perdido.",
+      "branchAt": "Crear rama en {{sha}}",
+      "truncated": "Solo se enseñan los más recientes."
+    },
+    "shortcuts": {
+      "title": "Atajos de «Git local»",
+      "branch": "Rama nueva",
+      "stageAll": "Preparar todo",
+      "stageCommit": "Preparar todo y guardar",
+      "commit": "Guardar lo preparado (en la caja del commit)",
+      "undo": "Deshacer",
+      "redo": "Rehacer",
+      "move": "Bajar y subir por el historial",
+      "mark": "Marcar varios commits para copiarlos",
+      "compare": "Comparar con el elegido",
+      "search": "Buscar en el historial",
+      "shortcuts": "Esta lista",
+      "key": {
+        "Shift": "Mayús",
+        "Enter": "Intro",
+        "Click": "clic"
+      }
+    },
+    "close": "Cerrar",
+    "review": {
+      "title": "Revisión de seguridad",
+      "all": "Revisar todo el repositorio",
+      "again": "Volver a revisar",
+      "before": "Antes de subir",
+      "workflows": "Flujos de GitHub Actions",
+      "nothingBefore": "En lo mirado no se han visto claves ni archivos delicados.",
+      "noWorkflows": "En lo mirado no se han visto avisos en los flujos.",
+      "noWorkflowsNew": "En lo que vas a subir no se han visto avisos. Marca «Revisar todo el repositorio» para mirar todos los flujos.",
+      "unchecked": "No se han podido comprobar las dependencias.",
+      "fix": "Arreglarlo",
+      "held": {
+        "secrets": "La subida está parada: parece que lleva claves. Todavía no se ha subido nada.",
+        "dependencies": "La subida está parada: hay dependencias con fallos graves. Todavía no se ha subido nada.",
+        "partial": "La subida está parada: no se ha podido mirar todo lo que vas a subir. Todavía no se ha subido nada."
+      },
+      "anyway": {
+        "title": "Subir igualmente",
+        "go": "Subir igualmente",
+        "secrets": "Lo que parece una clave quedará en el remoto y en su historial. Tendrás que darla por perdida y cambiarla, aunque luego la borres.",
+        "dependencies": "Subirás tus commits con dependencias que tienen fallos graves publicados. Si se despliega así, se pueden aprovechar.",
+        "partial": "Se subirán commits que no se han podido mirar enteros. Si alguno lleva una clave, quedará en el remoto y en su historial."
+      },
+      "summary": {
+        "blockers_one": "Hay {{count}} cosa que arreglar antes de subir",
+        "blockers_other": "Hay {{count}} cosas que arreglar antes de subir",
+        "none": "Nada que te impida subir",
+        "partial": "Nada visto que te impida subir, pero no se ha mirado todo",
+        "unseen": "Git ha visto una clave que aquí no se encuentra",
+        "commits_one": "Se ha mirado {{count}} commit sin subir.",
+        "commits_other": "Se han mirado {{count}} commits sin subir.",
+        "notices_one": "{{count}} aviso más para mirar, que no impide subir.",
+        "notices_other": "{{count}} avisos más para mirar, que no impiden subir.",
+        "more_one": "Hay {{count}} hallazgo que no cabe en la lista.",
+        "more_other": "Hay {{count}} hallazgos que no caben en la lista.",
+        "incomplete": "Algo no se ha podido mirar entero (un archivo muy grande, por ejemplo): que no salga aquí no significa que no esté.",
+        "unasked": "Las dependencias todavía no se han comprobado.",
+        "limits": "Busca patrones conocidos: no garantiza que no haya nada más.",
+        "unread": "Hay dependencias que no se pueden comprobar."
+      },
+      "severity": {
+        "critical": "Crítica",
+        "high": "Alta",
+        "medium": "Media",
+        "low": "Baja",
+        "unknown": "Sin gravedad aún"
+      },
+      "where": "Dónde",
+      "todo": "Qué hacer",
+      "at": "{{path}}, línea {{line}}",
+      "commit": "Commit {{sha}}",
+      "rebase": "Ordenar commits desde ahí (rebase)",
+      "noParent": "No se puede ordenar desde ahí: es el primer commit o no se ha podido leer.",
+      "onlyHistory": "Ya no está en tus archivos, pero sigue en un commit sin subir: borrarla en otro commit no basta.",
+      "kind": {
+        "secret": {
+          "title": "Clave o contraseña escrita en un archivo",
+          "why": "Quien pueda ver el repositorio podría usarla para entrar en el servicio al que da acceso.",
+          "steps": [
+            "Quítala del archivo y léela de una variable de entorno o de un gestor de secretos.",
+            "Guarda el cambio en un commit y únelo (squash) al que añadió la clave: «Ordenar commits desde ahí», junto al archivo.",
+            "Si alguna vez se subió, cambia la clave en el servicio que la dio."
+          ]
+        },
+        "secretHistory": {
+          "title": "Clave en el historial",
+          "why": "Al subir irían todos los commits, también el que la contiene.",
+          "steps": [
+            "Pulsa «Ordenar commits desde ahí», junto al archivo.",
+            "Une (squash) ese commit con el que la borra, o descártalo, y aplica.",
+            "Si alguna vez se subió, cambia la clave: reescribir aquí no la recupera."
+          ]
+        },
+        "sensitiveFile": {
+          "title": "Archivo que suele guardar claves",
+          "why": "Archivos como este acaban llevando contraseñas, y en el remoto los ve quien tenga acceso.",
+          "steps": [
+            "Ábrelo y comprueba qué lleva dentro.",
+            "Si no debe subir, deja de seguirlo y añádelo a .gitignore.",
+            "Guarda ese cambio en un commit y únelo (squash) al que añadió el archivo con «Ordenar commits desde ahí». Si alguna vez se subió, cambia las claves que tuviera."
+          ]
+        },
+        "untrustedCode": {
+          "title": "Un flujo ejecuta código ajeno con permisos",
+          "why": "Cualquiera que abra un pull request podría ejecutar órdenes con los permisos y secretos del repositorio.",
+          "steps": [
+            "Usa el disparador pull_request en lugar de pull_request_target si puedes.",
+            "Si necesitas permisos, no descargues ni ejecutes el código del pull request en ese flujo."
+          ]
+        },
+        "broadPermissions": {
+          "title": "Un flujo sin límite de permisos",
+          "why": "Si una de sus piezas falla o es maliciosa, tiene más poder del necesario sobre el repositorio.",
+          "steps": ["Añade «permissions:» con solo lo que use, empezando por «contents: read»."]
+        },
+        "unpinnedAction": {
+          "title": "Acción sin fijar a una versión exacta",
+          "why": "La etiqueta de una acción puede cambiar de contenido sin avisar.",
+          "steps": [
+            "Sustituye la etiqueta por el identificador completo del commit y deja la versión en un comentario.",
+            "Deja que Dependabot proponga las subidas."
+          ]
+        }
+      },
+      "dependencies": {
+        "title": "Dependencias",
+        "check_one": "Buscar vulnerabilidades en {{count}} paquete",
+        "check_other": "Buscar vulnerabilidades en {{count}} paquetes",
+        "again": "Volver a comprobar",
+        "sent": "Se enviarán a GitHub los nombres y versiones de tus paquetes públicos, sin tu cuenta.",
+        "none": "No hay archivos de versiones exactas que se sepan leer.",
+        "unread": "No se comprueban, por no tener versiones exactas o un formato conocido: {{files}}.",
+        "always": "Hacerlo cada vez que suba",
+        "unsaved": "No se ha podido guardar la preferencia.",
+        "failed": "No se han podido comprobar las dependencias.",
+        "asked_one": "Preguntado por {{count}} paquete.",
+        "asked_other": "Preguntado por {{count}} paquetes.",
+        "clean_one": "Preguntado por {{count}} paquete: GitHub no tiene avisos publicados para esa versión.",
+        "clean_other": "Preguntado por {{count}} paquetes: GitHub no tiene avisos publicados para esas versiones.",
+        "skipped_one": "{{count}} paquete no se pregunta: no consta que sea público, y así no sale su nombre.",
+        "skipped_other": "{{count}} paquetes no se preguntan: no consta que sean públicos, y así no salen sus nombres.",
+        "incomplete": "No se ha podido preguntar por todo: puede haber fallos que no salen aquí.",
+        "nobody": "No hay paquetes públicos por los que preguntar.",
+        "spelling": "En Python y .NET puede faltar algún aviso: GitHub guarda el mismo paquete escrito de varias formas y no siempre se aciertan todas."
+      },
+      "upgrade": "{{version}} → {{fixed}}",
+      "noFix": "Aún no hay una versión que lo arregle: valora cambiar de paquete.",
+      "malware": {
+        "title": "Este paquete es dañino",
+        "todo": "No basta con actualizarlo: quítalo, revisa qué se ejecutó al instalarlo y cambia las claves que hubiera en ese equipo."
+      },
+      "inFiles": "En {{files}}",
+      "advisory": "Ver aviso",
+      "copy": "Copiar orden",
+      "folder": "En la carpeta {{folder}}",
+      "run": "La aplicación no la ejecuta. Si sigue apareciendo, lo trae otro paquete: actualiza ese.",
+      "requirements": "Cambia también la versión en {{file}}: {{pin}}"
     }
   }
 }

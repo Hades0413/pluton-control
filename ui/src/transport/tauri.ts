@@ -1,6 +1,6 @@
 import { Channel, invoke, type InvokeArgs } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { z } from 'zod';
+import { z } from 'zod/mini';
 import {
   accountsReportSchema,
   appInfoSchema,
@@ -9,8 +9,15 @@ import {
   connectedAccountSchema,
   dataStatusSchema,
   dependencyAlertSchema,
+  downloadProgressSchema,
   fontsSchema,
   pullRequestSchema,
+  workflowFileSchema,
+  runHistorySchema,
+  branchGraphSchema,
+  commitDetailSchema,
+  pullsReportSchema,
+  repoOverviewSchema,
   removedAccountSchema,
   reposReportSchema,
   runUpdateSchema,
@@ -18,7 +25,10 @@ import {
   secretCodeSchema,
   settingsSchema,
   stepLogSchema,
+  syncActivitySchema,
+  syncRequestSchema,
   todayReportSchema,
+  updateInstallSchema,
   updateStatusSchema,
 } from './schemas';
 import {
@@ -34,13 +44,23 @@ import {
   repoSharingSchema,
   writtenNoteSchema,
 } from './feature-schemas';
+import {
+  pcReportSchema,
+  themeCatalogSchema,
+  themeSavedSchema,
+  trendsSchema,
+} from './extras-schemas';
+import { gitTransport } from './git-tauri';
+import { planningTransport } from './planning';
 import { TransportError, type Transport } from './transport';
 
 const DATA_CHANGED = 'data-changed';
 const OPEN_TODAY = 'open-today';
+const SYNC_CHANGED = 'sync-changed';
+const RELEASE_ASKED = 'release-asked';
 const nothing = z.null();
 
-async function call<T>(command: string, schema: z.ZodType<T>, args?: InvokeArgs): Promise<T> {
+async function call<T>(command: string, schema: z.ZodMiniType<T>, args?: InvokeArgs): Promise<T> {
   let response: unknown;
   try {
     response = await invoke(command, args);
@@ -61,7 +81,23 @@ async function run(command: string, args?: InvokeArgs): Promise<void> {
   await call(command, nothing, args);
 }
 
+/** Un aviso sin carga del núcleo. `now`: además se llama al suscribirse, por lo que cambiara antes. */
+function subscribe(event: string, listener: () => void, now = true): () => void {
+  const subscription = listen(event, () => listener());
+  if (now) {
+    void subscription.then(listener, () => undefined);
+  }
+  return () => {
+    void subscription.then(
+      (unlisten) => unlisten(),
+      () => undefined,
+    );
+  };
+}
+
 export const tauriTransport: Transport = {
+  ...planningTransport(call),
+  ...gitTransport(call),
   appInfo: () => call('app_info', appInfoSchema),
   appStatus: () => call('get_app_status', appStatusSchema),
   today: () => call('get_today', todayReportSchema),
@@ -108,8 +144,30 @@ export const tauriTransport: Transport = {
   secretCode: (repoId, number, location, expand) =>
     call('get_secret_code', secretCodeSchema, { repoId, number, location, expand }),
   pullRequest: (repoId, number) => call('get_pull_request', pullRequestSchema, { repoId, number }),
+  workflowFile: ({ repoId, runId }, path) =>
+    call('get_workflow_file', workflowFileSchema, { repoId, runId, path }),
+  runHistory: ({ repoId, runId }) => call('get_run_history', runHistorySchema, { repoId, runId }),
+  branchGraph: (repoId) => call('get_branch_graph', branchGraphSchema, { repoId }),
+  commit: (repoId, sha) => call('get_commit', commitDetailSchema, { repoId, sha }),
+  pulls: () => call('list_pull_requests', pullsReportSchema),
+  repoOverview: (repoId) => call('get_repo_overview', repoOverviewSchema, { repoId }),
   checkUpdate: (force) => call('check_update', updateStatusSchema, { force }),
-  syncNow: () => run('sync_now'),
+  syncNow: () => call('sync_now', syncRequestSchema),
+  syncActivity: () => call('get_sync_activity', syncActivitySchema),
+  onSyncChanged: (listener) => subscribe(SYNC_CHANGED, listener),
+  updateInstall: () => call('get_update_install', updateInstallSchema),
+  downloadUpdate: (onProgress) => {
+    const channel = new Channel<unknown>((message) => {
+      // Un avance ilegible no estropea la descarga: la respuesta final sí se valida.
+      const progress = downloadProgressSchema.safeParse(message);
+      if (progress.success) {
+        onProgress(progress.data);
+      }
+    });
+    return call('download_update', updateInstallSchema, { onProgress: channel });
+  },
+  cancelUpdateDownload: () => run('cancel_update_download'),
+  openUpdate: () => run('open_update'),
   openLink: (url) => run('open_link', { url }),
   settings: () => call('get_settings', settingsSchema),
   setPreference: (change) => call('set_preference', settingsSchema, { change }),
@@ -120,9 +178,11 @@ export const tauriTransport: Transport = {
   restore: (keys) => run('restore_items', { keys }),
   setExclusion: (target, excluded) => call('set_exclusion', settingsSchema, { target, excluded }),
   setLabels: (target, labels) => call('set_labels', settingsSchema, { target, labels }),
+  onReleaseAsked: (listener) => subscribe(RELEASE_ASKED, listener, false),
+  releaseWindow: (state) => call('release_window', z.boolean(), { state }),
   onOpenToday: (listener) => {
     const subscription = listen(OPEN_TODAY, ({ payload }) => {
-      const key = z.string().nullable().safeParse(payload);
+      const key = z.nullable(z.string()).safeParse(payload);
       listener(key.success ? key.data : null);
     });
     return () => {
@@ -132,17 +192,7 @@ export const tauriTransport: Transport = {
       );
     };
   },
-  onDataChanged: (listener) => {
-    const subscription = listen(DATA_CHANGED, () => listener());
-    // Lo que cambiara antes de estar suscrito se recoge ahora.
-    void subscription.then(listener, () => undefined);
-    return () => {
-      void subscription.then(
-        (unlisten) => unlisten(),
-        () => undefined,
-      );
-    };
-  },
+  onDataChanged: (listener) => subscribe(DATA_CHANGED, listener),
   assistant: () => call('get_assistant', assistantSchema),
   setAiKey: (key, origin) => run('set_ai_key', { key, origin }),
   deleteAiKey: () => run('delete_ai_key'),
@@ -178,4 +228,9 @@ export const tauriTransport: Transport = {
   githubInstallations: () => call('list_github_installations', githubInstallationsSchema),
   connectWithGithub: (owner) => call('connect_with_github', connectedAccountSchema, { owner }),
   signOutGithub: () => run('sign_out_github'),
+  trends: () => call('get_trends', trendsSchema),
+  themes: () => call('get_themes', themeCatalogSchema),
+  importTheme: (fileName, text) => call('import_theme', themeSavedSchema, { fileName, text }),
+  exportTheme: (theme) => call('export_theme', themeSavedSchema, { theme }),
+  pc: () => call('get_pc', pcReportSchema),
 };

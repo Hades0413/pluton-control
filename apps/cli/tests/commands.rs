@@ -25,6 +25,7 @@ use pluton_cli::{
 };
 use pluton_domain::access::AccessState;
 use pluton_domain::ai::AiProviderKind;
+use pluton_domain::alert::AlertKind;
 use pluton_domain::ci::{Conclusion, RunStatus, Step};
 use pluton_domain::deployment::{Deployment, DeploymentState};
 use pluton_domain::id::{DeploymentId, PullRequestId, RepoId};
@@ -204,6 +205,32 @@ fn offline_only_reads_the_cache_and_admits_old_data() {
 }
 
 #[test]
+fn a_leaked_secret_says_where_it_is() {
+    let world = World::synced();
+    let secret = |number, line| {
+        let mut alert = leaked(10, number);
+        alert.kind = AlertKind::SecretScanning {
+            secret_type: "example".to_owned(),
+            path: Some("config/example.env".to_owned()),
+            line,
+        };
+        alert
+    };
+    world.remote().alerts = vec![secret(1, Some(3)), secret(2, None), leaked(10, 3)];
+    world.advance(3600);
+
+    let shown = pluton(&world, &["today"]).out;
+
+    for line in [
+        "example-user/alpha #1 example en config/example.env:3\n",
+        "example-user/alpha #2 example en config/example.env\n",
+        "example-user/alpha #3 example\n",
+    ] {
+        assert!(shown.contains(line), "{line}: {shown}");
+    }
+}
+
+#[test]
 fn shows_what_needs_attention_in_text_and_json() {
     let world = World::synced();
     world.remote().alerts = vec![leaked(10, 1), critical(10, 2)];
@@ -338,6 +365,7 @@ fn text_from_github_cannot_write_to_the_terminal() {
         alert.kind = pluton_domain::alert::AlertKind::Dependabot {
             severity: pluton_domain::alert::Severity::Critical,
             summary: HOSTILE.to_owned(),
+            package: "example".to_owned(),
         };
         remote.alerts = vec![alert];
         let mut broken = run(1, 20, RunStatus::Completed(Conclusion::Failure));
@@ -614,6 +642,25 @@ fn accounts_are_added_listed_and_removed() {
 }
 
 #[test]
+fn the_account_of_an_excluded_owner_is_not_listed_but_can_be_removed() {
+    let world = World::new();
+    world.add_owner(1, "example-user");
+    pluton(&world, &["account", "add", "example-user"]);
+    world
+        .rules()
+        .excluded
+        .push(pluton_domain::labels::Scope::Owner(
+            "example-user".to_owned(),
+        ));
+
+    let listed = json(&pluton(&world, &["account", "list", "--json"]));
+    assert_eq!(listed["accounts"].as_array().unwrap().len(), 0);
+    let removed = pluton(&world, &["account", "remove", "example-user", "--yes"]);
+    assert_eq!(removed.code, exit::OK, "{}", removed.err);
+    assert_eq!(world.db().accounts.len(), 0);
+}
+
+#[test]
 fn a_bad_owner_is_rejected_without_repeating_it_or_asking_for_a_token() {
     let world = World::new();
     let secret = format!("ghp_{SENTINEL}");
@@ -686,6 +733,7 @@ fn the_token_never_leaves_the_keyring() {
         Some(FetchError::Unavailable),
         Some(FetchError::Failed(SyncError::Unauthorized)),
         Some(FetchError::Failed(SyncError::Network)),
+        Some(FetchError::Failed(SyncError::Slow)),
         Some(FetchError::Failed(SyncError::RateLimited)),
         Some(FetchError::Failed(SyncError::Server)),
     ];

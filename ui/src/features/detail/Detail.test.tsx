@@ -25,7 +25,7 @@ function open(hash = '', transport: FakeTransport = createFakeTransport(data()))
   return renderApp(transport, hash);
 }
 
-const ready = () => screen.findByRole('navigation', { name: 'Resumen por prioridad' });
+const ready = () => screen.findByRole('group', { name: 'Filtrar por prioridad' });
 const rowButtons = (within_: HTMLElement = screen.getByRole('main')) => [
   ...within_.querySelectorAll<HTMLButtonElement>('[data-row]'),
 ];
@@ -46,7 +46,7 @@ describe('the detail panel', () => {
 
     fireEvent.click(first!);
 
-    expect(document.activeElement).toBe(panel());
+    await waitFor(() => expect(document.activeElement).toBe(panel()));
     expect(first!.getAttribute('aria-current')).toBe('true');
     expect(panel().textContent).toContain('1 de ');
     // Los pasos para un secreto, nunca su valor.
@@ -66,6 +66,7 @@ describe('the detail panel', () => {
     await ready();
     const rows = rowButtons(region(/^Secretos filtrados/));
     fireEvent.click(rows[0]!);
+    await waitFor(() => expect(document.activeElement).toBe(panel()));
 
     press('ArrowDown');
     expect(rows[1]!.getAttribute('aria-current')).toBe('true');
@@ -89,6 +90,7 @@ describe('the detail panel', () => {
     open();
     await ready();
     const high = region(/^Alertas altas/);
+    fireEvent.click(within(high).getByRole('button', { name: 'Repositorio' }));
     const [group] = within(high).getAllByRole('button', { expanded: false, name: /alertas/ });
     fireEvent.click(group!);
     const inGroup = () => rowButtons(high);
@@ -146,12 +148,13 @@ describe('the detail panel', () => {
     const pending = await within(panel()).findByRole('list', { name: 'Pendiente en «Hoy»' });
     fireEvent.click(within(pending).getAllByRole('button')[0]!);
     fireEvent.click(await screen.findByRole('button', { name: 'Volver al repositorio' }));
-    expect(within(panel()).getByText('Rama principal')).toBeDefined();
+    expect(within(panel()).getByText('Rama principal y CI')).toBeDefined();
     await expect(problems()).resolves.toEqual([]);
   }, 30_000);
 
   it('opens a deployment from CI', async () => {
     open('#/ci');
+    fireEvent.click(await screen.findByRole('button', { name: 'Despliegues' }));
     const list = await screen.findByRole('list', { name: 'Despliegues' });
 
     fireEvent.click(rowButtons(list)[0]!);

@@ -1,13 +1,15 @@
 //! Lo que depende del escritorio: si la ventana se ve y abrir enlaces.
 
+use std::env;
 use std::io;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
+use crate::release;
 use crate::session::Session;
 
 /// Respaldo por si algún cambio de la ventana no llega como evento (en Linux no hay uno para «oculta»).
@@ -28,18 +30,35 @@ fn recheck(visible: &tauri::Result<bool>) -> Option<Duration> {
 pub fn follow_visibility<R: Runtime>(app: AppHandle<R>, session: Arc<Session>) {
     tauri::async_runtime::spawn(async move {
         loop {
-            let mut wait = Some(RECHECK);
+            // Sin ventana no hay nada que mirar hasta que se vuelva a crear, que avisa.
+            let mut wait = None;
+            let mut hidden = false;
             if let Some(window) = app.get_webview_window("main") {
                 let visible = window.is_visible();
                 wait = recheck(&visible);
-                if !session.set_visible(shown(visible, window.is_minimized())) {
+                hidden = matches!(visible, Ok(false));
+                let shown = shown(visible, window.is_minimized());
+                if !session.set_visible(shown) {
                     break;
                 }
+                if shown && session.take_news() {
+                    crate::tell_new_data(&app);
+                }
+            } else if !session.set_visible(false) {
+                break;
             }
             match wait {
                 Some(wait) => tokio::select! {
                     () = session.window_changed.notified() => {}
                     () = tokio::time::sleep(wait) => {}
+                },
+                None if hidden => tokio::select! {
+                    () = session.window_changed.notified() => {}
+                    () = tokio::time::sleep(release::AFTER) => {
+                        if let Err(error) = app.emit(release::ASK, ()) {
+                            tracing::warn!(%error, "the hidden window could not be asked");
+                        }
+                    }
                 },
                 None => session.window_changed.notified().await,
             }
@@ -49,7 +68,11 @@ pub fn follow_visibility<R: Runtime>(app: AppHandle<R>, session: Arc<Session>) {
 
 /// Con el navegador del sistema. La dirección llega ya validada y va como un solo argumento, sin intérprete.
 pub fn open_in_browser(url: &str) -> io::Result<()> {
-    let mut child = Command::new("xdg-open")
+    let mut command = Command::new("xdg-open");
+    for (name, _) in env::vars_os().filter(|(name, _)| crate::lean::is_ours(name)) {
+        command.env_remove(name);
+    }
+    let mut child = command
         .arg(url)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

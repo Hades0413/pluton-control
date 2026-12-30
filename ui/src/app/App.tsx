@@ -2,47 +2,62 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppearance } from './appearance';
 import { useInputMode } from './inputMode';
-import { DataNotice } from './DataNotice';
+import { useKeepFocus } from './keepFocus';
 import { Glyph, Planet } from '../components/Icon';
 import { ErrorState, Loading } from '../components/States';
 import { DetailSlotContext } from '../features/detail/slot';
 import { OwnerNotice, OwnerSelect } from '../features/owner/OwnerSelect';
-import { OWNER_KEY, OwnerContext, useOwnerState } from '../features/owner/scope';
+import { OwnerContext, useOwnerState } from '../features/owner/scope';
+import { PaletteHost } from '../features/palette/PaletteHost';
 import { TodayPage } from '../features/today/TodayPage';
 import { UpdateBanner } from '../features/update/UpdateBanner';
 import { errorCode, useTransport } from '../transport/transport';
 import styles from './App.module.css';
 import { ErrorBoundary } from './ErrorBoundary';
-import { ConfigBlocked } from './ConfigBlocked';
+import { DataNotice } from './pieces';
 import { useAppStatus, useAssistant, useDataSync, useSettings } from './queries';
-import { href, ROUTES, useRoute, type Route } from './router';
-import { SessionContext, SessionStore, useSession } from './session';
+import { canHide, orderedModules, useInterface } from './remember';
+import { ready } from './ready';
+import { openToday, restoredSession, takeScreen, useRelease } from './release';
+import { href, useRoute, type Route } from './router';
+import { SessionContext, useSession } from './session';
 
-// «Hoy» es la primera pantalla; las demás se cargan al visitarlas.
-const ReposPage = lazy(async () => ({
-  default: (await import('../features/repos/ReposPage')).ReposPage,
+// «Hoy» es la primera pantalla; las demás, en su propio archivo, que se pide al acercarse a su enlace. Tampoco hacen
+// falta para pintarla la barra de estado ni el aviso de configuración rota.
+const ConfigBlocked = lazy(async () => ({
+  default: (await import('./ConfigBlocked')).ConfigBlocked,
 }));
-const CiPage = lazy(async () => ({ default: (await import('../features/ci/CiPage')).CiPage }));
-const AssistantPage = lazy(async () => ({
-  default: (await import('../features/assistant/AssistantPage')).AssistantPage,
-}));
-const SettingsPage = lazy(async () => ({
-  default: (await import('../features/settings/SettingsPage')).SettingsPage,
-}));
+const PAGES = {
+  today: TodayPage,
+  repos: ready(async () => (await import('../features/audit/ReposHub')).ReposHub),
+  git: ready(async () => (await import('../features/git/GitPage')).GitPage),
+  calendar: ready(async () => (await import('../features/calendar/CalendarPage')).CalendarPage),
+  ci: ready(async () => (await import('../features/ci/CiPage')).CiPage),
+  pulls: ready(async () => (await import('../features/pulls/PullsPage')).PullsPage),
+  trends: ready(async () => (await import('../features/trends/TrendsPage')).TrendsPage),
+  pc: ready(async () => (await import('../features/pc/PcPage')).PcPage),
+  assistant: ready(async () => (await import('../features/assistant/AssistantPage')).AssistantPage),
+  guide: ready(async () => (await import('../features/guide/GuidePage')).GuidePage),
+  settings: ready(async () => (await import('../features/settings/SettingsPage')).SettingsPage),
+};
 
-const PAGES: Record<Route, () => React.ReactNode> = {
-  today: () => <TodayPage />,
-  repos: () => <ReposPage />,
-  ci: () => <CiPage />,
-  assistant: () => <AssistantPage />,
-  settings: () => <SettingsPage />,
+const preload = (route: Route) => {
+  if (route !== 'today') {
+    void PAGES[route].preload();
+  }
 };
 
 const NAV_GLYPHS = {
   today: 'today',
   repos: 'repos',
+  git: 'git',
   ci: 'ci',
+  pulls: 'pulls',
+  trends: 'trends',
+  pc: 'pc',
+  calendar: 'calendar',
   assistant: 'assistant',
+  guide: 'guide',
   settings: 'settings',
 } as const;
 
@@ -50,18 +65,27 @@ const NAV_GLYPHS = {
 function useOpenFromNotice(): void {
   const transport = useTransport();
   const session = useSession();
-  useEffect(
-    () =>
-      transport.onOpenToday((key) => {
-        session.forget('detail.');
-        session.forget('page.');
-        // Con otro propietario elegido el elemento no se vería.
-        session.set(OWNER_KEY, '');
-        session.set('detail.today', key);
-        window.location.hash = href('today');
-      }),
-    [transport, session],
-  );
+  useEffect(() => transport.onOpenToday((key) => openToday(session, key)), [transport, session]);
+}
+
+/** Ctrl+1…9: las pantallas del menú, en el orden en que se ven. */
+function useNumberKeys(routes: readonly Route[]): void {
+  const order = routes.join();
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) {
+        return;
+      }
+      const route = /^[1-9]$/.test(event.key) && order.split(',')[Number(event.key) - 1];
+      // Con un diálogo abierto se termina antes lo que se estaba haciendo.
+      if (route && !document.querySelector('dialog[open]')) {
+        event.preventDefault();
+        window.location.hash = href(route as Route);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [order]);
 }
 
 function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
@@ -75,14 +99,28 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const session = useSession();
   const owner = useOwnerState();
-  // Apagado, el asistente no está en el menú.
+  // Apagado, el asistente no está en el menú; lo oculto, tampoco (la dirección sigue sirviendo).
   const assistant = useAssistant().data?.enabled === true;
-  const routes = ROUTES.filter((each) => each !== 'assistant' || assistant);
-  // La pantalla del asistente no depende del propietario elegido.
-  const scoped = route !== 'settings' && route !== 'assistant';
+  const pc = settings?.preferences.myPc === true;
+  const { moduleOrder, hiddenModules } = useInterface();
+  const routes = orderedModules(moduleOrder).filter(
+    (each) =>
+      !(canHide(each) && hiddenModules.includes(each)) &&
+      (each !== 'assistant' || assistant) &&
+      // Apagado, «Mi PC» tampoco está: se activa en Ajustes o desde la paleta.
+      (each !== 'pc' || pc),
+  );
+  // Estas pantallas no dependen del propietario elegido.
+  const scoped = !['settings', 'assistant', 'calendar', 'trends', 'pc', 'guide', 'git'].includes(
+    route,
+  );
+  useNumberKeys(routes);
   useOpenFromNotice();
+  useRelease();
+  useKeepFocus();
   const previous = useRef(route);
   const title = t(`nav.${route}`);
+  const Page = PAGES[route];
 
   useEffect(() => {
     document.title = `${title} · ${t('app.title')}`;
@@ -128,9 +166,16 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
                     className={styles['link']}
                     href={href(each)}
                     aria-current={each === route ? 'page' : undefined}
+                    // El globo solo hace falta con el nombre oculto: si no, tapa el enlace de debajo.
+                    onPointerEnter={({ currentTarget }) => {
+                      const hidden = (currentTarget.lastElementChild?.clientWidth ?? 0) <= 1;
+                      currentTarget.title = hidden ? t(`nav.${each}`) : '';
+                      preload(each);
+                    }}
+                    onFocus={() => preload(each)}
                   >
                     <Glyph name={NAV_GLYPHS[each]} />
-                    {t(`nav.${each}`)}
+                    <span>{t(`nav.${each}`)}</span>
                   </a>
                 </li>
               ))}
@@ -138,8 +183,13 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
           </nav>
         </header>
         <section className={styles['top']} aria-label={t('data.barLabel')}>
-          {!blocked && <DataNotice />}
+          {!blocked && (
+            <Suspense>
+              <DataNotice />
+            </Suspense>
+          )}
           {scoped && !blocked && <OwnerSelect />}
+          <PaletteHost />
         </section>
         <div className={styles['frame']}>
           <div className={styles['body']}>
@@ -151,7 +201,11 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
                     <a href={href('settings')}>{t('accounts.goToSettings')}</a>
                   </div>
                 )}
-                <h1 tabIndex={-1}>{title}</h1>
+                <div className={styles['title']}>
+                  <h1 tabIndex={-1}>{title}</h1>
+                  {/* Aquí pone cada pantalla su cifra, en la línea del título. */}
+                  <span id="title-aside" />
+                </div>
                 <UpdateBanner />
                 {scoped && !blocked && <OwnerNotice />}
                 <ErrorBoundary key={route}>
@@ -159,7 +213,7 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
                     {blocked ? (
                       <ConfigBlocked problem={blocked} dir={settings?.configDir ?? null} />
                     ) : (
-                      PAGES[route]()
+                      <Page />
                     )}
                   </Suspense>
                 </ErrorBoundary>
@@ -180,12 +234,26 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
   );
 }
 
+/** Sin una dirección ya puesta, se abre por la pantalla elegida (salvo que esté oculta). */
+function Start({ cacheRecreated }: { cacheRecreated: boolean }) {
+  const { startScreen, hiddenModules } = useInterface();
+  // Una sola vez y antes de que nadie lea la dirección: no se ve «Hoy» de paso.
+  useState(() => {
+    if (!window.location.hash && !hiddenModules.includes(startScreen)) {
+      window.history.replaceState(null, '', href(startScreen));
+    }
+  });
+  return <Shell cacheRecreated={cacheRecreated} />;
+}
+
 export function App() {
   useDataSync();
   useInputMode();
   useAppearance();
   const status = useAppStatus();
-  const [session] = useState(() => new SessionStore());
+  // Lo recordado tiene que estar antes de pintar la primera lista.
+  const remembering = useSettings().isPending;
+  const [session] = useState(() => restoredSession(takeScreen()));
   const { t } = useTranslation();
   const failure = status.isError ? errorCode(status.error) : status.data?.startupError;
 
@@ -198,7 +266,7 @@ export function App() {
       </main>
     );
   }
-  if (!status.data) {
+  if (!status.data || remembering) {
     return (
       <main className={styles['main']}>
         <Loading />
@@ -207,7 +275,7 @@ export function App() {
   }
   return (
     <SessionContext value={session}>
-      <Shell cacheRecreated={status.data.cacheRecreated} />
+      <Start cacheRecreated={status.data.cacheRecreated} />
     </SessionContext>
   );
 }

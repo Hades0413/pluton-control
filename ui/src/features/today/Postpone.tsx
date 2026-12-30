@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useSession } from '../../app/session';
 import type { Postpone } from '../../bindings/Postpone';
 import { Button } from '../../components/Button';
-import { DisclosureButton } from '../../components/Disclosure';
+import { Glyph } from '../../components/Icon';
 import { ErrorState } from '../../components/States';
 import { errorCode, useTransport, type TransportErrorCode } from '../../transport/transport';
 import styles from './Postpone.module.css';
@@ -69,23 +69,26 @@ export function PostponeChoices({
 
 /** Apartar el grupo entero: una acción discreta en su encabezado, que despliega las opciones debajo. */
 export function PostponeGroup({
-  repo,
+  name,
   keys,
   secret,
 }: {
-  repo: string;
+  /** El repositorio o la librería del grupo. */
+  name: string;
   keys: string[];
   secret: boolean;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const label = t('postpone.group', { repo });
+  const label = t('postpone.group', { count: keys.length, name });
   return (
     <>
       <span className={styles['group']}>
-        <DisclosureButton open={open} aria-label={label} onClick={() => setOpen(!open)}>
-          {t('postpone.short')}
-        </DisclosureButton>
+        <Button aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>
+          {t('postpone.short', { count: keys.length })}
+          {/* Hacia abajo: se despliega aquí, no lleva a otra parte. */}
+          <Glyph name="chevron" />
+        </Button>
       </span>
       {open && (
         <div className={styles['choicesRow']}>

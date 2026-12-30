@@ -4,17 +4,20 @@ use std::env;
 use std::path::PathBuf;
 
 use pluton_adapters::{
-    AiHttp, Autostart, CacheError, DeviceFlow, GitHubClient, LocalConfig, LocalNoteFiles,
-    LocalState, SecretServiceStore, SqliteRepository, SystemClock, cache_path, config_dir,
-    installed_fonts, state_dir,
+    AiHttp, Autostart, CacheError, DeviceFlow, GitCli, GitHubClient, LocalConfig, LocalNoteFiles,
+    LocalPackages, LocalState, LocalSystem, SecretServiceStore, SqliteRepository, SystemClock,
+    cache_path, config_dir, installed_fonts, state_dir, updates_dir,
 };
-use pluton_application::AppSecrets;
+use pluton_application::{AppSecrets, LocalGit};
 use pluton_contract::ErrorCodeDto;
 
 use crate::assistant::Chat;
 use crate::backend::{Core, Ports};
+use crate::git::GitDesk;
 use crate::github_app::Login;
+use crate::planning::AuditState;
 use crate::settings::Desktop;
+use crate::update::Updater;
 
 pub struct System;
 
@@ -66,7 +69,26 @@ pub fn open(config: LocalConfig) -> Result<Core<System>, ErrorCodeDto> {
         note_files: LocalNoteFiles::default(),
         device: DeviceFlow::default(),
         login: Login::default(),
+        audit: AuditState::default(),
     })
+}
+
+/// «Git local»: el `git` del equipo con el entorno de la persona, y su lista junto al resto del estado.
+pub fn git() -> GitDesk {
+    let home = directory("HOME");
+    let state = LocalState::new(state_dir(
+        directory("XDG_STATE_HOME").as_deref(),
+        home.as_deref(),
+    ));
+    GitDesk::new(
+        LocalGit::new(
+            GitCli::new(env::vars_os().filter(|(name, _)| !crate::lean::is_ours(name))),
+            state,
+            home,
+        ),
+        crate::git::pick_folder,
+        crate::desktop::open_in_browser,
+    )
 }
 
 /// Los ajustes, con las rutas reales del usuario.
@@ -80,5 +102,18 @@ pub fn desktop() -> Desktop {
         Autostart::new(config_home.as_deref(), home.as_deref(), executable),
         home,
         installed_fonts,
+    )
+    .with_system(LocalSystem::default())
+}
+
+/// Las descargas de la propia aplicación, en la caché del usuario.
+pub fn updater() -> Updater {
+    let home = directory("HOME");
+    let dir = updates_dir(directory("XDG_CACHE_HOME").as_deref(), home.as_deref());
+    let executable = env::current_exe().ok();
+    Updater::new(
+        LocalPackages::new(dir, executable.as_deref()),
+        home,
+        crate::desktop::open_in_browser,
     )
 }

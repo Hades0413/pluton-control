@@ -1,0 +1,157 @@
+.refs {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  height: 100%;
+  min-height: 0;
+}
+
+.scroll {
+  /* Los textos solo para lectores de dentro no alargan la página. */
+  position: relative;
+  overflow: auto;
+}
+
+.section {
+  margin-block-end: var(--space-2);
+}
+
+.section ul {
+  list-style: none;
+}
+
+.heading {
+  padding: var(--space-1) var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.total {
+  margin-inline-start: var(--space-1);
+  color: var(--color-text-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.empty {
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius);
+}
+
+.row:hover {
+  background: var(--color-hover);
+}
+
+.row[data-current] {
+  background: var(--color-selected);
+  box-shadow: inset var(--spine-width) 0 0 var(--color-accent);
+}
+
+.name {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--target-size);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.name:focus-visible {
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+.name > svg {
+  margin-block-start: var(--space-1);
+  color: var(--color-text-muted);
+}
+
+.text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row[data-current] .label {
+  color: var(--color-text-strong);
+  font-weight: 700;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.meta:empty {
+  display: none;
+}
+
+.eye {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--control-height);
+  min-height: var(--control-height);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+/* Sin señalar la fila no estorba, pero sigue ahí para el teclado; oculta, se ve siempre. */
+.eye:not([aria-pressed='true']) {
+  opacity: 0;
+}
+
+.row:hover .eye,
+.row:focus-within .eye,
+.eye:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .eye:not([aria-pressed='true']) {
+    opacity: 1;
+  }
+}
+
+.row[data-hidden] .label {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+
+.name[data-branch] {
+  touch-action: none;
+}
+
+.name[data-drop] {
+  outline: var(--focus-width) dashed var(--color-accent);
+  outline-offset: calc(-1 * var(--focus-width));
+  border-radius: var(--radius);
+}

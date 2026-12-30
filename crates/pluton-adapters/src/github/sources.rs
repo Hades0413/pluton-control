@@ -15,6 +15,7 @@ use pluton_domain::account::{Account, OwnerType};
 use pluton_domain::alert::{Alert, AlertKind, AlertState, Severity};
 use pluton_domain::ci::{Conclusion, Job, Run, RunStatus, RunnerOrigin, Step};
 use pluton_domain::deployment::{Deployment, DeploymentState};
+use pluton_domain::detail::MAX_TITLE;
 use pluton_domain::id::{AccountId, DeploymentId, JobId, PullRequestId, RepoId, RunId};
 use pluton_domain::labels::LabelRules;
 use pluton_domain::link::GitHubUrl;
@@ -22,6 +23,7 @@ use pluton_domain::log::LogTail;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::repo::{Repo, Visibility};
 use pluton_domain::sync::Resource;
+use pluton_domain::text::{file_path, plain};
 use pluton_domain::time::Timestamp;
 use reqwest::Url;
 use secrecy::SecretString;
@@ -44,7 +46,7 @@ const NO_PULLS: (&str, &str) = ("exclude_pull_requests", "true");
 const BRANCH_MAX_AGE: Duration = Duration::from_mins(15);
 
 /// Los nombres van a la ruta: solo los caracteres que GitHub admite.
-fn is_name(name: &str, max: usize) -> bool {
+pub(super) fn is_name(name: &str, max: usize) -> bool {
     !name.is_empty()
         && name.len() <= max
         && name != "."
@@ -54,7 +56,7 @@ fn is_name(name: &str, max: usize) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
 }
 
-fn is_owner(owner: &str) -> bool {
+pub(super) fn is_owner(owner: &str) -> bool {
     is_name(owner, 39) && !owner.contains('.')
 }
 
@@ -93,7 +95,7 @@ pub(super) fn alert_state(text: Option<&str>) -> AlertState {
 }
 
 /// Una conclusión desconocida es neutra: ni rompe la rama ni la da por buena.
-fn status(status: Option<&str>, conclusion: Option<&str>) -> RunStatus {
+pub(super) fn status(status: Option<&str>, conclusion: Option<&str>) -> RunStatus {
     let conclusion = conclusion.map(|text| match text {
         "success" => Conclusion::Success,
         "failure" => Conclusion::Failure,
@@ -241,6 +243,7 @@ fn repo(account: AccountId, raw: &dto::Repo) -> Option<Repo> {
         visibility,
         default_branch: raw.default_branch.clone().unwrap_or_default(),
         archived: raw.archived,
+        fork: raw.fork,
         last_activity: optional_timestamp(raw.pushed_at.as_deref()),
     })
 }
@@ -260,6 +263,12 @@ fn dependabot_alert(repo: RepoId, raw: &dto::DependabotAlert) -> Result<Alert, F
             summary: advisory
                 .and_then(|advisory| advisory.summary.clone())
                 .unwrap_or_default(),
+            package: raw
+                .dependency
+                .as_ref()
+                .and_then(|dependency| dependency.package.as_ref())
+                .and_then(|package| package.name.as_deref())
+                .map_or_else(String::new, |name| plain(name, MAX_TITLE).0),
         },
         state: alert_state(raw.state.as_deref()),
         url: link(&raw.html_url)?,
@@ -268,6 +277,13 @@ fn dependabot_alert(repo: RepoId, raw: &dto::DependabotAlert) -> Result<Alert, F
 }
 
 fn secret_alert(repo: RepoId, raw: &dto::SecretAlert) -> Result<Alert, FetchError> {
+    let location = &raw.first_location_detected;
+    let path = location.path.as_deref().and_then(file_path);
+    // Una línea sin archivo no dice nada.
+    let line = path
+        .as_ref()
+        .and(location.start_line)
+        .filter(|&line| line > 0);
     Ok(Alert {
         repo_id: repo,
         number: raw.number,
@@ -277,6 +293,8 @@ fn secret_alert(repo: RepoId, raw: &dto::SecretAlert) -> Result<Alert, FetchErro
                 .clone()
                 .or_else(|| raw.secret_type.clone())
                 .unwrap_or_default(),
+            path,
+            line,
         },
         state: alert_state(raw.state.as_deref()),
         url: link(&raw.html_url)?,
@@ -320,6 +338,7 @@ fn run(repo: RepoId, raw: &dto::Run) -> Result<Run, FetchError> {
         id: RunId(raw.id),
         repo_id: repo,
         workflow: workflow(raw),
+        title: super::insight::first_line(raw.display_title.as_deref()).unwrap_or_default(),
         branch: raw.head_branch.clone().unwrap_or_default(),
         sha: raw.head_sha.clone(),
         event: raw.event.clone(),

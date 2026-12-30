@@ -38,6 +38,14 @@ pub enum Command {
     Ai(AiCommand),
     /// Escribe la nota semanal en la carpeta elegida (`note_folder` en config.toml). Sin IA.
     Note,
+    /// Qué cumple cada repositorio del estándar y qué no, con cómo arreglarlo. No escribe nada en GitHub.
+    Audit,
+    /// Calendario de caducidades: tokens conectados y lo que has apuntado.
+    Expirations {
+        /// Además, exportarlo en iCalendar a esta ruta (absoluta, acabada en `.ics`).
+        #[arg(long, value_name = "RUTA")]
+        ics: Option<String>,
+    },
 }
 
 #[derive(Debug, Subcommand)]

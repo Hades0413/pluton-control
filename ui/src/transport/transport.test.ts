@@ -1,3 +1,4 @@
+import type { SyncRequest } from '../bindings/SyncRequest';
 // @vitest-environment jsdom
 /**
  * Los mismos casos en los dos lados: Rust comprueba que sus órdenes reciben estos argumentos y responden esto, y aquí se
@@ -14,7 +15,23 @@ import type { PullRequestDetail } from '../bindings/PullRequestDetail';
 import type { Scope } from '../bindings/Scope';
 import type { SecretAlertDetail } from '../bindings/SecretAlertDetail';
 import type { SecretCode } from '../bindings/SecretCode';
+import type { ThemeCatalog } from '../bindings/ThemeCatalog';
+import type { ThemeColors } from '../bindings/ThemeColors';
+import type { ThemeSaved } from '../bindings/ThemeSaved';
+import type { Trends } from '../bindings/Trends';
 import type { UpdateStatus } from '../bindings/UpdateStatus';
+import type { BranchGraph } from '../bindings/BranchGraph';
+import type { CommitDetail } from '../bindings/CommitDetail';
+import type { PullsReport } from '../bindings/PullsReport';
+import type { RepoOverview } from '../bindings/RepoOverview';
+import type { RunHistory } from '../bindings/RunHistory';
+import type { WorkflowFile } from '../bindings/WorkflowFile';
+import type { AuditReport } from '../bindings/AuditReport';
+import type { AuditRule } from '../bindings/AuditRule';
+import type { Calendar } from '../bindings/Calendar';
+import type { ExpirationDraft } from '../bindings/ExpirationDraft';
+import type { Inventory } from '../bindings/Inventory';
+import type { RuleLevel } from '../bindings/RuleLevel';
 import { calls, fakeData, runUpdates } from '../test/fixtures';
 import { createFakeTransport } from './fake';
 import { commandErrorSchema } from './schemas';
@@ -42,11 +59,26 @@ const operations: Record<string, (transport: Transport, args: Args) => Promise<u
   reset_preferences: (t) => t.resetPreferences(),
   set_autostart: (t, a) => t.setAutostart(Boolean(a['enabled']), Boolean(a['hidden'])),
   list_fonts: (t) => t.fonts(),
+  get_trends: (t) => t.trends(),
+  get_themes: (t) => t.themes(),
+  import_theme: (t, a) => t.importTheme(a['fileName']!, a['text']!),
+  export_theme: (t, a) => t.exportTheme((a as unknown as { theme: ThemeColors }).theme),
+  get_pc: (t) => t.pc(),
   get_dependency_alert: (t, a) => t.dependencyAlert(a['repoId']!, a['number']!),
   get_secret_alert: (t, a) => t.secretAlert(a['repoId']!, a['number']!),
   get_secret_code: (t, a) =>
     t.secretCode(a['repoId']!, a['number']!, Number(a['location']), Number(a['expand'])),
   get_pull_request: (t, a) => t.pullRequest(a['repoId']!, a['number']!),
+  get_workflow_file: (t, a) =>
+    t.workflowFile(
+      { repoId: a['repoId']!, runId: a['runId']! },
+      (a as unknown as { path?: string }).path,
+    ),
+  get_run_history: (t, a) => t.runHistory({ repoId: a['repoId']!, runId: a['runId']! }),
+  get_branch_graph: (t, a) => t.branchGraph(a['repoId']!),
+  get_commit: (t, a) => t.commit(a['repoId']!, a['sha']!),
+  list_pull_requests: (t) => t.pulls(),
+  get_repo_overview: (t, a) => t.repoOverview(a['repoId']!),
   check_update: (t, a) => t.checkUpdate(Boolean(a['force'])),
   postpone_items: (t, a) => {
     const { keys, how } = a as unknown as { keys: string[]; how: Postpone };
@@ -61,6 +93,19 @@ const operations: Record<string, (transport: Transport, args: Args) => Promise<u
     const { target, labels } = a as unknown as { target: Scope; labels: Label[] };
     return t.setLabels(target, labels);
   },
+  get_audit: (t) => t.audit(),
+  run_audit: (t) => t.runAudit(),
+  set_audit_rule: (t, a) => {
+    const { rule, level } = a as unknown as { rule: AuditRule; level: RuleLevel };
+    return t.setAuditRule(rule, level);
+  },
+  get_calendar: (t) => t.calendar(),
+  save_expiration: (t, a) => t.saveExpiration((a as unknown as { entry: ExpirationDraft }).entry),
+  delete_expiration: (t, a) => t.deleteExpiration(Number(a['id'])),
+  export_calendar: (t, a) => t.exportCalendar(a['path']!),
+  get_inventory: (t) => t.inventory(),
+  set_repo_kept: (t, a) => t.setRepoKept(a['repo']!, Boolean(a['kept'])),
+  set_inventory_months: (t, a) => t.setInventoryMonths(Number(a['months'])),
 };
 
 afterEach(() => clearMocks());
@@ -100,7 +145,22 @@ describe('fake transport', () => {
     secretAlert: answered<SecretAlertDetail>('get_secret_alert'),
     secretCode: answered<SecretCode>('get_secret_code'),
     pullRequest: answered<PullRequestDetail>('get_pull_request'),
+    workflowFile: answered<WorkflowFile>('get_workflow_file'),
+    runHistory: answered<RunHistory>('get_run_history'),
+    branchGraph: answered<BranchGraph>('get_branch_graph'),
+    commitDetail: answered<CommitDetail>('get_commit'),
+    pullList: answered<PullsReport>('list_pull_requests'),
+    repoOverview: answered<RepoOverview>('get_repo_overview'),
     updateStatus: answered<UpdateStatus>('check_update'),
+    syncRequest: answered<SyncRequest>('sync_now'),
+    trends: answered<Trends>('get_trends'),
+    themes: answered<ThemeCatalog>('get_themes'),
+    themeSaved: answered<ThemeSaved>('import_theme'),
+    planning: {
+      audit: answered<AuditReport>('get_audit'),
+      calendar: answered<Calendar>('get_calendar'),
+      inventory: answered<Inventory>('get_inventory'),
+    },
   });
 
   it.each(cases)('$name', async (call) => {
@@ -157,6 +217,17 @@ describe('tauri transport', () => {
     await new Promise((resolve) => setTimeout(resolve));
     await emit('data-changed');
     expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it('is asked to release the window only when the core asks', async () => {
+    mockIPC(() => null, { shouldMockEvents: true });
+    const listener = vi.fn();
+
+    tauriTransport.onReleaseAsked(listener);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(listener).not.toHaveBeenCalled();
+    await emit('release-asked');
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 });
 

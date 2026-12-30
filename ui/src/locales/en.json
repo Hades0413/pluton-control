@@ -11,9 +11,15 @@
     "skip": "Skip to content",
     "today": "Today",
     "repos": "Repos",
+    "git": "Local Git",
     "ci": "CI/CD",
     "settings": "Settings",
-    "assistant": "Assistant"
+    "assistant": "Assistant",
+    "trends": "Trends",
+    "pc": "This PC",
+    "calendar": "Expiries",
+    "pulls": "Pull requests",
+    "guide": "Guide"
   },
   "state": {
     "loading": "Loading…",
@@ -39,20 +45,50 @@
       "requested": "Updating",
       "offline": "Offline",
       "updating": "Updating",
-      "problem": "Not everything could be read",
+      "problem": "Something is still missing",
       "never": "Not read yet",
       "stale": "Old data",
-      "ok": "Up to date"
+      "ok": "Up to date",
+      "partial": "Incomplete data"
     },
     "why": {
       "requested": "Asked GitHub. Data arrives in batches over a few minutes.",
-      "offline": "You are seeing the last data read. It retries by itself in a few minutes.",
+      "offline": "It retries by itself in about 5 minutes.",
       "never": "The first read takes a few minutes.",
       "staleSource": "Furthest behind: {{resource}} of {{owner}}.",
-      "stale": "The app only reads while it is open or in the tray."
+      "stale": "The app only reads while it is open or in the tray.",
+      "partial": "Something is still unread: not seeing it here does not mean it is fine."
     },
     "barLabel": "Data status",
-    "whyToggle": "Why"
+    "whyToggle": "Why",
+    "and": "and",
+    "missing": "Missing: {{what}}.",
+    "missingFrom": "Missing: {{what}} from {{owners}}.",
+    "missingOf": {
+      "repos": "the repositories",
+      "dependabotAlerts": "the Dependabot alerts",
+      "secretAlerts": "the secret alerts",
+      "pullRequests": "the pull requests",
+      "runs": "the workflow runs",
+      "deployments": "the deployments"
+    },
+    "readAt": "What you see of it was read",
+    "neverRead": "It has never been read yet.",
+    "rest": "Everything else that can be read is up to date.",
+    "readAllAt": "What you see was read",
+    "lastRead": "You see the last data that was read.",
+    "which": "Show which",
+    "missingMany_one": "{{count}} group of data is missing.",
+    "missingMany_other": "{{count}} groups of data are missing.",
+    "gaps": "Still to be read: {{list}}.",
+    "gap": {
+      "noPermission_one": "{{what}} of {{count}} repository (the token lacks a permission)",
+      "noPermission_other": "{{what}} of {{count}} repositories (the token lacks a permission)",
+      "notSynced_one": "{{what}} of {{count}} repository (still being read)",
+      "notSynced_other": "{{what}} of {{count}} repositories (still being read)",
+      "unavailable_one": "{{what}} of {{count}} repository (not available on GitHub)",
+      "unavailable_other": "{{what}} of {{count}} repositories (not available on GitHub)"
+    }
   },
   "availability": {
     "noPermission": "No permission",
@@ -115,7 +151,18 @@
     "githubAppRejected": "GitHub rejects the session or the application. Sign in again; if it keeps happening, use a token.",
     "githubAppExpired": "The code has expired. Get another one and type it before the time runs out.",
     "githubAppDenied": "The authorization was declined on GitHub. If that was a mistake, get another code.",
-    "githubAppCancelled": "Sign-in cancelled: you can get another code."
+    "githubAppCancelled": "Sign-in cancelled: you can get another code.",
+    "linkExcluded": "That link belongs to an owner or repository you have excluded, so it is not opened.",
+    "updateUnsupported": "This installation cannot be updated from the app: download the package from the release.",
+    "updateUnavailable": "There is no newer package to download. Check for versions again.",
+    "updateUnverified": "The downloaded file did not match its SHA-256 sum and was discarded. Download it again.",
+    "updateNotSaved": "The package could not be saved to the cache: check free space and permissions.",
+    "cancelled": "Download cancelled.",
+    "entryInvalid": "Not saved: the name or date is missing, or a text is too long.",
+    "entryCredential": "Not saved: something looks like a key or token. Remove it and just say what it is for.",
+    "entryFull": "No room for more expiries. Delete one you no longer use.",
+    "exportPath": "That path cannot be used. Start with / or ~/, end in .ics and use an existing folder.",
+    "exportFailed": "The file could not be written. Check permissions and free space."
   },
   "syncError": {
     "network": "No network",
@@ -124,7 +171,8 @@
     "forbidden": "Missing permissions",
     "server": "GitHub error",
     "invalidResponse": "Invalid response",
-    "keyring": "Keyring not accessible"
+    "keyring": "Keyring not accessible",
+    "slow": "GitHub is slow"
   },
   "link": {
     "open": "Open on GitHub",
@@ -144,12 +192,9 @@
     "unknown": "No warnings, but data is missing: there is no telling whether all is well.",
     "pending_one": "{{count}} open notice in total",
     "pending_other": "{{count}} open notices in total",
-    "summary": "Summary by priority",
-    "noData": "no data",
     "inRepos_one": "in {{count}} repository",
     "inRepos_other": "in {{count}} repositories",
     "oldest": "oldest,",
-    "ofRepo": "From {{repo}}",
     "broken": "Workflow {{workflow}} on {{branch}}",
     "deployment": "Environment {{environment}}",
     "tally": {
@@ -178,7 +223,31 @@
     "only_postponed_one": "Nothing else in view: {{count}} is postponed.",
     "only_postponed_other": "Nothing else in view: {{count}} are postponed.",
     "postponed_one": "{{count}} postponed or hidden, not counted.",
-    "postponed_other": "{{count}} postponed or hidden, not counted."
+    "postponed_other": "{{count}} postponed or hidden, not counted.",
+    "search": "Filter notices",
+    "noMatch": "Nothing open matches the filter.",
+    "matches_one": "{{shown}} of {{count}} item",
+    "matches_other": "{{shown}} of {{count}} items",
+    "byPriority": "Filter by priority",
+    "alertNumber": "Alert #{{number}}",
+    "missing": {
+      "noPermission": "no permission",
+      "failed": "could not be read",
+      "reading": "still reading",
+      "unavailable": "not available"
+    },
+    "missingIn": {
+      "noPermission_one": "no permission in {{count}} repo",
+      "noPermission_other": "no permission in {{count}} repos",
+      "unavailable_one": "not available in {{count}} repo",
+      "unavailable_other": "not available in {{count}} repos"
+    },
+    "howToFix": "How to fix it",
+    "ofGroup": "From {{name}}",
+    "grouping": "Group by",
+    "groupBy": "Group {{section}} by",
+    "byPackage": "Library",
+    "byRepo": "Repository"
   },
   "repos": {
     "empty": "No repositories yet.",
@@ -198,7 +267,8 @@
     "unwatched_one": "{{count}} unwatched repository: Dependabot is off or GitHub does not offer it there",
     "unwatched_other": "{{count}} unwatched repositories: Dependabot is off or GitHub does not offer it there",
     "showUnwatched_one": "See the unwatched repository",
-    "showUnwatched_other": "See the {{count}} unwatched"
+    "showUnwatched_other": "See the {{count}} unwatched",
+    "dismissNotice": "Dismiss this notice"
   },
   "ciStatus": {
     "passing": "Passing",
@@ -254,13 +324,11 @@
       "none": "No deployments"
     },
     "summary": {
-      "fine": "None of your workflows is failing.",
-      "failing_one": "{{count}} of your workflows is failing.",
-      "failing_other": "{{count}} of your workflows are failing.",
-      "pending_one": "{{count}} running or queued.",
-      "pending_other": "{{count}} running or queued.",
-      "dependabot_one": "Also, {{count}} failure is from Dependabot.",
-      "dependabot_other": "Also, {{count}} failures are from Dependabot."
+      "fine": "None of your workflows fail",
+      "failing_one": "{{count}} of your workflows fails",
+      "failing_other": "{{count}} of your workflows fail",
+      "dependabot_one": "{{count}} Dependabot failure",
+      "dependabot_other": "{{count}} Dependabot failures"
     },
     "failing": "Failing workflows",
     "updates": "Dependabot failures",
@@ -281,7 +349,165 @@
     "stuck": {
       "queued": "Queued for {{time}}: there may be no runner available",
       "waiting": "Waiting for approval for {{time}}: someone has to approve it on GitHub"
-    }
+    },
+    "views": {
+      "label": "CI/CD views",
+      "runs": "Runs",
+      "branches": "Branches",
+      "deployments": "Deployments"
+    },
+    "search": "Search by repository, workflow or branch",
+    "searchHint": "Repository, workflow or branch",
+    "filter": {
+      "all": "All",
+      "failing": "Failing",
+      "running": "Running",
+      "dependabot": "From Dependabot",
+      "passing": "Passing"
+    },
+    "reasonWhy": {
+      "noPermission": "The token is not allowed to read their deployments.",
+      "unavailable": "GitHub does not offer deployments for these repositories.",
+      "notSynced": "They have not been checked yet.",
+      "none": "GitHub has no deployment recorded for them: they do not publish to environments, or do it some other way."
+    },
+    "jobs": "Jobs",
+    "needs": "Needs {{jobs}}",
+    "cause": "Where and why",
+    "place": "{{path}}, line {{line}}",
+    "level": {
+      "failure": "Error",
+      "warning": "Warning",
+      "notice": "Note"
+    },
+    "allAnnotations_one": "Show the message",
+    "allAnnotations_other": "Show all {{count}} messages",
+    "noAnnotations": "GitHub does not let this token read the messages of this run.",
+    "showInGraph": "Show in the graph",
+    "showGraph": "Show the branch graph",
+    "outcome": {
+      "invalid": "The workflow file has an error, so GitHub never started.",
+      "invalidAt": "The workflow file has an error on line {{line}}, so GitHub never started.",
+      "invalidTodo": "Fix the file and push it again: it will run again.",
+      "neverStarted": "No job ever started.",
+      "neverStartedTodo": "Open the run on GitHub in case it says more.",
+      "queued": "It is queued: it has not started yet.",
+      "waiting": "It is waiting for someone to approve it on GitHub.",
+      "inProgress": "It is running.",
+      "success": "It finished fine.",
+      "failure": "It failed.",
+      "cancelled": "It was cancelled before finishing.",
+      "skipped": "It was skipped: there was nothing to do.",
+      "neutral": "It finished with neither success nor failure.",
+      "timedOut": "It ran out of time.",
+      "actionRequired": "Someone has to act on GitHub.",
+      "startupFailure": "It could not start.",
+      "stale": "It expired without finishing.",
+      "noDetail": "It failed, and GitHub does not say in which job.",
+      "failedAt": "Job “{{job}}” failed at step “{{step}}”.",
+      "failedJob": "Job “{{job}}” failed.",
+      "more_one": "Another job failed too.",
+      "more_other": "{{count}} other jobs failed too."
+    },
+    "history": {
+      "title": "Failing since when",
+      "label_one": "Last run",
+      "label_other": "Last {{count}} runs, oldest to newest",
+      "lastGood": "Last passing",
+      "firstBad": "First failing",
+      "compare": "Compare the changes on GitHub",
+      "since": "Failing since {{date}}",
+      "only": "There is only one run of this workflow on the branch: {{state}}.",
+      "older": "Older",
+      "newer": "Newer",
+      "key": "What each mark means"
+    },
+    "file": {
+      "title": "Workflow file",
+      "choose": "File",
+      "label": "Contents of {{path}}",
+      "errorHere": "Error here. {{message}}",
+      "why": {
+        "notACommit": "It is not a file in the repository.",
+        "binary": "The file is binary or not UTF-8 text.",
+        "tooLarge": "The file is too large to show.",
+        "noPermission": "To see it, give the token the read-only “Contents” permission.",
+        "gone": "GitHub no longer has this version of the file, or the token cannot reach it.",
+        "mismatch": "It is not shown because it does not match what was expected."
+      }
+    },
+    "graph": {
+      "choose": "Choose a repository to see its branches. Those with failures come first, marked with a red cross.",
+      "repos": "your repositories",
+      "change": "Change repository",
+      "failing": "Has failures",
+      "empty": "This repository has no changes to show.",
+      "noPermission": "To see the branches, the token needs the read-only “Contents” permission.",
+      "list": "Saved changes, newest first",
+      "branch": "Branch",
+      "joins": "joins branch {{from}} into {{into}}",
+      "joinsUnknown": "joins two branches",
+      "failedSince": "The failure started at change “{{commit}}”, on branch {{branch}}.",
+      "moreBranches": "There are more branches than shown.",
+      "author": "Author",
+      "when": "When",
+      "branches": "Branch",
+      "openPull": "View PR #{{number}}",
+      "openRun": "View the run on GitHub",
+      "checks": "Checks",
+      "noChecks": "No checks are recorded for this change.",
+      "state": {
+        "passing": "CI passing",
+        "failing": "CI failing",
+        "running": "CI running",
+        "inconclusive": "CI with no result",
+        "noRuns": "No checks"
+      },
+      "pr": "PR #{{number}}",
+      "loading": "Reading branches and changes from GitHub. It takes several requests, so it may take a moment.",
+      "truncated": "These are the most recent changes.",
+      "broke": "The failure started here",
+      "ahead_one": "{{count}} change ahead of {{main}}",
+      "ahead_other": "{{count}} changes ahead of {{main}}",
+      "behind_one": "Missing {{count}} change from {{main}}",
+      "behind_other": "Missing {{count}} changes from {{main}}",
+      "refs": "Branches",
+      "refsAndTags": "Branches and versions",
+      "group": {
+        "main": "Main",
+        "pull": "With an open PR",
+        "dependabot": "From Dependabot",
+        "other": "Other branches"
+      },
+      "tags": "Versions",
+      "tag": "Version",
+      "allTags_one": "Show the version",
+      "allTags_other": "Show all {{count}} versions",
+      "column": {
+        "refs": "Branch or version",
+        "message": "Change",
+        "ci": "CI",
+        "author": "Author",
+        "sha": "Code",
+        "date": "Date"
+      },
+      "by": "Author: {{author}}",
+      "search": "Find a change",
+      "searchHint": "Message or author (/ key)",
+      "noMatch": "No change matches",
+      "match": "{{at}} of {{total}}",
+      "previousMatch": "Previous result",
+      "nextMatch": "Next result",
+      "message": "About this change",
+      "verified": "Verified signature",
+      "unverified": "No verified signature",
+      "parents_one": "Previous change",
+      "parents_other": "Changes it joins"
+    },
+    "stage": "Stage {{number}}",
+    "noMatch": "No run matches.",
+    "reading": "Reading more data…",
+    "unread": "The rest of the data for this run could not be read."
   },
   "runStatus": {
     "queued": "Queued",
@@ -364,16 +590,19 @@
     "lastOk": "Last successful read",
     "state": "State",
     "fine": "Fine",
-    "noSources": "With no accounts there is nothing to read."
+    "noSources": "With no accounts there is nothing to read.",
+    "tooSoon_one": "It was requested a moment ago. You can repeat it in {{count}} second.",
+    "tooSoon_other": "It was requested a moment ago. You can repeat it in {{count}} seconds."
   },
   "syncAdvice": {
-    "network": "Check the connection; it retries by itself.",
-    "rateLimited": "GitHub asks to wait; it retries by itself in a few minutes.",
-    "unauthorized": "Create a new token and connect the account again in Settings.",
-    "forbidden": "Add the read-only permission to the token on GitHub.",
-    "server": "GitHub is failing; it retries by itself.",
-    "invalidResponse": "It retries by itself. If it persists, report it in the Plutón Control repository.",
-    "keyring": "Unlock the keyring and press “Update now”."
+    "network": "The connection failed; it retries on its own in about 5 minutes.",
+    "rateLimited": "GitHub asks to wait; it retries on its own in a few minutes.",
+    "unauthorized": "GitHub rejects the token: create a new one and reconnect the account in Settings.",
+    "forbidden": "The token lacks a permission: add the read-only one on GitHub.",
+    "server": "GitHub failed; it retries on its own in about 5 minutes.",
+    "invalidResponse": "GitHub answered something unreadable; it retries on its own. If it keeps happening, report it in the Plutón Control repository.",
+    "keyring": "The keyring is locked: unlock it and press “Retry”.",
+    "slow": "GitHub took too long; it retries on its own in about 5 minutes."
   },
   "priority": {
     "leakedSecret_one": "Leaked secret",
@@ -388,10 +617,11 @@
     "highAlert_other": "High alerts",
     "greenPullRequest_one": "Green pull request",
     "greenPullRequest_other": "Green pull requests",
-    "token_one": "Token",
-    "token_other": "Tokens"
+    "token_one": "Expiry or token",
+    "token_other": "Expiries and tokens"
   },
   "filters": {
+    "anyLabel": "Any label",
     "search": "Search",
     "label": "Label",
     "severity": "Severity",
@@ -520,7 +750,7 @@
     "all": "All owners",
     "only": "Showing only {{owner}}.",
     "showAll": "Show all",
-    "hide": "Hide {{owner}}",
+    "hideShort": "Hide",
     "hidden_one": "{{count}} hidden owner: not shown or queried.",
     "hidden_other": "{{count}} hidden owners: not shown or queried.",
     "allHidden": "All owners are hidden. Show one again in Settings.",
@@ -577,7 +807,10 @@
         "notUsed": "vulnerable code is not used",
         "tolerableRisk": "tolerable risk",
         "other": "other reason"
-      }
+      },
+      "published": "Published",
+      "relationshipLabel": "Type",
+      "scopeLabel": "Use"
     },
     "secret": {
       "locations": "The file",
@@ -593,7 +826,8 @@
       "validity": {
         "active": "Active: it still works. Revoke it now.",
         "inactive": "GitHub reports it as inactive",
-        "unknown": "Unknown whether it still works: treat it as active"
+        "unknown": "Unknown whether it still works: treat it as active",
+        "activeAppKey": "Active: it works. Check what it can be used for."
       },
       "leaked": "Publicly leaked",
       "notLeaked": "GitHub does not flag it as publicly leaked",
@@ -619,9 +853,7 @@
       "alert": {
         "title": "The alert",
         "open": "View the alert on GitHub",
-        "number": "Number",
         "state": "State",
-        "type": "Type",
         "provider": "Provider",
         "places": "Locations",
         "placesMore": "More than {{count}}",
@@ -641,7 +873,7 @@
         "more": "Show more lines",
         "flagged": "Flagged line",
         "label": "Code from {{path}}",
-        "by": "By {{author}}",
+        "by": "by {{author}}",
         "why": {
           "notACommit": "It is not in a repository file, so there is no code to show.",
           "binary": "No code: the file is binary or not UTF-8 text.",
@@ -649,29 +881,41 @@
           "noPermission": "No code: add the read-only Contents permission to the token.",
           "gone": "No code: GitHub no longer has this version of the file, or the token cannot reach it.",
           "mismatch": "No code: the location does not match the file, so nothing is shown."
+        },
+        "commit": "Commit",
+        "commitTitled": "Commit “{{title}}”"
+      },
+      "appKey": {
+        "check": "It may not be a secret, but check it.",
+        "about": "According to the Firebase documentation, these keys identify your app and are public by design: they can live in code unless they grant access to other APIs. A key with access to the Gemini API must never be in code.",
+        "step": {
+          "check": "In Google Cloud, “Credentials”, see which APIs the key allows and from which app.",
+          "limit": "If it has no restrictions, limit it to the Firebase APIs you use and to your app.",
+          "replace": "If it allows Gemini (“Generative Language API”) or other paid APIs, create another key and revoke this one.",
+          "rules": "Check your Firebase security rules: they are what protect the data.",
+          "close": "Close the alert on GitHub, stating the reason."
         }
-      }
+      },
+      "exposure": "Exposure"
     },
     "pull": {
       "author": "Author",
       "branches": "Branches",
-      "changes": "Changes",
       "changed": "Changed files",
       "noDescription": "No description.",
       "files_one": "{{count}} file",
       "files_other": "{{count}} files",
       "readOnly": "It is merged on GitHub: this app only reads.",
-      "merge": "Can it be merged?",
       "verdict": {
         "merged": "Already merged",
-        "closed": "Closed",
-        "draft": "Not yet",
-        "conflicts": "No",
-        "blocked": "Not yet",
-        "behind": "Not yet",
-        "unstable": "Yes, with warnings",
-        "clean": "Yes",
-        "unknown": "Unknown"
+        "closed": "Closed without merging",
+        "draft": "It is a draft: not yet",
+        "conflicts": "It cannot be merged",
+        "blocked": "It cannot be merged yet",
+        "behind": "It cannot be merged yet",
+        "unstable": "It can be merged, with warnings",
+        "clean": "It can be merged",
+        "unknown": "Not yet known whether it can be merged"
       },
       "why": {
         "merged": "Nothing left to do.",
@@ -702,14 +946,29 @@
         "changed": "changed",
         "unchanged": "unchanged"
       },
-      "moreFiles": "There are more files on GitHub."
+      "moreFiles": "There are more files on GitHub.",
+      "into": "into",
+      "opened": "Opened",
+      "updated": "Last change",
+      "filesLabel": "Files",
+      "lines": "Lines",
+      "linesAdded_one": "{{count}} line added",
+      "linesAdded_other": "{{count}} lines added",
+      "linesRemoved_one": "{{count}} line removed",
+      "linesRemoved_other": "{{count}} lines removed"
     },
     "ci": {
       "workflow": "Workflow",
       "branch": "Branch",
       "commit": "Commit",
       "started": "Started",
-      "event": "Event"
+      "event": "Event",
+      "number": "Run",
+      "file": "Workflow path",
+      "author": "Author",
+      "duration": "Duration",
+      "attemptLabel": "Attempt",
+      "numberValue": "#{{number}}"
     },
     "deployment": {
       "environment": "Environment",
@@ -744,7 +1003,21 @@
       "fixed": "Already resolved on GitHub",
       "open": "Open"
     },
-    "technical": "Technical details"
+    "technical": "Technical details",
+    "more": "See all",
+    "less": "See less",
+    "md": {
+      "code": "Code",
+      "table": "Table",
+      "cut": "The text continues on GitHub.",
+      "linkFailed": "The link could not be opened.",
+      "done": "Done:",
+      "pending": "To do:"
+    },
+    "copy": {
+      "version": "Copy version",
+      "path": "Copy path"
+    }
   },
   "update": {
     "title": "Version",
@@ -754,7 +1027,7 @@
     "open": "Open the release",
     "dismiss": "Dismiss",
     "daily": "Check once a day for a new version",
-    "about": "GitHub is asked without a token (it sees your IP address). Nothing is downloaded or installed.",
+    "about": "GitHub is asked without a token (GitHub sees your IP address). Nothing is downloaded or installed unless you ask.",
     "check": "Check for updates",
     "checking": "Checking…",
     "checkedAt": "Checked",
@@ -762,6 +1035,20 @@
       "notChecked": "Not checked yet.",
       "noReleases": "No version has been published yet.",
       "upToDate": "You have the latest version."
+    },
+    "install": {
+      "unsupported": "This copy was not installed from the .deb package, so it cannot be updated from here: download it from the release.",
+      "download": "Download {{version}}",
+      "cancel": "Cancel download",
+      "open": "Open with the installer",
+      "downloading": "Downloading {{version}}…",
+      "label": "Download progress",
+      "percent": "{{percent}}%",
+      "about": "The official .deb is downloaded from GitHub and checked. The system installer asks for the password, not Plutón Control.",
+      "ready": "Downloaded and checked: {{path}}",
+      "opened": "The system was asked to open it. If no installer appears, open it from the file manager. When it finishes, quit Plutón Control and open it again.",
+      "integrity": "The SHA-256 matches the one in the release: the file arrived complete. It does not prove who built it; to check its origin, run:",
+      "sum": "SHA-256:"
     }
   },
   "notice": {
@@ -776,8 +1063,8 @@
     "ci_other": "{{count}} broken default branches",
     "deployments_one": "{{count}} failed deployment",
     "deployments_other": "{{count}} failed deployments",
-    "tokens_one": "{{count}} token expiring or rejected",
-    "tokens_other": "{{count}} tokens expiring or rejected"
+    "tokens_one": "{{count}} expiry or token to check",
+    "tokens_other": "{{count}} expiries or tokens to check"
   },
   "postpone": {
     "title": "Postpone",
@@ -786,7 +1073,6 @@
     "month": "1 month",
     "untilChange": "Hide until it changes",
     "note": "On this computer only: nothing changes on GitHub. It comes back when the time is up or if it gets worse.",
-    "group": "Postpone everything in {{repo}}",
     "done_one": "{{count}} postponed. Nothing changed on GitHub.",
     "done_other": "{{count}} postponed. Nothing changed on GitHub.",
     "undo": "Undo",
@@ -798,11 +1084,14 @@
     "returns": "Returns",
     "hidden": "Hidden until it changes",
     "unreadable": "What you postponed could not be read: everything is shown.",
-    "short": "Postpone"
+    "group_one": "Postpone this {{count}} notice from {{name}}",
+    "group_other": "Postpone these {{count}} notices from {{name}}",
+    "short_one": "Postpone this {{count}}",
+    "short_other": "Postpone these {{count}}"
   },
   "rules": {
     "title": "Labels and exclusions",
-    "help": "Stored in labels.toml. Excluding deletes what was stored and stops asking GitHub for it.",
+    "help": "Stored in labels.toml. Excluding deletes what was stored and stops asking GitHub for it. The account of an excluded owner is not listed under Accounts: include it again to disconnect it.",
     "ownersLabel": "Owners",
     "labelsOf": "Labels of {{name}}",
     "fromOwner": "Set for the whole owner.",
@@ -836,9 +1125,10 @@
     "quietHelp": "When they end you get one summary at most."
   },
   "help": {
+    "guide": "More in the guide",
     "mark": "?",
     "show": "Show explanations",
-    "showNote": "Sentences saying why each thing matters, and help buttons. Lasts until you quit the app.",
+    "showNote": "Sentences saying why each thing matters, and help buttons.",
     "pr": {
       "ask": "What is a PR?",
       "text": "A PR (pull request) is a proposed change waiting for someone to review it and merge it into the code."
@@ -870,6 +1160,34 @@
     "deployment": {
       "ask": "What is a deployment?",
       "text": "Publishing a version to an environment where it is used, such as production."
+    },
+    "commit": {
+      "ask": "What is a commit?",
+      "text": "A saved point in the project history: your changes, who made them and a line saying what they are. It stays on this computer until you push it."
+    },
+    "branch": {
+      "ask": "What is a branch?",
+      "text": "A separate line of work. You can try things on it without touching the main one and join them when ready."
+    },
+    "stash": {
+      "ask": "What is a stash?",
+      "text": "Your changes set aside without committing, so the folder is clean and you can restore them later."
+    },
+    "conflict": {
+      "ask": "What is a conflict?",
+      "text": "Both sides changed the same lines and git cannot tell which is right. You decide, file by file."
+    },
+    "rebase": {
+      "ask": "What is a rebase?",
+      "text": "Rebasing puts your commits again, one by one, on top of another branch. History stays in a straight line, but they are new commits: better not do it with what you already pushed."
+    },
+    "squash": {
+      "ask": "What is a squash?",
+      "text": "Squashing brings everything from another branch at once, as a single staged change. You make the commit, and its step-by-step history is not copied."
+    },
+    "worktree": {
+      "ask": "What is a worktree?",
+      "text": "A worktree is another folder of the same repository with another branch open. It lets you look at or fix something without setting aside your unfinished work."
     }
   },
   "why": {
@@ -879,7 +1197,7 @@
     "failedDeployment": "The latest version was never published: users still have the previous one, or nothing.",
     "highAlert": "Known and serious flaws. Not the first thing, but they pile up.",
     "greenPullRequest": "They already pass the checks: they are waiting for your review and fall behind if left.",
-    "token": "Without a valid token, data stops updating without it being obvious.",
+    "token": "What expires stops working without warning: with an invalid token, data stops updating.",
     "ciFailing": "A failing workflow stops warning about new errors.",
     "ciUpdates": "Dependabot could not prepare the update, or proposed it and its checks fail. The library is unchanged.",
     "runQueued": "It will not start until a runner able to run it is free.",
@@ -888,7 +1206,8 @@
     "accounts": "Everything is read from these accounts. It only reads: nothing changes on GitHub.",
     "sync": "When each source last answered and, if it fails, what to do.",
     "ciPull": "The checks of a Dependabot PR are failing: better not to merge it like this, and the library is unchanged.",
-    "note": "One summary per week in a file of yours, to look back or share."
+    "note": "One summary per week in a file of yours, to look back or share.",
+    "appKey": "It may not be a secret: the risk depends on what this key can be used for."
   },
   "plan": {
     "title": "Start here",
@@ -958,6 +1277,18 @@
       "why": "They already pass the checks and only wait for someone.",
       "button_one": "See the PR",
       "button_other": "See the first one"
+    },
+    "expiry": {
+      "title_one": "Renew {{count}} expiring item",
+      "title_other": "Renew {{count}} expiring items",
+      "why": "Once it expires, whatever depends on it stops working.",
+      "button_one": "See which",
+      "button_other": "See the first"
+    },
+    "appKeys": {
+      "title_one": "Check {{count}} Google key",
+      "title_other": "Check {{count}} Google keys",
+      "why": "It may not be a secret, but check what it can be used for before trusting it."
     }
   },
   "verdict": {
@@ -1267,6 +1598,1524 @@
       "remains": "The authorization remains on GitHub. To remove it: GitHub, Settings, Applications, Authorized GitHub Apps, and “Revoke” on this application.",
       "signedOut": "Signed out on this computer. The authorization remains on GitHub until you remove it there.",
       "manage": "Remove the authorization on GitHub"
+    }
+  },
+  "views": {
+    "label": "Views",
+    "saveCurrent": "Save view",
+    "saveTitle": "Save view",
+    "name": "Name",
+    "save": "Save",
+    "manage": "Manage views",
+    "manageTitle": "Saved views",
+    "nameOf": "Name of view {{name}}",
+    "rename": "Rename",
+    "renameOf": "Rename {{name}}",
+    "delete": "Delete",
+    "deleteOf": "Delete {{name}}",
+    "full_one": "{{count}} view is saved, the maximum. Delete one to save another.",
+    "full_other": "{{count}} views are saved, the maximum. Delete one to save another.",
+    "problem": {
+      "empty": "Type a name.",
+      "taken": "There is already a view with that name."
+    },
+    "factory": {
+      "critical": "Critical only",
+      "clients": "Clients",
+      "unwatched": "Not watched"
+    },
+    "apply": "View {{name}}"
+  },
+  "menu": {
+    "title": "Menu",
+    "about": "Choose which sections show, in what order and where you start. “Today” and “Settings” always show.",
+    "always": "{{name}} (always shown)",
+    "up": "Move {{name}} up",
+    "down": "Move {{name}} down",
+    "moved": "{{name}}: position {{position}} of {{total}}.",
+    "start": "Start screen"
+  },
+  "palette": {
+    "open": "Go to…",
+    "shortcut": "Ctrl K",
+    "title": "Go to…",
+    "search": "Go to a screen, a repository or an action",
+    "placeholder": "Type where to go…",
+    "goTo": "Go to {{name}}",
+    "view": "View {{name}} in {{screen}}",
+    "owner": "Show only {{name}}",
+    "allOwners": "Show all owners",
+    "theme": "Theme: {{name}}",
+    "none": "Nothing matches. Try fewer letters.",
+    "count_one": "{{count}} result",
+    "count_other": "{{count}} results",
+    "more_one": "{{count}} more repository: type its name.",
+    "more_other": "{{count}} more repositories: type the name.",
+    "group": {
+      "go": "Screens",
+      "actions": "Actions",
+      "views": "Saved views",
+      "repos": "Repositories",
+      "local": "Local Git",
+      "owners": "Owner",
+      "themes": "Theme"
+    }
+  },
+  "trends": {
+    "about_one": "One snapshot a day of every visible owner, postponed items included. Kept only on this computer, numbers only, for {{count}} day.",
+    "about_other": "One snapshot a day of every visible owner, postponed items included. Kept only on this computer, numbers only, for {{count}} days.",
+    "empty": "No snapshot yet. The first one is taken after the next read from GitHub.",
+    "noneInRange": "No snapshots in this period. Choose a longer one.",
+    "oneDay": "There is only one snapshot so far: the trend shows from tomorrow, when there are two.",
+    "gaps_one": "{{count}} day is missing: it shows as a shaded band, not as zero. It happens when the app was closed or could not read GitHub.",
+    "gaps_other": "{{count}} days are missing: they show as shaded bands, not as zero. It happens when the app was closed or could not read GitHub.",
+    "changed": "On {{day}} what is counted changed (exclusions, hidden owners or accounts). Earlier days are not recalculated: do not compare across that line.",
+    "changedCell": "(what is counted changed)",
+    "range": "Period",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "on": "on {{day}}",
+    "noData": "No data",
+    "same": "Same as on {{day}}",
+    "up_one": "{{count}} more than on {{day}}",
+    "up_other": "{{count}} more than on {{day}}",
+    "down_one": "{{count}} fewer than on {{day}}",
+    "down_other": "{{count}} fewer than on {{day}}",
+    "partial": "Partial count: {{counted}} of {{total}} repositories.",
+    "partialCell": "{{value}} (partial: {{counted}} of {{total}})",
+    "summary": "{{title}}: {{value}} on {{day}}. Each day’s numbers are in the table.",
+    "summaryNone": "{{title}}: no data in this period.",
+    "readout": "{{day}}: {{value}}",
+    "readoutGap": "{{day}}: no data",
+    "table": "See the numbers in a table",
+    "day": "Day",
+    "metric": {
+      "critical": {
+        "title": "Critical alerts",
+        "short": "Critical",
+        "meaning": "Up means more severe dependency flaws are left unfixed. Down means they are being closed."
+      },
+      "high": {
+        "title": "High alerts",
+        "short": "High",
+        "meaning": "Up means important flaws are piling up. Down means they are being closed."
+      },
+      "medium": {
+        "title": "Medium alerts",
+        "short": "Medium",
+        "meaning": "Up means there is more to plan. Down means it is being cleaned up."
+      },
+      "low": {
+        "title": "Low alerts",
+        "short": "Low",
+        "meaning": "Up means more minor notices. Down means they are being closed or dismissed."
+      },
+      "pullRequests": {
+        "title": "Open pull requests",
+        "short": "PRs",
+        "meaning": "Up means more are opened than closed. Down means review is keeping up."
+      },
+      "broken": {
+        "title": "Repos with a red default branch",
+        "short": "Broken CI",
+        "meaning": "Up means more repositories cannot be released with confidence. Down means they are being fixed."
+      }
+    }
+  },
+  "themes": {
+    "title": "Your themes",
+    "own": "Own: {{name}}",
+    "about": "A theme is a text file with the colours. Export the current one, change it in an editor and choose it above. Only colours are allowed, and readability is checked.",
+    "export": "Export the current theme",
+    "exportName": "My theme",
+    "import": "Import a theme (.toml)",
+    "imported": "Imported as “{{id}}”. Choose it under “Theme”.",
+    "exported": "Saved as “{{id}}.toml” in the themes folder. Changes show when you come back to the window.",
+    "refused": "Not imported. Fix this and choose the file again:",
+    "folder": "Folder: {{dir}}",
+    "broken": "Themes that cannot be used",
+    "notValid": "“{{id}}” cannot be used:",
+    "notInUse": "“{{id}}” is no longer valid, so the built-in theme is used:",
+    "missing": "The chosen theme, “{{id}}”, is no longer in the folder. The built-in one is used.",
+    "problem": {
+      "unreadable": "The file cannot be read.",
+      "tooLarge": "The file is larger than 16 KB.",
+      "fileName": "The file name only allows lowercase letters, digits, hyphen and underscore (up to 40).",
+      "syntax": "It is not a TOML file.",
+      "syntaxLine": "Invalid TOML on line {{line}}.",
+      "unknownKey": "“{{key}}” is not part of a theme.",
+      "missingColor": "The colour “{{key}}” is missing.",
+      "badColor": "“{{key}}” must be a colour such as \"#1a2b3c\".",
+      "badName": "“name” is missing or longer than 40 characters.",
+      "badBase": "“base” must be \"dark\" or \"light\".",
+      "contrast": "“{{foreground}}” on “{{background}}” has a contrast of {{ratio}}:1; {{required}}:1 is needed."
+    }
+  },
+  "pc": {
+    "title": "This PC",
+    "on": "“This PC” is on. While you look at the screen it reads:",
+    "off": "“This PC” is off. If you turn it on, while you look at the screen it will read:",
+    "reads": {
+      "disks": "The space of the mounted local disks.",
+      "memory": "Total and available memory.",
+      "uptime": "How long it has been on.",
+      "reboot": "Whether an update asks for a restart (/var/run/reboot-required).",
+      "updates": "Ubuntu’s updates notice (/var/lib/update-notifier/updates-available)."
+    },
+    "privacy": "No administrator password and no programs run. It shows neither your user, the computer name nor addresses, and it never goes to the assistant or the weekly note.",
+    "enable": "Turn on This PC",
+    "disable": "Turn off This PC",
+    "disks": "Disks",
+    "memory": "Memory",
+    "ram": "RAM",
+    "reboot": "Restart",
+    "updates": "Updates",
+    "free": "{{free}} free of {{total}}",
+    "used": "Used space on {{name}}",
+    "share": "{{share}} used",
+    "what": "What My PC reads",
+    "low": "Running low",
+    "unknown": "It cannot be known on this computer.",
+    "rebootYes": "A restart is needed",
+    "rebootNo": "No restart needed",
+    "uptime": "On for {{time}}",
+    "updatesSays": "What the system says:",
+    "writtenAt": "Written",
+    "updatesUnknown": "There is no system notice to read. There may still be pending updates: check “Software Updater”."
+  },
+  "audit": {
+    "views": {
+      "label": "Repos views",
+      "health": "Health",
+      "audit": "Best practices",
+      "cleanup": "Cleanup"
+    },
+    "intro": "What each repository meets and what it does not. Read only: nothing changes on GitHub.",
+    "checked": "Checked",
+    "never": "Not checked yet. The first run takes a few minutes.",
+    "running_one": "Reading GitHub… {{count}} repository left.",
+    "running_other": "Reading GitHub… {{count}} repositories left.",
+    "pending_one": "{{count}} left to check.",
+    "pending_other": "{{count}} left to check.",
+    "run": "Check now",
+    "failed": "The read could not finish: {{reason}}. Showing what was last read.",
+    "empty": "No repositories to check. Connect an account in Settings.",
+    "missing": "What is missing most",
+    "nothingMissing": "Nothing is missing among what could be checked.",
+    "passingIn_one": "{{passing}} of {{count}} repository passes",
+    "passingIn_other": "{{passing}} of {{count}} repositories pass",
+    "passingRules_one": "passes {{passing}} of {{count}} rule",
+    "passingRules_other": "passes {{passing}} of {{count}} rules",
+    "unknownIn_one": "cannot tell for {{count}}",
+    "unknownIn_other": "cannot tell for {{count}}",
+    "howTo": "How to fix it:",
+    "where": "Repositories missing it",
+    "byRepo": "By repository",
+    "choose": "Choose what is checked",
+    "level": {
+      "important": "Important",
+      "recommended": "Recommended",
+      "off": "Do not check"
+    },
+    "state": {
+      "unread": "Not checked",
+      "fine": "Meets everything",
+      "nothingMissing": "Nothing known missing",
+      "important_one": "{{count}} important missing",
+      "important_other": "{{count}} important missing",
+      "recommended_one": "{{count}} recommended missing",
+      "recommended_other": "{{count}} recommended missing",
+      "unknown_one": "{{count}} unknown",
+      "unknown_other": "{{count}} unknown"
+    },
+    "outcome": {
+      "fail": "Missing",
+      "unknown": "Cannot be told",
+      "pass": "Met",
+      "notApplicable": "Does not apply"
+    },
+    "unknown": {
+      "notChecked": "not checked yet",
+      "noPermission": "your token may not read it",
+      "plan": "your GitHub plan does not offer it for this repository",
+      "incomplete": "it could not be read in full"
+    },
+    "na": {
+      "archived": "Archived",
+      "fork": "Fork",
+      "empty": "Empty repository",
+      "noCode": "No code",
+      "notPublic": "Not public",
+      "noWorkflows": "No workflows",
+      "noDependencies": "No recognised dependencies"
+    },
+    "detail": "Where",
+    "openSetting": "Open the setting on GitHub",
+    "file": "Text for “{{title}}”",
+    "copy": "Copy text",
+    "rule": {
+      "secretScanning": {
+        "title": "Secret scanning turned on",
+        "why": "GitHub warns when a key is pushed and can block it before it lands.",
+        "fix": "In the repository settings, “Code security”: turn on “Secret scanning” and “Push protection”."
+      },
+      "noEnvFiles": {
+        "title": "No .env files committed",
+        "why": "A .env file usually holds keys, and anyone who can see the code can read them.",
+        "fix": "Remove it from the repository, add it to .gitignore and rotate the keys it held: they stay in the history."
+      },
+      "dependabotAlerts": {
+        "title": "Dependabot alerts turned on",
+        "why": "Without them you never hear about known flaws in the libraries you use.",
+        "fix": "In the repository settings, “Code security”: turn on “Dependabot alerts”."
+      },
+      "branchProtection": {
+        "title": "Default branch protected",
+        "why": "Without protection, a direct push or a deletion reaches the good version with no review or tests.",
+        "fix": "In the repository settings, “Rules”: add a rule for the default branch that requires a PR with passing checks."
+      },
+      "safePullRequestTarget": {
+        "title": "Outside PRs never run with your secrets",
+        "why": "A “pull_request_target” workflow that checks out the PR code lets a stranger run it with access to your secrets.",
+        "fix": "Use “pull_request” instead, or do not check out the PR code in that workflow."
+      },
+      "pinnedActions": {
+        "title": "Actions pinned to a commit",
+        "why": "A tag such as “v4” can be moved: whoever controls the action changes what you run.",
+        "fix": "Replace the tag with the full commit SHA and keep the version in a comment."
+      },
+      "workflowPermissions": {
+        "title": "Workflows with least privilege",
+        "why": "Without declaring them, or with “write” for the whole workflow, its jobs may get write access they do not need.",
+        "fix": "Declare read-only “permissions” at the top of each workflow and ask for “write” only in the job that needs it."
+      },
+      "ciPresent": {
+        "title": "Automated checks on every change",
+        "why": "Without them, a change that breaks something is found late.",
+        "fix": "Add a workflow in .github/workflows that tests every push and PR."
+      },
+      "secretScanInCi": {
+        "title": "Checks look for secrets",
+        "why": "It stops a key before it is merged, also where GitHub does not look for you.",
+        "fix": "Add a gitleaks step to your checks workflow."
+      },
+      "dependabotConfig": {
+        "title": "Dependencies update on their own",
+        "why": "Without a configuration, libraries fall behind until an alert shows up.",
+        "fix": "Add .github/dependabot.yml; below is one for what this repository uses."
+      },
+      "lockfile": {
+        "title": "Dependency versions locked",
+        "why": "Without the lockfile, two installs can pull different versions, one of them malicious.",
+        "fix": "Commit the lockfile your package manager generates."
+      },
+      "gitignore": {
+        "title": "Has a .gitignore",
+        "why": "It keeps keys, .env files and build output from being committed by mistake.",
+        "fix": "Add a .gitignore at the root."
+      },
+      "securityPolicy": {
+        "title": "Says how to report a security flaw",
+        "why": "Whoever finds a flaw knows how to tell you privately instead of publishing it.",
+        "fix": "Add a SECURITY.md here, or one in your public .github repository for all of them."
+      },
+      "license": {
+        "title": "Has a license",
+        "why": "Without a license, nobody can legally use what you publish.",
+        "fix": "Add a LICENSE file."
+      },
+      "jobTimeouts": {
+        "title": "Jobs have a time limit",
+        "why": "A hung job can burn hours of runner time before it is cut off.",
+        "fix": "Add “timeout-minutes” to each job."
+      },
+      "readme": {
+        "title": "Has a README",
+        "why": "It says what this is and how to use it, also for you a year from now.",
+        "fix": "Add a README.md at the root."
+      }
+    },
+    "snippet": {
+      "workflowPermissions": "permissions:\n  contents: read\n",
+      "jobTimeouts": "jobs:\n  test:\n    timeout-minutes: 20\n",
+      "securityPolicy": "# Security\n\nIf you find a security flaw, please do not open a public issue.\nUse “Report a vulnerability” on the Security tab of this repository.\n\nWe will answer as soon as we can.\n"
+    },
+    "headline": {
+      "fail_one": "{{count}} thing missing",
+      "fail_other": "{{count}} things missing",
+      "fine": "Nothing known missing"
+    }
+  },
+  "cleanup": {
+    "intro": "Repositories you may want to archive. These are suggestions: archiving happens on GitHub and nothing changes here.",
+    "months": "No activity for",
+    "monthsOption_one": "{{count}} month",
+    "monthsOption_other": "{{count}} months",
+    "count_one": "{{count}} suggestion",
+    "count_other": "{{count}} suggestions",
+    "empty": "None has been idle that long. Try a shorter period.",
+    "suggested": "Suggested for archiving",
+    "kept": "The ones you keep",
+    "keep": "Keep",
+    "suggestAgain": "Suggest again",
+    "reason": {
+      "inactive_one": "Idle for {{count}} month",
+      "inactive_other": "Idle for {{count}} months",
+      "noPullRequests": "No open PRs",
+      "noCi": "No CI runs",
+      "openAlerts_one": "{{count}} open alert",
+      "openAlerts_other": "{{count}} open alerts"
+    }
+  },
+  "calendar": {
+    "intro": "Connected tokens and what you note down: domains, certificates, keys. The date goes here, never the key.",
+    "add": "Add expiry",
+    "edit": "Edit expiry",
+    "editShort": "Edit",
+    "remove": "Delete",
+    "removeTitle": "Delete “{{name}}”?",
+    "removeNote": "It is removed only from this app and stops reminding you.",
+    "removeConfirm": "Delete expiry",
+    "keep": "Keep it",
+    "empty": "Nothing noted yet. Start with the domain or certificate that expires first.",
+    "noSecrets": "Do not type the key or token here. Anything that looks like one is not saved.",
+    "name": "Name",
+    "nameHint": "For example: website domain.",
+    "date": "Expires on",
+    "notice": "Remind me this many days before",
+    "purpose": "What it is for",
+    "renewAt": "Where to renew it",
+    "renewAtHint": "The service name or its page address.",
+    "renewsAt": "Renew at: {{where}}",
+    "save": "Save",
+    "cancel": "Cancel",
+    "tokenOf": "GitHub token for {{owner}}",
+    "group": {
+      "expired": "Overdue",
+      "soon": "Soon",
+      "later": "Later"
+    },
+    "renewToken": "Renew in Settings",
+    "advice": "Renew it where it belongs and update the date in the calendar.",
+    "open": "Open Expiries",
+    "defaultPath": "~/expiries.ics",
+    "export": {
+      "title": "Take it to your calendar",
+      "note": "It is a copy: export again after changes.",
+      "path": "Save to",
+      "hint": "Full path of an .ics file. An existing one is replaced.",
+      "button": "Export .ics",
+      "done_one": "{{count}} date saved to {{path}}",
+      "done_other": "{{count}} dates saved to {{path}}"
+    }
+  },
+  "expiry": {
+    "today": "Expires today",
+    "in_one": "Expires in {{count}} day",
+    "in_other": "Expires in {{count}} days",
+    "ago_one": "Expired {{count}} day ago",
+    "ago_other": "Expired {{count}} days ago"
+  },
+  "names": {
+    "search": "Search in: {{list}}",
+    "all_one": "Show {{count}}",
+    "all_other": "Show all {{count}}",
+    "noMatch": "No name matches."
+  },
+  "search": {
+    "clear": "Clear the search in “{{label}}”"
+  },
+  "repoCard": {
+    "about": "About this repository",
+    "noDescription": "No description.",
+    "topics": "Topics",
+    "languages": "Languages",
+    "noLanguages": "No languages detected.",
+    "others": "Others",
+    "license": "Licence",
+    "noLicense": "No licence",
+    "release": "Latest release",
+    "noRelease": "No releases published",
+    "size": "Size",
+    "stars": "Stars",
+    "forks": "Forks",
+    "watchers": "Watchers",
+    "created": "Created",
+    "pushed": "Last push",
+    "commits": "Recent changes",
+    "noCommits": "There are no changes to show.",
+    "contributors": "Who contributes",
+    "noContributors": "GitHub gives no contributor data.",
+    "contributions_one": "{{count}} commit",
+    "contributions_other": "{{count}} commits",
+    "unknown": "Unknown",
+    "partial": "Part of this card could not be read: what is missing shows as “Unknown”, not as zero.",
+    "pulls": "Open pull requests",
+    "noPulls": "None open.",
+    "allPulls": "See all pull requests",
+    "draft": "Draft",
+    "ci": "Main branch and CI",
+    "noRuns": "No run on the main branch is known."
+  },
+  "diff": {
+    "added": "added",
+    "removed": "removed",
+    "old": "Before",
+    "new": "After",
+    "kind": "What happened",
+    "text": "Line",
+    "region": "Differences in {{path}}",
+    "hidden": "Not shown.",
+    "hiddenShort": "not shown",
+    "truncated": "The file goes on: see the rest on GitHub.",
+    "withheld": {
+      "secretsFile": "This kind of file usually holds keys.",
+      "binary": "It is not a text file.",
+      "tooLarge": "It is too large to show here.",
+      "notSent": "GitHub does not send its differences."
+    }
+  },
+  "pulls": {
+    "intro": "Open pull requests, grouped by what to do with each one.",
+    "group": {
+      "ready": "Ready to review and merge",
+      "failing": "With broken CI",
+      "running": "Running",
+      "draft": "Drafts",
+      "noCi": "No CI or no result"
+    },
+    "hint": {
+      "ready": "Green CI and not drafts. GitHub may still ask for a review.",
+      "failing": "A check has failed: it needs fixing.",
+      "running": "Checks have not finished.",
+      "draft": "Their author is still preparing them.",
+      "noCi": "No check with a result."
+    },
+    "author": "Opened by",
+    "all": "All",
+    "people": "People",
+    "bots": "Automatic",
+    "repo": "Repository",
+    "allRepos": "All repositories",
+    "search": "Search",
+    "searchHint": "Title, author or repository",
+    "list": "Pull requests: {{group}}",
+    "automatic": "automatic",
+    "noDate": "No date",
+    "opened": "Opened",
+    "empty": "There are no open pull requests.",
+    "noMatch": "No pull request matches the filters.",
+    "clear": "Clear filters",
+    "incomplete": "Not everything could be read: a pull request may be missing.",
+    "total_one": "{{count}} open pull request",
+    "total_other": "{{count}} open pull requests",
+    "package_one": "{{name}}: {{count}} pull request",
+    "package_other": "{{name}}: {{count}} pull requests",
+    "inRepos_one": "in {{count}} repository",
+    "inRepos_other": "in {{count}} repositories",
+    "ci": {
+      "passing": "CI passing",
+      "failing": "CI failing",
+      "running": "CI running",
+      "inconclusive": "CI without result",
+      "noRuns": "No checks"
+    }
+  },
+  "git": {
+    "lines": {
+      "more_one": "Show more ({{count}} line left)",
+      "more_other": "Show more ({{count}} lines left)",
+      "wrap": "Wrap lines",
+      "split": "Two columns",
+      "hint": "To stage or unstage single lines, mark them in the margin: click, drag, Shift+arrows or Space.",
+      "pick": {
+        "added": "Added line {{number}}",
+        "removed": "Removed line {{number}}"
+      },
+      "selection": "Selected lines",
+      "selected_one": "{{count}} line selected",
+      "selected_other": "{{count}} lines selected",
+      "stage_one": "Stage {{count}} line",
+      "stage_other": "Stage {{count}} lines",
+      "unstage_one": "Unstage {{count}} line",
+      "unstage_other": "Unstage {{count}} lines",
+      "clear": "Unmark",
+      "discardBlock": "Discard this block…",
+      "discarded": "Block discarded. A copy is in “Stashed”.",
+      "undo": "Undo",
+      "confirm": {
+        "title": "Discard this block?",
+        "body": "Those lines go back to how they were. A copy is kept in “Stashed” first, so you can undo it.",
+        "go": "Discard block"
+      }
+    },
+    "ignoring": {
+      "item": {
+        "file": "Ignore this file",
+        "extension": "Ignore {{extension}} files",
+        "folder": "Ignore the {{folder}} folder"
+      },
+      "title": {
+        "file": "Ignore {{name}}?",
+        "extension": "Ignore {{extension}} files?",
+        "folder": "Ignore the {{folder}} folder?"
+      },
+      "tracked": "Git already tracks {{path}}: ignoring it (.gitignore) is not enough, its changes will still show.",
+      "untrack": "And stop tracking it (the file stays on your computer; the next commit records it as deleted)",
+      "go": "Ignore",
+      "copy": "Copy path"
+    },
+    "conflictView": {
+      "open": "Fix piece by piece",
+      "label": "Fix the conflict in {{path}}",
+      "mine": "Yours ({{label}})",
+      "theirs": "Incoming ({{label}})",
+      "mineRebase": "From your branch ({{label}})",
+      "theirsRebase": "From the base branch ({{label}})",
+      "position": "Conflict {{number}} of {{total}}",
+      "previous": "Previous",
+      "next": "Next",
+      "allMine": "All yours",
+      "allTheirs": "All incoming",
+      "other": "Other ways to fix this piece",
+      "take": {
+        "current": "Keep yours",
+        "incoming": "Keep incoming",
+        "both": "Both: yours first",
+        "bothReversed": "Both: incoming first",
+        "manual": "Write it by hand"
+      },
+      "manual": "How you want this piece to be",
+      "base": "How it was before",
+      "nothing": "(nothing: no lines here)",
+      "cut": "It is very long: only the start is shown. It is saved whole.",
+      "same_one": "Show {{count}} unchanged line",
+      "same_other": "Show {{count}} unchanged lines",
+      "fold": "Fold",
+      "result": "How the file will be",
+      "undecided": "Conflict {{number}}: undecided",
+      "decided": "Conflict {{number}}",
+      "save": "Save and mark as fixed",
+      "cancel": "Leave without saving",
+      "pending_one": "{{count}} piece still to decide.",
+      "pending_other": "{{count}} pieces still to decide.",
+      "ready": "Everything decided.",
+      "changed": "The file changed while you were fixing it. It has been read again: check your choices before saving.",
+      "written": "What you had written",
+      "understood": "Got it",
+      "none": "This file has no conflicting pieces any more.",
+      "leave": {
+        "title": "Leave without saving?",
+        "body": "What you decided in this file is lost. The conflict stays as it was.",
+        "go": "Leave"
+      },
+      "block": {
+        "binary": "It is not a text file.",
+        "tooBig": "It is too large to fix here.",
+        "encoding": "Its text encoding is not UTF-8.",
+        "deleted": "One of the two sides deleted it.",
+        "sensitive": "This kind of file usually holds keys: its content is not shown.",
+        "special": "It is a link, a submodule or another special file."
+      },
+      "whole": "It cannot be fixed piece by piece here. Keep one side whole, or fix it in your editor and press “I fixed it”.",
+      "side": {
+        "title": "Keep one side whole?"
+      }
+    },
+    "rebaseView": {
+      "title": "Reorder commits (interactive rebase)",
+      "about": "The newest is at the top. Choose what to do with each one and drag them to change the order. Nothing changes until you press “Apply”.",
+      "list": "Commits, newest first",
+      "drag": "Move {{name}}",
+      "dragHint": "Drag, or use Alt+arrows. Keys: P keep, R reword, S join, D drop.",
+      "up": "Move {{name}} up",
+      "down": "Move {{name}} down",
+      "action": "What to do with {{name}}",
+      "choice": {
+        "pick": "Keep",
+        "reword": "Change message",
+        "squash": "Join with previous",
+        "drop": "Drop"
+      },
+      "first": "It is the oldest: there is no previous commit to join.",
+      "fixup": "Discard its message and keep only the previous one (fixup)",
+      "pushed": "already on the remote",
+      "alreadyPushed": "Some of these commits are already on the remote. You will have to force push afterwards, and tell whoever works on the branch.",
+      "result": "How it will look",
+      "empty": "No commit will be left: all are dropped.",
+      "reworded": "new message",
+      "joined_one": "joins {{count}} more commit",
+      "joined_other": "joins {{count}} more commits",
+      "orphan": "The oldest commit you keep cannot join the previous one: there is none. Set it to “Keep” or move it up.",
+      "noMessage": "A message you want to change has no summary.",
+      "run_one": "Apply to {{count}} commit",
+      "run_other": "Apply to {{count}} commits",
+      "reset": "Reset",
+      "cancel": "Leave",
+      "unchanged": "Nothing changed yet.",
+      "moved": "{{name}}: position {{number}} of {{total}}.",
+      "leave": {
+        "title": "Leave without redoing?",
+        "body": "The order you prepared is lost. History stays as it was.",
+        "go": "Leave"
+      },
+      "block": {
+        "merges": "There are merges among these commits and reordering them by hand would undo them. Pick a commit after the last merge.",
+        "tooMany": "Too many commits to reorder by hand. Pick a more recent point.",
+        "notBelow": "That commit is not below the current branch. Pick one from its history.",
+        "nothing": "There is no commit above that one: nothing to reorder.",
+        "busy": "Something is half done or there are unsaved changes. Finish it (or stash them) and try again."
+      }
+    },
+    "repo": {
+      "label": "Repository",
+      "all": "All my repositories",
+      "add": "Add repository",
+      "find": "Search this computer",
+      "clone": "Clone from GitHub",
+      "remove": "Remove from the list",
+      "option": "{{name}} ({{detail}})",
+      "noBranch": "no branch",
+      "changes_one": "{{count}} change",
+      "changes_other": "{{count}} changes",
+      "clean": "no changes",
+      "problem": {
+        "missing": "The folder is gone.",
+        "notARepo": "The folder is no longer a repository.",
+        "notTrusted": "Git does not trust this folder: it belongs to another user.",
+        "unreadable": "The folder cannot be read."
+      },
+      "gone": "Restore the folder or remove it from the list. Removing it deletes nothing from disk."
+    },
+    "empty": {
+      "title": "Work with your repositories without leaving the app",
+      "about": "A local repository is a project folder on this computer, with its history. Here you can see what you changed, save it (commit), switch branches and upload or download it, without typing commands.",
+      "safe": "Nothing is uploaded, downloaded or deleted unless you ask.",
+      "noGit": "Git was not found on this computer. Install it (on Ubuntu: sudo apt install git) and come back to this screen."
+    },
+    "find": {
+      "title": "Search this computer",
+      "searching": "Looking for repositories…",
+      "about": "Pick the folder where you keep your projects. Its subfolders are scanned; nothing is changed.",
+      "again": "Choose another folder",
+      "none": "There are no repositories in that folder.",
+      "added": "already listed",
+      "truncated": "There were too many folders to scan them all. Pick a more specific one if something is missing.",
+      "all": "Select all",
+      "add_one": "Add {{count}} repository",
+      "add_other": "Add {{count}} repositories",
+      "addNone": "Select what to add",
+      "cancel": "Cancel"
+    },
+    "clone": {
+      "title": "Clone from GitHub",
+      "about": "Cloning downloads the whole repository, with its history, into a folder you choose.",
+      "search": "Search repository",
+      "list": "GitHub repositories",
+      "none": "No repository matches.",
+      "more": "Showing {{shown}} of {{total}}. Type to narrow down.",
+      "how": "How to connect",
+      "ssh": "SSH, with your key",
+      "https": "HTTPS, with your git user and password",
+      "go": "Choose folder and clone",
+      "busy": "Cloning…",
+      "stop": "Cancel cloning"
+    },
+    "all": {
+      "title": "My repositories",
+      "name": "Repository",
+      "branch": "Branch",
+      "changes": "Changes",
+      "ahead": "To push",
+      "behind": "To pull",
+      "open": "Open {{name}}",
+      "remove": "Remove {{name}} from the list",
+      "note": "The “to push” and “to pull” numbers are from the last time the app talked to GitHub."
+    },
+    "tabs": {
+      "label": "Parts of the repository",
+      "changes": "Changes",
+      "commit": "Commit",
+      "history": "History",
+      "refs": "Branches"
+    },
+    "bar": {
+      "label": "Repository actions",
+      "fetch": "Fetch",
+      "fetchHint": "Checks what is new on the remote without touching your files.",
+      "pull": "Pull",
+      "pullHint": "Downloads what is new and applies it to your branch.",
+      "pullModes": "Other ways to pull",
+      "pullFast": "Fast-forward only (if you have no commits of your own)",
+      "pullMerge": "Pull and merge",
+      "pullRebase": "Pull and rebase your work",
+      "push": "Push",
+      "publish": "Publish branch (push)",
+      "pushHint": "Sends your commits to the remote.",
+      "pushModes": "Other ways to push",
+      "pushReplace": "Push and replace the remote…",
+      "branch": "New branch",
+      "branchHint": "A separate line of work that leaves the current one alone.",
+      "stash": "Stash",
+      "stashHint": "Sets your changes aside without committing, to get them back later.",
+      "undo": "Undo",
+      "undoHint": "Removes the last commit and keeps its changes staged.",
+      "folder": "Open folder",
+      "cancel": "Cancel",
+      "fetched": "Fetched from remote",
+      "neverFetched": "Nothing fetched from the remote yet.",
+      "redo": "Redo",
+      "undoNone": "There is nothing to undo from here.",
+      "redoNone": "There is nothing to redo.",
+      "more": "More",
+      "undoCommit": "Undo the last commit",
+      "lost": "Recover lost commits…",
+      "shortcuts": "Keyboard shortcuts",
+      "review": "Review",
+      "reviewHint": "Looks for keys, sensitive files and flawed dependencies before pushing."
+    },
+    "busy": {
+      "fetch": "Fetching…",
+      "pull": "Pulling…",
+      "push": "Pushing…",
+      "commit": "Committing…",
+      "generic": "Working…",
+      "check": "Checking dependencies…"
+    },
+    "done": {
+      "stageLines": "Lines staged.",
+      "unstageLines": "Lines unstaged.",
+      "discardHunk": "Block discarded.",
+      "saveConflict": "Conflict fixed.",
+      "rebaseInteractive": "Commits redone.",
+      "ignore": "Added to .gitignore.",
+      "stage": "Staged.",
+      "stageAll": "Everything staged.",
+      "unstage": "Unstaged.",
+      "unstageAll": "Nothing is staged.",
+      "stageHunk": "Block staged.",
+      "unstageHunk": "Block unstaged.",
+      "discard": "Changes discarded. There is a copy under “Stashes”.",
+      "commit": "Commit saved.",
+      "undoCommit": "Last commit undone: its changes are staged.",
+      "createBranch": "Branch created.",
+      "switchBranch": "Switched branch.",
+      "trackBranch": "Branch checked out.",
+      "renameBranch": "Branch renamed.",
+      "deleteBranch": "Branch deleted.",
+      "merge": "Branches merged.",
+      "rebase": "Branch rebased.",
+      "cherryPick": "Commit copied to your branch.",
+      "revert": "A commit that undoes the chosen one was made.",
+      "resetTo": "The branch is back at that commit.",
+      "resolveConflict": "File resolved.",
+      "continueOperation": "Operation finished.",
+      "abortOperation": "Cancelled: everything is as before.",
+      "fetch": "Fetched what is new.",
+      "pull": "Pulled.",
+      "push": "Pushed.",
+      "stashSave": "Changes stashed.",
+      "stashApply": "Changes restored.",
+      "stashDrop": "Stash deleted.",
+      "createTag": "Tag created.",
+      "deleteTag": "Tag deleted.",
+      "pushTag": "Tag pushed.",
+      "undo": "Undone.",
+      "redo": "Redone.",
+      "addWorktree": "Worktree created.",
+      "squashMerge": "Squashed: the changes are staged, commit them.",
+      "cherryPickMany": "Commits copied to your branch.",
+      "restoreFile": "File restored: review it and commit.",
+      "deleteRemoteBranch": "Remote branch deleted.",
+      "removeWorktree": "Worktree removed."
+    },
+    "undoDiscard": "Undo (get the changes back)",
+    "problem": {
+      "said": "What git said",
+      "close": "Dismiss",
+      "retry": "Retry",
+      "gitMissing": {
+        "title": "Git was not found.",
+        "todo": "Install it and try again."
+      },
+      "repoUnavailable": {
+        "title": "The repository cannot be opened.",
+        "todo": "Check that the folder is still there and that you can read it."
+      },
+      "invalid": {
+        "title": "That name or text is not valid.",
+        "todo": "Branches and tags cannot contain spaces or characters like ~ ^ : ? *. The commit message cannot be empty."
+      },
+      "changed": {
+        "title": "The repository changed in the meantime.",
+        "todo": "It now shows its current state. Try again."
+      },
+      "nothingToCommit": {
+        "title": "There is nothing to save.",
+        "todo": "Change or stage a file first."
+      },
+      "noAuthor": {
+        "title": "Git does not know who you are.",
+        "todo": "Every commit carries your name and email. Run these two commands once, with your details, and try again."
+      },
+      "secrets": {
+        "title": "You seem to be committing keys or passwords.",
+        "todo": "Unstage them. A key that reaches history must be considered leaked and replaced."
+      },
+      "signingFailed": {
+        "title": "The commit could not be signed.",
+        "todo": "Unlock your keyring or signing key and retry. It is never saved unsigned."
+      },
+      "hookFailed": {
+        "title": "A repository check rejected the commit.",
+        "todo": "Read what it said, fix it and try again."
+      },
+      "conflicts": {
+        "title": "There are conflicts: both sides changed the same thing.",
+        "todo": "For each file, choose what to keep. If you fixed it by hand, remove the <<<<<<< and >>>>>>> marks and save it first."
+      },
+      "dirtyTree": {
+        "title": "You have unsaved changes that would be lost.",
+        "todo": "Stash (or commit) them and repeat."
+      },
+      "ignoredFiles": {
+        "title": "Files that git ignores would be lost.",
+        "todo": "The other version brings files with the same name. Copy or rename them and try again."
+      },
+      "notPossible": {
+        "title": "This cannot be done here safely.",
+        "todo": "Nothing was changed. It happens with submodules, partial copies of the history or special files. If something is unfinished, finish it or abort it first; if you cannot continue, abort it and start again."
+      },
+      "branchExists": {
+        "title": "A branch with that name already exists.",
+        "todo": "Use another name or switch to the existing one."
+      },
+      "branchNotMerged": {
+        "title": "The branch has commits that are nowhere else.",
+        "todo": "If you delete it, they are lost."
+      },
+      "remoteAhead": {
+        "title": "The remote has commits you do not have.",
+        "todo": "Pull them first, then push."
+      },
+      "diverged": {
+        "title": "You and the remote have different commits.",
+        "todo": "Merging joins both lines with one more commit. Rebasing puts your commits on top of the remote ones, with no merge commit."
+      },
+      "noRemote": {
+        "title": "This repository has no remote.",
+        "todo": "There is nowhere to push to or fetch from. Add one with git remote add."
+      },
+      "agentEmpty": {
+        "title": "Your SSH keyring is locked.",
+        "todo": "Unlock your SSH keyring (for example, open KeePassXC) and retry. No connection was made."
+      },
+      "authFailed": {
+        "title": "The remote did not let you in.",
+        "todo": "Check your SSH key or git credentials and that you have access to the repository."
+      },
+      "network": {
+        "title": "Could not connect to the remote.",
+        "todo": "Check your connection and retry."
+      },
+      "rejected": {
+        "title": "The remote rejected the change.",
+        "todo": "The branch may be protected: create another branch, push it and open a pull request."
+      },
+      "timedOut": {
+        "title": "Git did not get to finish.",
+        "todo": "If it was with the remote, retry in a moment. If something was left halfway, put it back as it was."
+      },
+      "cancelled": {
+        "title": "Cancelled.",
+        "todo": "Nothing else was changed."
+      },
+      "locked": {
+        "title": "The repository is busy.",
+        "todo": "Another action is running, or another program is using it. Wait for it to finish and try again."
+      },
+      "failed": {
+        "title": "Git could not do it.",
+        "todo": "See what git said."
+      }
+    },
+    "fix": {
+      "pull": "Pull",
+      "stash": "Stash",
+      "anyway": "Connect anyway",
+      "unstage": "Unstage them",
+      "commitAnyway": "Commit anyway",
+      "merge": "Merge",
+      "rebase": "Rebase",
+      "copyName": "Copy name command",
+      "copyEmail": "Copy email command"
+    },
+    "op": {
+      "merge": {
+        "title": "Merge in progress",
+        "about": "Another branch is being merged into {{branch}}.",
+        "current": "Mine ({{branch}})",
+        "incoming": "Incoming",
+        "legend": "“Mine” is what {{branch}} already had. “Incoming” is what the merged branch brings."
+      },
+      "rebase": {
+        "title": "Rebase in progress",
+        "about": "Your commits are being replayed one by one on top of the base branch.",
+        "current": "My branch’s version",
+        "incoming": "Base branch version",
+        "legend": "“My branch’s version” is your own work. “Base branch version” is what was already where you are moving it to."
+      },
+      "cherryPick": {
+        "title": "Cherry-pick in progress",
+        "about": "A commit is being copied onto {{branch}}.",
+        "current": "Mine ({{branch}})",
+        "incoming": "The commit’s",
+        "legend": "“Mine” is what {{branch}} already had. “The commit’s” is what the copied commit brings."
+      },
+      "revert": {
+        "title": "Revert in progress",
+        "about": "A commit that undoes another one is being made.",
+        "current": "Keep as it is now",
+        "incoming": "Apply the revert",
+        "legend": "“As it is now” ignores the revert in that file."
+      },
+      "conflicts": {
+        "title": "Files in conflict",
+        "about": "While restoring the stash, both sides had changed the same thing.",
+        "current": "What was there",
+        "incoming": "The restored version",
+        "legend": "For each file, choose what to keep."
+      },
+      "left_one": "{{count}} file still in conflict.",
+      "left_other": "{{count}} files still in conflict.",
+      "solved": "No conflicts left. Press “Continue” to finish.",
+      "fixed": "I fixed it by hand",
+      "keep": "Keep…",
+      "sides": "What to do with {{path}}",
+      "continue": "Continue",
+      "abort": "Cancel and go back to how it was",
+      "overwrites": "Choosing a side replaces the whole file: anything you fixed by hand in it is lost, with no copy."
+    },
+    "refs": {
+      "title": "Branches and tags",
+      "search": "Branch or tag",
+      "current": "Current branch",
+      "local": "Other branches",
+      "remote": "Only on the remote",
+      "tags": "Tags",
+      "stashes": "Stashes",
+      "none": "Nothing matches.",
+      "empty": {
+        "local": "You only have the current branch.",
+        "remote": "Nothing else there.",
+        "tags": "No tags.",
+        "stashes": "Nothing stashed."
+      },
+      "actions": "Actions for {{name}}",
+      "ahead_one": "{{count}} commit to push",
+      "ahead_other": "{{count}} commits to push",
+      "behind_one": "{{count}} commit to pull",
+      "behind_other": "{{count}} commits to pull",
+      "merged": "merged",
+      "gone": "deleted on remote",
+      "unpublished": "not pushed",
+      "backup": "copy made before discarding",
+      "switch": "Switch to this branch",
+      "merge": "Merge into {{branch}}",
+      "rebase": "Rebase {{branch}} onto this",
+      "rename": "Rename…",
+      "delete": "Delete branch…",
+      "newFrom": "New branch from here…",
+      "show": "Show in history",
+      "track": "Check it out",
+      "pushTag": "Push tag",
+      "deleteTag": "Delete tag",
+      "apply": "Restore (keep the stash)",
+      "pop": "Restore and remove from list",
+      "drop": "Delete…",
+      "hide": "Hide {{name}} from the history",
+      "hideIt": "Hide from the history",
+      "unhide": "Show in the history again",
+      "solo": "Show only this one",
+      "squash": "Squash {{name}} into {{branch}}",
+      "interactive": "Interactive rebase onto {{name}} (reorder commits)",
+      "deleteRemote": "Delete {{name}} from the remote…",
+      "worktree": "Open in another folder…"
+    },
+    "history": {
+      "label": "Commit history",
+      "changes": "Uncommitted changes ({{count}})",
+      "empty": "There are no commits yet. Stage files and save the first one.",
+      "truncated": "Showing the {{count}} most recent commits.",
+      "loading": "Reading history…",
+      "by": "by {{author}}",
+      "merge": "merge commit",
+      "current": "current branch",
+      "remote": "on the remote",
+      "tag": "tag",
+      "branch": "branch",
+      "searchHint": "Message, sha or author:name",
+      "columns": "History columns",
+      "column": {
+        "author": "Author",
+        "sha": "Identifier (sha)",
+        "date": "Date"
+      },
+      "hiddenBranches_one": "{{count}} hidden branch",
+      "hiddenBranches_other": "{{count}} hidden branches",
+      "soloBranch": "Showing only {{name}}",
+      "showAll": "Show all",
+      "marked": "marked",
+      "picked_one": "{{count}} commit marked",
+      "picked_other": "{{count}} commits marked",
+      "pickAll": "Copy to {{branch}} (cherry-pick)",
+      "unmark": "Clear marks",
+      "commitMenu": "Actions for commit {{sha}}"
+    },
+    "changes": {
+      "title": "Changes",
+      "clean": "Nothing changed since the last commit.",
+      "conflicts": "In conflict",
+      "unstaged": "Unstaged",
+      "staged": "Staged",
+      "unstagedHint": "Changes that will not be in the next commit.",
+      "stagedHint": "What the commit will save.",
+      "noneUnstaged": "Everything is staged.",
+      "noneStaged": "Stage the files you want to save.",
+      "stageAll": "Stage all",
+      "unstageAll": "Unstage all",
+      "stage": "Stage",
+      "unstage": "Unstage",
+      "stageFile": "Stage {{path}}",
+      "unstageFile": "Unstage {{path}}",
+      "more": "Actions for {{path}}",
+      "open": "Show differences",
+      "fileHistory": "File history",
+      "blame": "Who wrote each line",
+      "discard": "Discard changes…",
+      "discardAll": "Discard all…",
+      "moreUnstaged": "More actions for unstaged files",
+      "truncated": "There are more files than fit here. “Stage all” and “Unstage all” do include them all.",
+      "sensitive": "may contain keys",
+      "status": {
+        "added": "Added",
+        "modified": "Modified",
+        "deleted": "Deleted",
+        "renamed": "Renamed",
+        "untracked": "New",
+        "typeChanged": "Type changed",
+        "conflicted": "Conflicted"
+      },
+      "showMore_one": "Show more ({{count}} file left)",
+      "showMore_other": "Show more ({{count}} files left)",
+      "noneSeen": "None among the ones that fit here."
+    },
+    "commit": {
+      "title": "Save (commit)",
+      "subject": "What you changed",
+      "placeholder": "Short summary",
+      "count": "{{count}} of 72",
+      "long": "{{count}} of 72: better shorter",
+      "body": "Details (optional)",
+      "amend": "Amend the last commit",
+      "saveNone": "Save to {{branch}}",
+      "save_one": "Commit {{count}} file to {{branch}}",
+      "save_other": "Commit {{count}} files to {{branch}}",
+      "amendSave": "Amend the last commit on {{branch}}",
+      "needFiles": "Stage a file first.",
+      "needMessage": "Write what you changed.",
+      "signs": "Will be signed as {{author}}.",
+      "as": "As {{author}}.",
+      "hiddenMessage": "The previous message is not shown because it contained a credential. Leave it empty to keep it, or write a new one.",
+      "shortcut": "Ctrl+Enter to commit",
+      "duringOperation": "To save, resolve the conflicts and press “Continue”.",
+      "thisBranch": "the current branch",
+      "stagedOnly": "Everything staged. Check the commit title and save it.",
+      "saveAll": "Commit everything staged to {{branch}}"
+    },
+    "palette": {
+      "open": "Local Git: {{name}}",
+      "action": "{{action}} in {{name}}",
+      "actions": {
+        "fetch": "Fetch",
+        "pull": "Pull",
+        "push": "Push",
+        "branch": "New branch",
+        "stash": "Stash",
+        "stageAll": "Stage all",
+        "undo": "Undo",
+        "redo": "Redo",
+        "lost": "Recover lost commits",
+        "shortcuts": "Local git shortcuts",
+        "review": "Security review"
+      }
+    },
+    "error": {
+      "notFound": "That is gone: the repository, file or commit changed. Pick it again.",
+      "invalidId": "That request is not accepted. Open the repository again and retry.",
+      "sourceUnavailable": "It cannot be read. Check that git is installed, the folder is still there and your desktop lets you pick folders.",
+      "stateNotSaved": "The repository list could not be saved. Check permissions and free space."
+    },
+    "detail": {
+      "label": "Selected commit",
+      "back": "Back to my changes",
+      "files_one": "{{count}} file changed",
+      "files_other": "{{count}} files changed",
+      "moreFiles": "There are more files than shown.",
+      "actions": "More actions",
+      "branch": "Branch from here…",
+      "tag": "Tag…",
+      "cherryPick": "Copy to {{branch}} (cherry-pick)",
+      "revert": "Undo with a new commit (revert)",
+      "reset": "Go back to this commit…",
+      "github": "View on GitHub",
+      "copy": "Copy id",
+      "parent": "Previous: {{sha}}",
+      "rebaseHere": "Interactive rebase from here (reorder commits)",
+      "compareFolder": "Compare with the folder",
+      "compareWith": "Compare with another commit…",
+      "restore": "Restore it as it was here"
+    },
+    "file": {
+      "label": "File {{path}}",
+      "back": "Back to history",
+      "views": "What to show",
+      "diff": "Changes",
+      "history": "File history",
+      "blame": "Who and when",
+      "stageBlock": "Stage this block",
+      "unstageBlock": "Unstage this block",
+      "blockNumber": "block {{number}}",
+      "loading": "Reading the file…",
+      "noHistory": "No commit has touched this file yet.",
+      "blameWithheld": "Not shown: it is binary, too large or usually holds keys.",
+      "blameTruncated": "The file goes on: only the beginning is shown.",
+      "unsaved": "Not committed",
+      "lines": "File lines and who wrote them",
+      "lineNumber": "Line",
+      "author": "Who",
+      "text": "Text",
+      "gone": "This file has no changes there any more."
+    },
+    "dialog": {
+      "branch": {
+        "title": "New branch",
+        "name": "Branch name",
+        "hint": "No spaces. For example: feature/coupons",
+        "from": "Starts from {{from}}.",
+        "switch": "Switch to it once created",
+        "go": "Create branch"
+      },
+      "rename": {
+        "title": "Rename {{name}}",
+        "go": "Rename"
+      },
+      "tag": {
+        "title": "New tag",
+        "name": "Tag name",
+        "hint": "Usually a version, for example v1.4.0",
+        "message": "Message (optional)",
+        "go": "Create tag"
+      },
+      "stash": {
+        "title": "Stash changes",
+        "about": "Your changes leave the folder and wait under “Stashes” until you restore them.",
+        "message": "What they are (optional)",
+        "untracked": "Include new files",
+        "go": "Stash"
+      },
+      "reset": {
+        "title": "Go back to “{{commit}}”?",
+        "body": "Branch {{branch}} will drop the later commits. Their changes are kept: choose how.",
+        "mode": "How to keep the changes",
+        "soft": "Staged, ready to commit",
+        "mixed": "Unstaged",
+        "go": "Go back"
+      }
+    },
+    "confirm": {
+      "discard": {
+        "title": "Discard the changes?",
+        "body_one": "{{count}} file goes back to the last commit. A copy is kept under “Stashes” first, so you can undo it.",
+        "body_other": "{{count}} files go back to the last commit. A copy is kept under “Stashes” first, so you can undo it.",
+        "go": "Discard"
+      },
+      "deleteBranch": {
+        "title": "Delete branch {{name}}?",
+        "body": "It has commits that are not in the current branch. If they are nowhere else, they are lost.",
+        "go": "Delete branch"
+      },
+      "replace": {
+        "title": "Push and replace the remote?",
+        "body": "The remote {{branch}} will become like yours and commits that only exist there will disappear. If someone pushed since your last fetch, git will refuse.",
+        "go": "Replace"
+      },
+      "drop": {
+        "title": "Delete this stash?",
+        "body": "“{{message}}” is deleted and cannot be restored from here.",
+        "go": "Delete stash"
+      },
+      "amend": {
+        "title": "The last commit is already pushed",
+        "body": "If you change it, your branch will no longer match the remote and you will have to push with replace. Others may already have it.",
+        "go": "Change it anyway"
+      },
+      "cancel": "Cancel",
+      "undo": {
+        "body": "This is already on the remote. Undoing it here makes your branch differ from everyone else's."
+      },
+      "restore": {
+        "title": "Restore this version?",
+        "body": "{{path}} has unsaved changes that will be replaced. A copy is kept in “Stashed” first.",
+        "go": "Replace"
+      },
+      "deleteRemote": {
+        "title": "Delete branch {{name}} from the remote?",
+        "body": "“{{name}}” will stop existing on the remote for everyone. Your local branch, if any, is not touched.",
+        "go": "Delete from remote"
+      },
+      "worktree": {
+        "title": "Remove the worktree {{name}}?",
+        "body": "The folder {{folder}} is deleted. The branch and its commits stay. It is not removed if it has unsaved changes.",
+        "go": "Remove folder"
+      }
+    },
+    "step": {
+      "commit": "commit on {{subject}}",
+      "amend": "amended commit on {{subject}}",
+      "undoCommit": "removal of the commit on {{subject}}",
+      "switchBranch": "switch to {{subject}}",
+      "createBranch": "new branch {{subject}}",
+      "renameBranch": "rename to {{subject}}",
+      "deleteBranch": "deletion of {{subject}}",
+      "merge": "merge of {{subject}}",
+      "rebase": "rebase of {{subject}}",
+      "cherryPick": "copy of {{subject}}",
+      "revert": "revert of {{subject}}",
+      "reset": "reset to {{subject}}",
+      "pull": "pull on {{subject}}"
+    },
+    "worktrees": {
+      "title": "Worktrees",
+      "current": "open now",
+      "main": "main folder",
+      "locked": "locked",
+      "missing": "gone",
+      "open": "Open",
+      "remove": "Remove folder…"
+    },
+    "drag": {
+      "menu": "{{source}} onto {{target}}",
+      "merge": "Merge {{source}} into {{target}}",
+      "squash": "Squash into a single change",
+      "rebase": "Rebase {{source}} onto {{target}}",
+      "onlyCurrent": "Only the branch you are on ({{branch}}) can be merged or rebased.",
+      "switch": "Switch to {{name}}"
+    },
+    "preview": {
+      "title": {
+        "merge": "Merge {{branch}} into {{current}}",
+        "squash": "Squash {{branch}} into {{current}}",
+        "rebase": "Rebase {{current}} onto {{branch}}",
+        "pull": "Pull into {{current}}"
+      },
+      "go": {
+        "merge": "Merge",
+        "squash": "Squash",
+        "rebase": "Rebase",
+        "pull": "Pull"
+      },
+      "nothing": "{{branch}} has nothing you do not already have.",
+      "incoming_one": "{{count}} commit comes in.",
+      "incoming_other": "{{count}} commits come in.",
+      "moved_one": "{{count}} commit of yours will move",
+      "moved_other": "{{count}} commits of yours will move",
+      "onTop_one": "on top of {{count}} new one.",
+      "onTop_other": "on top of {{count}} new ones.",
+      "clean": "No conflicts.",
+      "clash_one": "{{count}} file will conflict:",
+      "clash_other": "{{count}} files will conflict:",
+      "mayClash_one": "{{count}} file may conflict:",
+      "mayClash_other": "{{count}} files may conflict:",
+      "unknown": "Conflicts could not be checked. If there are any, you can fix them or cancel.",
+      "squash": "The changes are left staged: you make the commit.",
+      "lastFetch": "Based on the last fetch from the remote."
+    },
+    "compare": {
+      "picking": "Comparing from {{sha}}: choose the other commit.",
+      "folder": "the folder",
+      "label": "Comparison of {{from}} with {{to}}",
+      "title": "{{from}} → {{to}}",
+      "ahead_one": "{{count}} commit is only in {{sha}}.",
+      "ahead_other": "{{count}} commits are only in {{sha}}.",
+      "behind_one": "{{count}} is only in {{sha}}.",
+      "behind_other": "{{count}} are only in {{sha}}.",
+      "same": "The files do not differ."
+    },
+    "lost": {
+      "title": "Recover lost commits",
+      "about": "When you delete a branch or go back, its commits do not vanish at once: git keeps them for a while. Create a branch on the one you want back.",
+      "none": "There are no lost commits.",
+      "branchAt": "Create a branch at {{sha}}",
+      "truncated": "Only the most recent ones are shown."
+    },
+    "shortcuts": {
+      "title": "Local git shortcuts",
+      "branch": "New branch",
+      "stageAll": "Stage all",
+      "stageCommit": "Stage all and commit",
+      "commit": "Commit what is staged (in the commit box)",
+      "undo": "Undo",
+      "redo": "Redo",
+      "move": "Move down and up the history",
+      "mark": "Mark several commits to copy them",
+      "compare": "Compare with the selected one",
+      "search": "Search the history",
+      "shortcuts": "This list",
+      "key": {
+        "Shift": "Shift",
+        "Enter": "Enter",
+        "Click": "click"
+      }
+    },
+    "close": "Close",
+    "review": {
+      "title": "Security review",
+      "all": "Check the whole repository",
+      "again": "Check again",
+      "before": "Before pushing",
+      "workflows": "GitHub Actions workflows",
+      "nothingBefore": "No keys or sensitive files were seen in what was checked.",
+      "noWorkflows": "No workflow warnings were seen in what was checked.",
+      "noWorkflowsNew": "No warnings in what you are about to push. Tick “Check the whole repository” to look at every workflow.",
+      "unchecked": "Dependencies could not be checked.",
+      "fix": "Fix it",
+      "held": {
+        "secrets": "The push is on hold: it seems to carry keys. Nothing has been pushed yet.",
+        "dependencies": "The push is on hold: some dependencies have serious flaws. Nothing has been pushed yet.",
+        "partial": "The push is on hold: not everything you are about to push could be checked. Nothing has been pushed yet."
+      },
+      "anyway": {
+        "title": "Push anyway",
+        "go": "Push anyway",
+        "secrets": "What looks like a key will stay on the remote and in its history. You will have to treat it as leaked and change it, even if you delete it later.",
+        "dependencies": "You will push your commits with dependencies that have known serious flaws. If deployed like this, they can be exploited.",
+        "partial": "Commits that could not be fully checked will be pushed. If any of them carries a key, it will stay on the remote and in its history."
+      },
+      "summary": {
+        "blockers_one": "There is {{count}} thing to fix before pushing",
+        "blockers_other": "There are {{count}} things to fix before pushing",
+        "none": "Nothing stops you from pushing",
+        "partial": "Nothing found that stops you, but not everything was checked",
+        "unseen": "Git saw a key that could not be located here",
+        "commits_one": "{{count}} unpushed commit was checked.",
+        "commits_other": "{{count}} unpushed commits were checked.",
+        "notices_one": "{{count}} more warning to look at; it does not block pushing.",
+        "notices_other": "{{count}} more warnings to look at; they do not block pushing.",
+        "more_one": "{{count}} finding does not fit in the list.",
+        "more_other": "{{count}} findings do not fit in the list.",
+        "incomplete": "Something could not be fully read (a very large file, for instance): not showing up here does not mean it is not there.",
+        "unasked": "Dependencies have not been checked yet.",
+        "limits": "It looks for known patterns: it does not guarantee there is nothing else.",
+        "unread": "Some dependencies cannot be checked."
+      },
+      "severity": {
+        "critical": "Critical",
+        "high": "High",
+        "medium": "Medium",
+        "low": "Low",
+        "unknown": "Not rated yet"
+      },
+      "where": "Where",
+      "todo": "What to do",
+      "at": "{{path}}, line {{line}}",
+      "commit": "Commit {{sha}}",
+      "rebase": "Reorder commits from there (rebase)",
+      "noParent": "Cannot reorder from there: it is the first commit or it could not be read.",
+      "onlyHistory": "It is gone from your files but still in an unpushed commit: deleting it in another commit is not enough.",
+      "kind": {
+        "secret": {
+          "title": "Key or password written in a file",
+          "why": "Anyone who can see the repository could use it to access the service it unlocks.",
+          "steps": [
+            "Remove it from the file and read it from an environment variable or a secrets manager.",
+            "Commit the change and squash it into the commit that added the key: “Reorder commits from there”, next to the file.",
+            "If it was ever pushed, change the key in the service that issued it."
+          ]
+        },
+        "secretHistory": {
+          "title": "Key in the history",
+          "why": "Pushing sends every commit, including the one that contains it.",
+          "steps": [
+            "Press “Reorder commits from there”, next to the file.",
+            "Squash that commit with the one that removes it, or drop it, then apply.",
+            "If it was ever pushed, change the key: rewriting here does not take it back."
+          ]
+        },
+        "sensitiveFile": {
+          "title": "File that usually holds keys",
+          "why": "Files like this end up holding passwords, and on the remote anyone with access can read them.",
+          "steps": [
+            "Open it and check what is inside.",
+            "If it should not be pushed, stop tracking it and add it to .gitignore.",
+            "Commit that change and squash it into the commit that added the file with “Reorder commits from there”. If it was ever pushed, change the keys it had."
+          ]
+        },
+        "untrustedCode": {
+          "title": "A workflow runs outside code with permissions",
+          "why": "Anyone who opens a pull request could run commands with the repository permissions and secrets.",
+          "steps": [
+            "Use the pull_request trigger instead of pull_request_target if you can.",
+            "If you need permissions, do not check out or run the pull request code in that workflow."
+          ]
+        },
+        "broadPermissions": {
+          "title": "A workflow without permission limits",
+          "why": "If one of its parts fails or is malicious, it has more power over the repository than it needs.",
+          "steps": ["Add “permissions:” with only what it uses, starting with “contents: read”."]
+        },
+        "unpinnedAction": {
+          "title": "Action not pinned to an exact version",
+          "why": "An action tag can change its contents without notice.",
+          "steps": [
+            "Replace the tag with the full commit id and leave the version in a comment.",
+            "Let Dependabot propose the updates."
+          ]
+        }
+      },
+      "dependencies": {
+        "title": "Dependencies",
+        "check_one": "Check {{count}} package for vulnerabilities",
+        "check_other": "Check {{count}} packages for vulnerabilities",
+        "again": "Check dependencies again",
+        "sent": "The names and versions of your public packages will be sent to GitHub, without your account.",
+        "none": "There are no lock files that can be read.",
+        "unread": "Not checked, for lacking exact versions or a known format: {{files}}.",
+        "always": "Do it every time I push",
+        "unsaved": "The preference could not be saved.",
+        "failed": "Dependencies could not be checked.",
+        "asked_one": "{{count}} package was asked about.",
+        "asked_other": "{{count}} packages were asked about.",
+        "clean_one": "{{count}} package asked about: GitHub has no published advisory for that version.",
+        "clean_other": "{{count}} packages asked about: GitHub has no published advisories for those versions.",
+        "skipped_one": "{{count}} package is not asked about: it is not known to be public, so its name stays here.",
+        "skipped_other": "{{count}} packages are not asked about: they are not known to be public, so their names stay here.",
+        "incomplete": "Not everything could be asked: there may be flaws not shown here.",
+        "nobody": "There are no public packages to ask about.",
+        "spelling": "For Python and .NET some advisories may be missing: GitHub stores the same package spelled in several ways and not all of them can be guessed."
+      },
+      "upgrade": "{{version}} → {{fixed}}",
+      "noFix": "There is no fixed version yet: consider switching packages.",
+      "malware": {
+        "title": "This package is malicious",
+        "todo": "Updating is not enough: remove it, check what ran when it was installed and change any keys on that machine."
+      },
+      "inFiles": "In {{files}}",
+      "advisory": "View advisory",
+      "copy": "Copy command",
+      "folder": "In the {{folder}} folder",
+      "run": "The app does not run it. If it keeps showing up, another package brings it in: update that one.",
+      "requirements": "Change the version in {{file}} too: {{pin}}"
     }
   }
 }

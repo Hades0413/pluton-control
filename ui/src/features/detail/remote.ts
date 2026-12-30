@@ -38,5 +38,6 @@ export function useDetailQuery<T>(
       return load();
     },
     staleTime: FRESH_MS,
+    gcTime: FRESH_MS,
   });
 }

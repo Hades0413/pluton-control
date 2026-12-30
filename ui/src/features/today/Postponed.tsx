@@ -12,7 +12,8 @@ import { ErrorState } from '../../components/States';
 import { errorCode, useTransport, type TransportErrorCode } from '../../transport/transport';
 import styles from './Postpone.module.css';
 import { UNDO_KEY } from './Postpone';
-import { itemKey, itemOwner, useItemText } from './sections';
+import { SecretPlace } from './SecretPlace';
+import { itemKey, itemPlace, useItemText } from './sections';
 
 const NOTHING: string[] = [];
 
@@ -46,7 +47,7 @@ function Entry({ entry, onRestore }: { entry: PostponedItem; onRestore: () => vo
   const { t } = useTranslation();
   const { item, until } = entry;
   const text = useItemText(item);
-  const where = item.kind === 'token' ? item.owner : `${itemOwner(item)}/${item.repo.name}`;
+  const where = itemPlace(item);
   return (
     <Row
       aside={
@@ -71,6 +72,7 @@ function Entry({ entry, onRestore }: { entry: PostponedItem; onRestore: () => vo
     >
       <span className={styles['title']}>{where}</span>
       <span>{text}</span>
+      {item.kind === 'leakedSecret' && <SecretPlace item={item} />}
     </Row>
   );
 }

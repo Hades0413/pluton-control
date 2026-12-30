@@ -4,7 +4,7 @@
 }
 
 .input {
-  min-height: var(--target-size);
+  min-height: var(--control-height);
   padding: var(--space-1) var(--space-2);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius);
@@ -13,21 +13,32 @@
   font: inherit;
 }
 
+.input:hover:enabled {
+  border-color: var(--color-accent);
+}
+
+.input:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .select {
   position: relative;
   display: grid;
   align-items: center;
 }
 
+/* Sin el aspecto del sistema, que en WebKit no corta el texto largo con puntos suspensivos ni respeta el alto. */
 .select > select {
   width: 100%;
   min-width: 0;
+  height: var(--control-height);
+  overflow: hidden;
+  white-space: nowrap;
+  -webkit-appearance: none;
+  appearance: none;
   padding-inline-end: var(--space-8);
   text-overflow: ellipsis;
-}
-
-.select > select:hover {
-  border-color: var(--color-accent);
 }
 
 .select > svg {
@@ -69,6 +80,10 @@
   cursor: pointer;
 }
 
+.check:hover input:enabled {
+  border-color: var(--color-accent);
+}
+
 .check input:checked {
   border-color: var(--color-accent);
   background: var(--color-accent);
@@ -86,4 +101,53 @@
 .check input:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+.search {
+  min-width: 0;
+}
+
+.searchBox {
+  position: relative;
+  display: grid;
+  align-items: center;
+}
+
+.searchBox > input {
+  width: 100%;
+  min-width: 0;
+  padding-inline: calc(var(--space-8) + var(--space-2)) var(--space-8);
+}
+
+.searchBox > svg {
+  position: absolute;
+  inset-inline-start: var(--space-3);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+/* El de borrar es el nuestro, igual en todos los motores y con tamaño para pulsarlo. */
+.searchBox > input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.clear {
+  position: absolute;
+  inset-inline-end: var(--border-width);
+  display: grid;
+  place-items: center;
+  width: var(--target-size);
+  height: calc(var(--control-height) - 2 * var(--border-width));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.clear:hover {
+  background: var(--color-hover);
+  color: var(--color-text-strong);
 }

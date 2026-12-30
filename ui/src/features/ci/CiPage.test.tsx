@@ -194,6 +194,7 @@ describe('runs', () => {
 
   it('lists only the deployments there are, and counts the rest by reason', async () => {
     open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Despliegues' }));
 
     const list = await screen.findByRole('list', { name: 'Despliegues' });
 
@@ -203,5 +204,85 @@ describe('runs', () => {
     expect(rest.textContent).toContain('sin permiso');
     fireEvent.click(rest);
     expect(screen.getByText('Sin permiso', { selector: 'dt' })).toBeDefined();
+  });
+});
+
+describe('tabs and filters', () => {
+  it('filters from the summary cards and takes the filter off on a second press', async () => {
+    open();
+    await running();
+    const cards = screen.getByRole('group', { name: 'Filtros rápidos' });
+    const failing = within(cards).getByRole('button', { name: /Fallan/ });
+
+    fireEvent.click(failing);
+    expect(failing.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(failing);
+    expect(failing.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('remembers the tab and sums up in one line', async () => {
+    const data = synthetic({ ...REAL_SIZE, now: Math.floor(Date.now() / 1000) });
+    const broken = data.ci.runs.find(
+      ({ run }) => run.status.state === 'completed' && run.status.conclusion === 'failure',
+    );
+    broken!.run.workflow = 'npm_and_yarn in /. for glob - Update #1';
+    renderApp(createFakeTransport(data), '#/ci');
+    await running();
+    expect(screen.getByText(/^\d+ flujos tuyos fallan, 1 fallo de Dependabot$/)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Despliegues' }));
+    expect(screen.queryByRole('list', { name: 'Flujos que fallan' })).toBeNull();
+
+    act(() => {
+      window.location.hash = '#/settings';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    await screen.findByRole('button', { name: 'Conectar cuenta' });
+    act(() => {
+      window.location.hash = '#/ci';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+
+    expect(await screen.findByRole('list', { name: 'Despliegues' })).toBeDefined();
+  });
+
+  it('searches and keeps one kind of run', async () => {
+    open();
+    await running();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Fallan\s*\d+/ }));
+    expect(screen.queryByRole('list', { name: 'En marcha y en cola' })).toBeNull();
+    expect(screen.getByRole('list', { name: 'Flujos que fallan' })).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Correctas\s*\d+/ }));
+    expect(screen.getByRole('list', { name: 'Correctas' }).textContent).not.toContain('Fallida');
+
+    fireEvent.change(screen.getByRole('searchbox', { name: /^Buscar por repositorio/ }), {
+      target: { value: 'nothing like this' },
+    });
+    expect(await screen.findByText('Ninguna ejecución coincide.')).toBeDefined();
+  });
+
+  it('opens on what works when nothing fails or runs', async () => {
+    const data = synthetic({ ...REAL_SIZE, now: Math.floor(Date.now() / 1000) });
+    data.ci.runs = data.ci.runs.filter(
+      ({ run }) => run.status.state === 'completed' && run.status.conclusion === 'success',
+    );
+    renderApp(createFakeTransport(data), '#/ci');
+
+    expect(await screen.findByText('Ningún flujo propio falla.')).toBeDefined();
+    expect(screen.getByRole('list', { name: 'Sin fallos' })).toBeDefined();
+  });
+
+  it('says nothing is running in one line, and never that something lasted 0 s', async () => {
+    const data = synthetic({ ...REAL_SIZE, now: Math.floor(Date.now() / 1000) });
+    data.ci.runs = data.ci.runs.filter(({ run }) => run.status.state === 'completed');
+    for (const { run } of data.ci.runs) {
+      run.elapsedSecs = 0;
+    }
+    renderApp(createFakeTransport(data), '#/ci');
+
+    expect(await screen.findByText('No hay nada en marcha.')).toBeDefined();
+    expect(screen.queryByRole('heading', { name: /En marcha y en cola/ })).toBeNull();
+    expect(screen.getByRole('main').textContent).not.toContain('duró');
   });
 });

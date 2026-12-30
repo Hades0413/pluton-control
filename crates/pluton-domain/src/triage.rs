@@ -107,6 +107,7 @@ impl InboxItem {
             } => format!("deploy:{}:{}", repo.id.0, deployment_id.0),
             Self::GreenPullRequest { repo, number, .. } => format!("pr:{}:{number}", repo.id.0),
             Self::Token { account_id, .. } => format!("token:{}", account_id.0),
+            Self::Expiration { id, .. } => format!("expiry:{id}"),
         }
     }
 
@@ -114,6 +115,8 @@ impl InboxItem {
     pub fn owner(&self) -> &str {
         match self {
             Self::Token { owner, .. } => owner,
+            // De la persona, no de un propietario.
+            Self::Expiration { .. } => "",
             _ => self.repo().map_or("", |repo| &repo.owner),
         }
     }
@@ -134,6 +137,7 @@ impl InboxItem {
                 issue: TokenIssue::Expiring { expires_at },
                 ..
             } if *expires_at <= now => 2,
+            Self::Expiration { days_left, .. } if *days_left < 0 => 2,
             _ => 1,
         }
     }
@@ -145,6 +149,8 @@ impl InboxItem {
             Self::DependencyAlert { severity, .. } => format!("{severity:?}"),
             Self::GreenPullRequest { sha, .. } => sha.clone(),
             Self::Token { issue, .. } => format!("{issue:?}"),
+            // Con otra fecha es otra caducidad.
+            Self::Expiration { date, .. } => date.to_string(),
             _ => String::new(),
         }
     }

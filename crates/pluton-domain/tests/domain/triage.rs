@@ -27,6 +27,8 @@ fn secret(number: u32) -> InboxItem {
         repo: repo(),
         number,
         secret_type: "Sample".to_owned(),
+        path: None,
+        line: None,
         url: url(),
         created_at: NOW,
     }
@@ -38,6 +40,7 @@ fn alert(number: u32, severity: Severity) -> InboxItem {
         number,
         severity,
         summary: "sample".to_owned(),
+        package: "example".to_owned(),
         url: url(),
         created_at: NOW,
     }

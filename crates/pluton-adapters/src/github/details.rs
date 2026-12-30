@@ -7,14 +7,18 @@
 
 use std::time::Duration;
 
-use pluton_application::ports::{DetailSource, FetchError, ReleaseSource};
+use pluton_application::ports::{DetailSource, FetchError, PackageSource, ReleaseSource};
 use pluton_domain::detail::{
     ChangedFile, CodeSnippet, DependencyAlertDetail, DependencyScope, DismissedReason, FileStatus,
     LocationKind, MAX_DESCRIPTION, MAX_TITLE, MergeState, Mergeable, NoCode, PullRequestDetail,
     PullState, Relationship, Resolution, SecretAlertDetail, SecretCode, SecretLocation, Validity,
 };
+use pluton_domain::diff::{Diff, DiffLine, cap_response};
 use pluton_domain::link::GitHubUrl;
-use pluton_domain::release::{MAX_NOTES, Release, tag_version};
+use pluton_domain::mask;
+use pluton_domain::release::{
+    MAX_NOTES, Package as ReleasePackage, Release, SUMS_NAME, sha256_hex, tag_version,
+};
 use pluton_domain::repo::Repo;
 use pluton_domain::text::plain;
 use pluton_domain::time::Timestamp;
@@ -22,6 +26,7 @@ use secrecy::SecretString;
 use serde::Deserialize;
 
 use super::GitHubClient;
+use super::diff;
 use super::dto::Retained;
 use super::redact::{self, Source, Span};
 use super::sources::{alert_state, link, login, optional_timestamp, severity, timestamp};
@@ -202,7 +207,7 @@ struct Base {
 }
 
 #[derive(Deserialize)]
-struct File {
+struct RawFile {
     filename: String,
     previous_filename: Option<String>,
     status: Option<String>,
@@ -210,6 +215,70 @@ struct File {
     additions: u32,
     #[serde(default)]
     deletions: u32,
+    patch: Option<String>,
+}
+
+/// Un archivo cambiado, tapado nada más leerlo: la caché en memoria no llega a tener el `patch` original.
+#[derive(Deserialize)]
+#[serde(from = "RawFile")]
+pub(super) struct File(ChangedFile);
+
+impl From<RawFile> for File {
+    fn from(raw: RawFile) -> Self {
+        let diff = diff::diff(&diff::Changed {
+            path: &raw.filename,
+            previous_path: raw.previous_filename.as_deref(),
+            changes: raw.additions.saturating_add(raw.deletions),
+            patch: raw.patch.as_deref(),
+        });
+        let path = |path: &str| line(&mask::path(path));
+        Self(ChangedFile {
+            path: path(&raw.filename),
+            previous_path: raw
+                .previous_filename
+                .as_deref()
+                .map(path)
+                .filter(|path| !path.is_empty()),
+            status: match raw.status.as_deref() {
+                Some("added") => FileStatus::Added,
+                Some("removed") => FileStatus::Removed,
+                Some("renamed") => FileStatus::Renamed,
+                Some("copied") => FileStatus::Copied,
+                Some("changed") => FileStatus::Changed,
+                Some("unchanged") => FileStatus::Unchanged,
+                _ => FileStatus::Modified,
+            },
+            additions: raw.additions,
+            deletions: raw.deletions,
+            diff,
+        })
+    }
+}
+
+impl Retained for File {
+    fn heap(&self) -> usize {
+        let file = &self.0;
+        let diff = match &file.diff {
+            Diff::Lines { hunks, .. } => hunks
+                .iter()
+                .map(|hunk| {
+                    let lines = hunk.lines.iter().map(|line| line.text.capacity());
+                    hunk.header.capacity()
+                        + hunk.lines.capacity() * size_of::<DiffLine>()
+                        + lines.sum::<usize>()
+                })
+                .sum(),
+            Diff::Withheld(_) => 0,
+        };
+        file.path.capacity() + file.previous_path.as_ref().map_or(0, String::capacity) + diff
+    }
+}
+
+/// Los archivos de una respuesta, con el tope de líneas de la respuesta entera.
+pub(super) fn changed_files(files: &[File]) -> Vec<ChangedFile> {
+    let mut files: Vec<ChangedFile> = files.iter().map(|file| file.0.clone()).collect();
+    cap_response(files.iter_mut().map(|file| &mut file.diff));
+    files
 }
 
 #[derive(Deserialize)]
@@ -224,7 +293,27 @@ struct LatestRelease {
     html_url: String,
 }
 
+#[derive(Deserialize)]
+struct PublishedRelease {
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
+    #[serde(default)]
+    assets: Vec<PublishedAsset>,
+}
+
+#[derive(Deserialize)]
+struct PublishedAsset {
+    name: String,
+    size: u64,
+    state: String,
+    digest: Option<String>,
+}
+
 retained! {
+    PublishedRelease { draft, prerelease, assets }
+    PublishedAsset { name, size, state, digest }
     DependencyAlert {
         number, state, dependency, security_advisory, security_vulnerability, html_url, created_at, fixed_at,
         dismissed_at, dismissed_reason
@@ -248,7 +337,6 @@ retained! {
         mergeable_state, created_at, updated_at, html_url
     }
     Base { branch }
-    File { filename, previous_filename, status, additions, deletions }
     LatestRelease { tag_name, draft, prerelease, published_at, body, html_url }
 }
 
@@ -256,6 +344,7 @@ impl Payload for DependencyAlert {}
 impl Payload for SecretAlert {}
 impl Payload for Pull {}
 impl Payload for LatestRelease {}
+impl Payload for PublishedRelease {}
 
 fn line(text: &str) -> String {
     plain(text, MAX_TITLE).0
@@ -434,24 +523,6 @@ fn secret_detail(
     })
 }
 
-fn changed_file(raw: &File) -> ChangedFile {
-    ChangedFile {
-        path: line(&raw.filename),
-        previous_path: optional(raw.previous_filename.as_deref()),
-        status: match raw.status.as_deref() {
-            Some("added") => FileStatus::Added,
-            Some("removed") => FileStatus::Removed,
-            Some("renamed") => FileStatus::Renamed,
-            Some("copied") => FileStatus::Copied,
-            Some("changed") => FileStatus::Changed,
-            Some("unchanged") => FileStatus::Unchanged,
-            _ => FileStatus::Modified,
-        },
-        additions: raw.additions,
-        deletions: raw.deletions,
-    }
-}
-
 /// Mientras GitHub no sabe si se puede fusionar, se vuelve a preguntar.
 fn computing(pull: &Pull) -> bool {
     pull.mergeable.is_none() && pull.state.as_deref() == Some("open")
@@ -482,7 +553,7 @@ fn pull_detail(
         additions: raw.additions,
         deletions: raw.deletions,
         changed_files: raw.changed_files,
-        files: files.iter().map(changed_file).collect(),
+        files: changed_files(files),
         more_files,
         mergeable: match raw.mergeable {
             Some(true) => Mergeable::Yes,
@@ -666,6 +737,97 @@ impl DetailSource for GitHubClient {
             .await?;
         let more = files.next.is_some() || pull.data.changed_files as usize > files.data.len();
         pull_detail(&pull.data, &files.data, more)
+    }
+}
+
+/// Un `SHA256SUMS` son unas líneas.
+const MAX_SUMS: u64 = 64 * 1024;
+
+impl PackageSource for GitHubClient {
+    async fn package(
+        &self,
+        version: &str,
+        name: &str,
+    ) -> Result<Option<ReleasePackage>, FetchError> {
+        let tag = format!("v{version}");
+        let segments = ["repos", APP_OWNER, APP_REPO, "releases", "tags", &tag];
+        let url = self.transport.url(&segments, &[])?;
+        let answer = self
+            .transport
+            .anonymous()
+            .fetch_single::<PublishedRelease>(url, Target::Lookup, RELEASE_MAX_AGE, |_| false)
+            .await;
+        let release = match answer {
+            Ok(page) => page.data,
+            Err(FetchError::Unavailable) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        if release.draft || release.prerelease {
+            return Ok(None);
+        }
+        let published = |wanted: &str| {
+            release
+                .assets
+                .iter()
+                .find(|asset| asset.name == wanted && asset.state == "uploaded")
+        };
+        // Sin las sumas no habría con qué comprobarlo.
+        if published(SUMS_NAME).is_none() {
+            return Ok(None);
+        }
+        let Some(asset) = published(name) else {
+            return Ok(None);
+        };
+        let digest = match asset.digest.as_deref() {
+            None => None,
+            // Uno que no se entiende no se ignora.
+            Some(digest) => Some(
+                digest
+                    .strip_prefix("sha256:")
+                    .and_then(sha256_hex)
+                    .ok_or_else(invalid)?,
+            ),
+        };
+        Ok(Some(ReleasePackage {
+            version: version.to_owned(),
+            name: name.to_owned(),
+            size: asset.size,
+            digest,
+        }))
+    }
+
+    async fn sums(&self, version: &str) -> Result<String, FetchError> {
+        let mut text = Vec::new();
+        self.asset(version, SUMS_NAME, MAX_SUMS, |chunk| {
+            text.extend_from_slice(chunk);
+            true
+        })
+        .await?;
+        String::from_utf8(text).map_err(|_| invalid())
+    }
+
+    async fn download(
+        &self,
+        version: &str,
+        name: &str,
+        max: u64,
+        sink: impl FnMut(&[u8]) -> bool + Send,
+    ) -> Result<(), FetchError> {
+        self.asset(version, name, max, sink).await
+    }
+}
+
+impl GitHubClient {
+    async fn asset(
+        &self,
+        version: &str,
+        name: &str,
+        max: u64,
+        sink: impl FnMut(&[u8]) -> bool + Send,
+    ) -> Result<(), FetchError> {
+        let tag = format!("v{version}");
+        let segments = [APP_OWNER, APP_REPO, "releases", "download", &tag, name];
+        self.transport.asset(&segments, max, sink).await
     }
 }
 

@@ -229,15 +229,31 @@ impl Loaded {
         jobs_updated_at: Option<Timestamp>,
         refresh_error: Option<AppError>,
     ) -> RunDetail {
+        let mut run = self.run;
+        if let Some(ended_at) = finished_at(&run, &jobs) {
+            run.ended_at = Some(ended_at);
+        }
         RunDetail {
             repo: self.repo,
-            run: self.run,
+            run,
             estimate: self.estimate,
             jobs,
             jobs_updated_at,
             refresh_error,
         }
     }
+}
+
+/// Con los trabajos delante se sabe cuándo acabó de verdad: cuando lo hizo el último.
+fn finished_at(run: &Run, jobs: &[Job]) -> Option<Timestamp> {
+    let done = matches!(run.status, RunStatus::Completed(_))
+        && jobs
+            .iter()
+            .all(|job| matches!(job.status, RunStatus::Completed(_)));
+    jobs.iter()
+        .filter_map(|job| job.ended_at)
+        .max()
+        .filter(|_| done)
 }
 
 impl<G, S, D, C, K> GetRunDetail<'_, G, S, D, C, K>

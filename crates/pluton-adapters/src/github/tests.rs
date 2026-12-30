@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use pluton_application::ports::{
     AlertSource, CiSource, DeploymentSource, DetailSource, FetchError, IdentityProvider,
-    PullRequestSource, ReleaseSource, RepoSource,
+    PackageSource, PullRequestSource, ReleaseSource, RepoSource,
 };
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType};
@@ -21,6 +21,7 @@ use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::labels::LabelRules;
 use pluton_domain::repo::{Repo, Visibility};
 use pluton_domain::sync::{Resource, SyncError};
+use pluton_domain::text::MAX_PATH;
 use pluton_domain::time::Timestamp;
 use secrecy::SecretString;
 use serde_json::{Value, json};
@@ -40,8 +41,11 @@ fn token() -> SecretString {
 }
 
 fn config(server: &MockServer) -> Config {
+    let base: &'static str = Box::leak(server.uri().into_boxed_str());
     Config {
-        base: Box::leak(server.uri().into_boxed_str()),
+        base,
+        web: base,
+        download_hosts: &["127.0.0.1"],
         insecure: true,
         ..Config::default()
     }
@@ -60,6 +64,7 @@ fn repo() -> Repo {
         visibility: Visibility::Private,
         default_branch: "main".to_owned(),
         archived: false,
+        fork: false,
         last_activity: None,
     }
 }
@@ -124,6 +129,7 @@ const UNAUTHORIZED: FetchError = FetchError::Failed(SyncError::Unauthorized);
 const LIMITED: FetchError = FetchError::Failed(SyncError::RateLimited);
 const INVALID: FetchError = FetchError::Failed(SyncError::InvalidResponse);
 const NETWORK: FetchError = FetchError::Failed(SyncError::Network);
+const SLOW: FetchError = FetchError::Failed(SyncError::Slow);
 const SERVER: FetchError = FetchError::Failed(SyncError::Server);
 
 // --- Repositorios, paginación y ETag ---
@@ -429,6 +435,166 @@ async fn secret_alerts_always_hide_the_secret_and_never_keep_it() {
     }
 }
 
+fn secret_json(number: u32) -> Value {
+    json!({
+        "number": number, "state": "open", "secret_type": "example_key", "created_at": NOW,
+        "html_url": "https://github.com/example-org/example.project/security/secret-scanning/1"
+    })
+}
+
+#[tokio::test]
+async fn the_first_location_of_a_secret_is_read_leniently() {
+    let cases = [
+        (
+            json!({ "path": "src/app.env", "start_line": 4, "commit_sha": "abc", "extra": [1] }),
+            Some("src/app.env"),
+            Some(4),
+        ),
+        (json!(null), None, None),
+        (json!("src/app.env"), None, None),
+        (json!([{ "path": "src/app.env" }]), None, None),
+        (
+            json!({ "issue_body_url": "https://example.test/1" }),
+            None,
+            None,
+        ),
+        (json!({ "path": 7, "start_line": 4 }), None, None),
+        (
+            json!({ "path": "a.env", "start_line": "4" }),
+            Some("a.env"),
+            None,
+        ),
+        (
+            json!({ "path": "a.env", "start_line": -1 }),
+            Some("a.env"),
+            None,
+        ),
+        (
+            json!({ "path": "a.env", "start_line": 0 }),
+            Some("a.env"),
+            None,
+        ),
+        (
+            json!({ "path": "a.env", "start_line": 5_000_000_000_u64 }),
+            Some("a.env"),
+            None,
+        ),
+        (
+            json!({ "path": "a\u{1b}[31m.env", "start_line": 4 }),
+            None,
+            None,
+        ),
+        (
+            json!({ "path": "a".repeat(MAX_PATH + 1), "start_line": 4 }),
+            None,
+            None,
+        ),
+    ];
+    let mut listed: Vec<Value> = (1..)
+        .zip(&cases)
+        .map(|(number, (location, ..))| {
+            let mut alert = secret_json(number);
+            alert["first_location_detected"] = location.clone();
+            alert
+        })
+        .collect();
+    // Sin el campo.
+    listed.push(secret_json(99));
+    let server = MockServer::start().await;
+    serve(
+        &server,
+        &format!("{BASE}/secret-scanning/alerts"),
+        ok(&json!(listed)).insert_header("etag", "\"v1\""),
+    )
+    .await;
+    let client = client(&server);
+
+    let alerts = client.secret_alerts(&repo(), &token()).await.unwrap();
+
+    let places: Vec<_> = alerts
+        .iter()
+        .map(|alert| match &alert.kind {
+            AlertKind::SecretScanning { path, line, .. } => (path.as_deref(), *line),
+            AlertKind::Dependabot { .. } => panic!("unexpected kind"),
+        })
+        .collect();
+    let mut expected: Vec<_> = cases.iter().map(|&(_, path, line)| (path, line)).collect();
+    expected.push((None, None));
+    assert_eq!(places, expected);
+
+    // Con un 304 se entrega lo ya leído, también el archivo y la línea.
+    server.reset().await;
+    serve(
+        &server,
+        &format!("{BASE}/secret-scanning/alerts"),
+        ResponseTemplate::new(304),
+    )
+    .await;
+    assert_eq!(
+        client.secret_alerts(&repo(), &token()).await.unwrap(),
+        alerts
+    );
+}
+
+#[tokio::test]
+async fn a_server_that_accepts_and_says_nothing_is_slow_and_no_server_is_network() {
+    let silent = raw_server("", Duration::from_secs(30)).await;
+    let impatient = GitHubClient::with(Config {
+        timeout: Duration::from_millis(200),
+        ..silent.config()
+    })
+    .unwrap();
+    let result = impatient.open_pull_requests(&repo(), &token()).await;
+    assert_eq!(result.unwrap_err(), SLOW);
+
+    // Un puerto sin nadie escuchando: no hay conexión.
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let uri = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+    let unreachable = GitHubClient::with(Config {
+        base: Box::leak(uri.into_boxed_str()),
+        insecure: true,
+        ..Config::default()
+    })
+    .unwrap();
+    let result = unreachable.open_pull_requests(&repo(), &token()).await;
+    assert_eq!(result.unwrap_err(), NETWORK);
+}
+
+/// Al volver de la suspensión la primera conexión suele estar muerta: no es motivo para decir que no hay red.
+#[tokio::test]
+async fn a_dropped_connection_is_retried_once() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    for (drops, expected) in [(1, Ok(0)), (2, Err(NETWORK))] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let uri = format!("http://{}", listener.local_addr().unwrap());
+        let served = tokio::spawn(async move {
+            for _ in 0..drops {
+                let (mut dropped, _) = listener.accept().await.unwrap();
+                let _ = dropped.read(&mut [0; 4096]).await.unwrap();
+            }
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let _ = stream.read(&mut [0; 4096]).await.unwrap();
+            let answer =
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\n\r\n[]";
+            stream.write_all(answer.as_bytes()).await.unwrap();
+        });
+        let client = GitHubClient::with(Config {
+            base: Box::leak(uri.into_boxed_str()),
+            insecure: true,
+            retry_wait: Duration::from_millis(10),
+            ..Config::default()
+        })
+        .unwrap();
+
+        let result = client.open_pull_requests(&repo(), &token()).await;
+
+        assert_eq!(result.map(|pulls| pulls.len()), expected);
+        served.abort();
+    }
+}
+
 #[tokio::test]
 async fn a_link_outside_github_is_rejected() {
     let server = MockServer::start().await;
@@ -472,6 +638,11 @@ async fn translates_every_refusal() {
         (410, "Gone", denied),
         (451, "Repository access blocked", denied),
         (422, "Validation Failed", INVALID),
+        (
+            422,
+            "No commit found for SHA: 0000000",
+            FetchError::Unavailable,
+        ),
         (301, "Moved Permanently", INVALID),
         (500, "Server Error", SERVER),
         (502, "", SERVER),
@@ -770,7 +941,7 @@ async fn bounds_the_size_and_the_time_of_a_response() {
     .unwrap();
 
     let result = impatient.open_pull_requests(&repo(), &token()).await;
-    assert_eq!(result.unwrap_err(), NETWORK);
+    assert_eq!(result.unwrap_err(), SLOW);
 }
 
 /// Para lo que `wiremock` no sabe hacer mal: responde siempre `response` tal cual, tras `delay`, y cierra.
@@ -2414,4 +2585,156 @@ async fn without_releases_or_with_a_draft_there_is_nothing_to_offer() {
 
         assert_eq!(client(&server).latest_release().await, Ok(None));
     }
+}
+
+/// Lo que se descarga de la publicación `v9.0.0`.
+const ASSET: &str = "/Hades0413/pluton-control/releases/download/v9.0.0/example.deb";
+
+async fn redirects(server: &MockServer, from: &str, to: String) {
+    Mock::given(method("GET"))
+        .and(path(from))
+        .respond_with(ResponseTemplate::new(302).insert_header("location", to.as_str()))
+        .mount(server)
+        .await;
+}
+
+async fn download(server: &MockServer, max: u64) -> (Result<(), FetchError>, Vec<u8>) {
+    let mut received = Vec::new();
+    let result = client(server)
+        .download("9.0.0", "example.deb", max, |chunk| {
+            received.extend_from_slice(chunk);
+            true
+        })
+        .await;
+    (result, received)
+}
+
+#[tokio::test]
+async fn a_package_is_downloaded_from_the_release_through_allowed_hosts_and_without_a_token() {
+    let server = MockServer::start().await;
+    redirects(&server, ASSET, format!("{}/storage", server.uri())).await;
+    Mock::given(method("GET"))
+        .and(path("/storage"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"package".to_vec()))
+        .mount(&server)
+        .await;
+
+    let (result, received) = download(&server, 7).await;
+
+    assert_eq!(
+        (result, received.as_slice()),
+        (Ok(()), b"package".as_slice())
+    );
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 2);
+    assert!(
+        requests
+            .iter()
+            .all(|request| !request.headers.contains_key("authorization"))
+    );
+}
+
+#[tokio::test]
+async fn a_redirect_elsewhere_or_without_end_is_not_followed() {
+    let server = MockServer::start().await;
+    // El mismo servidor con otro nombre no está en la lista.
+    let elsewhere = server.uri().replace("127.0.0.1", "localhost");
+    redirects(&server, ASSET, format!("{elsewhere}/storage")).await;
+    assert_eq!(download(&server, 100).await.0, Err(INVALID));
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+
+    let looping = MockServer::start().await;
+    redirects(&looping, ASSET, format!("{}{ASSET}", looping.uri())).await;
+    assert_eq!(download(&looping, 100).await.0, Err(INVALID));
+    assert_eq!(looping.received_requests().await.unwrap().len(), 4);
+}
+
+#[tokio::test]
+async fn a_package_bigger_than_expected_is_cut() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(ASSET))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"package".to_vec()))
+        .mount(&server)
+        .await;
+
+    let (result, received) = download(&server, 6).await;
+
+    assert_eq!((result, received.len()), (Err(INVALID), 0));
+}
+
+#[tokio::test]
+async fn the_package_of_a_release_needs_its_name_and_the_sums() {
+    let server = MockServer::start().await;
+    let digest = "A".repeat(64);
+    let release = |assets: Value| json!({ "draft": false, "prerelease": false, "assets": assets });
+    let deb = json!({ "name": "example.deb", "size": 7, "state": "uploaded",
+                      "digest": format!("sha256:{digest}") });
+    let sums = json!({ "name": "SHA256SUMS", "size": 90, "state": "uploaded", "digest": null });
+    let route = "/repos/Hades0413/pluton-control/releases/tags/";
+    for (tag, body) in [
+        ("v1.0.0", release(json!([deb, sums]))),
+        ("v2.0.0", release(json!([deb]))),
+        (
+            "v3.0.0",
+            release(
+                json!([{ "name": "example.deb", "size": 7, "state": "uploaded",
+                             "digest": "md5:abc" }, sums]),
+            ),
+        ),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("{route}{tag}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&server)
+            .await;
+    }
+    let client = client(&server);
+
+    let found = client
+        .package("1.0.0", "example.deb")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((found.size, found.digest), (7, Some(digest.to_lowercase())));
+    assert_eq!(client.package("1.0.0", "other.deb").await, Ok(None));
+    assert_eq!(client.package("2.0.0", "example.deb").await, Ok(None));
+    // Un resumen que no se entiende no se ignora.
+    assert_eq!(client.package("3.0.0", "example.deb").await, Err(INVALID));
+    assert_eq!(client.package("4.0.0", "example.deb").await, Ok(None));
+}
+
+#[tokio::test]
+async fn a_package_of_unknown_length_stops_at_the_limit() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let serving = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut request = [0_u8; 4096];
+        assert!(std::io::Read::read(&mut stream, &mut request).unwrap() > 0);
+        stream
+            .write_all(
+                b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\n\
+                  7\r\npackage\r\n0\r\n\r\n",
+            )
+            .unwrap();
+    });
+    let base: &'static str = Box::leak(format!("http://{address}").into_boxed_str());
+    let client = GitHubClient::with(Config {
+        web: base,
+        insecure: true,
+        ..Config::default()
+    })
+    .unwrap();
+
+    let mut received = 0;
+    let result = client
+        .download("9.0.0", "example.deb", 6, |chunk| {
+            received += chunk.len();
+            true
+        })
+        .await;
+
+    assert_eq!((result, received), (Err(INVALID), 0));
+    serving.join().unwrap();
 }

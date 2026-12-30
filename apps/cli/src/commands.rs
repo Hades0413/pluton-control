@@ -98,7 +98,7 @@ impl Streams<'_> {
 }
 
 /// Mensaje accionable y código de salida de cada error. Ninguno lleva datos de la petición.
-fn describe(error: AppError) -> (&'static str, u8) {
+pub(crate) fn describe(error: AppError) -> (&'static str, u8) {
     match error {
         AppError::Secret(SecretError::Locked) => (
             "El llavero está bloqueado: desbloquéalo y repite la orden.",
@@ -121,6 +121,10 @@ fn describe(error: AppError) -> (&'static str, u8) {
         }
         AppError::Source(FetchError::Failed(SyncError::Network)) => (
             "No se pudo conectar con GitHub: revisa la red.",
+            exit::FAILURE,
+        ),
+        AppError::Source(FetchError::Failed(SyncError::Slow)) => (
+            "GitHub tardó demasiado en contestar: vuelve a intentarlo.",
             exit::FAILURE,
         ),
         AppError::Source(FetchError::Failed(SyncError::RateLimited)) => (
@@ -211,7 +215,9 @@ where
         Some(
             Command::Account(AccountCommand::Add { .. } | AccountCommand::Github { .. })
             | Command::Ai(_)
-            | Command::Note,
+            | Command::Note
+            | Command::Audit
+            | Command::Expirations { .. },
         ) => exit::USAGE,
     }
 }
@@ -294,7 +300,7 @@ where
 }
 
 /// El contexto limitado a un propietario, o por qué no se puede. No se repite lo escrito.
-async fn only<G, S, D: DataRepository, C: ConfigRepository, K>(
+pub(crate) async fn only<G, S, D: DataRepository, C: ConfigRepository, K>(
     app: &App<'_, G, S, D, C, K>,
     owner: &str,
     ctx: &Context,
@@ -428,7 +434,7 @@ where
                 if matches!(
                     error,
                     AppError::Source(FetchError::Failed(
-                        SyncError::Network | SyncError::RateLimited
+                        SyncError::Network | SyncError::Slow | SyncError::RateLimited
                     ))
                 ) {
                     break;
@@ -593,6 +599,7 @@ fn warnings(
             matches!(
                 error,
                 SyncError::Network
+                    | SyncError::Slow
                     | SyncError::RateLimited
                     | SyncError::Server
                     | SyncError::InvalidResponse
@@ -629,9 +636,15 @@ async fn list<G, S, D: DataRepository, C: ConfigRepository, K: Clock>(
         Ok(preferences) => preferences.hidden_owners,
         Err(error) => return streams.fail(error.into()),
     };
+    let rules = match app.config.label_rules(ctx).await {
+        Ok(rules) => rules,
+        Err(error) => return streams.fail(error.into()),
+    };
     let report = AccountsReportDto {
         accounts: accounts
             .into_iter()
+            // Lo excluido no se enseña; `account remove` sigue encontrándolo.
+            .filter(|account| !rules.is_owner_excluded(&account.owner))
             .map(|account| AccountDto::new(account, &hidden))
             .collect(),
     };

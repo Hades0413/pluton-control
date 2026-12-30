@@ -6,25 +6,35 @@ use std::pin::Pin;
 use pluton_adapters::{AiHttp, BuildInfo, DeviceFlow, LocalNoteFiles, LocalState};
 
 use crate::assistant::{AssistantBackend, Chat};
+use crate::extras::TrendsBackend;
 use crate::github_app::{GitHubAppBackend, Login};
+use crate::planning::{AuditState, PlanningBackend};
+use crate::update::UpdateBackend;
 use pluton_application::ports::{
-    AlertSource, CiSource, Clock, ConfigRepository, DataRepository, DeploymentSource, DetailSource,
-    FetchError, IdentityProvider, InstallationSource, PullRequestSource, ReleaseSource, RepoSource,
+    AdvisorySource, AlertSource, AuditSource, AuditStore, CiSource, Clock, ConfigRepository,
+    DataRepository, DeploymentSource, DetailSource, FetchError, IdentityProvider, InsightSource,
+    InstallationSource, PackageSource, PlanningStore, PullRequestSource, ReleaseSource, RepoSource,
     SecretError, SecretStore, TriageStore, UpdateStore,
 };
 use pluton_application::{
-    AnnounceNews, Announcement, AppError, CheckForUpdate, Conditions, ConnectAccount, Context,
-    DisconnectAccount, ForgetExcluded, GetAppInfo, GetDataStatus, GetDetail, ListAccounts,
-    PostponeItems, ReadStepLog, RunDetail, SecretString, StepRef, restore_items,
+    AnnounceNews, Announcement, AppError, CheckDependencies, CheckForUpdate, CloneSource,
+    Conditions, ConnectAccount, Context, DisconnectAccount, ForgetExcluded, GetAppInfo,
+    GetBranchGraph, GetCommit, GetDataStatus, GetDetail, GetRepoOverview, GetRunHistory,
+    GetRunInsight, GetWorkflowFile, ListAccounts, PostponeItems, ReadStepLog, RunDetail,
+    SecretString, StepRef, restore_items,
 };
 use pluton_contract::{
-    AccountDto, AccountsReportDto, CiReportDto, ConnectedAccountDto, DataStatusDto,
-    DependencyAlertDetailDto, ErrorCodeDto, PullRequestDetailDto, RemovedAccountDto,
-    ReposReportDto, RunDetailDto, RunDto, RunUpdateDto, SecretAlertDetailDto, SecretCodeDto,
-    StepLogDto, TodayReportDto, UpdateStatusDto, views,
+    AccountDto, AccountsReportDto, BranchGraphDto, CiReportDto, CommitDetailDto,
+    ConnectedAccountDto, DataStatusDto, DependencyAlertDetailDto, ErrorCodeDto,
+    GitDependencyReportDto, PullRequestDetailDto, PullsReportDto, RemovedAccountDto,
+    RepoOverviewDto, ReposReportDto, RunDetailDto, RunHistoryDto, RunUpdateDto,
+    SecretAlertDetailDto, SecretCodeDto, StepLogDto, TodayReportDto, UpdateStatusDto,
+    WorkflowFileDto, views,
 };
 use pluton_domain::account::{is_owner_name, is_token_shaped};
-use pluton_domain::id::{AccountId, RepoId};
+use pluton_domain::git::lockfiles::Declared;
+use pluton_domain::id::{AccountId, RepoId, RunId};
+use pluton_domain::insight::RunInsight;
 use pluton_domain::preferences::HiddenOwners;
 use pluton_domain::sync::{Resource, SyncError};
 use pluton_domain::time::Timestamp;
@@ -40,10 +50,14 @@ pub trait Ports: 'static {
         + CiSource
         + DeploymentSource
         + DetailSource
+        + InsightSource
         + ReleaseSource
-        + InstallationSource;
+        + PackageSource
+        + InstallationSource
+        + AuditSource
+        + AdvisorySource;
     type Secrets: SecretStore;
-    type Data: DataRepository + UpdateStore;
+    type Data: DataRepository + UpdateStore + AuditStore;
     type Config: ConfigRepository;
     type Clock: Clock;
 }
@@ -69,12 +83,16 @@ pub struct Core<P: Ports> {
     pub device: DeviceFlow,
     /// El inicio de sesión a medias, en memoria.
     pub login: Login,
+    /// Cómo va la lectura del auditor.
+    pub audit: AuditState,
 }
 
 pub type Reply<'a, T> = Pin<Box<dyn Future<Output = Result<T, ErrorCodeDto>> + Send + 'a>>;
 
 /// Lo que las órdenes piden al núcleo, sin saber con qué adaptadores.
-pub trait Backend: AssistantBackend + GitHubAppBackend + Send + Sync {
+pub trait Backend:
+    AssistantBackend + GitHubAppBackend + PlanningBackend + TrendsBackend + UpdateBackend + Send + Sync
+{
     fn cache_recreated(&self) -> bool;
     fn now(&self) -> Timestamp;
     fn today(&self) -> Reply<'_, TodayReportDto>;
@@ -86,6 +104,24 @@ pub trait Backend: AssistantBackend + GitHubAppBackend + Send + Sync {
     -> Reply<'a, ConnectedAccountDto>;
     fn disconnect(&self, account: AccountId) -> Reply<'_, RemovedAccountDto>;
     fn step_log(&self, step: StepRef) -> Reply<'_, StepLogDto>;
+    /// Lo que se añade al detalle de una ejecución abierta.
+    fn run_insight<'a>(
+        &'a self,
+        detail: &'a RunDetail,
+    ) -> Pin<Box<dyn Future<Output = RunInsight> + Send + 'a>>;
+    fn workflow_file(
+        &self,
+        repo: RepoId,
+        run: RunId,
+        path: Option<String>,
+    ) -> Reply<'_, WorkflowFileDto>;
+    fn run_history(&self, repo: RepoId, run: RunId) -> Reply<'_, RunHistoryDto>;
+    fn branch_graph(&self, repo: RepoId) -> Reply<'_, BranchGraphDto>;
+    fn commit(&self, repo: RepoId, sha: String) -> Reply<'_, CommitDetailDto>;
+    /// Propietario y nombre de un repositorio de GitHub que se ve, para clonarlo.
+    fn clone_source(&self, repo: RepoId) -> Reply<'_, (String, String)>;
+    fn pull_requests(&self) -> Reply<'_, PullsReportDto>;
+    fn repo_overview(&self, repo: RepoId) -> Reply<'_, RepoOverviewDto>;
     fn dependency_alert(&self, repo: RepoId, number: u32) -> Reply<'_, DependencyAlertDetailDto>;
     fn secret_alert(&self, repo: RepoId, number: u32) -> Reply<'_, SecretAlertDetailDto>;
     fn secret_code(
@@ -97,6 +133,8 @@ pub trait Backend: AssistantBackend + GitHubAppBackend + Send + Sync {
     ) -> Reply<'_, SecretCodeDto>;
     fn pull_request(&self, repo: RepoId, number: u32) -> Reply<'_, PullRequestDetailDto>;
     fn check_update(&self, force: bool) -> Reply<'_, UpdateStatusDto>;
+    /// La base de avisos, sin cuenta ni token.
+    fn check_dependencies(&self, declared: Declared) -> Reply<'_, GitDependencyReportDto>;
     fn postpone(&self, keys: Vec<String>, how: Postpone) -> Reply<'_, u32>;
     fn restore(&self, keys: Vec<String>) -> Reply<'_, ()>;
     /// Borra ya lo guardado de lo que `labels.toml` excluye.
@@ -116,7 +154,7 @@ pub fn code(error: AppError) -> ErrorCodeDto {
         AppError::Source(FetchError::NoPermission) => ErrorCodeDto::Forbidden,
         AppError::Source(FetchError::Unavailable) => ErrorCodeDto::SourceUnavailable,
         AppError::Source(FetchError::Failed(error)) => match error {
-            SyncError::Network => ErrorCodeDto::Network,
+            SyncError::Network | SyncError::Slow => ErrorCodeDto::Network,
             SyncError::RateLimited => ErrorCodeDto::RateLimited,
             SyncError::Unauthorized => ErrorCodeDto::Unauthorized,
             SyncError::Forbidden => ErrorCodeDto::Forbidden,
@@ -143,22 +181,13 @@ fn not_stored(error: AppError) -> ErrorCodeDto {
 /// Lo que se envía a quien mira una ejecución.
 pub fn run_update(
     latest: Result<RunDetail, AppError>,
+    insight: RunInsight,
     finished: bool,
     now: Timestamp,
 ) -> RunUpdateDto {
     match latest {
         Ok(detail) => RunUpdateDto::Detail {
-            detail: Box::new(RunDetailDto {
-                repo: (&detail.repo).into(),
-                run: RunDto::new(detail.run, detail.estimate, None, now),
-                jobs: detail.jobs.into_iter().map(Into::into).collect(),
-                jobs_updated_at: detail.jobs_updated_at.map(|at| at.0),
-                error: detail
-                    .refresh_error
-                    .and_then(AppError::sync_error)
-                    .map(Into::into),
-                finished,
-            }),
+            detail: Box::new(RunDetailDto::new(detail, insight, finished, now)),
         },
         Err(error) => RunUpdateDto::Failed {
             error: code(error),
@@ -198,6 +227,14 @@ impl<P: Ports> Core<P> {
     async fn hidden(&self) -> Result<HiddenOwners, ErrorCodeDto> {
         let preferences = self.config.preferences(&Context::local()).await;
         Ok(preferences.map_err(|_| ErrorCodeDto::Config)?.hidden_owners)
+    }
+}
+
+impl<P: Ports> Core<P> {
+    async fn repo_ids(&self) -> Result<Vec<RepoId>, ErrorCodeDto> {
+        let repos = self.data.repos(&Context::local()).await;
+        let repos = repos.map_err(|_| ErrorCodeDto::Data)?;
+        Ok(repos.into_iter().map(|repo| repo.id).collect())
     }
 }
 
@@ -263,9 +300,12 @@ impl<P: Ports> Backend for Core<P> {
                 .await
                 .map_err(code)?;
             let hidden = self.hidden().await?;
+            let rules = self.config.label_rules(&Context::local()).await;
+            let rules = rules.map_err(|_| ErrorCodeDto::Config)?;
             Ok(AccountsReportDto {
                 accounts: accounts
                     .into_iter()
+                    .filter(|account| !rules.is_owner_excluded(&account.owner))
                     .map(|account| AccountDto::new(account, &hidden))
                     .collect(),
             })
@@ -337,6 +377,127 @@ impl<P: Ports> Backend for Core<P> {
                 .await
                 .map_err(code)?;
             Ok(log.into())
+        })
+    }
+
+    fn run_insight<'a>(
+        &'a self,
+        detail: &'a RunDetail,
+    ) -> Pin<Box<dyn Future<Output = RunInsight> + Send + 'a>> {
+        Box::pin(async move {
+            let use_case = GetRunInsight {
+                github: &self.github,
+                secrets: &self.secrets,
+                data: &self.data,
+                config: &self.config,
+            };
+            use_case.execute(&Context::local(), detail).await
+        })
+    }
+
+    fn workflow_file(
+        &self,
+        repo: RepoId,
+        run: RunId,
+        path: Option<String>,
+    ) -> Reply<'_, WorkflowFileDto> {
+        Box::pin(async move {
+            let use_case = GetWorkflowFile {
+                github: &self.github,
+                secrets: &self.secrets,
+                data: &self.data,
+                config: &self.config,
+            };
+            let (repo, file) = use_case
+                .execute(&Context::local(), repo, run, path.as_deref())
+                .await
+                .map_err(code)?;
+            Ok(WorkflowFileDto::new(&repo, file))
+        })
+    }
+
+    fn run_history(&self, repo: RepoId, run: RunId) -> Reply<'_, RunHistoryDto> {
+        Box::pin(async move {
+            let use_case = GetRunHistory {
+                github: &self.github,
+                secrets: &self.secrets,
+                data: &self.data,
+                config: &self.config,
+            };
+            let (repo, history) = use_case
+                .execute(&Context::local(), repo, run)
+                .await
+                .map_err(code)?;
+            Ok(RunHistoryDto::new(&repo, history))
+        })
+    }
+
+    fn branch_graph(&self, repo: RepoId) -> Reply<'_, BranchGraphDto> {
+        Box::pin(async move {
+            let use_case = GetBranchGraph {
+                github: &self.github,
+                secrets: &self.secrets,
+                data: &self.data,
+                config: &self.config,
+            };
+            let (repo, graph) = use_case
+                .execute(&Context::local(), repo)
+                .await
+                .map_err(code)?;
+            Ok(BranchGraphDto::new(&repo, graph))
+        })
+    }
+
+    fn clone_source(&self, repo: RepoId) -> Reply<'_, (String, String)> {
+        Box::pin(async move {
+            CloneSource {
+                data: &self.data,
+                config: &self.config,
+            }
+            .execute(&Context::local(), repo)
+            .await
+            .map_err(code)
+        })
+    }
+
+    fn commit(&self, repo: RepoId, sha: String) -> Reply<'_, CommitDetailDto> {
+        Box::pin(async move {
+            let use_case = GetCommit {
+                github: &self.github,
+                secrets: &self.secrets,
+                data: &self.data,
+                config: &self.config,
+            };
+            let (repo, detail) = use_case
+                .execute(&Context::local(), repo, &sha)
+                .await
+                .map_err(code)?;
+            Ok(CommitDetailDto::new(&repo, detail))
+        })
+    }
+
+    fn pull_requests(&self) -> Reply<'_, PullsReportDto> {
+        Box::pin(async move {
+            let status = self.status(&views::PULLS_VIEW).await.map_err(code)?;
+            views::pulls_report(&self.data, &self.config, &Context::local(), status)
+                .await
+                .map_err(code)
+        })
+    }
+
+    fn repo_overview(&self, repo: RepoId) -> Reply<'_, RepoOverviewDto> {
+        Box::pin(async move {
+            let use_case = GetRepoOverview {
+                github: &self.github,
+                secrets: &self.secrets,
+                data: &self.data,
+                config: &self.config,
+            };
+            let (repo, profile) = use_case
+                .execute(&Context::local(), repo)
+                .await
+                .map_err(code)?;
+            Ok(RepoOverviewDto::new(&repo, profile))
         })
     }
 
@@ -416,14 +577,33 @@ impl<P: Ports> Backend for Core<P> {
 
     fn forget_excluded(&self) -> Reply<'_, ()> {
         Box::pin(async move {
+            let ctx = Context::local();
+            let before = self.repo_ids().await?;
             ForgetExcluded {
                 data: &self.data,
                 config: &self.config,
                 state: &self.state,
             }
-            .execute(&Context::local())
+            .execute(&ctx)
             .await
-            .map_err(code)
+            .map_err(code)?;
+            // De lo excluido tampoco queda que se decidió conservarlo.
+            let gone: Vec<RepoId> = {
+                let after = self.repo_ids().await?;
+                before
+                    .into_iter()
+                    .filter(|repo| !after.contains(repo))
+                    .collect()
+            };
+            if !gone.is_empty() {
+                self.state
+                    .update_planning(&ctx, |planning| {
+                        planning.kept.retain(|repo| !gone.contains(repo));
+                    })
+                    .await
+                    .map_err(|_| ErrorCodeDto::StateNotSaved)?;
+            }
+            Ok(())
         })
     }
 
@@ -449,6 +629,18 @@ impl<P: Ports> Backend for Core<P> {
             .execute(&Context::local(), conditions)
             .await
             .map_err(code)
+        })
+    }
+
+    fn check_dependencies(&self, declared: Declared) -> Reply<'_, GitDependencyReportDto> {
+        Box::pin(async move {
+            let report = CheckDependencies {
+                source: &self.github,
+            }
+            .execute(declared)
+            .await
+            .map_err(code)?;
+            Ok(report.into())
         })
     }
 

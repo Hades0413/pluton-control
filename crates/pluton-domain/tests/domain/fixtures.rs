@@ -36,6 +36,7 @@ pub fn repo(id: u64, name: &str) -> Repo {
         visibility: Visibility::Private,
         default_branch: "main".to_owned(),
         archived: false,
+        fork: false,
         last_activity: None,
     }
 }
@@ -45,6 +46,7 @@ pub fn run(id: u64, repo_id: u64, conclusion: Conclusion) -> Run {
         id: RunId(id),
         repo_id: RepoId(repo_id),
         workflow: "build".to_owned(),
+        title: String::new(),
         branch: "main".to_owned(),
         sha: "abc".to_owned(),
         event: "push".to_owned(),
@@ -63,6 +65,7 @@ pub fn dependency_alert(number: u32, repo_id: u64, severity: Severity) -> Alert 
         kind: AlertKind::Dependabot {
             severity,
             summary: "sample advisory".to_owned(),
+            package: "example".to_owned(),
         },
         state: AlertState::Open,
         url: url(),
@@ -74,6 +77,8 @@ pub fn secret_alert(number: u32, repo_id: u64) -> Alert {
     Alert {
         kind: AlertKind::SecretScanning {
             secret_type: "Sample token type".to_owned(),
+            path: None,
+            line: None,
         },
         ..dependency_alert(number, repo_id, Severity::Low)
     }

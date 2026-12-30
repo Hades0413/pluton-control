@@ -3,13 +3,14 @@
 
 use std::collections::BTreeMap;
 use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pluton_application::{
-    Announcement, Conditions, Context, LiveRuns, RefreshRequests, Scheduler, SchedulerStatus,
-    SecretString, SyncData,
+    Announcement, Conditions, Context, LiveRuns, Refresh, RefreshRequests, Scheduler,
+    SchedulerStatus, SecretString, SyncActivity, SyncData,
 };
 use pluton_contract::{
     AppStatusDto, ConnectedAccountDto, ErrorCodeDto, FeatureCodeDto, RemovedAccountDto,
@@ -23,6 +24,8 @@ use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 
 use crate::backend::{Backend, Core, Ports, run_update};
+use crate::insights::Insights;
+use crate::planning;
 
 /// Ejecuciones que se pueden mirar a la vez; al pasarse se suelta la más antigua.
 pub const MAX_WATCHES: usize = 4;
@@ -65,6 +68,9 @@ pub struct Session {
     pub window_changed: Notify,
     watches: Mutex<Watches>,
     on_change: OnceLock<Notifier>,
+    /// Hay datos que la ventana aún no sabe que han cambiado.
+    unseen: AtomicBool,
+    on_activity: OnceLock<Notifier>,
     opener: Opener,
     /// Conectar y desconectar van de uno en uno.
     accounts: tokio::sync::Mutex<()>,
@@ -86,6 +92,8 @@ impl Session {
             window_changed: Notify::new(),
             watches: Mutex::default(),
             on_change: OnceLock::new(),
+            unseen: AtomicBool::new(false),
+            on_activity: OnceLock::new(),
             opener,
             accounts: tokio::sync::Mutex::default(),
         }
@@ -102,6 +110,50 @@ impl Session {
         if let Some(notify) = self.on_change.get() {
             notify();
         }
+    }
+
+    /// Hay algo nuevo que enseñar. Dice si hay que avisar ya a la ventana: oculta no lo pintaría y volvería a pedirlo
+    /// todo en cada vuelta, así que se le dice al volver a verse, una vez.
+    pub fn news_for_window(&self) -> bool {
+        self.unseen.store(true, Ordering::SeqCst);
+        self.is_visible() && self.take_news()
+    }
+
+    /// Igual con el estado de la sincronización, que al volver a verse se pide con todo lo demás.
+    pub fn activity_for_window(&self) -> bool {
+        if self.is_visible() {
+            return true;
+        }
+        self.news_for_window()
+    }
+
+    /// Se llama después de [`Self::set_visible`]: en ese orden no se pierde un cambio que llegue a la vez.
+    pub fn take_news(&self) -> bool {
+        self.unseen.swap(false, Ordering::SeqCst)
+    }
+
+    fn is_visible(&self) -> bool {
+        lock(&self.window)
+            .visible
+            .as_ref()
+            .is_some_and(|visible| *visible.borrow())
+    }
+
+    /// A quién avisar cuando empieza o acaba una sincronización. Solo cuenta la primera vez.
+    pub fn on_activity(&self, notify: impl Fn() + Send + Sync + 'static) {
+        if self.on_activity.set(Box::new(notify)).is_err() {
+            tracing::warn!("the activity listener was already set");
+        }
+    }
+
+    fn activity_changed(&self) {
+        if let Some(notify) = self.on_activity.get() {
+            notify();
+        }
+    }
+
+    pub async fn sync_activity(&self) -> Result<SyncActivity, ErrorCodeDto> {
+        Ok(self.running().await?.refresh.activity())
     }
 
     /// Abre el núcleo en un hilo propio (bloquea: ni el hilo principal ni el `runtime`) y arranca el planificador.
@@ -249,9 +301,8 @@ impl Session {
         }
     }
 
-    pub async fn sync_now(&self) -> Result<(), ErrorCodeDto> {
-        self.running().await?.refresh.request();
-        Ok(())
+    pub async fn sync_now(&self) -> Result<Refresh, ErrorCodeDto> {
+        Ok(self.running().await?.refresh.request())
     }
 
     /// Solo `https://github.com/...`, con el navegador del sistema.
@@ -279,12 +330,20 @@ impl Session {
         let mut updates = running.live.watch(repo, run);
         let backend = Arc::clone(&running.backend);
         let task = tokio::spawn(async move {
+            let mut insights = Insights::default();
             loop {
                 let current = updates.borrow_and_update().clone();
-                if let Some(latest) = current.latest
-                    && !send(run_update(latest, current.finished, backend.now()))
-                {
-                    break;
+                if let Some(latest) = current.latest {
+                    let detail = latest.as_ref().ok();
+                    if let Some(known) = insights.meanwhile(detail)
+                        && !send(run_update(latest.clone(), known, false, backend.now()))
+                    {
+                        break;
+                    }
+                    let insight = insights.of(backend.as_ref(), detail).await;
+                    if !send(run_update(latest, insight, current.finished, backend.now())) {
+                        break;
+                    }
                 }
                 if current.finished || updates.changed().await.is_err() {
                     break;
@@ -376,27 +435,88 @@ async fn schedule<P: Ports>(
     }
     let backend: Arc<dyn Backend> = Arc::<Core<P>>::clone(&core);
     let backend_for_note = Arc::clone(&backend);
+    let backend_for_audit = Arc::clone(&backend);
     session.serve(backend, scheduler.live_runs(), scheduler.refresh_requests());
     session.changed();
     let (status, mut passes) = watch::channel(SchedulerStatus::default());
+    let mut activity = scheduler.refresh_requests().subscribe();
+    let mut refreshes = scheduler.refresh_requests().subscribe();
     // La nota va en su propia tarea, una sola: una carpeta que no contesta no retrasa el sondeo ni acumula esperas.
     let due = Arc::new(Notify::new());
     let waiting = Arc::clone(&due);
     let notes = async_runtime::spawn(async move {
+        let started = Instant::now();
+        let mut noted: Option<Instant> = None;
         loop {
             waiting.notified().await;
+            // La foto de hoy para «Tendencias», con lo que acaba de llegar. Recalcula la salud de todo, y es un punto
+            // por día: al principio, mientras se completa, siempre; después, de vez en cuando. Al abrir la pantalla se
+            // vuelve a anotar.
+            let fresh = noted.is_some_and(|at| at.elapsed() < TREND_EVERY);
+            if started.elapsed() < TREND_EVERY || !fresh {
+                match backend_for_note.record_trend().await {
+                    Ok(()) => noted = Some(Instant::now()),
+                    Err(error) => {
+                        tracing::debug!(?error, "today could not be added to the trends");
+                    }
+                }
+            }
             // Sin la nota automática activada solo se lee la configuración. Ya deja en el registro lo que falle.
             backend_for_note.write_note_if_due().await.ok();
         }
     });
-    tokio::join!(scheduler.run(visible, status), async {
-        // Solo se avisa: la interfaz vuelve a pedir lo que esté mostrando.
-        while passes.changed().await.is_ok() {
-            session.changed();
-            due.notify_one();
+    // El auditor va aparte y despacio: unas pocas veces al día, con la ventana a la vista o no.
+    let audits = async_runtime::spawn(planning::run_audits(
+        Arc::clone(&session),
+        backend_for_audit,
+    ));
+    let polling = async {
+        // Al cerrar acaba el planificador; los avisos no esperan a su siguiente turno.
+        tokio::select! {
+            () = scheduler.run(visible, status) => {}
+            () = async {
+                // Solo se avisa: la interfaz vuelve a pedir lo que esté mostrando. La primera vuelta, al momento;
+                // mientras llegan más, cada `SETTLED`: cada aviso rehace la pantalla, la bandeja y los del escritorio.
+                while passes.changed().await.is_ok() {
+                    session.changed();
+                    due.notify_one();
+                    tokio::select! {
+                        () = tokio::time::sleep(SETTLED) => {}
+                        () = served(&mut refreshes) => {}
+                    }
+                }
+            } => {}
         }
-    });
+    };
+    tokio::select! {
+        () = polling => {}
+        // El mando vive en la sesión: este aviso no acaba solo.
+        () = async {
+            while activity.changed().await.is_ok() {
+                session.activity_changed();
+            }
+        } => {}
+    }
     notes.abort();
+    audits.abort();
+}
+
+/// Cada cuánto se rehace la foto del día.
+const TREND_EVERY: Duration = Duration::from_mins(15);
+/// Cuánto se agrupan los avisos de datos nuevos.
+const SETTLED: Duration = Duration::from_secs(10);
+
+/// Acaba de atenderse un «Actualizar ahora»: el resultado se enseña sin esperar.
+async fn served(activity: &mut watch::Receiver<SyncActivity>) {
+    for refreshing in [true, false] {
+        if activity
+            .wait_for(|activity| activity.refreshing == refreshing)
+            .await
+            .is_err()
+        {
+            return std::future::pending().await;
+        }
+    }
 }
 
 /// Más que elementos puede tener una bandeja real.

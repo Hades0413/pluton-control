@@ -6,12 +6,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use pluton_application::ports::{
-    DataRepository, RepoDataState, RepoFailure, RepoResource, RepoUpdate, RunActivity, UpdateStore,
+    AuditStore, DataRepository, RepoDataState, RepoFailure, RepoResource, RepoUpdate, RunActivity,
+    UpdateStore,
 };
 use pluton_application::{Context, ProfileId, UserId};
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType};
 use pluton_domain::alert::{Alert, AlertKind, AlertState, Severity};
+use pluton_domain::audit::{AuditFacts, Contents, Protection};
 use pluton_domain::ci::{Conclusion, Job, Run, RunStatus, RunnerOrigin, Step};
 use pluton_domain::deployment::{Deployment, DeploymentState};
 use pluton_domain::id::{AccountId, DeploymentId, JobId, PullRequestId, RepoId, RunId};
@@ -83,6 +85,7 @@ fn repo(id: u64, account: AccountId) -> Repo {
         visibility: Visibility::Internal,
         default_branch: "main".to_owned(),
         archived: true,
+        fork: false,
         last_activity: Some(Timestamp(9)),
     }
 }
@@ -98,11 +101,14 @@ fn alert(repo: u64, secret: bool) -> Alert {
         kind: if secret {
             AlertKind::SecretScanning {
                 secret_type: "Sample token".to_owned(),
+                path: Some("config/example.env".to_owned()),
+                line: Some(12),
             }
         } else {
             AlertKind::Dependabot {
                 severity: Severity::Critical,
                 summary: "example".to_owned(),
+                package: "example".to_owned(),
             }
         },
         state: AlertState::Open,
@@ -131,6 +137,7 @@ fn run(id: u64, repo: u64, status: RunStatus) -> Run {
         id: RunId(id),
         repo_id: RepoId(repo),
         workflow: "build".to_owned(),
+        title: String::new(),
         branch: "main".to_owned(),
         sha: "abc".to_owned(),
         event: "push".to_owned(),
@@ -611,7 +618,7 @@ fn the_migrations_are_valid_and_upgrade_an_empty_database() {
     let version: i64 = db
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 6);
 }
 
 #[tokio::test]
@@ -707,7 +714,7 @@ fn every_value_has_a_code_of_its_own() {
     check::<RepoResource>(5);
     check::<RepoDataState>(3);
     check::<Resource>(6);
-    check::<SyncError>(7);
+    check::<SyncError>(8);
 }
 
 #[test]
@@ -819,6 +826,16 @@ async fn a_version_1_cache_is_upgraded_without_losing_anything() {
     assert!(!store.was_recreated());
     assert_eq!(store.accounts(&ctx).await.unwrap().len(), 1);
     assert_eq!(store.repos(&ctx).await.unwrap().len(), 2);
+    // Lo ya guardado queda como propio y sin auditar.
+    assert!(
+        store
+            .repos(&ctx)
+            .await
+            .unwrap()
+            .iter()
+            .all(|repo| !repo.fork)
+    );
+    assert_eq!(store.audit_facts(&ctx).await.unwrap(), []);
     assert_eq!(store.repo_data_states(&ctx).await.unwrap().len(), 4);
     assert_eq!(store.sync_states(&ctx).await.unwrap().len(), 2);
     let failure = |error, at| SyncFailure {
@@ -945,4 +962,140 @@ async fn a_removed_repo_leaves_no_readable_name_on_disk() {
     let left = on_disk(&folder.db());
     assert!(!holds(&left, "very-private-name"));
     assert!(!holds(&left, "very-private-title"));
+}
+
+#[tokio::test]
+async fn what_the_audit_read_lives_and_dies_with_its_repository() {
+    let folder = Folder::new();
+    let ctx = Context::local();
+    let facts = AuditFacts {
+        checked_at: AT,
+        contents: Contents::Empty,
+        protection: Protection::Protected,
+    };
+    {
+        let store = SqliteRepository::open(&folder.db()).unwrap();
+        filled(&store, &ctx, ACCOUNT, &[1, 2]).await;
+        for id in [1, 2, 9] {
+            store
+                .save_audit_facts(&ctx, RepoId(id), &facts)
+                .await
+                .unwrap();
+        }
+        // Un repositorio que no está en la caché no deja nada.
+        assert_eq!(store.audit_facts(&ctx).await.unwrap().len(), 2);
+        let mut kept = repo(1, ACCOUNT);
+        kept.fork = true;
+        store
+            .replace_repos(&ctx, ACCOUNT, std::slice::from_ref(&kept))
+            .await
+            .unwrap();
+    }
+    let store = SqliteRepository::open(&folder.db()).unwrap();
+    assert!(store.repos(&ctx).await.unwrap()[0].fork);
+    assert_eq!(store.audit_facts(&ctx).await.unwrap(), [(RepoId(1), facts)]);
+}
+
+/// Una alerta de secreto guardada antes de conocer su ubicación.
+const VERSION_5_SECRET: &str = "
+    INSERT INTO account VALUES ('local', 'default', 1, 'example-org', 'organization', NULL, 'granted');
+    INSERT INTO repo VALUES ('local', 'default', 1, 1, 'example-org', 'repo-1', 'private', 'main', 0, NULL, 0);
+    INSERT INTO alert VALUES ('local', 'default', 1, 'secret', 1, NULL, 'open', 'Sample token',
+        'https://github.com/settings/tokens', 3, '');
+";
+
+#[tokio::test]
+async fn a_version_5_cache_keeps_its_secrets_without_a_place() {
+    let folder = Folder::new();
+    fs::create_dir_all(folder.db().parent().unwrap()).unwrap();
+    {
+        let mut db = Connection::open(folder.db()).unwrap();
+        Migrations::from_slice(&STEPS[..5])
+            .to_latest(&mut db)
+            .unwrap();
+        db.execute_batch(VERSION_5_SECRET).unwrap();
+    }
+
+    let store = SqliteRepository::open(&folder.db()).unwrap();
+
+    assert!(!store.was_recreated());
+    let alerts = store.alerts(&Context::local()).await.unwrap();
+    let kinds: Vec<_> = alerts.into_iter().map(|alert| alert.kind).collect();
+    assert_eq!(
+        kinds,
+        [AlertKind::SecretScanning {
+            secret_type: "Sample token".to_owned(),
+            path: None,
+            line: None,
+        }]
+    );
+}
+
+/// Regla: para saber cómo está algo bastan la rama principal y el último commit de cada PR abierto.
+#[tokio::test]
+async fn deciding_runs_are_those_of_the_default_branch_and_of_open_pull_requests() {
+    let folder = Folder::new();
+    let store = SqliteRepository::open(&folder.db()).unwrap();
+    let ctx = Context::local();
+    filled(&store, &ctx, ACCOUNT, &[1, 2]).await;
+    let on = |id, branch: &str, sha: &str| Run {
+        branch: branch.to_owned(),
+        sha: sha.to_owned(),
+        ..run(id, 1, RunStatus::Queued)
+    };
+    let runs = vec![
+        on(1, "main", "old"),
+        on(2, "feature/x", "abc"),
+        on(3, "feature/x", "old"),
+        on(4, "other", "old"),
+    ];
+    let update = RepoUpdate::Runs(runs);
+    store
+        .save_repo_data(&ctx, RepoId(1), update, AT)
+        .await
+        .unwrap();
+
+    let found = store.deciding_runs(&ctx).await.unwrap();
+    let ids = found.iter().filter(|run| run.repo_id == RepoId(1));
+    assert_eq!(ids.map(|run| run.id.0).collect::<Vec<_>>(), [1, 2]);
+}
+
+/// Regla: casi todas las lecturas traen lo que ya había, y entonces no se escribe ninguna fila de datos. Lo que cambia
+/// o desaparece sí se nota.
+#[test]
+fn saving_the_same_again_writes_nothing() {
+    let mut db = Connection::open_in_memory().unwrap();
+    MIGRATIONS.to_latest(&mut db).unwrap();
+    let owner = queries::Owner::from(&Context::local());
+    db.execute_batch(
+        "INSERT INTO account VALUES ('local', 'default', 1, 'example-org', 'organization', NULL, 'active')",
+    )
+    .unwrap();
+    let repos = [repo(1, AccountId(1))];
+    let save = |update: &RepoUpdate| {
+        let before = db.total_changes();
+        queries::save_repo_data(&db, &owner, RepoId(1), update, AT).unwrap();
+        db.total_changes() - before
+    };
+    queries::replace_repos(&db, &owner, AccountId(1), &repos).unwrap();
+    let before = db.total_changes();
+    queries::replace_repos(&db, &owner, AccountId(1), &repos).unwrap();
+    assert_eq!(db.total_changes(), before);
+
+    let changed = PullRequest {
+        title: "Another title".to_owned(),
+        ..pull(1)
+    };
+    for update in [
+        RepoUpdate::DependabotAlerts(vec![alert(1, false)]),
+        RepoUpdate::SecretAlerts(vec![alert(1, true)]),
+        RepoUpdate::PullRequests(vec![pull(1)]),
+        RepoUpdate::Deployments(vec![deployment(1)]),
+    ] {
+        assert_eq!(save(&update), 2);
+        // Solo la fecha de la lectura.
+        assert_eq!(save(&update), 1);
+    }
+    assert_eq!(save(&RepoUpdate::PullRequests(vec![changed])), 2);
+    assert_eq!(save(&RepoUpdate::PullRequests(vec![])), 2);
 }

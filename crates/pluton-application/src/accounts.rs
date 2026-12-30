@@ -31,7 +31,7 @@ where
     D: DataRepository,
     C: ConfigRepository,
 {
-    /// Conectar otra vez el mismo propietario sustituye su token.
+    /// Conectar otra vez el mismo propietario sustituye su token. Si el nombre era de otra cuenta, esa se quita.
     ///
     /// # Errors
     ///
@@ -58,19 +58,41 @@ where
             expires_at: identity.expires_at,
             access: identity.access,
         };
-        let existed = self
-            .data
-            .accounts(ctx)
-            .await?
-            .iter()
-            .any(|known| known.id == account.id);
-
-        self.secrets.set_token(ctx, &account.owner, &token).await?;
-        if let Err(error) = self.data.save_account(ctx, &account).await {
-            // Una cuenta nueva sin registro dejaría un token huérfano; se informa el error original.
-            if !existed && let Err(cleanup) = self.secrets.delete_token(ctx, &account.owner).await {
-                return Err(cleanup.into());
+        // La misma cuenta de GitHub es la misma cuenta aquí, se llame como se llame ahora.
+        let accounts = self.data.accounts(ctx).await?;
+        let previous = accounts.iter().find(|known| known.id == account.id);
+        let renamed = previous.filter(|known| !known.owner.eq_ignore_ascii_case(&account.owner));
+        if let Some(known) = renamed {
+            // Excluida con el nombre de antes: cambiarlo no la devuelve.
+            if rules.is_owner_excluded(&known.owner) {
+                return Err(AppError::OwnerExcluded);
             }
+        }
+
+        // Nunca hay en el llavero un token que la caché no nombre: si el proceso se corta entre dos pasos queda, como
+        // mucho, una cuenta sin token, que se ve y se puede volver a conectar o quitar.
+        if let Some(known) = renamed {
+            self.secrets.delete_token(ctx, &known.owner).await?;
+        }
+        // En GitHub un nombre es de una sola cuenta: otra guardada con este se renombró y su token está a punto de
+        // sustituirse. Se quita, para que cada token del llavero sea siempre de la única cuenta que lleva su nombre;
+        // vuelve al conectarla con el nombre nuevo.
+        for stale in accounts.iter().filter(|other| {
+            other.id != account.id && other.owner.eq_ignore_ascii_case(&account.owner)
+        }) {
+            self.secrets.delete_token(ctx, &stale.owner).await?;
+            self.data.delete_account(ctx, stale.id).await?;
+        }
+        self.data.save_account(ctx, &account).await?;
+        if let Err(error) = self.secrets.set_token(ctx, &account.owner, &token).await {
+            // Se deja como estaba; se informa el error del llavero aunque deshacer falle también.
+            let undone = match previous {
+                None => self.data.delete_account(ctx, account.id).await,
+                // Con otro nombre, el de antes ya no existe en GitHub: se queda el nuevo, sin token.
+                Some(_) if renamed.is_some() => Ok(()),
+                Some(known) => self.data.save_account(ctx, known).await,
+            };
+            undone?;
             return Err(error.into());
         }
         Ok(ConnectedAccount { account, readable })

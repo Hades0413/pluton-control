@@ -2,13 +2,12 @@ import { useTranslation } from 'react-i18next';
 import type { CiRun } from '../../bindings/CiRun';
 import type { Deployment } from '../../bindings/Deployment';
 import { Age } from '../../components/Age';
-import { Badge } from '../../components/Badge';
 import { DetailPanel } from '../detail/DetailPanel';
-import { Facts, Section } from '../detail/parts';
+import { Status } from '../detail/parts';
 import type { Selection } from '../detail/selection';
-import { describeEvent, describeRun, isDependabot, parseUpdate } from './jargon';
+import { describeRun, isDependabot, parseUpdate } from './jargon';
 import { RunPanel } from './RunPanel';
-import { DEPLOYMENT_TONES, runLabel, runTone } from './status';
+import { DEPLOYMENT_TONES, runTone } from './status';
 
 /** Por qué importa una ejecución según cómo está. */
 function runWhy({ run }: CiRun) {
@@ -38,22 +37,7 @@ export function RunDetail({ item, selection }: { item: CiRun; selection: Selecti
       link={{ url: run.url, subject: `${name} ${title}` }}
       why={why ? t(why) : undefined}
     >
-      <p>
-        <Badge tone={runTone(run.status)}>{t(runLabel(run.status))}</Badge>{' '}
-        {t('ci.by', { actor: run.actor, event: describeEvent(run.event, t) })}
-      </p>
       <RunPanel key={run.id} repoId={repo.id} runId={run.id} />
-      <Section title={t('detail.technical')}>
-        <Facts
-          items={[
-            [t('detail.ci.workflow'), run.workflow],
-            [t('detail.ci.event'), run.event],
-            [t('detail.ci.branch'), run.branch],
-            [t('detail.ci.commit'), run.sha.slice(0, 7)],
-            [t('detail.ci.started'), <Age key="age" at={run.startedAt} />],
-          ]}
-        />
-      </Section>
     </DetailPanel>
   );
 }
@@ -76,16 +60,13 @@ export function DeploymentDetail({
       link={{ url: deployment.url, subject: `${name} ${deployment.environment}` }}
       why={DEPLOYMENT_TONES[deployment.state] === 'danger' ? t('why.failedDeployment') : undefined}
     >
-      <p>
-        <Badge tone={DEPLOYMENT_TONES[deployment.state]}>
-          {t(`deployment.${deployment.state}`)}
-        </Badge>
-      </p>
-      <Facts
-        items={[
-          [t('detail.deployment.version'), deployment.version],
+      <Status
+        tone={DEPLOYMENT_TONES[deployment.state]}
+        title={t(`deployment.${deployment.state}`)}
+        figures={[
+          [t('detail.deployment.version'), <code key="version">{deployment.version}</code>],
           [t('detail.deployment.actor'), deployment.actor],
-          [t('detail.deployment.when'), <Age key="age" at={deployment.createdAt} />],
+          [t('detail.deployment.when'), <Age key="age" at={deployment.createdAt} variant="full" />],
         ]}
       />
     </DetailPanel>

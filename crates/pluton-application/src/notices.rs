@@ -15,6 +15,8 @@ use crate::ports::{
 use crate::scope;
 use crate::today::GetTodayInbox;
 
+/// Lo apuntado por la persona no es de ninguna cuenta; ningún identificador de GitHub es cero.
+const OWN: AccountId = AccountId(0);
 /// Tope entre revisiones con algo pendiente: el temporizador no avanza con el equipo suspendido.
 const MAX_WAIT: Duration = Duration::from_mins(5);
 
@@ -115,6 +117,7 @@ where
             .filter_map(|(item, postponed)| {
                 let account = match item {
                     InboxItem::Token { account_id, .. } => *account_id,
+                    InboxItem::Expiration { .. } => OWN,
                     _ => *account_of.get(&item.repo()?.id)?,
                 };
                 Some(Seen {
@@ -131,7 +134,12 @@ where
         let now = self.clock.now();
         memory.observe(
             &Observation {
-                accounts: inbox.accounts.iter().map(|account| account.id).collect(),
+                accounts: inbox
+                    .accounts
+                    .iter()
+                    .map(|account| account.id)
+                    .chain([OWN])
+                    .collect(),
                 items,
                 data,
             },
@@ -186,7 +194,7 @@ fn digest(memory: &NoticeMemory, names: bool) -> Digest {
         .collect();
     let repos: BTreeSet<String> = pending
         .iter()
-        .filter(|_| names)
+        .filter(|(_, known)| names && !known.owner.is_empty())
         .map(|(_, known)| match &known.repo {
             Some(repo) => format!("{}/{repo}", known.owner),
             None => known.owner.clone(),

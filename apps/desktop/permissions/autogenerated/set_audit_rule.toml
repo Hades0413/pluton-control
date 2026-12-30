@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-audit-rule"
+description = "Enables the set_audit_rule command without any pre-configured scope."
+commands.allow = ["set_audit_rule"]
+
+[[permission]]
+identifier = "deny-set-audit-rule"
+description = "Denies the set_audit_rule command without any pre-configured scope."
+commands.deny = ["set_audit_rule"]

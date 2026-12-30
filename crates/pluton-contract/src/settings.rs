@@ -1,6 +1,9 @@
 //! Preferencias, problemas de la configuración y arranque con el sistema.
 
+use std::collections::BTreeMap;
+
 use pluton_domain::config::{ConfigFile, ConfigProblem, ProblemKind};
+use pluton_domain::interface::{InterfaceSettings, Module, SavedView, ViewScreen};
 use pluton_domain::labels::{LabelRules, Scope};
 use pluton_domain::notice::{NoticeClass, QuietHours};
 use pluton_domain::preferences::{
@@ -61,6 +64,76 @@ two_way_enum!(NoticeClassDto as "NoticeClass" of NoticeClass {
     LeakedSecret => "leakedSecret", CriticalAlert => "criticalAlert", BrokenCi => "brokenCi",
     FailedDeployment => "failedDeployment", Token => "token"
 });
+
+two_way_enum!(ModuleDto as "Module" of Module {
+    Today => "today", Repos => "repos", Ci => "ci", Pulls => "pulls", Calendar => "calendar", Trends => "trends",
+    Git => "git", Assistant => "assistant", Pc => "pc", Guide => "guide", Settings => "settings"
+});
+two_way_enum!(ViewScreenDto as "ViewScreen" of ViewScreen { Today => "today", Repos => "repos" });
+
+/// Unos filtros con nombre.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, rename = "SavedView")]
+pub struct SavedViewDto {
+    pub name: String,
+    pub screen: ViewScreenDto,
+    pub filters: BTreeMap<String, String>,
+}
+
+impl From<SavedViewDto> for SavedView {
+    fn from(view: SavedViewDto) -> Self {
+        Self {
+            name: view.name,
+            screen: view.screen.into(),
+            filters: view.filters,
+        }
+    }
+}
+
+impl From<SavedView> for SavedViewDto {
+    fn from(view: SavedView) -> Self {
+        Self {
+            name: view.name,
+            screen: view.screen.into(),
+            filters: view.filters,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "InterfacePreferences")]
+pub struct InterfaceDto {
+    /// Vacío: todos.
+    pub selected_owner: String,
+    pub page_size: u8,
+    pub show_help: bool,
+    /// Preguntar también por las dependencias cada vez que se sube.
+    pub review_dependencies: bool,
+    pub start_screen: ModuleDto,
+    pub module_order: Vec<ModuleDto>,
+    pub hidden_modules: Vec<ModuleDto>,
+    pub views: Vec<SavedViewDto>,
+}
+
+impl From<InterfaceSettings> for InterfaceDto {
+    fn from(interface: InterfaceSettings) -> Self {
+        Self {
+            selected_owner: interface.selected_owner,
+            page_size: interface.page_size,
+            show_help: interface.show_help,
+            review_dependencies: interface.review_dependencies,
+            start_screen: interface.start_screen.into(),
+            module_order: interface.module_order.into_iter().map(Into::into).collect(),
+            hidden_modules: interface
+                .hidden_modules
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            views: interface.views.into_iter().map(Into::into).collect(),
+        }
+    }
+}
 
 /// Minutos desde la medianoche local; puede cruzarla.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -182,9 +255,15 @@ pub struct PreferencesDto {
     pub font_mono: Option<String>,
     /// Propietarios ocultos.
     pub hidden_owners: Vec<String>,
+    /// El tema propio elegido; sus colores mandan sobre `theme` mientras valga.
+    pub custom_theme: Option<String>,
+    /// «Mi PC»: apagado por defecto.
+    pub my_pc: bool,
     /// Mirar una vez al día si hay una versión nueva.
     pub check_updates: bool,
     pub notices: NoticePreferencesDto,
+    /// Lo que la interfaz recuerda.
+    pub interface: InterfaceDto,
 }
 
 impl From<Preferences> for PreferencesDto {
@@ -197,8 +276,11 @@ impl From<Preferences> for PreferencesDto {
             font_ui: preferences.font_ui,
             font_mono: preferences.font_mono,
             hidden_owners: preferences.hidden_owners.0,
+            custom_theme: preferences.custom_theme,
+            my_pc: preferences.my_pc,
             check_updates: preferences.check_updates,
             notices: preferences.notices.into(),
+            interface: preferences.interface.into(),
         }
     }
 }
@@ -216,6 +298,8 @@ pub enum PreferenceChangeDto {
     FontMono(Option<String>),
     /// La lista entera: sustituye a la anterior.
     HiddenOwners(Vec<String>),
+    CustomTheme(Option<String>),
+    MyPc(bool),
     CheckUpdates(bool),
     Notices(bool),
     /// La lista entera: sustituye a la anterior.
@@ -235,6 +319,17 @@ pub enum PreferenceChangeDto {
     NoteAutomatic(bool),
     NoteFolder(String),
     NoteHidePrivate(bool),
+    SelectedOwner(String),
+    PageSize(u8),
+    ShowHelp(bool),
+    ReviewDependencies(bool),
+    StartScreen(ModuleDto),
+    /// La lista entera: sustituye a la anterior.
+    ModuleOrder(Vec<ModuleDto>),
+    /// La lista entera: sustituye a la anterior.
+    HiddenModules(Vec<ModuleDto>),
+    /// La lista entera: sustituye a la anterior.
+    SavedViews(Vec<SavedViewDto>),
 }
 
 impl From<PreferenceChangeDto> for PreferenceChange {
@@ -247,6 +342,8 @@ impl From<PreferenceChangeDto> for PreferenceChange {
             PreferenceChangeDto::FontUi(name) => Self::FontUi(name),
             PreferenceChangeDto::FontMono(name) => Self::FontMono(name),
             PreferenceChangeDto::HiddenOwners(owners) => Self::HiddenOwners(HiddenOwners(owners)),
+            PreferenceChangeDto::CustomTheme(id) => Self::CustomTheme(id),
+            PreferenceChangeDto::MyPc(enabled) => Self::MyPc(enabled),
             PreferenceChangeDto::CheckUpdates(check) => Self::CheckUpdates(check),
             PreferenceChangeDto::Notices(enabled) => Self::Notices(enabled),
             PreferenceChangeDto::MutedNotices(muted) => {
@@ -266,6 +363,20 @@ impl From<PreferenceChangeDto> for PreferenceChange {
             PreferenceChangeDto::NoteAutomatic(automatic) => Self::NoteAutomatic(automatic),
             PreferenceChangeDto::NoteFolder(folder) => Self::NoteFolder(folder),
             PreferenceChangeDto::NoteHidePrivate(hide) => Self::NoteHidePrivate(hide),
+            PreferenceChangeDto::SelectedOwner(owner) => Self::SelectedOwner(owner),
+            PreferenceChangeDto::PageSize(size) => Self::PageSize(size),
+            PreferenceChangeDto::ShowHelp(show) => Self::ShowHelp(show),
+            PreferenceChangeDto::ReviewDependencies(on) => Self::ReviewDependencies(on),
+            PreferenceChangeDto::StartScreen(screen) => Self::StartScreen(screen.into()),
+            PreferenceChangeDto::ModuleOrder(order) => {
+                Self::ModuleOrder(order.into_iter().map(Into::into).collect())
+            }
+            PreferenceChangeDto::HiddenModules(hidden) => {
+                Self::HiddenModules(hidden.into_iter().map(Into::into).collect())
+            }
+            PreferenceChangeDto::SavedViews(views) => {
+                Self::SavedViews(views.into_iter().map(Into::into).collect())
+            }
         }
     }
 }

@@ -118,6 +118,21 @@ export function pullDetail(now: number): PullRequestDetail {
         status: 'modified',
         additions: 1,
         deletions: 1,
+        diff: {
+          kind: 'lines',
+          truncated: false,
+          hunks: [
+            {
+              header: '@@ -3,3 +3,3 @@',
+              lines: [
+                { kind: 'context', old: 3, new: 3, text: '  "dependencies": {' },
+                { kind: 'removed', old: 4, new: null, text: '    "example-package": "2.4.0"' },
+                { kind: 'added', old: null, new: 4, text: '    "example-package": "2.4.1"' },
+                { kind: 'context', old: 5, new: 5, text: '  }' },
+              ],
+            },
+          ],
+        },
       },
       {
         path: 'web/pnpm-lock.yaml',
@@ -125,6 +140,7 @@ export function pullDetail(now: number): PullRequestDetail {
         status: 'modified',
         additions: 11,
         deletions: 8,
+        diff: { kind: 'withheld', reason: 'tooLarge' },
       },
     ],
     moreFiles: false,

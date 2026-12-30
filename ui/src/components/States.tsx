@@ -5,19 +5,35 @@ import type { Availability } from '../bindings/Availability';
 import type { TransportErrorCode } from '../transport/transport';
 import { Badge } from './Badge';
 import { Button } from './Button';
+import { Glyph, type GlyphName } from './Icon';
 import styles from './States.module.css';
 
 export function Loading() {
   const { t } = useTranslation();
   return (
-    <p className={styles['muted']} role="status">
+    <p className={styles['loading']} role="status">
       {t('state.loading')}
     </p>
   );
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <p className={styles['empty']}>{children}</p>;
+/** Sin nada que enseñar: qué es, en una frase, y lo que toca hacer. */
+export function Empty({
+  children,
+  glyph = 'search',
+  action,
+}: {
+  children: ReactNode;
+  glyph?: GlyphName;
+  action?: ReactNode;
+}) {
+  return (
+    <div className={styles['empty']}>
+      <Glyph name={glyph} />
+      <p>{children}</p>
+      {action}
+    </div>
+  );
 }
 
 export function ErrorState({ code, onRetry }: { code: TransportErrorCode; onRetry?: () => void }) {

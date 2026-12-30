@@ -57,7 +57,7 @@ fn reference(history: &[Run], repo: RepoId, workflow: &str) -> Option<Duration> 
         .iter()
         .filter(|run| run.repo_id == repo && run.workflow == workflow)
         .filter(|run| run.status == RunStatus::Completed(Conclusion::Success))
-        .filter_map(|run| Some((run.started_at?, run.ended_at?.since(run.started_at?))))
+        .filter_map(|run| Some((run.started_at?, run.reliable_end()?.since(run.started_at?))))
         .collect();
     samples.sort_unstable_by(|a, b| b.cmp(a));
     samples.truncate(10);

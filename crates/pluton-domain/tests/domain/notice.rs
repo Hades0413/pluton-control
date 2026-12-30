@@ -29,6 +29,7 @@ fn alert(number: u32, severity: Severity, created: i64) -> InboxItem {
         number,
         severity,
         summary: "sample".to_owned(),
+        package: "example".to_owned(),
         url: url(),
         created_at: at(created),
     }
@@ -231,4 +232,27 @@ fn quiet_hours_may_cross_midnight() {
     assert!(noon.contains(60) && !noon.contains(120) && !noon.contains(0));
     assert!(!QuietHours { from: 5, to: 5 }.is_valid());
     assert!(!QuietHours { from: 0, to: 1440 }.is_valid());
+}
+
+/// Regla: la hora de las lecturas se guarda de vez en cuando y toda junta. Si cada una venciera a su hora, casi cada
+/// pasada escribiría el archivo.
+#[test]
+fn reading_times_are_saved_together_and_not_on_every_pass() {
+    let mut memory = NoticeMemory::default();
+    let mut pass = |now: i64, first: i64, second: i64| {
+        let read = |id, secs| (RepoId(id), NoticeClass::BrokenCi, at(secs));
+        let seen = Observation {
+            accounts: vec![ACCOUNT],
+            items: vec![],
+            data: vec![read(1, first), read(2, second)],
+        };
+        memory.observe(&seen, at(now));
+        memory.checked.values().copied().collect::<Vec<_>>()
+    };
+
+    assert_eq!(pass(0, 0, 0), [at(0), at(0)]);
+    assert_eq!(pass(1700, 1700, 900), [at(0), at(0)]);
+    assert_eq!(pass(1800, 1800, 900), [at(1800), at(900)]);
+    // La segunda ya toca, y la primera aprovecha el viaje.
+    assert_eq!(pass(2700, 2600, 2700), [at(2600), at(2700)]);
 }

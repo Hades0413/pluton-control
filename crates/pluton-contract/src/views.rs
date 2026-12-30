@@ -8,20 +8,21 @@ use pluton_application::ports::{
     CachedJobs, CiSource, Clock, ConfigRepository, DataRepository, SecretStore, TriageStore,
 };
 use pluton_application::{
-    AppError, Context, DataStatus, GetTodayInbox, ListDeployments, ListRepoHealth, WatchCi,
-    WatchedRun,
+    AppError, Context, DataStatus, GetTodayInbox, ListDeployments, ListPullRequests,
+    ListRepoHealth, WatchCi, WatchedRun,
 };
 use pluton_domain::ci::RunStatus;
 use pluton_domain::sync::Resource;
 use pluton_domain::time::Timestamp;
 
 use crate::{
-    CiReportDto, CiRunDto, DataStatusDto, RepoDeploymentsDto, RepoDto, RepoReportDto,
-    ReposReportDto, RunDto, TodayDto, TodayReportDto,
+    CiReportDto, CiRunDto, DataGapDto, DataStatusDto, PullItemDto, PullsReportDto,
+    RepoDeploymentsDto, RepoDto, RepoReportDto, ReposReportDto, RunDto, TodayDto, TodayReportDto,
 };
 
-/// A partir de esta antigüedad los datos se consideran caducados: la cadencia más lenta y un margen.
-pub const STALE_SECS: i64 = 65 * 60;
+/// A partir de esta antigüedad los datos se consideran caducados: la cadencia más lenta y un margen para
+/// repartir en tandas lo que vence a la vez.
+pub const STALE_SECS: i64 = 75 * 60;
 const MAX_AGE: Duration = Duration::from_secs(STALE_SECS.unsigned_abs());
 
 /// Fuentes de las que depende cada vista.
@@ -32,6 +33,7 @@ pub const REPO_VIEW: [Resource; 5] = [
     Resource::PullRequests,
     Resource::Runs,
 ];
+pub const PULLS_VIEW: [Resource; 3] = [Resource::Repos, Resource::PullRequests, Resource::Runs];
 pub const CI_VIEW: [Resource; 3] = [Resource::Repos, Resource::Runs, Resource::Deployments];
 
 impl DataStatusDto {
@@ -42,6 +44,15 @@ impl DataStatusDto {
             updated_at: status.updated_at().map(|at| at.0),
             complete: status.is_complete(),
             pending_repos: u32::try_from(status.pending_repos).unwrap_or(u32::MAX),
+            gaps: status
+                .gaps
+                .iter()
+                .map(|gap| DataGapDto {
+                    resource: gap.resource.into(),
+                    reason: gap.reason.into(),
+                    repos: u32::try_from(gap.repos).unwrap_or(u32::MAX),
+                })
+                .collect(),
             hidden_owners: u32::try_from(status.hidden_owners).unwrap_or(u32::MAX),
             sources: status.sources.iter().copied().map(Into::into).collect(),
         }
@@ -112,6 +123,33 @@ where
         .collect();
     Ok(ReposReportDto {
         repos,
+        data: status,
+    })
+}
+
+/// Los PR abiertos, sin pedir nada.
+///
+/// # Errors
+///
+/// Si fallan la configuración o la caché.
+pub async fn pulls_report<D, C>(
+    data: &D,
+    config: &C,
+    ctx: &Context,
+    status: DataStatusDto,
+) -> Result<PullsReportDto, AppError>
+where
+    D: DataRepository,
+    C: ConfigRepository,
+{
+    let items = ListPullRequests { data, config }
+        .execute(ctx)
+        .await?
+        .into_iter()
+        .map(|open| PullItemDto::new(&open.repo, open.pull, open.ci))
+        .collect();
+    Ok(PullsReportDto {
+        items,
         data: status,
     })
 }

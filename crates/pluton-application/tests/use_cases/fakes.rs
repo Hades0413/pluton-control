@@ -13,11 +13,12 @@ use std::task::{Context as TaskContext, Poll, Waker};
 use std::time::Duration;
 
 use pluton_application::ports::{
-    AlertSource, CachedJobs, CiSource, Clock, ConfigError, ConfigRepository, DataError,
-    DataRepository, DeploymentSource, DetailSource, FetchError, Identity, IdentityProvider,
-    NoticeStore, PullRequestSource, ReleaseSource, RepoDataState, RepoDataStatus, RepoFailure,
-    RepoResource, RepoSource, RepoUpdate, RunActivity, SecretError, SecretStore, TriageStore,
-    UpdateStore,
+    Advisories, AdvisorySource, AlertSource, AuditReading, AuditSource, AuditStore, CachedJobs,
+    CiSource, Clock, ConfigError, ConfigRepository, DataError, DataRepository, DeploymentSource,
+    DetailSource, ExpirationStore, FetchError, Identity, IdentityProvider, InsightSource,
+    NoticeStore, PackageSource, Planning, PlanningStore, PullRequestSource, ReleaseSource,
+    RepoDataState, RepoDataStatus, RepoFailure, RepoResource, RepoSource, RepoUpdate, RunActivity,
+    SecretError, SecretStore, TriageStore, UpdateStore,
 };
 use pluton_application::{
     AppError, ConnectAccount, ConnectedAccount, Context, DisconnectAccount, GetRunDetail,
@@ -27,18 +28,26 @@ use pluton_application::{
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType};
 use pluton_domain::alert::{Alert, AlertKind, AlertState, Severity};
+use pluton_domain::audit::{AuditFacts, Contents, Protection};
 use pluton_domain::ci::{Conclusion, Job, Run, RunStatus, RunnerOrigin};
+use pluton_domain::commit::CommitDetail;
 use pluton_domain::deployment::Deployment;
 use pluton_domain::detail::{
     DependencyAlertDetail, MergeState, Mergeable, NoCode, PullRequestDetail, PullState,
     SecretAlertDetail, SecretCode,
 };
+use pluton_domain::expiry::Expiration;
+use pluton_domain::git::review::Package as DependencyPackage;
+use pluton_domain::graph::{BranchList, Commit};
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
+use pluton_domain::insight::{Annotation, HistoryRun, RunInfo, WorkflowSource};
 use pluton_domain::labels::LabelRules;
 use pluton_domain::link::GitHubUrl;
 use pluton_domain::notice::NoticeMemory;
 use pluton_domain::preferences::Preferences;
+use pluton_domain::profile::RepoProfile;
 use pluton_domain::pull_request::PullRequest;
+use pluton_domain::release::Package;
 use pluton_domain::release::{Release, UpdateRecord};
 use pluton_domain::repo::{Repo, Visibility};
 use pluton_domain::sync::{Resource, SyncFailure, SyncState};
@@ -77,6 +86,7 @@ pub fn repo(id: u64, account: u64, owner: &str, name: &str) -> Repo {
         visibility: Visibility::Private,
         default_branch: "main".to_owned(),
         archived: false,
+        fork: false,
         last_activity: None,
     }
 }
@@ -99,6 +109,7 @@ pub fn critical(repo: u64, number: u32) -> Alert {
         AlertKind::Dependabot {
             severity: Severity::Critical,
             summary: "example".to_owned(),
+            package: "example".to_owned(),
         },
     )
 }
@@ -109,6 +120,8 @@ pub fn leaked(repo: u64, number: u32) -> Alert {
         number,
         AlertKind::SecretScanning {
             secret_type: "example".to_owned(),
+            path: None,
+            line: None,
         },
     )
 }
@@ -119,6 +132,7 @@ pub fn run(id: u64, repo: u64, status: RunStatus) -> Run {
         id: RunId(id),
         repo_id: RepoId(repo),
         workflow: "build".to_owned(),
+        title: String::new(),
         branch: "main".to_owned(),
         sha: "abc".to_owned(),
         event: "push".to_owned(),
@@ -151,6 +165,8 @@ pub fn job(id: u64, run: u64) -> Job {
 /// Lo que «hay en GitHub».
 #[derive(Default)]
 pub struct Remote {
+    pub audited: Vec<String>,
+    pub audit_error: Option<FetchError>,
     pub identities: HashMap<String, Identity>,
     pub identity_error: Option<FetchError>,
     pub readable_error: Option<FetchError>,
@@ -175,8 +191,28 @@ pub struct Remote {
     pub calls: Vec<String>,
     /// La última versión publicada, o el fallo al preguntarla.
     pub release: Option<Result<Option<Release>, FetchError>>,
+    /// El paquete publicado, su `SHA256SUMS` y su contenido.
+    pub package: Option<Package>,
+    pub sums: String,
+    pub asset: Vec<u8>,
+    /// Bajar el paquete falla así, tras entregar la mitad.
+    pub download_error: Option<FetchError>,
     /// Con esto, pedir un detalle falla así.
     pub detail_error: Option<FetchError>,
+    pub info: Option<RunInfo>,
+    pub info_error: Option<FetchError>,
+    pub annotations: Vec<Annotation>,
+    pub annotations_error: Option<FetchError>,
+    pub workflows: HashMap<String, WorkflowSource>,
+    pub history: Vec<HistoryRun>,
+    pub branches: BranchList,
+    /// Por punto de partida (sha o rama).
+    pub commits: HashMap<String, Vec<Commit>>,
+    pub tags: Vec<(String, String)>,
+    pub tags_error: Option<FetchError>,
+    /// Sin dato, «ya no existe».
+    pub commit_detail: Option<CommitDetail>,
+    pub profile: Option<RepoProfile>,
 }
 
 #[derive(Default)]
@@ -402,11 +438,126 @@ impl DeploymentSource for FakeGitHub {
 }
 
 impl FakeGitHub {
+    /// Apunta la petición y deja ver lo que hay.
+    fn asked(&self, call: String, token: &SecretString) -> MutexGuard<'_, Remote> {
+        assert_eq!(token.expose_secret(), SENTINEL);
+        let mut remote = lock(&self.0);
+        remote.calls.push(call);
+        remote
+    }
+
     fn detail<T>(&self, call: String, token: &SecretString, data: T) -> Result<T, FetchError> {
         assert_eq!(token.expose_secret(), SENTINEL);
         let mut remote = lock(&self.0);
         remote.calls.push(call);
         remote.detail_error.map_or(Ok(data), Err)
+    }
+}
+
+impl InsightSource for FakeGitHub {
+    async fn run_info(
+        &self,
+        repo: &Repo,
+        run: RunId,
+        token: &SecretString,
+    ) -> Result<RunInfo, FetchError> {
+        let remote = self.asked(format!("run_info:{}#{}", repo.name, run.0), token);
+        remote
+            .info_error
+            .map_or_else(|| remote.info.clone().ok_or(FetchError::Unavailable), Err)
+    }
+
+    async fn annotations(
+        &self,
+        repo: &Repo,
+        job: JobId,
+        token: &SecretString,
+    ) -> Result<Vec<Annotation>, FetchError> {
+        let remote = self.asked(format!("annotations:{}#{}", repo.name, job.0), token);
+        remote.annotations_error.map_or_else(
+            || {
+                let mine = remote.annotations.iter().filter(|a| a.job == job);
+                Ok(mine.cloned().collect())
+            },
+            Err,
+        )
+    }
+
+    async fn workflow(
+        &self,
+        _repo: &Repo,
+        path: &str,
+        commit: &str,
+        token: &SecretString,
+    ) -> Result<WorkflowSource, FetchError> {
+        let remote = self.asked(format!("workflow:{path}@{commit}"), token);
+        remote
+            .workflows
+            .get(path)
+            .cloned()
+            .ok_or(FetchError::Unavailable)
+    }
+
+    async fn flow_runs(
+        &self,
+        repo: &Repo,
+        workflow: u64,
+        branch: &str,
+        token: &SecretString,
+    ) -> Result<Vec<HistoryRun>, FetchError> {
+        let call = format!("flow_runs:{}#{workflow}@{branch}", repo.name);
+        Ok(self.asked(call, token).history.clone())
+    }
+
+    async fn tags(
+        &self,
+        repo: &Repo,
+        token: &SecretString,
+    ) -> Result<Vec<(String, String)>, FetchError> {
+        let remote = self.asked(format!("tags:{}", repo.name), token);
+        remote
+            .tags_error
+            .map_or_else(|| Ok(remote.tags.clone()), Err)
+    }
+
+    async fn commit_detail(
+        &self,
+        repo: &Repo,
+        sha: &str,
+        token: &SecretString,
+    ) -> Result<CommitDetail, FetchError> {
+        let remote = self.asked(format!("commit:{}@{sha}", repo.name), token);
+        remote.commit_detail.clone().ok_or(FetchError::Unavailable)
+    }
+
+    async fn repo_profile(
+        &self,
+        repo: &Repo,
+        token: &SecretString,
+    ) -> Result<RepoProfile, FetchError> {
+        let remote = self.asked(format!("profile:{}", repo.name), token);
+        remote.profile.clone().ok_or(FetchError::Unavailable)
+    }
+
+    async fn branches(&self, repo: &Repo, token: &SecretString) -> Result<BranchList, FetchError> {
+        let remote = self.asked(format!("branches:{}", repo.name), token);
+        remote
+            .detail_error
+            .map_or_else(|| Ok(remote.branches.clone()), Err)
+    }
+
+    async fn commits(
+        &self,
+        _repo: &Repo,
+        from: &str,
+        token: &SecretString,
+    ) -> Result<Vec<Commit>, FetchError> {
+        let remote = self.asked(format!("commits:{from}"), token);
+        remote
+            .commits
+            .get(from)
+            .cloned()
+            .ok_or(FetchError::Unavailable)
     }
 }
 
@@ -451,6 +602,50 @@ impl DetailSource for FakeGitHub {
     ) -> Result<PullRequestDetail, FetchError> {
         let call = format!("pull_request:{}#{number}", repo.name);
         self.detail(call, token, pull_detail(number))
+    }
+}
+
+impl PackageSource for FakeGitHub {
+    async fn package(&self, _version: &str, name: &str) -> Result<Option<Package>, FetchError> {
+        let mut remote = lock(&self.0);
+        remote.calls.push(format!("package {name}"));
+        Ok(remote.package.clone())
+    }
+
+    async fn sums(&self, _version: &str) -> Result<String, FetchError> {
+        Ok(lock(&self.0).sums.clone())
+    }
+
+    async fn download(
+        &self,
+        _version: &str,
+        name: &str,
+        _max: u64,
+        mut sink: impl FnMut(&[u8]) -> bool + Send,
+    ) -> Result<(), FetchError> {
+        let (bytes, error) = {
+            let mut remote = lock(&self.0);
+            remote.calls.push(format!("download {name}"));
+            (remote.asset.clone(), remote.download_error)
+        };
+        let half = bytes.len() / 2;
+        sink(bytes.get(..half).unwrap_or_default());
+        if let Some(error) = error {
+            return Err(error);
+        }
+        sink(bytes.get(half..).unwrap_or_default());
+        Ok(())
+    }
+}
+
+impl AdvisorySource for FakeGitHub {
+    async fn advisories(&self, packages: &[DependencyPackage]) -> Result<Advisories, FetchError> {
+        lock(&self.0).calls.push("advisories".to_owned());
+        Ok(Advisories {
+            list: Vec::new(),
+            asked: u32::try_from(packages.len()).unwrap_or(u32::MAX),
+            complete: true,
+        })
     }
 }
 
@@ -565,7 +760,11 @@ impl SecretStore for FakeSecrets {
         _ctx: &Context,
         owner: &str,
     ) -> Result<Option<SecretString>, SecretError> {
-        Ok(self.open()?.tokens.get(owner).cloned())
+        Ok(self
+            .open()?
+            .tokens
+            .get(&owner.to_ascii_lowercase())
+            .cloned())
     }
 
     async fn set_token(
@@ -574,12 +773,14 @@ impl SecretStore for FakeSecrets {
         owner: &str,
         token: &SecretString,
     ) -> Result<(), SecretError> {
-        self.open()?.tokens.insert(owner.to_owned(), token.clone());
+        // Como el llavero real, sin distinguir mayúsculas.
+        let owner = owner.to_ascii_lowercase();
+        self.open()?.tokens.insert(owner, token.clone());
         Ok(())
     }
 
     async fn delete_token(&self, _ctx: &Context, owner: &str) -> Result<(), SecretError> {
-        self.open()?.tokens.remove(owner);
+        self.open()?.tokens.remove(&owner.to_ascii_lowercase());
         Ok(())
     }
 }
@@ -600,11 +801,13 @@ pub struct Db {
     pub failures: HashMap<(RepoId, RepoResource), SyncFailure>,
     pub fail_save_account: bool,
     pub update: Option<UpdateRecord>,
+    pub audits: BTreeMap<RepoId, AuditFacts>,
 }
 
 impl Db {
     fn forget(&mut self, gone: &HashSet<RepoId>) {
         self.repos.retain(|repo| !gone.contains(&repo.id));
+        self.audits.retain(|repo, _| !gone.contains(repo));
         self.alerts.retain(|a| !gone.contains(&a.repo_id));
         self.pull_requests.retain(|p| !gone.contains(&p.repo_id));
         let runs: HashSet<RunId> = self
@@ -850,6 +1053,17 @@ impl DataRepository for FakeData {
         Ok(lock(&self.0).runs.clone())
     }
 
+    async fn deciding_runs(&self, _ctx: &Context) -> Result<Vec<Run>, DataError> {
+        let state = lock(&self.0);
+        let decides = |run: &&Run| {
+            let mut repos = state.repos.iter();
+            let mut pulls = state.pull_requests.iter();
+            repos.any(|repo| repo.id == run.repo_id && repo.default_branch == run.branch)
+                || pulls.any(|pull| pull.repo_id == run.repo_id && pull.sha == run.sha)
+        };
+        Ok(state.runs.iter().filter(decides).cloned().collect())
+    }
+
     async fn repo_runs(&self, _ctx: &Context, repo: RepoId) -> Result<Vec<Run>, DataError> {
         let runs = &lock(&self.0).runs;
         Ok(runs
@@ -946,6 +1160,8 @@ pub struct FakeLocal {
     pub triage: Mutex<Triage>,
     pub memory: Mutex<NoticeMemory>,
     pub broken: Mutex<bool>,
+    pub expirations: Mutex<Vec<Expiration>>,
+    pub planning: Mutex<Planning>,
 }
 
 impl FakeLocal {
@@ -970,6 +1186,77 @@ impl TriageStore for FakeLocal {
     ) -> Result<T, DataError> {
         self.check()?;
         Ok(change(&mut lock(&self.triage)))
+    }
+}
+
+impl ExpirationStore for FakeLocal {
+    async fn expirations(&self, _ctx: &Context) -> Result<Vec<Expiration>, DataError> {
+        self.check()?;
+        Ok(lock(&self.expirations).clone())
+    }
+
+    async fn update_expirations<T: Send>(
+        &self,
+        _ctx: &Context,
+        change: impl FnOnce(&mut Vec<Expiration>) -> T + Send,
+    ) -> Result<T, DataError> {
+        self.check()?;
+        Ok(change(&mut lock(&self.expirations)))
+    }
+}
+
+impl PlanningStore for FakeLocal {
+    async fn planning(&self, _ctx: &Context) -> Result<Planning, DataError> {
+        self.check()?;
+        Ok(lock(&self.planning).clone())
+    }
+
+    async fn update_planning<T: Send>(
+        &self,
+        _ctx: &Context,
+        change: impl FnOnce(&mut Planning) -> T + Send,
+    ) -> Result<T, DataError> {
+        self.check()?;
+        Ok(change(&mut lock(&self.planning)))
+    }
+}
+
+impl AuditStore for FakeData {
+    async fn audit_facts(&self, _ctx: &Context) -> Result<Vec<(RepoId, AuditFacts)>, DataError> {
+        Ok(lock(&self.0)
+            .audits
+            .iter()
+            .map(|(repo, facts)| (*repo, facts.clone()))
+            .collect())
+    }
+
+    async fn save_audit_facts(
+        &self,
+        _ctx: &Context,
+        repo: RepoId,
+        facts: &AuditFacts,
+    ) -> Result<(), DataError> {
+        lock(&self.0).audits.insert(repo, facts.clone());
+        Ok(())
+    }
+}
+
+impl AuditSource for FakeGitHub {
+    async fn audit(
+        &self,
+        repo: &Repo,
+        _known: Option<&AuditFacts>,
+        _token: &SecretString,
+    ) -> Result<AuditReading, FetchError> {
+        let mut remote = lock(&self.0);
+        remote.audited.push(repo.name.clone());
+        match remote.audit_error {
+            Some(error) => Err(error),
+            None => Ok(AuditReading {
+                contents: Contents::Empty,
+                protection: Protection::Unprotected,
+            }),
+        }
     }
 }
 

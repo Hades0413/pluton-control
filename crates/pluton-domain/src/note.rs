@@ -135,7 +135,7 @@ impl Tracked {
             InboxItem::GreenPullRequest { number, .. } => {
                 (ItemKind::GreenPullRequest, Some(*number))
             }
-            InboxItem::Token { .. } => return None,
+            InboxItem::Token { .. } | InboxItem::Expiration { .. } => return None,
         };
         Some(Self {
             key: item.key(),
@@ -358,7 +358,7 @@ fn detail(item: &InboxItem, unnamed: &Unnamed) -> String {
         } => format!("{} → {}", quoted(workflow), quoted(branch)),
         InboxItem::FailedDeployment { environment, .. } => quoted(environment),
         InboxItem::GreenPullRequest { number, title, .. } => format!("#{number} {}", quoted(title)),
-        InboxItem::Token { .. } => String::new(),
+        InboxItem::Token { .. } | InboxItem::Expiration { .. } => String::new(),
     }
 }
 

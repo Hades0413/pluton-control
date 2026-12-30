@@ -45,6 +45,52 @@ impl GitHubUrl {
         Self::parse(&format!("{PREFIX}{owner}/{name}")).ok()
     }
 
+    /// El propietario y, si lo hay, el repositorio al que lleva la dirección, para aplicarle las exclusiones. `None`
+    /// en las páginas que no son de nadie (ajustes, instalación de aplicaciones…). Un navegador reescribe `..`, las
+    /// barras invertidas y lo codificado: esas direcciones se rechazan para que no lleven a otro sitio del que dicen.
+    ///
+    /// # Errors
+    ///
+    /// Si la ruta se podría leer de dos maneras.
+    pub fn scope(&self) -> Result<Option<(&str, Option<&str>)>, NotAGitHubUrl> {
+        let rest = self.0.get(PREFIX.len()..).unwrap_or_default();
+        let path = rest.split(['?', '#']).next().unwrap_or_default();
+        if path.contains('\\') {
+            return Err(NotAGitHubUrl);
+        }
+        let mut segments = path.split('/').filter(|segment| !segment.is_empty());
+        if path.split('/').any(is_dot_segment) {
+            return Err(NotAGitHubUrl);
+        }
+        let Some(mut owner) = segments.next() else {
+            return Ok(None);
+        };
+        // `orgs/x` y `organizations/x` son páginas de la organización `x`.
+        if owner.eq_ignore_ascii_case("orgs") || owner.eq_ignore_ascii_case("organizations") {
+            return match segments.next() {
+                Some(owner) if !owner.contains('%') => Ok(Some((owner, None))),
+                Some(_) => Err(NotAGitHubUrl),
+                None => Ok(None),
+            };
+        }
+        if ["settings", "apps", "login", "notifications", "marketplace"]
+            .iter()
+            .any(|page| owner.eq_ignore_ascii_case(page))
+        {
+            return Ok(None);
+        }
+        if let Some(clean) = owner.strip_suffix(".keys") {
+            owner = clean;
+        }
+        let repo = segments
+            .next()
+            .map(|name| name.strip_suffix(".git").unwrap_or(name));
+        if owner.contains('%') || repo.is_some_and(|name| name.contains('%')) {
+            return Err(NotAGitHubUrl);
+        }
+        Ok(Some((owner, repo)))
+    }
+
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
@@ -54,6 +100,12 @@ impl GitHubUrl {
     pub fn into_string(self) -> String {
         self.0
     }
+}
+
+/// `.` o `..`, también escritos como `%2e`.
+fn is_dot_segment(segment: &str) -> bool {
+    let decoded = segment.to_ascii_lowercase().replace("%2e", ".");
+    decoded == "." || decoded == ".."
 }
 
 #[cfg(test)]
@@ -81,6 +133,29 @@ mod tests {
             assert_eq!(GitHubUrl::parse(url), Err(NotAGitHubUrl), "{url}");
         }
         assert_ne!(NotAGitHubUrl.to_string(), "");
+    }
+
+    #[test]
+    fn tells_whose_page_a_link_is() {
+        let scope = |url: &str| {
+            let url = GitHubUrl::parse(&format!("https://github.com/{url}")).unwrap();
+            url.scope()
+                .map(|scope| scope.map(|(owner, repo)| format!("{owner}/{}", repo.unwrap_or("-"))))
+        };
+        assert_eq!(scope("a/b/pull/1?x=..#y"), Ok(Some("a/b".to_owned())));
+        assert_eq!(scope("a/b.git"), Ok(Some("a/b".to_owned())));
+        assert_eq!(scope("a"), Ok(Some("a/-".to_owned())));
+        assert_eq!(scope("orgs/a/repositories"), Ok(Some("a/-".to_owned())));
+        for nobody in [
+            "",
+            "settings/personal-access-tokens",
+            "apps/x/installations/new",
+        ] {
+            assert_eq!(scope(nobody), Ok(None), "{nobody}");
+        }
+        for twisted in ["x/../a/b", "x/%2E%2e/a", "a\\b", "%61/b", "a/%62"] {
+            assert_eq!(scope(twisted), Err(NotAGitHubUrl), "{twisted}");
+        }
     }
 
     #[test]

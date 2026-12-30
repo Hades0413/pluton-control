@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use pluton_application::ports::FetchError;
@@ -44,11 +44,15 @@ const SECONDARY_WAIT: Duration = Duration::from_mins(1);
 const MIN_LIMIT_WAIT: Duration = Duration::from_secs(5);
 /// Textos con los que GitHub dice que la función no está en el repositorio. Cualquier otro rechazo conserva los datos:
 /// «your account has been disabled» no es una función desactivada.
-const FEATURE_OFF: [&str; 3] = [
+const FEATURE_OFF: [&str; 4] = [
     "disabled for this repository",
     "disabled on this repository",
     "not available for",
+    // Los rulesets y la protección de ramas en un privado sin plan de pago.
+    "make this repository public to enable this feature",
 ];
+/// Con esto contesta un árbol de un repositorio sin commits.
+const NO_COMMITS: &str = "repository is empty";
 /// Ninguna cabecera puede bloquear el cliente más de esto.
 const MAX_BLOCK: Duration = Duration::from_hours(1);
 const MAX_ERROR_BODY: usize = 64 * 1024;
@@ -104,12 +108,16 @@ pub(super) struct Page<T> {
 pub(super) struct Transport {
     api: Client,
     /// Aparte, para que las descargas de registros no puedan heredar nada de la API.
-    download: Client,
+    download: OnceLock<Client>,
+    /// Los paquetes: sin plazo para la descarga entera, solo para un silencio.
+    assets: OnceLock<Client>,
     base: Url,
     config: Config,
     cache: Mutex<Cache>,
     /// Por huella de token: hasta cuándo no se puede volver a pedir.
     blocked: Mutex<HashMap<u64, Instant>>,
+    /// La última vez que ni repitiendo hubo conexión: entonces no se espera otra vez por cada petición.
+    offline: Mutex<Option<Instant>>,
     /// Con semilla aleatoria: la huella identifica el token sin guardarlo.
     hasher: RandomState,
     permits: Semaphore,
@@ -139,8 +147,15 @@ pub(super) fn invalid() -> FetchError {
     failed(SyncError::InvalidResponse)
 }
 
-fn network(_: reqwest::Error) -> FetchError {
-    failed(SyncError::Network)
+/// Un plazo agotado con la conexión ya hecha es lentitud; sin conectar, fallo de red.
+fn network(error: reqwest::Error) -> FetchError {
+    // La dirección no hace falta para clasificarlo.
+    let error = error.without_url();
+    failed(if error.is_timeout() && !error.is_connect() {
+        SyncError::Slow
+    } else {
+        SyncError::Network
+    })
 }
 
 fn client(config: &Config) -> Result<Client, ClientError> {
@@ -157,14 +172,100 @@ fn client(config: &Config) -> Result<Client, ClientError> {
     builder.build().map_err(|_| ClientError)
 }
 
+/// Como [`client`], pero una descarga larga no se corta mientras sigan llegando datos.
+fn assets_client(config: &Config) -> Result<Client, ClientError> {
+    let mut builder = Client::builder()
+        .user_agent(USER_AGENT)
+        .redirect(Policy::none())
+        .referer(false)
+        .https_only(!config.insecure)
+        .connect_timeout(config.connect_timeout)
+        .read_timeout(config.timeout);
+    if config.insecure {
+        builder = builder.no_proxy();
+    }
+    builder.build().map_err(|_| ClientError)
+}
+
+/// Los que casi nunca hacen falta se crean al usarlos: cada uno carga los certificados del sistema.
+fn on_demand<'a>(
+    slot: &'a OnceLock<Client>,
+    config: &Config,
+    create: fn(&Config) -> Result<Client, ClientError>,
+) -> Result<&'a Client, FetchError> {
+    if let Some(client) = slot.get() {
+        return Ok(client);
+    }
+    let client = create(config).map_err(|_| failed(SyncError::Network))?;
+    Ok(slot.get_or_init(|| client))
+}
+
+/// Cuánto se da por hecho que no hay red.
+const OFFLINE: Duration = Duration::from_secs(30);
+/// Saltos como mucho hasta llegar al archivo.
+const ASSET_HOPS: usize = 3;
+
 impl Transport {
+    /// Un archivo público de una publicación, **sin** token. La primera dirección la compone la aplicación; las
+    /// redirecciones solo se siguen a los servidores de descargas de GitHub.
+    pub(super) async fn asset(
+        &self,
+        segments: &[&str],
+        max: u64,
+        mut sink: impl FnMut(&[u8]) -> bool + Send,
+    ) -> Result<(), FetchError> {
+        let mut url = Url::parse(self.config.web).map_err(|_| invalid())?;
+        url.path_segments_mut()
+            .map_err(|()| invalid())?
+            .pop_if_empty()
+            .extend(segments);
+        let assets = on_demand(&self.assets, &self.config, assets_client)?;
+        for _ in 0..=ASSET_HOPS {
+            let mut response = Transport::get(assets, url).send().await.map_err(network)?;
+            let status = response.status();
+            if status.is_redirection() {
+                url = header(response.headers(), LOCATION.as_str())
+                    .and_then(|target| download_target(target, self.config.insecure))
+                    .filter(|target| {
+                        target
+                            .host_str()
+                            .is_some_and(|host| self.config.download_hosts.contains(&host))
+                    })
+                    .ok_or_else(invalid)?;
+                continue;
+            }
+            match status {
+                StatusCode::OK => {}
+                StatusCode::NOT_FOUND | StatusCode::GONE => return Err(FetchError::Unavailable),
+                _ => return Err(failed(SyncError::Server)),
+            }
+            if response.content_length().is_some_and(|len| len > max) {
+                return Err(invalid());
+            }
+            let mut received = 0_u64;
+            while let Some(chunk) = response.chunk().await.map_err(network)? {
+                received = received.saturating_add(chunk.len() as u64);
+                if received > max {
+                    return Err(invalid());
+                }
+                if !sink(&chunk) {
+                    return Ok(());
+                }
+            }
+            return Ok(());
+        }
+        Err(invalid())
+    }
+
     pub(super) fn new(config: Config) -> Result<Self, ClientError> {
         Ok(Self {
             api: client(&config)?,
-            download: client(&config)?,
+            download: OnceLock::new(),
+            assets: OnceLock::new(),
             base: Url::parse(config.base).map_err(|_| ClientError)?,
             cache: Mutex::new(Cache::new(config.cache_entries, config.cache_bytes)),
             blocked: Mutex::default(),
+            offline: Mutex::default(),
             hasher: RandomState::new(),
             permits: Semaphore::new(CONCURRENCY),
             warned_expiry: AtomicBool::new(false),
@@ -191,7 +292,7 @@ impl Transport {
         })
     }
 
-    /// Sin token: solo para lo público de la propia aplicación. Tiene sus propios límites.
+    /// Sin token: para lo público de la propia aplicación y la base de avisos. Tiene sus propios límites.
     pub(super) fn anonymous(&self) -> Session<'_> {
         Session {
             app_user: false,
@@ -333,6 +434,10 @@ impl Session<'_> {
             .or_insert(until);
     }
 
+    fn offline(&self) -> bool {
+        lock(&self.transport.offline).is_some_and(|at| at.elapsed() < OFFLINE)
+    }
+
     fn check_limit(&self) -> Result<(), FetchError> {
         let blocked = lock(&self.transport.blocked);
         match blocked.get(&self.fingerprint) {
@@ -358,7 +463,20 @@ impl Session<'_> {
         if let Some(etag) = etag {
             request = request.header(IF_NONE_MATCH, etag.clone());
         }
-        let response = request.send().await.map_err(network)?;
+        let again = request.try_clone();
+        let response = match (request.send().await, again) {
+            // Tras un rato en la bandeja o al salir de la suspensión, la primera petición suele caer en una conexión
+            // que ya no existe. Es un GET: se repite una vez antes de decir que no hay red.
+            (Err(error), Some(again)) if !error.is_timeout() && !self.offline() => {
+                tokio::time::sleep(self.transport.config.retry_wait).await;
+                self.check_limit()?;
+                let sent = again.send().await;
+                *lock(&self.transport.offline) = sent.is_err().then(Instant::now);
+                sent
+            }
+            (sent, _) => sent,
+        }
+        .map_err(network)?;
         let headers = response.headers();
         if header(headers, REMAINING) == Some("0")
             && let Some(wait) = until_reset(headers)
@@ -398,9 +516,14 @@ impl Session<'_> {
         let feature_off = FEATURE_OFF.iter().any(|text| message.contains(text));
         match status {
             StatusCode::UNAUTHORIZED => failed(SyncError::Unauthorized),
+            StatusCode::CONFLICT if message.contains(NO_COMMITS) => FetchError::Unavailable,
             StatusCode::FORBIDDEN | StatusCode::NOT_FOUND if feature_off => FetchError::Unavailable,
             // Sin el texto no se sabe qué rechazo es.
             StatusCode::FORBIDDEN => body.err().unwrap_or(FetchError::NoPermission),
+            // Así responde a un commit que no existe.
+            StatusCode::UNPROCESSABLE_ENTITY if message.starts_with("no commit found") => {
+                FetchError::Unavailable
+            }
             StatusCode::NOT_FOUND | StatusCode::GONE if target == Target::Lookup => {
                 FetchError::Unavailable
             }
@@ -626,7 +749,8 @@ impl Session<'_> {
                 let target = header(response.headers(), LOCATION.as_str())
                     .and_then(|target| download_target(target, transport.config.insecure))
                     .ok_or_else(invalid)?;
-                let download = Transport::get(&transport.download, target)
+                let client = on_demand(&transport.download, &transport.config, client)?;
+                let download = Transport::get(client, target)
                     .send()
                     .await
                     .map_err(network)?;

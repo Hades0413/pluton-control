@@ -9,14 +9,15 @@ use std::time::Duration;
 use clap::Parser;
 use clap::error::ErrorKind;
 use pluton_adapters::{
-    AiHttp, CacheError, DeviceFlow, GitHubClient, LocalConfig, LocalNoteFiles, LocalState,
-    SecretServiceStore, SqliteRepository, SystemClock, cache_path, config_dir, state_dir,
+    AiHttp, CacheError, DeviceFlow, GitHubClient, LocalCalendarFiles, LocalConfig, LocalNoteFiles,
+    LocalState, SecretServiceStore, SqliteRepository, SystemClock, cache_path, config_dir,
+    state_dir,
 };
 use pluton_application::AppSecrets;
 use pluton_application::ports::SecretStore;
 use pluton_cli::{
     AccountCommand, App, Cli, Command, Extra, StdinInput, Streams, describe, exit,
-    parse_error_message, run, run_extra,
+    parse_error_message, run, run_extra, run_planning,
 };
 use tokio::signal::unix::{SignalKind, signal};
 
@@ -122,6 +123,12 @@ fn start(cli: &Cli, err: &mut dyn Write) -> Result<u8, &'static str> {
     let mut out = io::stdout().lock();
     let mut streams = Streams { out: &mut out, err };
     let code = if matches!(
+        cli.command,
+        Some(Command::Audit | Command::Expirations { .. })
+    ) {
+        let files = LocalCalendarFiles::new(home);
+        run_planning(&app, &files, cli, &runtime, &mut streams, signals)
+    } else if matches!(
         cli.command,
         Some(
             Command::Ai(_)

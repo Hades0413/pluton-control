@@ -1,0 +1,17 @@
+/* La etiqueta que sigue al puntero: no debe tapar lo que hay debajo. */
+.ghost {
+  position: fixed;
+  z-index: 10;
+  max-width: var(--git-menu);
+  overflow: hidden;
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-width) solid var(--color-accent);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+  color: var(--color-text-strong);
+  font-size: var(--font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  translate: var(--space-3) var(--space-3);
+}

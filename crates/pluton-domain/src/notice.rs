@@ -146,7 +146,9 @@ fn happened(item: &InboxItem) -> Option<Timestamp> {
             last_failed_at,
             ..
         } => broken_since.or(*last_failed_at),
-        InboxItem::GreenPullRequest { .. } | InboxItem::Token { .. } => None,
+        InboxItem::GreenPullRequest { .. }
+        | InboxItem::Token { .. }
+        | InboxItem::Expiration { .. } => None,
     }
 }
 
@@ -235,10 +237,16 @@ impl NoticeMemory {
         }
         let repos: HashSet<RepoId> = data.keys().map(|&(repo, _)| repo).collect();
         self.checked.retain(|(repo, _), _| repos.contains(repo));
-        for (key, at) in data {
-            let stored = self.checked.entry(key).or_insert(at);
-            if at.since(*stored) >= CHECK_STEP {
-                *stored = at;
+        // Cuando toca guardar una, se ponen al día todas: si no, cada una vence a su hora y se escribe casi siempre.
+        let late = data.iter().any(|(key, at)| {
+            self.checked
+                .get(key)
+                .is_none_or(|stored| at.since(*stored) >= CHECK_STEP)
+        });
+        if late {
+            for (key, at) in data {
+                let stored = self.checked.entry(key).or_insert(at);
+                *stored = at.max(*stored);
             }
         }
     }

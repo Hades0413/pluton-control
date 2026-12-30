@@ -9,7 +9,7 @@ export function Chips<T extends string>({
 }: {
   label: string;
   value: T;
-  options: readonly (readonly [T, string, number])[];
+  options: readonly (readonly [T, string, number?])[];
   onChange: (value: T) => void;
 }) {
   return (
@@ -22,7 +22,8 @@ export function Chips<T extends string>({
           aria-pressed={option === value}
           onClick={() => onChange(option)}
         >
-          {text} <span className={styles['count']}>{count}</span>
+          {text}
+          {count !== undefined && <span className={styles['count']}> {count}</span>}
         </button>
       ))}
     </div>

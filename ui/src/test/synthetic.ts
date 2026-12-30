@@ -96,6 +96,8 @@ export function synthetic(shape: Shape): FakeData {
       repo,
       number: i + 1,
       secretType: 'Example API key',
+      path: 'config/example.env',
+      line: i + 1,
       url: url(`${repo.owner}/${repo.name}/security/secret-scanning/${i + 1}`),
       createdAt: now - (i + 2) * DAY,
     });
@@ -109,6 +111,7 @@ export function synthetic(shape: Shape): FakeData {
       number: index + 1,
       severity: priority === 'criticalAlert' ? 'critical' : 'high',
       summary: `example-package: ${priority === 'criticalAlert' ? 'remote code execution' : 'denial of service'} through crafted input (${index + 1})`,
+      package: 'example-package',
       url: url(`${repo.owner}/${repo.name}/security/dependabot/${index + 1}`),
       createdAt: now - ((index % 200) + 1) * DAY,
     });
@@ -180,6 +183,7 @@ export function synthetic(shape: Shape): FakeData {
     complete: true,
     pendingRepos: 0,
     hiddenOwners: 0,
+    gaps: [],
     sources: data.today.data.sources.map((source) => ({ ...source, lastOk: now - 120 })),
   };
   data.today = {
@@ -278,6 +282,8 @@ export function synthetic(shape: Shape): FakeData {
     startedAt: now - 200,
     endedAt: null,
     currentStep: 3,
+    durationSecs: null,
+    needs: [],
     steps: [
       step(1, 'Set up job', done, now - 200, now - 190),
       step(2, 'Install dependencies', done, now - 190, now - 90),
@@ -300,6 +306,7 @@ export function synthetic(shape: Shape): FakeData {
         id,
         repoId: repo.id,
         workflow,
+        title: 'Improve the search results',
         branch: index % 2 === 0 ? 'main' : 'feature/example',
         sha: `a1b2c3d${index}f00`,
         event: index % 2 === 0 ? 'push' : 'pull_request',
@@ -370,6 +377,11 @@ export function synthetic(shape: Shape): FakeData {
         jobsUpdatedAt: now,
         error: null,
         finished: false,
+        info: null,
+        annotations: [],
+        annotationsAvailable: true,
+        diagnosis: null,
+        graphAvailable: false,
       },
     },
   ];

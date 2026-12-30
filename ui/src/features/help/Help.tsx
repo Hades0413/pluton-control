@@ -1,15 +1,24 @@
 /**
  * El porqué de cada cosa, en el sitio. Se abre con un botón (teclado y pantalla táctil, no solo con el ratón) y todo
- * ello se puede ocultar. La preferencia vive en la sesión: nada va al almacenamiento de la ventana.
+ * ello se puede ocultar, y se recuerda.
  */
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSessionState } from '../../app/session';
+import { useInterface, useRemember } from '../../app/remember';
+import { useSession } from '../../app/session';
+import { openGuide } from '../guide/open';
 import styles from './Help.module.css';
 
-export const HELP_KEY = 'help.hidden';
-
-export const useHelpHidden = () => useSessionState(HELP_KEY, false);
+export function useHelpHidden(): [boolean, (hidden: boolean) => void] {
+  const hidden = !useInterface().showHelp;
+  const remember = useRemember();
+  return [
+    hidden,
+    (next) => {
+      remember({ key: 'showHelp', value: !next }).catch(() => undefined);
+    },
+  ];
+}
 
 export const TERMS = [
   'pr',
@@ -20,6 +29,13 @@ export const TERMS = [
   'criticalAlert',
   'secret',
   'deployment',
+  'commit',
+  'branch',
+  'stash',
+  'conflict',
+  'rebase',
+  'squash',
+  'worktree',
 ] as const;
 export type Term = (typeof TERMS)[number];
 
@@ -30,10 +46,18 @@ export function Why({ children }: { children: ReactNode }) {
 }
 
 /** «¿Qué es un runner?»: se despliega debajo y se cierra con Escape. */
-export function Explain({ term }: { term: Term }) {
+export function Explain({
+  term,
+  more,
+}: {
+  term: Term;
+  /** Lo que se añade cuando no se dice fuera. */
+  more?: string | undefined;
+}) {
   const { t } = useTranslation();
   const [hidden] = useHelpHidden();
   const [open, setOpen] = useState(false);
+  const session = useSession();
   const id = useId();
   if (hidden) {
     return null;
@@ -63,6 +87,14 @@ export function Explain({ term }: { term: Term }) {
       {open && (
         <span id={id} className={styles['text']}>
           {t(`help.${term}.text`)}
+          {more && ` ${more}`}{' '}
+          <button
+            type="button"
+            className={styles['guide']}
+            onClick={() => openGuide(session, 'words')}
+          >
+            {t('help.guide')}
+          </button>
         </span>
       )}
     </span>

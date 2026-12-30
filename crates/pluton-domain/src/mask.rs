@@ -97,7 +97,10 @@ pub fn cover_blocks(lines: &[&str], covers: &mut [Cover]) {
         match block {
             Some(Block::Pem) => {
                 if line.contains("-----END") {
-                    block = None;
+                    // Dos claves pegadas: tras el final de una empieza otra.
+                    if !opens_key(line) {
+                        block = None;
+                    }
                     cover.whole |= !marker(line.trim());
                 } else {
                     cover.whole = true;
@@ -122,13 +125,18 @@ pub fn cover_blocks(lines: &[&str], covers: &mut [Cover]) {
         }
         if line.contains("-----BEGIN") {
             cover.whole |= !marker(line.trim());
-            if !line.contains("-----END") {
+            if opens_key(line) {
                 block = Some(Block::Pem);
             }
         } else if let Some(value) = assigned(line) {
             block = opens_block(line, &line[value..]);
         }
     }
+}
+
+/// Si lo último que hace la línea es empezar una clave.
+fn opens_key(line: &str) -> bool {
+    line.rfind("-----BEGIN") > line.rfind("-----END")
 }
 
 fn opens_block<'a>(line: &str, value: &'a str) -> Option<Block<'a>> {
@@ -162,7 +170,8 @@ const SENSITIVE: [&str; 16] = [
     "clave",
 ];
 
-fn sensitive(text: &str) -> bool {
+#[must_use]
+pub fn sensitive(text: &str) -> bool {
     let text = text.to_lowercase();
     SENSITIVE.iter().any(|word| text.contains(word))
 }
@@ -202,7 +211,7 @@ fn value_range(line: &str, at: usize) -> Range<usize> {
 }
 
 /// Prefijos con los que los servicios marcan sus credenciales.
-const PREFIXES: [&str; 26] = [
+pub const PREFIXES: [&str; 26] = [
     "AIza",
     "ya29.",
     "ghp_",
@@ -231,15 +240,51 @@ const PREFIXES: [&str; 26] = [
     "AGE-SECRET-KEY-",
 ];
 
+/// Así llama Dependabot a npm en sus ramas (`dependabot/npm_and_yarn/…`): empieza como un token y no lo es.
+const NPM_ECOSYSTEM: &str = "npm_and_yarn";
+
 fn known_prefix(word: &str) -> bool {
-    PREFIXES.iter().any(|prefix| {
-        word.match_indices(prefix).any(|(at, _)| {
-            !word[..at]
-                .chars()
-                .next_back()
-                .is_some_and(char::is_alphanumeric)
-        })
+    marks(word).next().is_some()
+}
+
+/// Dónde empieza cada marca de [`PREFIXES`].
+fn marks(word: &str) -> impl Iterator<Item = usize> {
+    PREFIXES.iter().flat_map(move |prefix| {
+        word.match_indices(prefix)
+            .map(|(at, _)| at)
+            .filter(move |&at| {
+                let ecosystem = word[at..].strip_prefix(NPM_ECOSYSTEM).is_some_and(|rest| {
+                    !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '-')
+                });
+                !ecosystem
+                    && !word[..at]
+                        .chars()
+                        .next_back()
+                        .is_some_and(char::is_alphanumeric)
+            })
     })
+}
+
+/// Más corta, una palabra con ese prefijo suele ser otra cosa (`sk-SK`, un nombre de rama).
+const MIN_CREDENTIAL: usize = 20;
+
+/// Una credencial inconfundible: con la marca de su servicio o la cabecera de una clave privada. Para avisar antes de
+/// un commit, donde un falso positivo cansa; para tapar se usa todo lo demás de este módulo.
+#[must_use]
+pub fn known_credential(line: &str) -> bool {
+    (line.contains("-----BEGIN") && line.contains("PRIVATE KEY"))
+        || words(line).any(|word| {
+            word.len() >= MIN_CREDENTIAL && marks(word).any(|at| written_out(&word[at..]))
+        })
+}
+
+/// Desde la marca, seguido y con las letras de una credencial: en un binario la marca sale por azar, pero no el resto.
+fn written_out(text: &str) -> bool {
+    let end = text
+        .bytes()
+        .position(|byte| !(byte.is_ascii_alphanumeric() || b"_-.+/=~%".contains(&byte)))
+        .unwrap_or(text.len());
+    end >= MIN_CREDENTIAL && text.as_bytes()[..end].iter().any(u8::is_ascii_digit)
 }
 
 /// Bits por byte.
@@ -289,6 +334,27 @@ pub fn literals(line: &str) -> impl Iterator<Item = (Range<usize>, bool)> {
     })
 }
 
+/// Lo que va suelto detrás de una opción: `--password x`, `--token x` y la contraseña de `-u usuario:x`. Una variable
+/// (`$TOKEN`, `${{ … }}`) no es un valor.
+fn option_values(line: &str, ranges: &mut Vec<Range<usize>>) {
+    let start = |word: &str| word.as_ptr().addr() - line.as_ptr().addr();
+    let mut words = line.split_whitespace().peekable();
+    while let Some(option) = words.next() {
+        let Some(&value) = words.peek() else { break };
+        if !option.starts_with('-') || value.starts_with(['-', '$']) {
+            continue;
+        }
+        let at = start(value);
+        if matches!(option, "-u" | "--user") {
+            if let Some((user, _)) = value.split_once(':') {
+                ranges.push(at + user.len() + 1..at + value.len());
+            }
+        } else if option.starts_with("--") && !option.contains('=') && sensitive(option) {
+            ranges.push(at..at + value.len());
+        }
+    }
+}
+
 /// Lo que parece una credencial, sin saber nada del archivo.
 fn suspects(line: &str, ranges: &mut Vec<Range<usize>>) {
     for word in words(line).filter(|word| known_prefix(word) || looks_random(word)) {
@@ -301,6 +367,7 @@ fn suspects(line: &str, ranges: &mut Vec<Range<usize>>) {
     {
         ranges.push(value_range(line, value));
     }
+    option_values(line, ranges);
     let named = sensitive(line);
     for (range, name) in literals(line) {
         let text = &line[range.clone()];
@@ -635,6 +702,11 @@ mod tests {
         );
         assert_eq!(path(&format!("a/{}", fake("ghp_"))), format!("a/{MASK}"));
         assert_eq!(path("org/release-2026-12-28"), "org/release-2026-12-28");
+        let branch = "dependabot/npm_and_yarn/vite-8.4.6";
+        assert_eq!(path(branch), branch);
+        for token in [fake("npm_"), format!("npm_and_yarn{}", "a1".repeat(12))] {
+            assert_eq!(path(&format!("a/{token}")), format!("a/{MASK}"));
+        }
         assert_eq!(
             path(&format!("a/{}", "a1B2".repeat(10))),
             format!("a/{MASK}")
@@ -691,5 +763,16 @@ mod tests {
         // Con el recorrido cuadrático eran minutos; el margen es para equipos lentos y sin optimizar.
         assert!(started.elapsed() < std::time::Duration::from_secs(20));
         assert!(!text.contains("@acme/") && text.contains("acme-tool-7"));
+    }
+
+    #[test]
+    fn a_mark_among_binary_noise_is_not_a_credential() {
+        let noise = format!("\u{fffd}eyJ\u{fffd}{}9", "\u{fffd}x\u{1}".repeat(20));
+        assert!(!super::known_credential(&noise));
+        assert!(!super::known_credential("AKIA\u{fffd}a1B2a1B2a1B2a1B2a1B2"));
+        assert!(super::known_credential(&format!(
+            "\u{fffd}ghp_{}",
+            "a1B2".repeat(9)
+        )));
     }
 }

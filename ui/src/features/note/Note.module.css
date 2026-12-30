@@ -41,3 +41,10 @@
   width: 100%;
   min-width: 0;
 }
+
+@container (max-width: 30rem) {
+  .actions > button,
+  .form > button {
+    width: 100%;
+  }
+}

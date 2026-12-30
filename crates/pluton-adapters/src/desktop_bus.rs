@@ -8,10 +8,15 @@ use std::pin::{Pin, pin};
 use std::time::Duration;
 
 use pluton_domain::preferences::ColorScheme;
+use tokio::sync::watch;
 use zbus::export::futures_core::Stream;
 use zbus::proxy::{OwnerChangedStream, SignalStream};
 use zbus::{Connection, Proxy};
 use zbus::{OwnedVariant, Variant};
+
+mod files;
+
+pub use files::{NoPicker, pick_folder};
 
 const TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -80,6 +85,27 @@ async fn retrying<T, F: Future<Output = Option<T>>>(
 /// Como [`session_bus`], insistiendo un rato si al principio no responde.
 pub async fn session_bus_eventually() -> Option<Connection> {
     retrying(FOLLOWING.waits, session_bus).await
+}
+
+/// La búsqueda del bus: `None` mientras se busca; `Some(None)` si no lo habrá.
+pub type BusSearch = Option<Option<Connection>>;
+
+/// Busca el bus insistiendo (al iniciar sesión puede no estar todavía), lo deja en `found` y sigue la bandeja.
+pub async fn follow_tray(found: watch::Sender<BusSearch>, on_change: impl Fn(bool)) {
+    follow_tray_with(session_bus, FOLLOWING.waits, found, on_change).await;
+}
+
+async fn follow_tray_with<F: Future<Output = Option<Connection>>>(
+    connect: impl FnMut() -> F,
+    waits: &[Duration],
+    found: watch::Sender<BusSearch>,
+    on_change: impl Fn(bool),
+) {
+    let bus = retrying(waits, connect).await;
+    found.send_replace(Some(bus.clone()));
+    if let Some(bus) = bus {
+        follow_tray_host(&bus, on_change).await;
+    }
 }
 
 async fn next<S: Stream + Unpin>(stream: &mut S) -> Option<S::Item> {

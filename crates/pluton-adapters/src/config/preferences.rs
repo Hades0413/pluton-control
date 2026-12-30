@@ -8,9 +8,10 @@ use pluton_domain::preferences::{
     Density, FONT_SIZES, HiddenOwners, Language, PreferenceChange, Preferences, Theme,
     is_app_identifier, is_font_name,
 };
+use pluton_domain::theme::is_theme_id;
 use toml_edit::{Array, Document, DocumentMut, Item, Value};
 
-use super::{ConfigWriteError, LoadedPreferences, line_of};
+use super::{ConfigWriteError, LoadedPreferences, interface, line_of};
 
 pub const TEMPLATE: &str = r#"# Preferencias de Plutón Control. Lo comentado usa el valor por defecto; la aplicación también escribe aquí.
 # Las etiquetas y las exclusiones van aparte, en labels.toml.
@@ -26,6 +27,9 @@ pub const TEMPLATE: &str = r#"# Preferencias de Plutón Control. Lo comentado us
 # conservan su cuenta, su token y lo ya descargado; al quitarlos de la lista vuelven. No es lo mismo que excluirlos en
 # labels.toml: lo excluido no se consulta ni se guarda.
 # hidden_owners = ["example-org"]
+#
+# custom_theme = ""         # un tema tuyo: el nombre de su archivo en themes/, sin ".toml"
+# my_pc = false             # «Mi PC»: leer discos, memoria y actualizaciones de este equipo
 #
 # check_updates = true      # mirar como mucho una vez al día si hay una versión nueva (sin token)
 #
@@ -54,9 +58,19 @@ pub const TEMPLATE: &str = r#"# Preferencias de Plutón Control. Lo comentado us
 # «Conectar con GitHub»: los identificadores públicos de tu GitHub App (ver docs/github-app.md).
 # github_app_client_id = ""
 # github_app_slug = ""
+#
+# Lo que recuerda la interfaz; la aplicación lo escribe sola.
+# selected_owner = ""       # propietario elegido en la cabecera; "" es todos
+# page_size = 25            # 25, 50 o 100
+# show_help = true          # «Mostrar explicaciones»
+# review_dependencies = false # al subir, preguntar a GitHub por vulnerabilidades de las dependencias
+# start_screen = "today"    # "today", "repos", "git", "ci", "pulls", "calendar", "trends", "assistant", "pc", "guide" o "settings"
+# module_order = []         # orden del menú; lo que falte va al final
+# hidden_modules = []       # "repos", "git", "ci", "pulls", "calendar", "trends", "assistant", "pc", "guide"; «Hoy» y «Ajustes» no se ocultan
+# saved_views = []          # { name = "…", screen = "repos" o "today", filters = { … } }
 "#;
 
-const KEYS: [&str; 26] = [
+const KEYS: [&str; 28] = [
     "theme",
     "language",
     "density",
@@ -64,6 +78,8 @@ const KEYS: [&str; 26] = [
     "font_ui",
     "font_mono",
     "hidden_owners",
+    "custom_theme",
+    "my_pc",
     "check_updates",
     "notifications",
     "muted_notices",
@@ -183,6 +199,15 @@ fn font(item: &Item, target: &mut Option<String>) -> Option<()> {
         return None;
     }
     *target = (!name.is_empty()).then(|| name.to_owned());
+    Some(())
+}
+
+fn theme_file(item: &Item, target: &mut Option<String>) -> Option<()> {
+    let id = item.as_str()?;
+    if !id.is_empty() && !is_theme_id(id) {
+        return None;
+    }
+    *target = (!id.is_empty()).then(|| id.to_owned());
     Some(())
 }
 
@@ -332,6 +357,9 @@ pub fn parse(text: &str) -> LoadedPreferences {
             "font_ui" => font(item, &mut preferences.font_ui),
             "font_mono" => font(item, &mut preferences.font_mono),
             "hidden_owners" => hidden(item, &mut preferences.hidden_owners),
+            "custom_theme" => theme_file(item, &mut preferences.custom_theme),
+            // Solo un `true` explícito lo enciende.
+            "my_pc" => item.as_bool().map(|enabled| preferences.my_pc = enabled),
             "check_updates" => item
                 .as_bool()
                 .map(|check| preferences.check_updates = check),
@@ -343,9 +371,12 @@ pub fn parse(text: &str) -> LoadedPreferences {
                 .as_bool()
                 .map(|names| preferences.notices.repo_names = names),
             "quiet_hours" => quiet(item, &mut preferences.notices.quiet),
+            key if interface::KEYS.contains(&key) => {
+                interface::read(key, item, &mut preferences.interface)
+            }
             _ => feature(key, item, preferences),
         };
-        let kind = if !KEYS.contains(&key) {
+        let kind = if !KEYS.contains(&key) && !interface::KEYS.contains(&key) {
             ProblemKind::UnknownKey
         } else if understood.is_none() {
             ProblemKind::InvalidValue
@@ -364,6 +395,16 @@ pub fn parse(text: &str) -> LoadedPreferences {
 
 fn entry(change: &PreferenceChange) -> (&'static str, Value) {
     match change {
+        PreferenceChange::SelectedOwner(owner) => ("selected_owner", owner.as_str().into()),
+        PreferenceChange::PageSize(size) => ("page_size", i64::from(*size).into()),
+        PreferenceChange::ShowHelp(show) => ("show_help", (*show).into()),
+        PreferenceChange::ReviewDependencies(on) => ("review_dependencies", (*on).into()),
+        PreferenceChange::StartScreen(screen) => ("start_screen", interface::module_name(*screen)),
+        PreferenceChange::ModuleOrder(order) => ("module_order", interface::written_modules(order)),
+        PreferenceChange::HiddenModules(hidden) => {
+            ("hidden_modules", interface::written_modules(hidden))
+        }
+        PreferenceChange::SavedViews(views) => ("saved_views", interface::written_views(views)),
         PreferenceChange::Theme(theme) => ("theme", name_of(&THEMES, theme).into()),
         PreferenceChange::Language(language) => ("language", name_of(&LANGUAGES, language).into()),
         PreferenceChange::Density(density) => ("density", name_of(&DENSITIES, density).into()),
@@ -379,6 +420,8 @@ fn entry(change: &PreferenceChange) -> (&'static str, Value) {
                 .collect::<Array>()
                 .into(),
         ),
+        PreferenceChange::CustomTheme(id) => ("custom_theme", id.as_deref().unwrap_or("").into()),
+        PreferenceChange::MyPc(enabled) => ("my_pc", (*enabled).into()),
         PreferenceChange::CheckUpdates(check) => ("check_updates", (*check).into()),
         PreferenceChange::Notices(enabled) => ("notifications", (*enabled).into()),
         PreferenceChange::MutedNotices(classes) => (
@@ -458,6 +501,14 @@ pub fn reset(text: &str) -> Result<String, ConfigWriteError> {
         PreferenceChange::FontSize(defaults.font_size),
         PreferenceChange::FontUi(defaults.font_ui),
         PreferenceChange::FontMono(defaults.font_mono),
+        // «Mi PC» no es apariencia: se queda como esté.
+        PreferenceChange::CustomTheme(defaults.custom_theme),
+        // El propietario elegido y las vistas guardadas no son apariencia y se quedan.
+        PreferenceChange::PageSize(defaults.interface.page_size),
+        PreferenceChange::ShowHelp(defaults.interface.show_help),
+        PreferenceChange::StartScreen(defaults.interface.start_screen),
+        PreferenceChange::ModuleOrder(defaults.interface.module_order),
+        PreferenceChange::HiddenModules(defaults.interface.hidden_modules),
     ]
     .into_iter()
     .filter(|change| written.contains_key(entry(change).0))

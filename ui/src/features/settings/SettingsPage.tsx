@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAccounts, useDataStatus, useSettings, useStoreSettings } from '../../app/queries';
 import { useSession } from '../../app/session';
@@ -21,7 +21,7 @@ import { useJump } from '../assistant/jump';
 import { GitHubSession } from '../github/GitHubSession';
 import { NoteSection } from '../note/NoteSection';
 import { NEW_TOKEN_URL } from '../accounts/permissions';
-import { OWNER_KEY } from '../owner/scope';
+import { OWNER_KEY, useOwner } from '../owner/scope';
 import { DisconnectDialog } from './DisconnectDialog';
 import { Notices } from './Notices';
 import { Preferences } from './Preferences';
@@ -54,7 +54,7 @@ function AccountRow({
           {account.hidden && <Badge tone="neutral">{t('owner.hiddenBadge')}</Badge>}
           <Badge tone={ACCESS_TONES[account.access]}>{t(`access.${account.access}`)}</Badge>
           {account.expiresAt !== null && (
-            <span className={styles['muted']}>
+            <span className={`${styles['muted']} ${styles['expiry']}`}>
               {t('accounts.expires')} <Age at={account.expiresAt} />
             </span>
           )}
@@ -65,13 +65,15 @@ function AccountRow({
               subject={account.owner}
             />
           )}
-          <Button
-            variant="danger"
-            aria-label={t('accounts.disconnectOf', { owner: account.owner })}
-            onClick={() => onDisconnect(account)}
-          >
-            {t('accounts.disconnect')}
-          </Button>
+          <span className={styles['end']}>
+            <Button
+              variant="danger"
+              aria-label={t('accounts.disconnectOf', { owner: account.owner })}
+              onClick={() => onDisconnect(account)}
+            >
+              {t('accounts.disconnect')}
+            </Button>
+          </span>
         </>
       }
     >
@@ -87,6 +89,7 @@ function Hide({ account }: { account: Account }) {
   const { t } = useTranslation();
   const transport = useTransport();
   const session = useSession();
+  const chosen = useOwner().selected;
   const store = useStoreSettings();
   const settings = useSettings().data;
   const [sending, setSending] = useState(false);
@@ -108,7 +111,7 @@ function Hide({ account }: { account: Account }) {
         (next) => {
           store(next);
           // Oculto deja de estar elegido, también si después se vuelve a mostrar.
-          if (hide && session.get(OWNER_KEY) === account.owner) {
+          if (hide && chosen === account.owner) {
             session.set(OWNER_KEY, '');
           }
           session.forget('detail.');
@@ -121,7 +124,12 @@ function Hide({ account }: { account: Account }) {
   return (
     <>
       <Checkbox
-        label={t('owner.hide', { owner: account.owner })}
+        label={
+          <span>
+            {t('owner.hideShort')}
+            <span className="visually-hidden"> {account.owner}</span>
+          </span>
+        }
         checked={account.hidden}
         disabled={sending}
         onChange={change}
@@ -139,6 +147,8 @@ const SECTIONS = [
   ['note', 'note.title'],
   ['assistant', 'assistant.title'],
   ['appearance', 'preferences.title'],
+  ['menu', 'menu.title'],
+  ['mypc', 'pc.title'],
   ['startup', 'startup.title'],
   ['files', 'config.title'],
   ['sync', 'sync.title'],
@@ -148,9 +158,18 @@ const SECTIONS = [
 function Index() {
   const { t } = useTranslation();
   const [current, jumped] = useCurrentSection(SECTIONS.map(([id]) => id));
+  const list = useRef<HTMLUListElement>(null);
+  // En la tira estrecha, la sección actual no puede quedar fuera; scrollIntoView movería la página.
+  useEffect(() => {
+    const strip = list.current;
+    const item = strip?.querySelector('[aria-current]')?.parentElement;
+    if (strip && item) {
+      strip.scrollLeft = item.offsetLeft - (strip.clientWidth - item.offsetWidth) / 2;
+    }
+  }, [current]);
   return (
     <nav className={styles['index']} aria-label={t('settings.index')}>
-      <ul>
+      <ul ref={list}>
         {SECTIONS.map(([id, title]) => (
           <li key={id}>
             <button

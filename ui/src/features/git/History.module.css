@@ -1,0 +1,280 @@
+.history {
+  display: grid;
+  container-type: inline-size;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-height: 0;
+  height: 100%;
+}
+
+.searchRow {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.searchRow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Sin avisos, la fila de en medio no ocupa nada. */
+.banners {
+  display: grid;
+  gap: var(--space-1);
+  grid-row: 2;
+}
+
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-width) solid var(--color-accent);
+  border-radius: var(--radius);
+  background: var(--color-accent-soft);
+}
+
+.scroll {
+  grid-row: 3;
+  /* Los textos solo para lectores de dentro no alargan la página. */
+  position: relative;
+  overflow: auto;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+}
+
+.list {
+  list-style: none;
+}
+
+/* Todas las filas miden lo mismo: de ello depende dibujar solo las que se ven. */
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'draw message date';
+  align-items: center;
+  column-gap: var(--space-2);
+  width: 100%;
+  height: var(--git-row);
+  padding: 0 var(--space-2) 0 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--color-hover);
+}
+
+.row[data-match] {
+  background: var(--color-accent-soft);
+}
+
+.row[aria-current='true'] {
+  background: var(--color-selected);
+  box-shadow: inset var(--spine-width) 0 0 var(--color-accent);
+}
+
+.row:focus-visible {
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+.subject {
+  grid-area: message;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.message {
+  grid-area: message;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.refs {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 55%;
+}
+
+.ref {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  /* Ni en estrecho se queda en dos letras. */
+  min-width: var(--col-sha);
+  justify-content: center;
+  padding: 0 var(--space-1);
+  border: var(--border-width) solid var(--lane);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text-strong);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height);
+}
+
+/* La del remoto se distingue también por el trazo, no solo por el nombre. */
+.ref[data-kind='remote'] {
+  border-style: dashed;
+}
+
+.ref[data-kind='tag'] {
+  border-color: var(--color-border-strong);
+}
+
+.ref[data-current] {
+  font-weight: 700;
+}
+
+.ref > svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.refName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.more {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.author,
+.sha {
+  display: none;
+}
+
+.date {
+  grid-area: date;
+  justify-self: end;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* El círculo hueco y discontinuo: todavía no es un commit. */
+.pending {
+  grid-area: draw;
+  width: var(--moon-size);
+  height: var(--moon-size);
+  margin-inline: var(--space-2);
+  border: var(--focus-width) solid var(--color-accent);
+  border-radius: var(--radius-round);
+}
+
+.uncommitted .message {
+  font-weight: 600;
+}
+
+.note {
+  padding: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+/* En estrecho, solo la primera rama; las demás se cuentan en el detalle. */
+@container (max-width: 36rem) {
+  /* La rama no se encoge por debajo de lo suyo: si no, se monta sobre el mensaje. */
+  .refs {
+    flex-shrink: 0;
+  }
+
+  .ref ~ .ref,
+  .more[data-fit='wide'] {
+    display: none;
+  }
+}
+
+@container (min-width: 36rem) {
+  .more[data-fit='narrow'] {
+    display: none;
+  }
+
+  .row {
+    grid-template-columns:
+      auto minmax(0, 1fr) var(--track-author, var(--col-author)) var(--track-sha, var(--col-sha))
+      var(--track-date, var(--col-when));
+    grid-template-areas: 'draw message author sha date';
+    column-gap: var(--space-3);
+  }
+
+  .author {
+    display: flex;
+    grid-area: author;
+    justify-content: center;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-small);
+  }
+
+  .sha {
+    display: block;
+    grid-area: sha;
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-small);
+  }
+}
+
+.history[data-hide~='author'] {
+  --track-author: 0;
+}
+
+.history[data-hide~='sha'] {
+  --track-sha: 0;
+}
+
+.history[data-hide~='date'] {
+  --track-date: 0;
+}
+
+.history[data-hide~='author'] .author,
+.history[data-hide~='sha'] .sha,
+.history[data-hide~='date'] .date {
+  visibility: hidden;
+  overflow: hidden;
+}
+
+/* Marcado: además del fondo, una barra a la derecha. */
+.row[data-marked] {
+  background: var(--color-selected);
+  box-shadow: inset calc(-1 * var(--spine-width)) 0 0 var(--color-accent);
+}
+
+.row[data-marked][aria-current='true'] {
+  box-shadow:
+    inset var(--spine-width) 0 0 var(--color-accent),
+    inset calc(-1 * var(--spine-width)) 0 0 var(--color-accent);
+}
+
+.row[data-dim] > * {
+  opacity: 0.4;
+}
+
+.ref[data-branch] {
+  cursor: grab;
+}
+
+.ref[data-drop] {
+  outline: var(--focus-width) dashed var(--color-accent);
+}

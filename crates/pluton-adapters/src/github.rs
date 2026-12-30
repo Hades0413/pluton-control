@@ -4,17 +4,37 @@
 //!
 //! El `runtime` de Tokio debe tener activados el reloj y la E/S.
 
+mod advisories;
+mod audit;
 mod cache;
 mod details;
 mod device;
+mod diff;
 mod dto;
+mod insight;
+mod profile;
 mod redact;
 mod sources;
 mod time;
 mod transport;
+mod workflow;
 
+// «Git local» tapa lo del disco con las mismas reglas que lo de GitHub.
+#[cfg(unix)]
+pub(crate) use diff::{Changed, diff as masked_patch, secret_file};
+#[cfg(unix)]
+pub(crate) use redact::whole as masked_file;
+#[cfg(unix)]
+pub(crate) use workflow::workflow as workflow_facts;
+
+#[cfg(test)]
+mod advisories_tests;
+#[cfg(test)]
+mod audit_tests;
 #[cfg(all(test, unix))]
 mod exclusions;
+#[cfg(test)]
+mod insight_tests;
 #[cfg(all(test, unix))]
 mod measure;
 #[cfg(test)]
@@ -33,9 +53,15 @@ const API: &str = "https://api.github.com";
 #[derive(Debug, Clone)]
 struct Config {
     base: &'static str,
+    /// De donde se bajan los archivos de una publicación.
+    web: &'static str,
+    /// Los únicos servidores a los que puede redirigir una descarga.
+    download_hosts: &'static [&'static str],
     /// Falso salvo en las pruebas, que usan un servidor local.
     insecure: bool,
     connect_timeout: Duration,
+    /// Lo que se espera antes de repetir una petición que se quedó sin conexión.
+    retry_wait: Duration,
     timeout: Duration,
     max_response: usize,
     /// Cuánto se conserva de un registro (su final).
@@ -56,8 +82,17 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             base: API,
+            web: "https://github.com",
+            // Los que GitHub publica para las descargas de sus publicaciones (`/meta`, `domains`).
+            download_hosts: &[
+                "release-assets.githubusercontent.com",
+                "objects.githubusercontent.com",
+                "objects-origin.githubusercontent.com",
+                "github-releases.githubusercontent.com",
+            ],
             insecure: false,
             connect_timeout: Duration::from_secs(10),
+            retry_wait: Duration::from_secs(1),
             timeout: Duration::from_secs(30),
             max_response: 10 * 1024 * 1024,
             max_log: 1024 * 1024,
@@ -78,6 +113,7 @@ pub use device::DeviceFlow;
 /// `ETag` y los límites de peticiones, separados por token.
 pub struct GitHubClient {
     transport: transport::Transport,
+    advisories: advisories::AdvisoryCache,
 }
 
 impl GitHubClient {
@@ -93,6 +129,7 @@ impl GitHubClient {
     fn with(config: Config) -> Result<Self, ClientError> {
         Ok(Self {
             transport: transport::Transport::new(config)?,
+            advisories: advisories::AdvisoryCache::default(),
         })
     }
 }

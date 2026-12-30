@@ -20,6 +20,8 @@ pub struct Repo {
     pub visibility: Visibility,
     pub default_branch: String,
     pub archived: bool,
+    /// Copia de otro repositorio: el estándar no se le aplica.
+    pub fork: bool,
     pub last_activity: Option<Timestamp>,
 }
 

@@ -1,0 +1,107 @@
+.button,
+.dots {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--target-size);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.button {
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-2);
+}
+
+/* El «⋯» de una fila no necesita marco hasta que se señala. */
+.dots {
+  min-width: var(--control-height);
+  min-height: var(--control-height);
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--color-text-muted);
+}
+
+.button:hover,
+.dots:hover,
+.dots[aria-expanded='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-hover);
+  color: var(--color-text-strong);
+}
+
+.button[aria-disabled='true'],
+.dots[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.attached {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.menu {
+  position: fixed;
+  z-index: 10;
+  display: grid;
+  width: max-content;
+  max-width: min(var(--git-menu), 100vw);
+  max-height: 100vh;
+  overflow: auto;
+  padding: var(--space-1);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+}
+
+.menu > button {
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.menu > button:hover:enabled,
+.menu > button:focus-visible {
+  background: var(--color-selected);
+  color: var(--color-text-strong);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+.menu > button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.menu > .danger {
+  color: var(--color-danger);
+}
+
+.check {
+  display: inline-block;
+  width: var(--check-size);
+}
+
+.note {
+  padding: var(--space-1) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.menu > button {
+  min-width: 0;
+}

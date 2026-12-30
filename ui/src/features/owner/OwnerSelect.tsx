@@ -66,5 +66,9 @@ export function OwnerNotice() {
 /** Con todo oculto no hay nada que leer: se dice eso, no «no hay cuentas» ni «todo bien». */
 export function AllHidden() {
   const { t } = useTranslation();
-  return <Empty>{t('owner.allHidden')}</Empty>;
+  return (
+    <Empty action={<a href={href('settings')}>{t('accounts.goToSettings')}</a>}>
+      {t('owner.allHidden')}
+    </Empty>
+  );
 }

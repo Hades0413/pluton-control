@@ -2,24 +2,75 @@
   padding: var(--space-2) var(--space-3);
 }
 
-.headline {
+.cards {
   display: grid;
-  gap: var(--space-1);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
 }
 
-.verdict {
+/* Con la letra al máximo en un móvil, dos no caben. */
+@container (max-width: 17rem) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (min-width: 46rem) {
+  .cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-large);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: break-word;
+  cursor: pointer;
+}
+
+.card:hover {
+  background: var(--color-hover);
+}
+
+.card[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-accent);
   color: var(--color-text-strong);
-  font-size: var(--font-size-title);
-  font-weight: 600;
-  line-height: 1.3;
-  text-wrap: balance;
+  font-weight: 700;
 }
 
-.terms {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-1) var(--space-4);
+.card[data-tone='failing'] > svg {
+  color: var(--color-danger);
+}
+
+.card[data-tone='running'] > svg {
+  color: var(--color-info);
+}
+
+.card[data-tone='passing'] > svg {
+  color: var(--color-success);
+}
+
+.figure {
+  color: var(--color-text-strong);
+  font-size: var(--font-size-section);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.card:active {
+  background: var(--color-selected);
 }
 
 .lines {
@@ -38,24 +89,28 @@
 
 .section {
   gap: var(--space-2);
+  container-type: inline-size;
 }
 
 .summary {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
   justify-content: space-between;
   align-items: center;
   gap: var(--space-1) var(--space-4);
 }
 
+/* Columna flexible y no rejilla: en WebKit un botón en rejilla se queda con el alto de antes de estrecharse. */
 .facts {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 var(--dialog-width);
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .actions,
+.heading,
 .line,
 .timing {
   display: flex;
@@ -77,8 +132,17 @@
   font-weight: 600;
 }
 
-.total,
 .figures {
+  font-variant-numeric: tabular-nums;
+}
+
+/* El total como contador, no como parte del título. */
+.total {
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-round);
+  color: var(--color-text-strong);
+  font-size: var(--font-size-body);
   font-variant-numeric: tabular-nums;
 }
 
@@ -126,31 +190,6 @@
   background: var(--color-info);
 }
 
-.job {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
-  padding-left: var(--space-3);
-  border-left: var(--border-width) solid var(--color-border-strong);
-}
-
-.log {
-  flex-basis: 100%;
-  min-width: 0;
-}
-
-.text {
-  max-height: var(--log-height);
-  margin: 0;
-  padding: var(--space-2);
-  overflow: auto;
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface-raised);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-small);
-}
-
 .without {
   margin: var(--space-2) 0 0;
   color: var(--color-text-muted);
@@ -164,7 +203,14 @@
 }
 
 .without dd {
-  margin: 0 0 var(--space-2);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+.without p {
+  max-width: var(--measure);
 }
 
 /* Un aviso largo parte en líneas en vez de salirse. */
@@ -178,4 +224,133 @@ div.actions {
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+
+/* Lo que corre: el commit y su rama en una línea, y dónde va con cuánto lleva en otra. */
+.context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  min-width: 0;
+}
+
+.context > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* El título del commit: una línea; entero en el detalle. */
+.commit {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Columnas de una ejecución: estado, flujo y repositorio, rama, duración y fecha, a la misma altura en todas. */
+.head,
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@container (min-width: 34rem) {
+  .head {
+    display: grid;
+    grid-template-columns: var(--col-short) minmax(0, 1fr);
+    width: 100%;
+  }
+
+  /* Lo que cuelga de una ejecución empieza en la columna del flujo. */
+  .facts > :not(button) {
+    padding-inline-start: calc(var(--col-short) + var(--space-3));
+  }
+}
+
+/* Con el detalle abierto no caben sin apretar flujo y repositorio. */
+@container (min-width: 68rem) {
+  .summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+  }
+
+  .meta {
+    display: grid;
+    grid-template-columns: var(--col-branch) var(--col-short) var(--col-date);
+  }
+
+  .branch {
+    grid-column: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .took {
+    grid-column: 2;
+  }
+
+  .when {
+    grid-column: 3;
+    grid-row: 1;
+    text-align: end;
+  }
+
+  /* Lo que corre no tiene rama ni duración aquí: ese hueco es para su avance. */
+  .summary[data-live] .meta {
+    grid-template-columns: var(--col-date);
+  }
+
+  .summary[data-live] .when {
+    grid-column: 1;
+  }
+}
+
+/* Cuando rama, duración y fecha bajan a otra línea, empiezan donde el flujo. */
+@container (min-width: 34rem) and (max-width: 50rem) {
+  .meta {
+    padding-inline-start: calc(var(--col-short) + var(--space-3));
+  }
+}
+
+@container (min-width: 46rem) {
+  /* El repositorio a la izquierda y sus entornos al lado, en columnas. */
+  .deployment {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
+    align-items: center;
+  }
+
+  .deployment > .repoLine {
+    padding-block: var(--space-1);
+  }
+
+  .deployment > .where {
+    padding-bottom: 0;
+  }
+
+  .environment {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) var(--col-short);
+    align-items: center;
+  }
+
+  .environment .when {
+    grid-column: auto;
+    grid-row: auto;
+    text-align: end;
+  }
+}
+
+.fine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-success);
 }
