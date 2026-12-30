@@ -244,6 +244,7 @@
     },
     "howToFix": "How to fix it",
     "ofGroup": "From {{name}}",
+    "grouping": "Group by",
     "groupBy": "Group {{section}} by",
     "byPackage": "Library",
     "byRepo": "Repository"

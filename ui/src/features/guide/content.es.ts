@@ -479,6 +479,7 @@ export default function guide(t: TFunction): GuideSection[] {
               ['Ctrl', 'K'],
               'Abrir la paleta: ir a una pantalla o a un repositorio, actualizar, cambiar de propietario o de tema.',
             ],
+            [['Ctrl', '1…9'], 'Ir a una pantalla del menú, por su orden.'],
             [['Ctrl', 'F'], `En ${t('nav.today')}, ir al filtro de avisos.`],
             [
               ['↑', '↓'],

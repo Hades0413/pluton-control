@@ -9,6 +9,7 @@ import { Pager } from '../../components/Pager';
 import { usePage } from '../../components/pages';
 import { QueryView } from '../../components/QueryView';
 import { Button } from '../../components/Button';
+import { DisclosureButton } from '../../components/Disclosure';
 import { Empty } from '../../components/States';
 import { useTransport } from '../../transport/transport';
 import { Chart } from './Chart';
@@ -134,8 +135,10 @@ function Table({ days, found }: { days: readonly number[]; found: ReadonlyMap<nu
       : value;
   };
   return (
-    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className={styles['summary']}>{t('trends.table')}</summary>
+    <div>
+      <DisclosureButton open={open} onClick={() => setOpen(!open)}>
+        {t('trends.table')}
+      </DisclosureButton>
       {open && (
         <>
           <div
@@ -184,7 +187,7 @@ function Table({ days, found }: { days: readonly number[]; found: ReadonlyMap<nu
           )}
         </>
       )}
-    </details>
+    </div>
   );
 }
 

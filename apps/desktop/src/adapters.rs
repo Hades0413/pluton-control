@@ -82,7 +82,7 @@ pub fn git() -> GitDesk {
     ));
     GitDesk::new(
         LocalGit::new(
-            GitCli::new(env::vars_os().filter(|(name, _)| name != crate::lean::NO_GPU)),
+            GitCli::new(env::vars_os().filter(|(name, _)| !crate::lean::is_ours(name))),
             state,
             home,
         ),

@@ -15,6 +15,8 @@ import { useOwner } from '../owner/scope';
 import { Planet } from '../../components/Icon';
 import { Actions, useActions } from './Actions';
 import { PrioritySection } from './PrioritySection';
+import { Filters } from '../../app/pieces';
+import { ready } from '../../app/ready';
 import { LazyPostponed, LazyUndo } from './lazy';
 import { isFiltering, matches, NO_TODAY_FILTERS, type TodayFilters } from './filters';
 import {
@@ -34,10 +36,7 @@ import styles from './Today.module.css';
 const Onboarding = lazy(async () => ({
   default: (await import('../accounts/Onboarding')).Onboarding,
 }));
-// Ni los filtros ni el detalle hacen falta para la primera pintura.
-const Filters = lazy(async () => ({ default: (await import('./SearchBar')).Filters }));
-const loadDetail = () => import('./TodayDetail');
-const TodayDetail = lazy(async () => ({ default: (await loadDetail()).TodayDetail }));
+const TodayDetail = ready(async () => (await import('./TodayDetail')).TodayDetail);
 const ConnectDialog = lazy(async () => ({
   default: (await import('../accounts/ConnectDialog')).ConnectDialog,
 }));
@@ -49,7 +48,7 @@ function Inbox({ report }: { report: TodayReport }) {
   const owner = useOwner();
   // Se trae ya pintada la bandeja: al abrir un elemento no hay que esperar.
   useEffect(() => {
-    void loadDetail();
+    void TodayDetail.preload();
   }, []);
   const { data, allGood } = report;
   // La cifra va en la línea del título de la pantalla, que lo pone `App`.

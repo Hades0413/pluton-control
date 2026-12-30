@@ -1,5 +1,5 @@
 /** Lo que responde el núcleo en «Git local», comprobado contra el contrato. */
-import { z } from 'zod';
+import { z } from 'zod/mini';
 import type { Blame } from '../bindings/Blame';
 import type { CloneOutcome } from '../bindings/CloneOutcome';
 import type { ConflictFile } from '../bindings/ConflictFile';
@@ -18,7 +18,7 @@ import type { MergePreview } from '../bindings/MergePreview';
 import type { RebasePlan } from '../bindings/RebasePlan';
 import { changedFile, contract } from './schemas';
 
-const time = z.number().nullable();
+const time = z.nullable(z.number());
 const count = z.number();
 const strings = z.array(z.string());
 
@@ -26,24 +26,24 @@ const localRepo = z.object({
   id: z.string(),
   name: z.string(),
   folder: z.string(),
-  branch: z.string().nullable(),
+  branch: z.nullable(z.string()),
   ahead: count,
   behind: count,
   changed: count,
   conflicts: count,
-  github: z.string().nullable(),
-  problem: z.enum(['missing', 'notARepo', 'notTrusted', 'unreadable']).nullable(),
+  github: z.nullable(z.string()),
+  problem: z.nullable(z.enum(['missing', 'notARepo', 'notTrusted', 'unreadable'])),
 });
 
 export const localRepoSchema = contract<LocalRepo>()(localRepo);
 
 export const localReposSchema = contract<LocalRepos>()(
-  z.object({ gitVersion: z.string().nullable(), repos: z.array(localRepo) }),
+  z.object({ gitVersion: z.nullable(z.string()), repos: z.array(localRepo) }),
 );
 
 export const foundReposSchema = contract<FoundRepos>()(
   z.object({
-    folder: z.string().nullable(),
+    folder: z.nullable(z.string()),
     repos: z.array(
       z.object({ id: z.string(), name: z.string(), folder: z.string(), added: z.boolean() }),
     ),
@@ -84,13 +84,13 @@ export const cloneOutcomeSchema = contract<CloneOutcome>()(
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('done'), repo: localRepo }),
     z.object({ kind: z.literal('noFolder') }),
-    z.object({ kind: z.literal('failed'), problem, output: z.string().nullable() }),
+    z.object({ kind: z.literal('failed'), problem, output: z.nullable(z.string()) }),
   ]),
 );
 
 const file = z.object({
   path: z.string(),
-  previousPath: z.string().nullable(),
+  previousPath: z.nullable(z.string()),
   status: z.enum([
     'added',
     'modified',
@@ -103,8 +103,8 @@ const file = z.object({
   sensitive: z.boolean(),
 });
 
-const undo = z
-  .object({
+const undo = z.nullable(
+  z.object({
     token: z.string(),
     step: z.enum([
       'commit',
@@ -123,14 +123,14 @@ const undo = z
     ]),
     subject: z.string(),
     pushed: z.boolean(),
-  })
-  .nullable();
+  }),
+);
 
 const state = z.object({
   repo: localRepo,
-  head: z.string().nullable(),
-  upstream: z.string().nullable(),
-  operation: z.enum(['merge', 'rebase', 'cherryPick', 'revert']).nullable(),
+  head: z.nullable(z.string()),
+  upstream: z.nullable(z.string()),
+  operation: z.nullable(z.enum(['merge', 'rebase', 'cherryPick', 'revert'])),
   staged: z.array(file),
   unstaged: z.array(file),
   conflicts: z.array(file),
@@ -140,7 +140,7 @@ const state = z.object({
       name: z.string(),
       sha: z.string(),
       current: z.boolean(),
-      upstream: z.string().nullable(),
+      upstream: z.nullable(z.string()),
       upstreamGone: z.boolean(),
       ahead: count,
       behind: count,
@@ -154,9 +154,9 @@ const state = z.object({
   stashes: z.array(
     z.object({ sha: z.string(), message: z.string(), createdAt: z.number(), backup: z.boolean() }),
   ),
-  author: z.string().nullable(),
+  author: z.nullable(z.string()),
   signs: z.boolean(),
-  lastMessage: z.string().nullable(),
+  lastMessage: z.nullable(z.string()),
   lastPushed: z.boolean(),
   fetchedAt: time,
   undo,
@@ -166,7 +166,7 @@ const state = z.object({
       id: z.string(),
       name: z.string(),
       folder: z.string(),
-      branch: z.string().nullable(),
+      branch: z.nullable(z.string()),
       current: z.boolean(),
       main: z.boolean(),
       locked: z.boolean(),
@@ -181,8 +181,8 @@ export const gitOutcomeSchema = contract<GitOutcome>()(
     z.object({
       kind: z.literal('failed'),
       problem,
-      output: z.string().nullable(),
-      state: state.nullable(),
+      output: z.nullable(z.string()),
+      state: z.nullable(state),
     }),
   ]),
 );
@@ -215,7 +215,7 @@ export const localCommitSchema = contract<LocalCommitDetail>()(
     date: z.number(),
     files: z.array(changedFile),
     moreFiles: z.boolean(),
-    url: z.string().nullable(),
+    url: z.nullable(z.string()),
   }),
 );
 
@@ -228,7 +228,7 @@ export const blameSchema = contract<Blame>()(
     lines: z.array(
       z.object({
         line: z.number(),
-        sha: z.string().nullable(),
+        sha: z.nullable(z.string()),
         author: z.string(),
         date: time,
         message: z.string(),
@@ -251,7 +251,7 @@ export const rebasePlanSchema = contract<RebasePlan>()(
         pushed: z.boolean(),
       }),
     ),
-    block: z.enum(['merges', 'tooMany', 'notBelow', 'nothing', 'busy']).nullable(),
+    block: z.nullable(z.enum(['merges', 'tooMany', 'notBelow', 'nothing', 'busy'])),
   }),
 );
 
@@ -265,14 +265,14 @@ export const conflictFileSchema = contract<ConflictFile>()(
         z.object({
           kind: z.literal('conflict'),
           current: z.string(),
-          base: z.string().nullable(),
+          base: z.nullable(z.string()),
           incoming: z.string(),
         }),
       ]),
     ),
     currentLabel: z.string(),
     incomingLabel: z.string(),
-    block: z.enum(['binary', 'tooBig', 'encoding', 'deleted', 'sensitive', 'special']).nullable(),
+    block: z.nullable(z.enum(['binary', 'tooBig', 'encoding', 'deleted', 'sensitive', 'special'])),
   }),
 );
 
@@ -310,10 +310,10 @@ export const gitReviewSchema = contract<GitReview>()(
         ]),
         severity,
         path: z.string(),
-        line: z.number().nullable(),
-        commit: z.string().nullable(),
+        line: z.nullable(z.number()),
+        commit: z.nullable(z.string()),
         onlyHistory: z.boolean(),
-        detail: z.string().nullable(),
+        detail: z.nullable(z.string()),
       }),
     ),
     more: z.number(),
@@ -334,12 +334,12 @@ export const gitDependencyReportSchema = contract<GitDependencyReport>()(
         version: z.string(),
         paths: z.array(z.string()),
         ghsa: z.string(),
-        cve: z.string().nullable(),
-        severity: severity.nullable(),
+        cve: z.nullable(z.string()),
+        severity: z.nullable(severity),
         summary: z.string(),
         url: z.string(),
         malware: z.boolean(),
-        fixed: z.string().nullable(),
+        fixed: z.nullable(z.string()),
       }),
     ),
     complete: z.boolean(),

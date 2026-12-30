@@ -1,6 +1,6 @@
 import { Channel, invoke, type InvokeArgs } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { z } from 'zod';
+import { z } from 'zod/mini';
 import {
   accountsReportSchema,
   appInfoSchema,
@@ -60,7 +60,7 @@ const SYNC_CHANGED = 'sync-changed';
 const RELEASE_ASKED = 'release-asked';
 const nothing = z.null();
 
-async function call<T>(command: string, schema: z.ZodType<T>, args?: InvokeArgs): Promise<T> {
+async function call<T>(command: string, schema: z.ZodMiniType<T>, args?: InvokeArgs): Promise<T> {
   let response: unknown;
   try {
     response = await invoke(command, args);
@@ -182,7 +182,7 @@ export const tauriTransport: Transport = {
   releaseWindow: (state) => call('release_window', z.boolean(), { state }),
   onOpenToday: (listener) => {
     const subscription = listen(OPEN_TODAY, ({ payload }) => {
-      const key = z.string().nullable().safeParse(payload);
+      const key = z.nullable(z.string()).safeParse(payload);
       listener(key.success ? key.data : null);
     });
     return () => {

@@ -111,18 +111,21 @@ function GroupingChoice({ priority }: { priority: 'highAlert' | 'criticalAlert' 
   const session = useSession();
   const [grouping, setGrouping] = useGrouping(priority);
   return (
-    <Chips
-      label={t('today.groupBy', { section: t(`priority.${priority}`, { count: 2 }) })}
-      value={grouping}
-      options={[
-        ['package', t('today.byPackage')],
-        ['repo', t('today.byRepo')],
-      ]}
-      onChange={(next) => {
-        session.forget(`page.today.${priority}`);
-        setGrouping(next);
-      }}
-    />
+    <div className={styles['grouping']}>
+      <span aria-hidden="true">{t('today.grouping')}</span>
+      <Chips
+        label={t('today.groupBy', { section: t(`priority.${priority}`, { count: 2 }) })}
+        value={grouping}
+        options={[
+          ['package', t('today.byPackage')],
+          ['repo', t('today.byRepo')],
+        ]}
+        onChange={(next) => {
+          session.forget(`page.today.${priority}`);
+          setGrouping(next);
+        }}
+      />
+    </div>
   );
 }
 

@@ -5,6 +5,7 @@ import { useSessionState } from '../../app/session';
 import type { CiRun } from '../../bindings/CiRun';
 import { Button } from '../../components/Button';
 import { DisclosureButton } from '../../components/Disclosure';
+import { Glyph } from '../../components/Icon';
 import { List } from '../../components/List';
 import { SearchField } from '../../components/SearchField';
 import { Empty } from '../../components/States';
@@ -93,8 +94,10 @@ export function Runs({
   row: (item: CiRun, grouped: boolean) => ReactNode;
 }) {
   const { t } = useTranslation();
-  const [showRest, setShowRest] = useSessionState('ci.showRest', false);
   const { search, setSearch, filter, setFilter, groups, pending, counts } = view;
+  // Si nada falla ni está en marcha, lo que va bien es lo único que hay que ver.
+  const calm = counts.failing === 0 && pending.length === 0;
+  const [showRest, setShowRest] = useSessionState('ci.showRest', calm);
   // Lo que se enseña de «sin fallos» según el filtro, ya en `lists`.
   const rest = view.lists[2][1];
   const rested = countRuns(rest);
@@ -162,9 +165,13 @@ export function Runs({
             </h2>
             <Explain term="ci" />
           </div>
-          <Why>{t('why.ciFailing')}</Why>
-          {counts.failing === 0 ? (
-            <Empty>{total === 0 ? t('ci.empty') : t('ci.noFailures')}</Empty>
+          {counts.failing > 0 && <Why>{t('why.ciFailing')}</Why>}
+          {total === 0 ? (
+            <Empty>{t('ci.empty')}</Empty>
+          ) : counts.failing === 0 ? (
+            <p className={styles['fine']}>
+              <Glyph name="ok" /> {t('ci.noFailures')}
+            </p>
           ) : (
             <RepoRunGroups
               list="failing"

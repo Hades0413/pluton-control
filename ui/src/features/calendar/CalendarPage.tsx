@@ -99,11 +99,13 @@ function Entry({
         <div className={`${styles['left']} ${styles[entry.status]}`}>
           <Badge tone={TONES[entry.status]}>{t(key, { count })}</Badge>
           {/* Cuanto más llena, más cerca: repite lo que ya dice el texto. */}
-          <progress
-            aria-hidden="true"
-            max={HORIZON_DAYS}
-            value={HORIZON_DAYS - Math.min(HORIZON_DAYS, Math.max(0, entry.daysLeft))}
-          />
+          {entry.daysLeft < HORIZON_DAYS && (
+            <progress
+              aria-hidden="true"
+              max={HORIZON_DAYS}
+              value={HORIZON_DAYS - Math.max(0, entry.daysLeft)}
+            />
+          )}
         </div>
       </div>
     </Row>

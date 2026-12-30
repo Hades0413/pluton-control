@@ -2,7 +2,7 @@
  * Validación en el borde. Cada esquema tiene que coincidir en los dos sentidos con su tipo generado desde Rust: si el
  * DTO cambia, `tsc` falla aquí.
  */
-import { z } from 'zod';
+import { z } from 'zod/mini';
 import type { DownloadProgress } from '../bindings/DownloadProgress';
 import type { SyncActivity } from '../bindings/SyncActivity';
 import type { SyncRequest } from '../bindings/SyncRequest';
@@ -39,10 +39,11 @@ z.config({ jitless: true });
 type Exact<T, U> = [T] extends [U] ? ([U] extends [T] ? unknown : never) : never;
 
 export function contract<T>() {
-  return <S extends z.ZodType<T>>(schema: S & Exact<T, z.output<S>>): z.ZodType<T> => schema;
+  return <S extends z.ZodMiniType<T>>(schema: S & Exact<T, z.output<S>>): z.ZodMiniType<T> =>
+    schema;
 }
 
-const time = z.number().nullable();
+const time = z.nullable(z.number());
 
 export const errorCodeSchema = z.enum([
   'cacheUnavailable',
@@ -124,7 +125,7 @@ const dataStatus = z.object({
       accountId: z.string(),
       resource,
       lastOk: time,
-      lastError: z.object({ error: syncError, at: z.number() }).nullable(),
+      lastError: z.nullable(z.object({ error: syncError, at: z.number() })),
     }),
   ),
 });
@@ -175,11 +176,11 @@ const job = z.object({
   runId: z.string(),
   name: z.string(),
   origin: z.enum(['gitHubHosted', 'selfHosted']),
-  runner: z.string().nullable(),
+  runner: z.nullable(z.string()),
   status: runStatus,
   startedAt: time,
   endedAt: time,
-  currentStep: z.number().nullable(),
+  currentStep: z.nullable(z.number()),
   steps: z.array(
     z.object({
       number: z.number(),
@@ -197,7 +198,7 @@ const pullRequestRef = z.object({ number: z.number(), url: z.string() });
 const codeLine = z.object({ number: z.number(), text: z.string(), flagged: z.boolean() });
 const noCode = z.enum(['notACommit', 'binary', 'tooLarge', 'noPermission', 'gone', 'mismatch']);
 
-function availability<T extends z.ZodType>(value: T) {
+function availability<T extends z.ZodMiniType>(value: T) {
   return z.discriminatedUnion('state', [
     z.object({ state: z.literal('known'), value }),
     z.object({ state: z.literal('noPermission') }),
@@ -221,8 +222,8 @@ const inboxItem = z.discriminatedUnion('kind', [
     repo: repoRef,
     number: z.number(),
     secretType: z.string(),
-    path: z.string().nullable(),
-    line: z.number().nullable(),
+    path: z.nullable(z.string()),
+    line: z.nullable(z.number()),
     url: z.string(),
     createdAt: z.number(),
   }),
@@ -311,7 +312,7 @@ export const appInfoSchema = contract<AppInfo>()(
 );
 
 export const appStatusSchema = contract<AppStatus>()(
-  z.object({ startupError: errorCodeSchema.nullable(), cacheRecreated: z.boolean() }),
+  z.object({ startupError: z.nullable(errorCodeSchema), cacheRecreated: z.boolean() }),
 );
 
 export const dataStatusSchema = contract<DataStatus>()(dataStatus);
@@ -348,7 +349,7 @@ export const reposReportSchema = contract<ReposReport>()(
             aiExcluded: z.boolean(),
             writesNeedOptIn: z.boolean(),
           }),
-          url: z.string().nullable(),
+          url: z.nullable(z.string()),
         }),
         health: z.object({
           repoId: z.string(),
@@ -446,41 +447,41 @@ export const runUpdateSchema = contract<RunUpdate>()(
         run,
         jobs: z.array(job),
         jobsUpdatedAt: time,
-        error: syncError.nullable(),
+        error: z.nullable(syncError),
         finished: z.boolean(),
-        info: z
-          .object({
+        info: z.nullable(
+          z.object({
             title: z.string(),
             number: z.number(),
             attempt: z.number(),
-            workflowPath: z.string().nullable(),
-            commitMessage: z.string().nullable(),
-            author: z.string().nullable(),
+            workflowPath: z.nullable(z.string()),
+            commitMessage: z.nullable(z.string()),
+            author: z.nullable(z.string()),
             commitUrl: z.string(),
-            pullRequest: pullRequestRef.nullable(),
-          })
-          .nullable(),
+            pullRequest: z.nullable(pullRequestRef),
+          }),
+        ),
         annotations: z.array(
           z.object({
             jobId: z.string(),
             level: z.enum(['failure', 'warning', 'notice']),
-            path: z.string().nullable(),
-            line: z.number().nullable(),
+            path: z.nullable(z.string()),
+            line: z.nullable(z.number()),
             message: z.string(),
           }),
         ),
         annotationsAvailable: z.boolean(),
-        diagnosis: z
-          .discriminatedUnion('kind', [
+        diagnosis: z.nullable(
+          z.discriminatedUnion('kind', [
             z.object({
               kind: z.literal('invalidWorkflow'),
               path: z.string(),
-              line: z.number().nullable(),
+              line: z.nullable(z.number()),
               message: z.string(),
             }),
             z.object({ kind: z.literal('neverStarted'), path: z.string() }),
-          ])
-          .nullable(),
+          ]),
+        ),
         graphAvailable: z.boolean(),
       }),
     }),
@@ -491,8 +492,8 @@ export const runUpdateSchema = contract<RunUpdate>()(
 const configProblem = z.object({
   file: z.enum(['preferences', 'labels']),
   kind: z.enum(['unreadable', 'disappeared', 'syntax', 'unknownKey', 'invalidValue']),
-  line: z.number().nullable(),
-  key: z.string().nullable(),
+  line: z.nullable(z.number()),
+  key: z.nullable(z.string()),
 });
 
 const noticeClass = z.enum([
@@ -503,7 +504,7 @@ const noticeClass = z.enum([
   'token',
 ]);
 
-const scope = z.object({ owner: z.string(), repo: z.string().nullable() });
+const scope = z.object({ owner: z.string(), repo: z.nullable(z.string()) });
 
 const moduleId = z.enum([
   'today',
@@ -526,17 +527,17 @@ export const settingsSchema = contract<Settings>()(
       language: z.enum(['es', 'en']),
       density: z.enum(['comfortable', 'compact']),
       fontSize: z.number(),
-      fontUi: z.string().nullable(),
-      fontMono: z.string().nullable(),
+      fontUi: z.nullable(z.string()),
+      fontMono: z.nullable(z.string()),
       hiddenOwners: z.array(z.string()),
-      customTheme: z.string().nullable(),
+      customTheme: z.nullable(z.string()),
       myPc: z.boolean(),
       checkUpdates: z.boolean(),
       notices: z.object({
         enabled: z.boolean(),
         muted: z.array(noticeClass),
         repoNames: z.boolean(),
-        quiet: z.object({ from: z.number(), to: z.number() }).nullable(),
+        quiet: z.nullable(z.object({ from: z.number(), to: z.number() })),
       }),
       interface: z.object({
         selectedOwner: z.string(),
@@ -555,22 +556,22 @@ export const settingsSchema = contract<Settings>()(
         ),
       }),
     }),
-    systemScheme: z.enum(['light', 'dark']).nullable(),
+    systemScheme: z.nullable(z.enum(['light', 'dark'])),
     warnings: z.array(configProblem),
-    labelsProblem: configProblem.nullable(),
+    labelsProblem: z.nullable(configProblem),
     autostart: z.object({
       available: z.boolean(),
       mode: z.enum(['off', 'window', 'hidden']),
       otherExecutable: z.boolean(),
     }),
     trayAvailable: z.boolean(),
-    configDir: z.string().nullable(),
-    labelRules: z
-      .object({
+    configDir: z.nullable(z.string()),
+    labelRules: z.nullable(
+      z.object({
         excluded: z.array(scope),
         labels: z.array(z.object({ scope, label: z.enum(['work', 'client']) })),
-      })
-      .nullable(),
+      }),
+    ),
   }),
 );
 
@@ -579,7 +580,7 @@ export const fontsSchema = contract<Fonts>()(
 );
 
 const alertState = z.enum(['open', 'dismissed', 'fixed']);
-const optionalText = z.string().nullable();
+const optionalText = z.nullable(z.string());
 
 export const dependencyAlertSchema = contract<DependencyAlertDetail>()(
   z.object({
@@ -590,13 +591,13 @@ export const dependencyAlertSchema = contract<DependencyAlertDetail>()(
     package: z.string(),
     ecosystem: z.string(),
     manifestPath: z.string(),
-    scope: z.enum(['runtime', 'development']).nullable(),
-    relationship: z.enum(['direct', 'transitive']).nullable(),
+    scope: z.nullable(z.enum(['runtime', 'development'])),
+    relationship: z.nullable(z.enum(['direct', 'transitive'])),
     vulnerableRange: optionalText,
     patchedVersion: optionalText,
     cveId: optionalText,
     ghsaId: optionalText,
-    cvssScore: z.number().nullable(),
+    cvssScore: z.nullable(z.number()),
     cvssVector: optionalText,
     summary: z.string(),
     description: z.string(),
@@ -606,9 +607,9 @@ export const dependencyAlertSchema = contract<DependencyAlertDetail>()(
     createdAt: z.number(),
     fixedAt: time,
     dismissedAt: time,
-    dismissedReason: z
-      .enum(['fixStarted', 'inaccurate', 'noBandwidth', 'notUsed', 'tolerableRisk', 'other'])
-      .nullable(),
+    dismissedReason: z.nullable(
+      z.enum(['fixStarted', 'inaccurate', 'noBandwidth', 'notUsed', 'tolerableRisk', 'other']),
+    ),
     url: z.string(),
   }),
 );
@@ -619,8 +620,8 @@ export const secretAlertSchema = contract<SecretAlertDetail>()(
     number: z.number(),
     secretType: z.string(),
     state: alertState,
-    resolution: z
-      .enum([
+    resolution: z.nullable(
+      z.enum([
         'falsePositive',
         'wontFix',
         'revoked',
@@ -629,14 +630,14 @@ export const secretAlertSchema = contract<SecretAlertDetail>()(
         'patternDeleted',
         'hiddenByConfig',
         'other',
-      ])
-      .nullable(),
-    validity: z.enum(['active', 'inactive', 'unknown']).nullable(),
-    publiclyLeaked: z.boolean().nullable(),
+      ]),
+    ),
+    validity: z.nullable(z.enum(['active', 'inactive', 'unknown'])),
+    publiclyLeaked: z.nullable(z.boolean()),
     provider: optionalText,
-    pushProtectionBypassed: z.boolean().nullable(),
+    pushProtectionBypassed: z.nullable(z.boolean()),
     pushProtectionBypassedAt: time,
-    multiRepo: z.boolean().nullable(),
+    multiRepo: z.nullable(z.boolean()),
     createdAt: z.number(),
     updatedAt: time,
     resolvedAt: time,
@@ -652,8 +653,8 @@ export const secretAlertSchema = contract<SecretAlertDetail>()(
           'other',
         ]),
         path: optionalText,
-        startLine: z.number().nullable(),
-        endLine: z.number().nullable(),
+        startLine: z.nullable(z.number()),
+        endLine: z.nullable(z.number()),
         commit: optionalText,
         url: optionalText,
       }),
@@ -667,8 +668,8 @@ const ci = z.enum(['passing', 'failing', 'running', 'inconclusive', 'noRuns']);
 
 const diffLine = z.object({
   kind: z.enum(['added', 'removed', 'context']),
-  old: z.number().nullable(),
-  new: z.number().nullable(),
+  old: z.nullable(z.number()),
+  new: z.nullable(z.number()),
   text: z.string(),
 });
 
@@ -686,7 +687,7 @@ const diff = z.discriminatedUnion('kind', [
 
 export const changedFile = z.object({
   path: z.string(),
-  previousPath: z.string().nullable(),
+  previousPath: z.nullable(z.string()),
   status: z.enum(['added', 'removed', 'modified', 'renamed', 'copied', 'changed', 'unchanged']),
   additions: z.number(),
   deletions: z.number(),
@@ -775,8 +776,8 @@ export const workflowFileSchema = contract<WorkflowFile>()(
     url: z.string(),
     paths: z.array(z.string()),
     lines: z.array(codeLine),
-    withheld: noCode.nullable(),
-    diagnosisLine: z.number().nullable(),
+    withheld: z.nullable(noCode),
+    diagnosisLine: z.nullable(z.number()),
   }),
 );
 
@@ -793,9 +794,9 @@ const historyRun = z.object({
 export const runHistorySchema = contract<RunHistory>()(
   z.object({
     runs: z.array(historyRun),
-    lastGood: historyRun.nullable(),
-    firstBad: historyRun.nullable(),
-    compareUrl: z.string().nullable(),
+    lastGood: z.nullable(historyRun),
+    firstBad: z.nullable(historyRun),
+    compareUrl: z.nullable(z.string()),
   }),
 );
 
@@ -807,10 +808,10 @@ export const branchGraphSchema = contract<BranchGraph>()(
         name: z.string(),
         sha: z.string(),
         isDefault: z.boolean(),
-        protected: z.boolean().nullable(),
-        pullRequest: pullRequestRef.nullable(),
-        ahead: z.number().nullable(),
-        behind: z.number().nullable(),
+        protected: z.nullable(z.boolean()),
+        pullRequest: z.nullable(pullRequestRef),
+        ahead: z.nullable(z.number()),
+        behind: z.nullable(z.number()),
       }),
     ),
     commits: z.array(
@@ -818,17 +819,17 @@ export const branchGraphSchema = contract<BranchGraph>()(
         sha: z.string(),
         parents: z.array(z.string()),
         message: z.string(),
-        author: z.string().nullable(),
+        author: z.nullable(z.string()),
         date: time,
         branches: z.array(z.string()),
         tags: z.array(z.string()),
-        pullRequest: pullRequestRef.nullable(),
-        ci: z
-          .object({
+        pullRequest: z.nullable(pullRequestRef),
+        ci: z.nullable(
+          z.object({
             status: z.enum(['passing', 'failing', 'running', 'inconclusive', 'noRuns']),
             runId: z.string(),
-          })
-          .nullable(),
+          }),
+        ),
         url: z.string(),
       }),
     ),
@@ -849,7 +850,7 @@ export const updateInstallSchema = contract<UpdateInstall>()(
   z.object({
     supported: z.boolean(),
     downloading: z.boolean(),
-    ready: z.object({ version: z.string(), path: z.string(), sha256: z.string() }).nullable(),
+    ready: z.nullable(z.object({ version: z.string(), path: z.string(), sha256: z.string() })),
   }),
 );
 
@@ -864,13 +865,13 @@ export const commitDetailSchema = contract<CommitDetail>()(
     title: z.string(),
     body: z.string(),
     bodyTruncated: z.boolean(),
-    author: z.string().nullable(),
+    author: z.nullable(z.string()),
     committedAt: time,
     additions: z.number(),
     deletions: z.number(),
     files: z.array(changedFile),
     moreFiles: z.boolean(),
-    verified: z.boolean().nullable(),
+    verified: z.nullable(z.boolean()),
     parents: z.array(z.string()),
     url: z.string(),
   }),
@@ -899,9 +900,9 @@ export const pullsReportSchema = contract<PullsReport>()(
 export const repoOverviewSchema = contract<RepoOverview>()(
   z.object({
     repo: repoRef,
-    description: z.string().nullable(),
+    description: z.nullable(z.string()),
     topics: z.array(z.string()),
-    license: z.string().nullable(),
+    license: z.nullable(z.string()),
     languages: z.array(z.object({ name: z.string(), percent: z.number() })),
     stars: z.number(),
     forks: z.number(),
@@ -909,14 +910,14 @@ export const repoOverviewSchema = contract<RepoOverview>()(
     sizeKb: z.number(),
     createdAt: time,
     pushedAt: time,
-    latestRelease: z
-      .object({ tag: z.string(), name: z.string(), publishedAt: time, url: z.string() })
-      .nullable(),
+    latestRelease: z.nullable(
+      z.object({ tag: z.string(), name: z.string(), publishedAt: time, url: z.string() }),
+    ),
     recentCommits: z.array(
       z.object({
         sha: z.string(),
         title: z.string(),
-        author: z.string().nullable(),
+        author: z.nullable(z.string()),
         date: time,
         url: z.string(),
       }),

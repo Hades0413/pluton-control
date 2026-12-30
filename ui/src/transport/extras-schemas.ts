@@ -1,5 +1,5 @@
 /** Lo mismo que `schemas.ts`, para «Tendencias», los temas y «Mi PC». */
-import { z } from 'zod';
+import { z } from 'zod/mini';
 import type { PcReport } from '../bindings/PcReport';
 import type { ThemeCatalog } from '../bindings/ThemeCatalog';
 import type { ThemeProblem } from '../bindings/ThemeProblem';
@@ -18,18 +18,18 @@ export const trendsSchema = contract<Trends>()(
       z.object({
         day: count,
         scopeChanged: z.boolean(),
-        alerts: z
-          .object({
+        alerts: z.nullable(
+          z.object({
             critical: count,
             high: count,
             medium: count,
             low: count,
             counted: count,
             total: count,
-          })
-          .nullable(),
-        pullRequests: measure.nullable(),
-        broken: measure.nullable(),
+          }),
+        ),
+        pullRequests: z.nullable(measure),
+        broken: z.nullable(measure),
       }),
     ),
   }),
@@ -42,7 +42,7 @@ const problemSchema = contract<ThemeProblem>()(
     z.object({ kind: z.literal('unreadable') }),
     z.object({ kind: z.literal('tooLarge') }),
     z.object({ kind: z.literal('fileName') }),
-    z.object({ kind: z.literal('syntax'), line: z.number().nullable() }),
+    z.object({ kind: z.literal('syntax'), line: z.nullable(z.number()) }),
     z.object({ kind: z.literal('unknownKey'), key }),
     z.object({ kind: z.literal('missingColor'), key }),
     z.object({ kind: z.literal('badColor'), key }),
@@ -60,18 +60,21 @@ const problemSchema = contract<ThemeProblem>()(
 
 export const themeCatalogSchema = contract<ThemeCatalog>()(
   z.object({
-    folder: z.string().nullable(),
+    folder: z.nullable(z.string()),
     themes: z.array(
       z.object({
         id: z.string(),
-        theme: z
-          .object({
+        theme: z.nullable(
+          z.object({
             name: z.string(),
             base: z.enum(['dark', 'light']),
             // Solo colores: es lo que se escribe en el estilo del documento.
-            colors: z.record(z.string().regex(/^[a-z-]+$/), z.string().regex(/^#[0-9a-f]{6}$/)),
-          })
-          .nullable(),
+            colors: z.record(
+              z.string().check(z.regex(/^[a-z-]+$/)),
+              z.string().check(z.regex(/^#[0-9a-f]{6}$/)),
+            ),
+          }),
+        ),
         problems: z.array(problemSchema),
       }),
     ),
@@ -79,22 +82,22 @@ export const themeCatalogSchema = contract<ThemeCatalog>()(
 );
 
 export const themeSavedSchema = contract<ThemeSaved>()(
-  z.object({ id: z.string().nullable(), problems: z.array(problemSchema) }),
+  z.object({ id: z.nullable(z.string()), problems: z.array(problemSchema) }),
 );
 
 export const pcReportSchema = contract<PcReport>()(
   z.object({
     enabled: z.boolean(),
-    status: z
-      .object({
+    status: z.nullable(
+      z.object({
         disks: z.array(z.object({ mount: z.string(), total: count, available: count })),
-        memory: z.object({ total: count, available: count }).nullable(),
-        uptimeSecs: z.number().nullable(),
-        rebootRequired: z.boolean().nullable(),
-        updates: z
-          .object({ lines: z.array(z.string()), writtenAt: z.number().nullable() })
-          .nullable(),
-      })
-      .nullable(),
+        memory: z.nullable(z.object({ total: count, available: count })),
+        uptimeSecs: z.nullable(z.number()),
+        rebootRequired: z.nullable(z.boolean()),
+        updates: z.nullable(
+          z.object({ lines: z.array(z.string()), writtenAt: z.nullable(z.number()) }),
+        ),
+      }),
+    ),
   }),
 );
