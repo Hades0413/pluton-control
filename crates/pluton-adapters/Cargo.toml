@@ -28,8 +28,9 @@ sha2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-# `fs`: el espacio libre de «Mi PC» (`statvfs`) sin `unsafe`; `rustix` ya estaba en el árbol.
-rustix = { workspace = true, features = ["fs"] }
+# `fs`: el espacio libre de «Mi PC» (`statvfs`) sin `unsafe`; `process`: cortar un git y sus hijos («Git local»).
+# `rustix` ya estaba en el árbol.
+rustix = { workspace = true, features = ["fs", "process"] }
 # `time`: esperar al cerrojo de la sesión sin bloquear el hilo.
 tokio = { workspace = true, features = ["macros", "time"] }
 toml_edit.workspace = true

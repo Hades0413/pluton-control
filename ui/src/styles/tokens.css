@@ -86,6 +86,16 @@
   /* Números de línea de las diferencias. */
   --col-line: 2.5rem;
   --col-delta: 3.25rem;
+  /* «Git local»: las columnas de los lados, el alto mínimo del área de trabajo y el de sus filas. */
+  --git-refs: 15rem;
+  --git-side: 23rem;
+  --git-min-height: 30rem;
+  --git-row: 2.25rem;
+  --git-line: max(1.5rem, 24px);
+  --git-conflicts: 12rem;
+  --git-picker: 22rem;
+  --git-menu: 16rem;
+  --git-tool: 9rem;
 }
 
 :root[data-density='compact'] {
@@ -99,6 +109,7 @@
   /* Más bajo, sin pasar del mínimo de puntero. */
   --target-size: 24px;
   --control-height: max(1.75rem, 24px);
+  --git-row: max(1.875rem, 26px);
 }
 
 /* La paleta del tema GTK hades: azul noche, texto gris azulado, naranja y violeta. */

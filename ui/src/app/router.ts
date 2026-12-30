@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react';
 export const ROUTES = [
   'today',
   'repos',
+  'git',
   'ci',
   'pulls',
   'calendar',

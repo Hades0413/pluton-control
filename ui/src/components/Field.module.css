@@ -13,6 +13,15 @@
   font: inherit;
 }
 
+.input:hover:enabled {
+  border-color: var(--color-accent);
+}
+
+.input:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .select {
   position: relative;
   display: grid;
@@ -30,10 +39,6 @@
   appearance: none;
   padding-inline-end: var(--space-8);
   text-overflow: ellipsis;
-}
-
-.select > select:hover {
-  border-color: var(--color-accent);
 }
 
 .select > svg {
@@ -73,6 +78,10 @@
   -webkit-appearance: none;
   appearance: none;
   cursor: pointer;
+}
+
+.check:hover input:enabled {
+  border-color: var(--color-accent);
 }
 
 .check input:checked {

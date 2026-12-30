@@ -18,6 +18,12 @@ mod time;
 mod transport;
 mod workflow;
 
+// «Git local» tapa lo del disco con las mismas reglas que lo de GitHub.
+#[cfg(unix)]
+pub(crate) use diff::{Changed, diff as masked_patch, secret_file};
+#[cfg(unix)]
+pub(crate) use redact::whole as masked_file;
+
 #[cfg(test)]
 mod audit_tests;
 #[cfg(all(test, unix))]

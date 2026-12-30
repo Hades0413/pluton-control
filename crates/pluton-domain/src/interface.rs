@@ -20,6 +20,8 @@ pub enum Module {
     #[default]
     Today,
     Repos,
+    /// Los repositorios de este equipo.
+    Git,
     Ci,
     /// Los PR abiertos.
     Pulls,
@@ -35,9 +37,10 @@ pub enum Module {
 }
 
 impl Module {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Today,
         Self::Repos,
+        Self::Git,
         Self::Ci,
         Self::Pulls,
         Self::Calendar,
@@ -175,6 +178,7 @@ mod tests {
             hideable,
             [
                 Module::Repos,
+                Module::Git,
                 Module::Ci,
                 Module::Pulls,
                 Module::Calendar,

@@ -11,6 +11,7 @@ export function CommitSearch({
   total,
   onChange,
   onStep,
+  hideLabel = false,
 }: {
   value: string;
   /** El resultado en el que se está, desde 0; -1 si en ninguno. */
@@ -18,6 +19,7 @@ export function CommitSearch({
   total: number;
   onChange: (value: string) => void;
   onStep: (delta: 1 | -1) => void;
+  hideLabel?: boolean;
 }) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
@@ -53,6 +55,7 @@ export function CommitSearch({
   return (
     <div ref={box} className={styles['search']} onKeyDown={onKeyDown}>
       <SearchField
+        hideLabel={hideLabel}
         label={t('ci.graph.search')}
         value={value}
         onChange={onChange}

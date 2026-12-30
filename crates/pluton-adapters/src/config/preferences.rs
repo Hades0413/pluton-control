@@ -63,9 +63,9 @@ pub const TEMPLATE: &str = r#"# Preferencias de Plutón Control. Lo comentado us
 # selected_owner = ""       # propietario elegido en la cabecera; "" es todos
 # page_size = 25            # 25, 50 o 100
 # show_help = true          # «Mostrar explicaciones»
-# start_screen = "today"    # "today", "repos", "ci", "calendar", "trends", "assistant", "pc" o "settings"
+# start_screen = "today"    # "today", "repos", "git", "ci", "pulls", "calendar", "trends", "assistant", "pc", "guide" o "settings"
 # module_order = []         # orden del menú; lo que falte va al final
-# hidden_modules = []       # "repos", "ci", "pulls", "calendar", "trends", "assistant", "pc", "guide"; «Hoy» y «Ajustes» no se ocultan
+# hidden_modules = []       # "repos", "git", "ci", "pulls", "calendar", "trends", "assistant", "pc", "guide"; «Hoy» y «Ajustes» no se ocultan
 # saved_views = []          # { name = "…", screen = "repos" o "today", filters = { … } }
 "#;
 

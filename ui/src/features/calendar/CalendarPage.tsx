@@ -169,8 +169,10 @@ function Entries({ calendar }: { calendar: Calendar }) {
   const sorted = [...calendar.entries].sort((x, y) => x.date.localeCompare(y.date));
   return (
     <>
-      <Why>{t('calendar.intro')}</Why>
-      {calendar.entries.length > 0 && <div className={styles['add']}>{add}</div>}
+      <div className={styles['top']}>
+        <Why>{t('calendar.intro')}</Why>
+        {calendar.entries.length > 0 && <div>{add}</div>}
+      </div>
       {failure && <ErrorState code={failure} />}
       {calendar.entries.length === 0 ? (
         <Empty glyph="calendar" action={add}>

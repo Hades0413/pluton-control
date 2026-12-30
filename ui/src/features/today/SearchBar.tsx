@@ -6,6 +6,7 @@ import type { PriorityCount } from '../../bindings/PriorityCount';
 import { Button } from '../../components/Button';
 import { SearchField } from '../../components/SearchField';
 import { Select } from '../../components/Select';
+import { Toolbar } from '../../components/Toolbar';
 import { SavedViews } from '../views/SavedViews';
 import { changed, MAX_SEARCH, restore } from '../views/views';
 import {
@@ -92,51 +93,54 @@ function SearchBar({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
   return (
-    <div className={styles['find']} role="search">
-      <div className={styles['fields']}>
-        <div className={styles['search']}>
-          <SearchField
-            ref={input}
-            label={t('today.search')}
-            value={filters.search}
-            maxLength={MAX_SEARCH}
-            aria-keyshortcuts="Control+F"
-            onChange={(search) => onChange({ ...filters, search })}
-          />
-        </div>
+    <div className={styles['find']}>
+      <Toolbar
+        end={
+          <>
+            <p role="status">
+              {isFiltering(filters) ? t('today.matches', { shown, count: total }) : ''}
+            </p>
+            {isFiltering(filters) && (
+              <Button
+                onClick={() => {
+                  onChange(NO_TODAY_FILTERS);
+                  input.current?.focus();
+                }}
+              >
+                {t('filters.clear')}
+              </Button>
+            )}
+          </>
+        }
+      >
+        <SearchField
+          ref={input}
+          hideLabel
+          label={t('today.search')}
+          value={filters.search}
+          maxLength={MAX_SEARCH}
+          aria-keyshortcuts="Control+F"
+          onChange={(search) => onChange({ ...filters, search })}
+        />
         <Select
+          hideLabel
           label={t('filters.label')}
           value={filters.label}
           options={[
-            ['', t('filters.all')],
+            ['', t('filters.anyLabel')],
             ['work', t('label.work')],
             ['client', t('label.client')],
           ]}
           onChange={(label) => onChange({ ...filters, label })}
         />
-      </div>
+        <SavedViews
+          screen="today"
+          factory={TODAY_VIEWS}
+          current={changed(filters, NO_TODAY_FILTERS)}
+          onApply={(values) => onChange(restore(values, NO_TODAY_FILTERS, TODAY_RULES))}
+        />
+      </Toolbar>
       {children}
-      <SavedViews
-        screen="today"
-        factory={TODAY_VIEWS}
-        current={changed(filters, NO_TODAY_FILTERS)}
-        onApply={(values) => onChange(restore(values, NO_TODAY_FILTERS, TODAY_RULES))}
-      />
-      <div className={styles['matches']}>
-        <p role="status">
-          {isFiltering(filters) ? t('today.matches', { shown, count: total }) : ''}
-        </p>
-        {isFiltering(filters) && (
-          <Button
-            onClick={() => {
-              onChange(NO_TODAY_FILTERS);
-              input.current?.focus();
-            }}
-          >
-            {t('filters.clear')}
-          </Button>
-        )}
-      </div>
     </div>
   );
 }

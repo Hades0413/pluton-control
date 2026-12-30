@@ -1,0 +1,33 @@
+/** «Git local»: los repositorios de este equipo. Forma parte de `Transport`. */
+import type { Blame } from '../bindings/Blame';
+import type { CloneOutcome } from '../bindings/CloneOutcome';
+import type { FoundRepos } from '../bindings/FoundRepos';
+import type { GitAction } from '../bindings/GitAction';
+import type { GitArea } from '../bindings/GitArea';
+import type { GitOutcome } from '../bindings/GitOutcome';
+import type { LocalCommitDetail } from '../bindings/LocalCommitDetail';
+import type { LocalFileDiff } from '../bindings/LocalFileDiff';
+import type { LocalHistory } from '../bindings/LocalHistory';
+import type { LocalRepos } from '../bindings/LocalRepos';
+
+export interface GitTransport {
+  localRepos(): Promise<LocalRepos>;
+  /** Abre el selector de carpetas del sistema y busca repositorios en la elegida. */
+  findLocalRepos(): Promise<FoundRepos>;
+  /** Solo vale lo que devolvió la última búsqueda. */
+  addLocalRepos(ids: string[]): Promise<LocalRepos>;
+  /** Lo quita de la lista; en el disco no toca nada. */
+  removeLocalRepo(id: string): Promise<LocalRepos>;
+  /** Clona uno de los repositorios de GitHub que ya se ven, en la carpeta que se elija. */
+  cloneRepo(repoId: string, ssh: boolean): Promise<CloneOutcome>;
+  gitState(id: string): Promise<GitOutcome>;
+  /** `path`: solo los commits que tocaron ese archivo. */
+  localHistory(id: string, limit: number, path: string | null): Promise<LocalHistory>;
+  localCommit(id: string, sha: string): Promise<LocalCommitDetail>;
+  localDiff(id: string, area: GitArea, path: string): Promise<LocalFileDiff>;
+  blame(id: string, path: string): Promise<Blame>;
+  gitAct(id: string, action: GitAction): Promise<GitOutcome>;
+  /** Corta la acción en marcha con el remoto. */
+  cancelGit(id: string): Promise<void>;
+  openLocalFolder(id: string): Promise<void>;
+}

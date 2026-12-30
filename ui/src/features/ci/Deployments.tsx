@@ -130,9 +130,11 @@ export function Deployments({
 
   return (
     <section className={styles['section']} aria-labelledby="deployments">
-      <h2 id="deployments">{t('ci.deployments')}</h2>
+      <div className={styles['heading']}>
+        <h2 id="deployments">{t('ci.deployments')}</h2>
+        <Explain term="deployment" />
+      </div>
       <Why>{t('why.deployments')}</Why>
-      <Explain term="deployment" />
       {deployed.length === 0 ? (
         <Empty>{t('ci.noDeploymentsAtAll')}</Empty>
       ) : (

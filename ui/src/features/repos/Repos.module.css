@@ -1,24 +1,59 @@
+/* Aviso, filtros y lista van juntos: la primera fila, cuanto antes. */
+.repos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
 .notice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-4);
-  padding: var(--space-2) var(--space-4);
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
   border: var(--border-width) solid var(--color-warning);
-  border-radius: var(--radius-large);
+  border-radius: var(--radius);
   background: var(--color-warning-soft);
 }
 
-.notice > p:first-child {
+.notice > svg {
+  flex: none;
+  color: var(--color-warning);
+}
+
+.notice > p {
+  flex: 1 1 var(--column-width);
   color: var(--color-text-strong);
   font-weight: 600;
+}
+
+.dismiss {
+  display: grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.dismiss:hover {
+  background: var(--color-hover);
+  color: var(--color-text-strong);
+}
+
+.dismiss:active {
+  background: var(--color-selected);
 }
 
 .filters {
   display: grid;
   container-type: inline-size;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .more {
@@ -26,27 +61,6 @@
   grid-template-columns: repeat(auto-fill, minmax(min(var(--field-width), 100%), 1fr));
   align-items: end;
   gap: var(--space-2) var(--space-3);
-}
-
-/* El buscador se queda con lo que sobra de la línea. */
-.fields {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-2) var(--space-3);
-}
-
-.fields > :first-child {
-  flex: 1 1 var(--column-width);
-  max-width: var(--dialog-wide);
-}
-
-.result {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  color: var(--color-text-muted);
 }
 
 .list {
@@ -184,10 +198,10 @@
   color: var(--color-text-strong);
 }
 
-/* Muy ancho: tabla con una columna por dato (nombre, estado, detalles, tipo y antigüedad). */
-@container (min-width: 80rem) {
+/* Con sitio, tabla: nombre, estado, avisos, tipo y antigüedad caen en la misma columna en todas las filas. */
+@container (min-width: 64rem) {
   .row {
-    grid-template-columns: auto minmax(0, 1fr) var(--col-short) var(--col-date);
+    grid-template-columns: auto minmax(0, 1fr) var(--col-short) var(--col-short);
   }
 
   .repo {
@@ -199,7 +213,7 @@
   .heading {
     display: grid;
     width: 100%;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 8fr) minmax(0, 7fr);
     gap: var(--space-3);
   }
 
@@ -213,15 +227,10 @@
   .when {
     text-align: end;
   }
-
-  .end > span {
-    color: var(--color-text-muted);
-    font-size: var(--font-size-small);
-  }
 }
 
 @container (max-width: 30rem) {
-  .notice > button {
+  .notice > button:not(.dismiss) {
     width: 100%;
   }
 }

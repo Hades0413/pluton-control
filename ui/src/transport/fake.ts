@@ -43,9 +43,10 @@ import { sampleBranchGraph, sampleRunHistory, sampleWorkflowFile } from './insig
 import { sampleCommitDetail, samplePulls, sampleRepoOverview } from './overview-samples';
 import type { GitHubApp } from '../bindings/GitHubApp';
 import { emptyPlanning, fakePlanning, type PlanningData } from './fake-planning';
+import { createGitFake, type GitFakeData } from './git-fake';
 import { TransportError, type Transport, type TransportErrorCode } from './transport';
 
-export interface FakeData extends ExtrasData {
+export interface FakeData extends ExtrasData, GitFakeData {
   /** Sin dato, sin auditoría, caducidades ni propuestas. */
   planning?: PlanningData;
   appInfo: AppInfo;
@@ -663,6 +664,7 @@ export function createFakeTransport(data: FakeData): FakeTransport {
         /^[\w-]{1,39}$/.test(owner) ? fake.data.connected : reject('invalidOwner'),
       ),
     ...createFakeExtras(() => fake.data, answer),
+    ...createGitFake(() => fake.data, answer),
     signOutGithub: () =>
       answer('signOutGithub', () => {
         const app = fake.data.githubApp ?? reject('githubAppNotConfigured');

@@ -15,7 +15,7 @@
   }
 }
 
-@container (min-width: 38rem) {
+@container (min-width: 46rem) {
   .cards {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -23,16 +23,18 @@
 
 .card {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-1) var(--space-2);
-  padding: var(--space-3) var(--space-4);
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-3);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-large);
   background: var(--color-surface-raised);
   color: var(--color-text);
+  font: inherit;
   text-align: start;
+  overflow-wrap: break-word;
   cursor: pointer;
 }
 
@@ -61,12 +63,14 @@
 }
 
 .figure {
-  grid-column: 1 / -1;
   color: var(--color-text-strong);
-  font-size: var(--font-size-hero);
-  font-weight: 600;
+  font-size: var(--font-size-section);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  line-height: 1.2;
+}
+
+.card:active {
+  background: var(--color-selected);
 }
 
 .lines {
@@ -106,6 +110,7 @@
 }
 
 .actions,
+.heading,
 .line,
 .timing {
   display: flex;
@@ -221,20 +226,23 @@ div.actions {
   overflow-wrap: anywhere;
 }
 
-.find {
+/* Lo que corre: el commit y su rama en una línea, y dónde va con cuánto lleva en otra. */
+.context {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  min-width: 0;
 }
 
-.find > :first-child {
-  flex: 1 1 var(--column-width);
-  max-width: var(--dialog-width);
+.context > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* El título del commit: una línea; entero en el detalle. */
 .commit {
+  max-width: 100%;
   overflow: hidden;
   color: var(--color-text-muted);
   text-overflow: ellipsis;
@@ -294,6 +302,15 @@ div.actions {
     grid-row: 1;
     text-align: end;
   }
+
+  /* Lo que corre no tiene rama ni duración aquí: ese hueco es para su avance. */
+  .summary[data-live] .meta {
+    grid-template-columns: var(--col-date);
+  }
+
+  .summary[data-live] .when {
+    grid-column: 1;
+  }
 }
 
 /* Cuando rama, duración y fecha bajan a otra línea, empiezan donde el flujo. */
@@ -304,9 +321,23 @@ div.actions {
 }
 
 @container (min-width: 46rem) {
+  /* El repositorio a la izquierda y sus entornos al lado, en columnas. */
+  .deployment {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
+    align-items: center;
+  }
+
+  .deployment > .repoLine {
+    padding-block: var(--space-1);
+  }
+
+  .deployment > .where {
+    padding-bottom: 0;
+  }
+
   .environment {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) var(--col-date);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) var(--col-short);
     align-items: center;
   }
 

@@ -45,6 +45,7 @@ import type { StepLog } from '../bindings/StepLog';
 import type { TodayReport } from '../bindings/TodayReport';
 import type { UpdateStatus } from '../bindings/UpdateStatus';
 import type { GitHubApp } from '../bindings/GitHubApp';
+import type { GitTransport } from './git';
 import type { PlanningTransport } from './planning';
 
 export interface RunRef {
@@ -58,7 +59,7 @@ export interface StepRef extends RunRef {
 }
 
 /** Única puerta de la interfaz hacia el núcleo (ADR-0001). Todo rechazo es un `TransportError`. */
-export interface Transport extends ExtrasTransport, PlanningTransport {
+export interface Transport extends ExtrasTransport, GitTransport, PlanningTransport {
   appInfo(): Promise<AppInfo>;
   appStatus(): Promise<AppStatus>;
   today(): Promise<TodayReport>;

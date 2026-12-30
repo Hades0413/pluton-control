@@ -7,6 +7,8 @@ mod autostart;
 mod calendar_files;
 mod config;
 mod fonts;
+#[cfg(unix)]
+mod git;
 mod github;
 mod local;
 #[cfg(unix)]
@@ -35,6 +37,8 @@ pub use config::{
     ConfigWriteError, EditRefused, LabelsEdit, LoadedPreferences, LocalConfig, config_dir,
 };
 pub use fonts::{FontFamilies, installed_fonts};
+#[cfg(unix)]
+pub use git::GitCli;
 pub use github::{ClientError, DeviceFlow, GitHubClient};
 
 /// El *client ID* público con el que se compiló, si se compiló con uno. `github_app_client_id` en `config.toml` manda.

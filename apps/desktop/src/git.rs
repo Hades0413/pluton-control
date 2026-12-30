@@ -1,0 +1,212 @@
+//! «Git local»: órdenes finas sobre [`LocalGit`]. Los procesos y el disco van siempre fuera del `runtime`; la ventana
+//! manda ids, nunca carpetas.
+
+use std::future::Future;
+use std::io;
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::Arc;
+
+use pluton_adapters::{GitCli, LocalState, desktop_bus};
+use pluton_application::{LocalGit, LocalGitError};
+use pluton_contract::{
+    BlameDto, CloneOutcomeDto, CommandErrorDto, ErrorCodeDto, FoundReposDto, GitActionDto,
+    GitAreaDto, GitOutcomeDto, LocalCommitDetailDto, LocalFileDiffDto, LocalHistoryDto,
+    LocalReposDto,
+};
+use pluton_domain::git::{GitAction, GitProblem};
+use pluton_domain::id::RepoId;
+use pluton_domain::preferences::Language;
+use tauri::State;
+
+use crate::session::{Session, parse_id};
+use crate::settings::Desktop;
+
+type Answer<T> = Result<T, CommandErrorDto>;
+type Desk<'a> = State<'a, Arc<GitDesk>>;
+type Git = LocalGit<GitCli, LocalState>;
+
+/// El selector de carpetas, con su título.
+pub type Picker =
+    fn(&'static str) -> Pin<Box<dyn Future<Output = Result<Option<PathBuf>, ()>> + Send>>;
+type Opener = fn(&str) -> io::Result<()>;
+
+/// El del escritorio, por el portal.
+pub fn pick_folder(
+    title: &'static str,
+) -> Pin<Box<dyn Future<Output = Result<Option<PathBuf>, ()>> + Send>> {
+    Box::pin(async move {
+        let bus = desktop_bus::session_bus().await.ok_or(())?;
+        desktop_bus::pick_folder(&bus, title).await.map_err(|_| ())
+    })
+}
+
+pub struct GitDesk {
+    git: Arc<Git>,
+    picker: Picker,
+    opener: Opener,
+}
+
+impl GitDesk {
+    pub fn new(git: Git, picker: Picker, opener: Opener) -> Self {
+        Self {
+            git: Arc::new(git),
+            picker,
+            opener,
+        }
+    }
+
+    async fn pick(&self, language: Language) -> Answer<Option<PathBuf>> {
+        let title = match language {
+            Language::Spanish => "Elige una carpeta",
+            Language::English => "Choose a folder",
+        };
+        Ok((self.picker)(title)
+            .await
+            .map_err(|()| ErrorCodeDto::SourceUnavailable)?)
+    }
+
+    /// En un hilo propio: aquí se lanzan procesos.
+    async fn blocking<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Git) -> Result<T, LocalGitError> + Send + 'static,
+    ) -> Answer<T> {
+        let git = Arc::clone(&self.git);
+        let done = tauri::async_runtime::spawn_blocking(move || work(&git));
+        Ok(done
+            .await
+            .map_err(|_| ErrorCodeDto::Internal)?
+            .map_err(|error| code(&error))?)
+    }
+}
+
+fn code(error: &LocalGitError) -> ErrorCodeDto {
+    match *error {
+        LocalGitError::NotFound | LocalGitError::Git(GitProblem::Changed) => ErrorCodeDto::NotFound,
+        LocalGitError::Store => ErrorCodeDto::StateNotSaved,
+        LocalGitError::Git(GitProblem::Invalid) => ErrorCodeDto::InvalidId,
+        LocalGitError::Git(GitProblem::GitMissing | GitProblem::RepoUnavailable) => {
+            ErrorCodeDto::SourceUnavailable
+        }
+        LocalGitError::Git(_) => ErrorCodeDto::Internal,
+    }
+}
+
+#[tauri::command]
+pub async fn list_local_repos(desk: Desk<'_>) -> Answer<LocalReposDto> {
+    Ok(desk.blocking(Git::list).await?.into())
+}
+
+#[tauri::command]
+pub async fn find_local_repos(
+    desk: Desk<'_>,
+    desktop: State<'_, Arc<Desktop>>,
+) -> Answer<FoundReposDto> {
+    let folder = desk.pick(desktop.preferences().language).await?;
+    Ok(desk
+        .blocking(move |git| git.find(folder.as_deref()))
+        .await?
+        .into())
+}
+
+#[tauri::command]
+pub async fn add_local_repos(desk: Desk<'_>, ids: Vec<String>) -> Answer<LocalReposDto> {
+    Ok(desk.blocking(move |git| git.add(&ids)).await?.into())
+}
+
+#[tauri::command]
+pub async fn remove_local_repo(desk: Desk<'_>, id: String) -> Answer<LocalReposDto> {
+    Ok(desk.blocking(move |git| git.remove(&id)).await?.into())
+}
+
+/// Con el `git` y las claves de la persona: el token de la aplicación no interviene.
+#[tauri::command]
+pub async fn clone_repo(
+    desk: Desk<'_>,
+    desktop: State<'_, Arc<Desktop>>,
+    session: State<'_, Arc<Session>>,
+    repo_id: String,
+    ssh: bool,
+) -> Answer<CloneOutcomeDto> {
+    let id = RepoId(parse_id(&repo_id)?);
+    let (owner, name) = session.running().await?.backend.clone_source(id).await?;
+    let parent = desk.pick(desktop.preferences().language).await?;
+    Ok(desk
+        .blocking(move |git| Ok(git.clone_repo(&repo_id, &owner, &name, ssh, parent.as_deref())))
+        .await?
+        .into())
+}
+
+#[tauri::command]
+pub async fn get_git_state(desk: Desk<'_>, id: String) -> Answer<GitOutcomeDto> {
+    Ok(desk.blocking(move |git| git.state(&id)).await?.into())
+}
+
+#[tauri::command]
+pub async fn get_local_history(
+    desk: Desk<'_>,
+    id: String,
+    limit: u32,
+    path: Option<String>,
+) -> Answer<LocalHistoryDto> {
+    Ok(desk
+        .blocking(move |git| git.history(&id, limit, path.as_deref()))
+        .await?
+        .into())
+}
+
+#[tauri::command]
+pub async fn get_local_commit(
+    desk: Desk<'_>,
+    id: String,
+    sha: String,
+) -> Answer<LocalCommitDetailDto> {
+    Ok(desk
+        .blocking(move |git| git.commit(&id, &sha))
+        .await?
+        .into())
+}
+
+#[tauri::command]
+pub async fn get_local_diff(
+    desk: Desk<'_>,
+    id: String,
+    area: GitAreaDto,
+    path: String,
+) -> Answer<LocalFileDiffDto> {
+    Ok(desk
+        .blocking(move |git| git.diff(&id, area.into(), &path))
+        .await?
+        .into())
+}
+
+#[tauri::command]
+pub async fn get_blame(desk: Desk<'_>, id: String, path: String) -> Answer<BlameDto> {
+    Ok(desk
+        .blocking(move |git| git.blame(&id, &path))
+        .await?
+        .into())
+}
+
+#[tauri::command]
+pub async fn git_act(desk: Desk<'_>, id: String, action: GitActionDto) -> Answer<GitOutcomeDto> {
+    let action = GitAction::from(action);
+    Ok(desk
+        .blocking(move |git| git.act(&id, &action))
+        .await?
+        .into())
+}
+
+/// Corta la acción en marcha de ese repositorio (o el clonado de ese repositorio de GitHub).
+#[tauri::command]
+pub async fn cancel_git(desk: Desk<'_>, id: String) -> Answer<()> {
+    desk.git.cancel(&id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn open_local_folder(desk: Desk<'_>, id: String) -> Answer<()> {
+    let folder = desk.blocking(move |git| git.folder(&id)).await?;
+    let folder = folder.to_str().ok_or(ErrorCodeDto::OpenLinkFailed)?;
+    Ok((desk.opener)(folder).map_err(|_| ErrorCodeDto::OpenLinkFailed)?)
+}

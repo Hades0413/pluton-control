@@ -22,11 +22,11 @@ const MAX_NEEDLES: usize = 200;
 const KEY_BODY: usize = 40;
 
 /// Lo que hace falta saber de un archivo cambiado. Sin `Debug`: lleva el texto sin tapar.
-pub(super) struct Changed<'a> {
-    pub(super) path: &'a str,
-    pub(super) previous_path: Option<&'a str>,
-    pub(super) changes: u32,
-    pub(super) patch: Option<&'a str>,
+pub(crate) struct Changed<'a> {
+    pub(crate) path: &'a str,
+    pub(crate) previous_path: Option<&'a str>,
+    pub(crate) changes: u32,
+    pub(crate) patch: Option<&'a str>,
 }
 
 /// Lo que se añade al nombre de una copia o una plantilla sin cambiar lo que lleva dentro.
@@ -63,7 +63,7 @@ const SECRET_FOLDERS: [&str; 9] = [
 ];
 
 /// Además de los que no se enseñan en ningún sitio, los que aquí enseñarían el archivo entero.
-fn secret_file(path: &str) -> bool {
+pub(crate) fn secret_file(path: &str) -> bool {
     let lower = path.trim().to_ascii_lowercase();
     let mut plain = lower.as_str();
     while let Some(shorter) = COPIES.iter().find_map(|copy| plain.strip_suffix(copy)) {
@@ -136,7 +136,7 @@ fn binary_name(path: &str) -> bool {
     })
 }
 
-pub(super) fn diff(file: &Changed<'_>) -> Diff {
+pub(crate) fn diff(file: &Changed<'_>) -> Diff {
     if secret_file(file.path) || file.previous_path.is_some_and(secret_file) {
         return Diff::Withheld(NoDiff::SecretsFile);
     }

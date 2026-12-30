@@ -32,6 +32,7 @@ export const GUIDE_IDS = [
   'start',
   'today',
   'repos',
+  'git',
   'ci',
   'pulls',
   'calendar',

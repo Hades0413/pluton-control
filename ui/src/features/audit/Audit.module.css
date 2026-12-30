@@ -167,8 +167,19 @@
   padding-block: var(--space-3);
 }
 
-.narrow {
-  max-width: var(--field-width);
+/* El plazo y cuántos salen, en la misma línea. */
+.choose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2) var(--space-4);
+}
+
+.choose > p {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+  color: var(--color-text-muted);
 }
 
 .byRepo {

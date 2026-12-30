@@ -96,6 +96,7 @@ describe('pages', () => {
     expect(ROUTES).toEqual([
       'today',
       'repos',
+      'git',
       'ci',
       'pulls',
       'calendar',

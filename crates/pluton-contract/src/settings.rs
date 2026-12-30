@@ -67,7 +67,7 @@ two_way_enum!(NoticeClassDto as "NoticeClass" of NoticeClass {
 
 two_way_enum!(ModuleDto as "Module" of Module {
     Today => "today", Repos => "repos", Ci => "ci", Pulls => "pulls", Calendar => "calendar", Trends => "trends",
-    Assistant => "assistant", Pc => "pc", Guide => "guide", Settings => "settings"
+    Git => "git", Assistant => "assistant", Pc => "pc", Guide => "guide", Settings => "settings"
 });
 two_way_enum!(ViewScreenDto as "ViewScreen" of ViewScreen { Today => "today", Repos => "repos" });
 

@@ -14,6 +14,7 @@ import {
 import { useInterface } from '../../app/remember';
 import { href, ROUTES, type Route } from '../../app/router';
 import { useSession } from '../../app/session';
+import { REPO_KEY, useLocalRepos } from '../git/queries';
 import { useTransport } from '../../transport/transport';
 import { useOwner, OWNER_KEY } from '../owner/scope';
 import { NO_FILTERS, REPO_RULES, REPO_VIEWS } from '../repos/filters';
@@ -22,7 +23,7 @@ import { BUILT_IN_THEMES } from '../themes/tokens';
 import { NO_TODAY_FILTERS, TODAY_RULES, TODAY_VIEWS } from '../today/filters';
 import { restore } from '../views/views';
 
-export const GROUPS = ['go', 'actions', 'views', 'repos', 'owners', 'themes'] as const;
+export const GROUPS = ['go', 'actions', 'views', 'repos', 'local', 'owners', 'themes'] as const;
 export type Group = (typeof GROUPS)[number];
 
 /** `message`: queda abierta diciéndolo. `focus`: a dónde va el foco al cerrar, en vez de a quien la abrió. */
@@ -56,6 +57,7 @@ export function useCommands(): Command[] {
   const cached = useRepos().data?.repos ?? [];
   const repos = blocked ? [] : cached;
   const themes = useThemes().data?.themes ?? [];
+  const local = useLocalRepos().data?.repos ?? [];
 
   /** Cambia de pantalla; en la misma, el foco va a `focus`. */
   const go = (route: Route, focus: string | null = 'h1'): Done => {
@@ -143,6 +145,16 @@ export function useCommands(): Command[] {
     },
   }));
 
+  const folders: Command[] = local.map(({ id, name }) => ({
+    id: `local:${id}`,
+    group: 'local',
+    label: t('git.palette.open', { name }),
+    run: () => {
+      session.set(REPO_KEY, id);
+      return go('git');
+    },
+  }));
+
   const owners: Command[] =
     blocked || owner.owners.length < 2
       ? []
@@ -171,5 +183,5 @@ export function useCommands(): Command[] {
     ...themes.flatMap((file) => (file.theme ? [theme(`custom:${file.id}`, file.theme.name)] : [])),
   ];
 
-  return [...screens, ...actions, ...saved, ...repositories, ...owners, ...appearance];
+  return [...screens, ...actions, ...saved, ...repositories, ...folders, ...owners, ...appearance];
 }

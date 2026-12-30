@@ -36,6 +36,8 @@ mod ci;
 mod deployment;
 mod detail;
 mod extras;
+mod git;
+mod git_from;
 mod inbox;
 mod insight;
 mod overview;
@@ -73,6 +75,13 @@ pub use extras::{
     AlertTrendDto, PcDiskDto, PcMemoryDto, PcReportDto, PcStatusDto, PcUpdatesDto, ThemeBaseDto,
     ThemeCatalogDto, ThemeColorsDto, ThemeEntryDto, ThemeProblemDto, ThemeSavedDto, TrendCountDto,
     TrendDayDto, TrendsDto,
+};
+pub use git::{
+    BlameDto, BlameLineDto, CloneOutcomeDto, ConflictSideDto, FoundRepoDto, FoundReposDto,
+    GitActionDto, GitAreaDto, GitFileDto, GitFileStatusDto, GitOperationDto, GitOutcomeDto,
+    GitProblemDto, GitStashDto, GitStateDto, GitTagDto, LocalBranchDto, LocalCommitDetailDto,
+    LocalCommitDto, LocalFileDiffDto, LocalHistoryDto, LocalRepoDto, LocalRepoProblemDto,
+    LocalReposDto, PullModeDto, RemoteBranchDto, ResetModeDto,
 };
 pub use inbox::{
     IconColorDto, InboxItemDto, PostponeDto, PostponedItemDto, PriorityCountDto, PriorityDto,

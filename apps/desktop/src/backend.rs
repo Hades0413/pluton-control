@@ -17,10 +17,10 @@ use pluton_application::ports::{
     SecretError, SecretStore, TriageStore, UpdateStore,
 };
 use pluton_application::{
-    AnnounceNews, Announcement, AppError, CheckForUpdate, Conditions, ConnectAccount, Context,
-    DisconnectAccount, ForgetExcluded, GetAppInfo, GetBranchGraph, GetCommit, GetDataStatus,
-    GetDetail, GetRepoOverview, GetRunHistory, GetRunInsight, GetWorkflowFile, ListAccounts,
-    PostponeItems, ReadStepLog, RunDetail, SecretString, StepRef, restore_items,
+    AnnounceNews, Announcement, AppError, CheckForUpdate, CloneSource, Conditions, ConnectAccount,
+    Context, DisconnectAccount, ForgetExcluded, GetAppInfo, GetBranchGraph, GetCommit,
+    GetDataStatus, GetDetail, GetRepoOverview, GetRunHistory, GetRunInsight, GetWorkflowFile,
+    ListAccounts, PostponeItems, ReadStepLog, RunDetail, SecretString, StepRef, restore_items,
 };
 use pluton_contract::{
     AccountDto, AccountsReportDto, BranchGraphDto, CiReportDto, CommitDetailDto,
@@ -114,6 +114,8 @@ pub trait Backend:
     fn run_history(&self, repo: RepoId, run: RunId) -> Reply<'_, RunHistoryDto>;
     fn branch_graph(&self, repo: RepoId) -> Reply<'_, BranchGraphDto>;
     fn commit(&self, repo: RepoId, sha: String) -> Reply<'_, CommitDetailDto>;
+    /// Propietario y nombre de un repositorio de GitHub que se ve, para clonarlo.
+    fn clone_source(&self, repo: RepoId) -> Reply<'_, (String, String)>;
     fn pull_requests(&self) -> Reply<'_, PullsReportDto>;
     fn repo_overview(&self, repo: RepoId) -> Reply<'_, RepoOverviewDto>;
     fn dependency_alert(&self, repo: RepoId, number: u32) -> Reply<'_, DependencyAlertDetailDto>;
@@ -437,6 +439,18 @@ impl<P: Ports> Backend for Core<P> {
                 .await
                 .map_err(code)?;
             Ok(BranchGraphDto::new(&repo, graph))
+        })
+    }
+
+    fn clone_source(&self, repo: RepoId) -> Reply<'_, (String, String)> {
+        Box::pin(async move {
+            CloneSource {
+                data: &self.data,
+                config: &self.config,
+            }
+            .execute(&Context::local(), repo)
+            .await
+            .map_err(code)
         })
     }
 

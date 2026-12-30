@@ -8,22 +8,28 @@ export function SearchField({
   label,
   value,
   onChange,
+  hideLabel = false,
   ref,
   ...input
 }: Omit<ComponentProps<'input'>, 'className' | 'id' | 'type' | 'value' | 'onChange'> & {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  /** La etiqueta solo para el lector de pantalla: a la vista queda como texto de ejemplo. */
+  hideLabel?: boolean;
 }) {
   const id = useId();
   const own = useRef<HTMLInputElement | null>(null);
   const { t } = useTranslation();
   return (
     <div className={`${styles['field']} ${styles['search']}`}>
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id} className={hideLabel ? 'visually-hidden' : undefined}>
+        {label}
+      </label>
       <span className={styles['searchBox']}>
         <Glyph name="search" />
         <input
+          placeholder={hideLabel ? label : undefined}
           {...input}
           ref={(node) => {
             own.current = node;

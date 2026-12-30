@@ -17,7 +17,7 @@ pub(super) const KEYS: [&str; 7] = [
     "saved_views",
 ];
 
-const MODULES: [(&str, Module); 10] = [
+const MODULES: [(&str, Module); 11] = [
     ("today", Module::Today),
     ("repos", Module::Repos),
     ("ci", Module::Ci),
@@ -26,6 +26,7 @@ const MODULES: [(&str, Module); 10] = [
     ("trends", Module::Trends),
     ("assistant", Module::Assistant),
     ("pc", Module::Pc),
+    ("git", Module::Git),
     ("guide", Module::Guide),
     ("settings", Module::Settings),
 ];

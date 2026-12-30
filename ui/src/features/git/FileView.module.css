@@ -1,0 +1,145 @@
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: 100%;
+  min-height: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.path {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-body);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  /* Los textos solo para lectores de dentro no alargan la página. */
+  position: relative;
+}
+
+.note {
+  padding: var(--space-3);
+  color: var(--color-text-muted);
+}
+
+.scroll {
+  /* Los textos solo para lectores de dentro no alargan la página. */
+  position: relative;
+  height: 100%;
+  overflow: auto;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+}
+
+.commits {
+  list-style: none;
+}
+
+.commits button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-2);
+  border: 0;
+  border-bottom: var(--border-width) solid var(--color-border);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.commits button:hover {
+  background: var(--color-hover);
+}
+
+.message {
+  flex: 1 1 var(--field-width);
+  color: var(--color-text-strong);
+}
+
+.blame {
+  width: max-content;
+  min-width: 100%;
+  list-style: none;
+  font-size: var(--font-size-small);
+}
+
+.blame li {
+  display: grid;
+  grid-template-columns: var(--col-branch) var(--col-line) max-content;
+  align-items: center;
+  column-gap: var(--space-2);
+  height: var(--git-line);
+  padding-inline: var(--space-2);
+}
+
+.blame li[data-starts] {
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.who {
+  min-width: 0;
+}
+
+.who button {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  height: var(--target-size);
+  min-height: 0;
+  /* La raya de arriba cuenta en el alto de la fila: así el texto no baja con ella. */
+  margin-block: calc(-1 * var(--border-width));
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.who button:hover {
+  color: var(--color-accent);
+}
+
+.who button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.number {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.blame code {
+  color: var(--color-text-strong);
+  font-family: var(--font-mono);
+  white-space: pre;
+  tab-size: 4;
+}

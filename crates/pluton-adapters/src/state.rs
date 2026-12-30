@@ -5,6 +5,7 @@
 //! nada y se conserva como `.bak` al escribir encima; uno de una versión más nueva no se toca.
 
 mod planning;
+mod repos;
 
 use std::fs::{self, File};
 use std::io::{self, Read};

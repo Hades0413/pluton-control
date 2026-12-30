@@ -524,3 +524,70 @@ async fn without_a_notification_service_nothing_is_sent() {
 
     assert_eq!(notifications.send("Title", "Body", "Open").await, None);
 }
+
+/// Contesta como un portal: con la carpeta elegida o diciendo que se ha cerrado.
+struct Chooser {
+    code: u32,
+}
+
+#[interface(name = "org.freedesktop.portal.FileChooser")]
+impl Chooser {
+    async fn open_file(
+        &self,
+        #[zbus(connection)] connection: &Connection,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+        parent: &str,
+        title: &str,
+        options: std::collections::HashMap<String, OwnedVariant>,
+    ) -> zbus::fdo::Result<zbus::OwnedObjectPath> {
+        assert_eq!((parent, title), ("", "Elige"));
+        assert_eq!(bool::try_from(&options["directory"]), Ok(true));
+        let token: &str = (&options["handle_token"]).try_into().unwrap();
+        let sender = header
+            .sender()
+            .unwrap()
+            .trim_start_matches(':')
+            .replace('.', "_");
+        let path = format!("{PORTAL_PATH}/request/{sender}/{token}");
+        let uris = Variant::from(vec!["file:///srv/code%20here".to_owned()]);
+        let results = std::collections::HashMap::from([("uris", uris)]);
+        connection
+            .emit_signal(
+                None::<&str>,
+                path.as_str(),
+                "org.freedesktop.portal.Request",
+                "Response",
+                &(self.code, results),
+            )
+            .await
+            .unwrap();
+        Ok(zbus::OwnedObjectPath::try_from(path).unwrap())
+    }
+}
+
+#[tokio::test]
+async fn the_folder_picker_answers_the_chosen_folder_or_nothing() {
+    for (code, expected) in [(0, Some("/srv/code here")), (1, None)] {
+        let bus = Bus::start();
+        let service = bus.connect().await;
+        service
+            .object_server()
+            .at(PORTAL_PATH, Chooser { code })
+            .await
+            .unwrap();
+        service.request_name(PORTAL).await.unwrap();
+
+        let picked = super::pick_folder(&bus.connect().await, "Elige").await;
+
+        assert_eq!(picked, Ok(expected.map(std::path::PathBuf::from)));
+    }
+}
+
+#[tokio::test]
+async fn without_portal_there_is_no_folder_picker() {
+    let bus = Bus::start();
+
+    let picked = super::pick_folder(&bus.connect().await, "Elige").await;
+
+    assert_eq!(picked, Err(super::NoPicker));
+}

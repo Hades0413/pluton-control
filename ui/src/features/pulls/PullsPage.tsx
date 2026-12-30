@@ -20,6 +20,7 @@ import { RowButton } from '../../components/RowButton';
 import { SearchField } from '../../components/SearchField';
 import { Select } from '../../components/Select';
 import { Empty } from '../../components/States';
+import { Toolbar } from '../../components/Toolbar';
 import { useTransport } from '../../transport/transport';
 import { CI_TONES } from '../graph/CiState';
 import { DetailPanel, GonePanel } from '../detail/DetailPanel';
@@ -183,7 +184,13 @@ function Pulls({ report }: { report: PullsReport }) {
         <Empty glyph="branch">{t('pulls.empty')}</Empty>
       ) : (
         <>
-          <div className={styles['filters']}>
+          <Toolbar
+            end={
+              <p className={styles['total']} role="status">
+                {t('pulls.total', { count: found.length })}
+              </p>
+            }
+          >
             <Chips
               label={t('pulls.author')}
               value={filters.author}
@@ -194,24 +201,21 @@ function Pulls({ report }: { report: PullsReport }) {
               ])}
               onChange={(author) => set({ author })}
             />
-            <div className={styles['fields']}>
-              <Select
-                label={t('pulls.repo')}
-                value={repo}
-                options={[['', t('pulls.allRepos')] as const, ...repos]}
-                onChange={(next) => set({ repo: next })}
-              />
-              <SearchField
-                label={t('pulls.search')}
-                value={filters.search}
-                placeholder={t('pulls.searchHint')}
-                onChange={(search) => set({ search })}
-              />
-            </div>
-          </div>
-          <p className={styles['total']} role="status">
-            {t('pulls.total', { count: found.length })}
-          </p>
+            <SearchField
+              hideLabel
+              label={t('pulls.search')}
+              value={filters.search}
+              placeholder={t('pulls.searchHint')}
+              onChange={(search) => set({ search })}
+            />
+            <Select
+              hideLabel
+              label={t('pulls.repo')}
+              value={repo}
+              options={[['', t('pulls.allRepos')] as const, ...repos]}
+              onChange={(next) => set({ repo: next })}
+            />
+          </Toolbar>
           {groups.length === 0 && (
             <Empty
               action={

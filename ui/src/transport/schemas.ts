@@ -512,6 +512,7 @@ const moduleId = z.enum([
   'pulls',
   'calendar',
   'trends',
+  'git',
   'assistant',
   'pc',
   'guide',
@@ -682,7 +683,7 @@ const diff = z.discriminatedUnion('kind', [
   }),
 ]);
 
-const changedFile = z.object({
+export const changedFile = z.object({
   path: z.string(),
   previousPath: z.string().nullable(),
   status: z.enum(['added', 'removed', 'modified', 'renamed', 'copied', 'changed', 'unchanged']),
