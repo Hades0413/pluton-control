@@ -3,6 +3,43 @@
 Lo que cambia en cada versión para quien usa Plutón Control. Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/);
 versiones según [SemVer](https://semver.org/lang/es/).
 
+## [0.2.0] - 2026-12-29
+
+### Qué puedes hacer
+
+- Recibir **avisos del escritorio** de lo que aparece nuevo: secreto filtrado, alerta crítica, rama principal que se
+  rompe, despliegue fallido y token por caducar o rechazado. Llegan agrupados, con un horario de silencio opcional, y
+  cada clase se puede apagar. Vienen activados y sin nombres de repositorio; el primer llenado no avisa de nada.
+- **Posponer** un elemento de «Hoy», o lo de un repositorio, 1 día, 1 semana o 1 mes, u ocultarlo hasta que cambie
+  (los secretos filtrados no se ocultan sin fecha). Es solo local, se deshace y se recupera desde «Hoy».
+- **Etiquetar y excluir** propietarios y repositorios desde la aplicación; se escribe en `labels.toml` conservando tus
+  comentarios, y lo excluido se borra al momento.
+- `pluton today --all` incluye lo pospuesto.
+- Preguntar a un **asistente de IA de solo lectura** con tu clave (Anthropic o un servidor compatible con OpenAI,
+  también en tu equipo): explicar un elemento, resumir cómo están tus repositorios o preguntar. Viene apagado; enseña
+  la primera vez a cada destino lo que va a enviar, deja fuera los repositorios privados y de clientes salvo que los
+  añadas y tiene tope de tokens. Lo que se tapa dentro de textos de terceros va por reglas y puede no ser todo.
+- Escribir una **nota semanal** en Markdown («Estado de mis repos») en la carpeta que elijas, a mano o cada semana. Las
+  notas ya escritas conservan lo que excluyas después.
+- **Conectar con GitHub** con una GitHub App de solo lectura en vez de crear tokens (necesita registrar la aplicación:
+  `docs/github-app.md`).
+
+### Diseño nuevo
+
+- **Hoy** empieza por lo primero que conviene hacer: hasta tres acciones en orden, cada una con su porqué.
+- **Repos** dice en cada fila qué le pasa al repositorio y por qué, con filtros rápidos y su recuento.
+- **CI/CD** agrupa los fallos por repositorio, separa los de Dependabot y traduce la jerga; avisa de lo que lleva
+  demasiado tiempo en cola.
+- El estado de los datos está en un solo sitio, explica por qué son antiguos y permite actualizar al momento.
+- Ayuda breve para los términos (CI, runner, Dependabot, token…), con teclado y pantalla táctil.
+- Menú lateral con iconos, que pasa abajo en ventanas estrechas; se adapta desde 360 px.
+
+### Cambios
+
+- Un token que GitHub rechaza aparece en «Hoy».
+- La aplicación ya no se conecta **solo** a GitHub si activas el asistente: entonces envía lo que pides al proveedor
+  que elijas. Con él apagado, igual que antes.
+
 ## [0.1.0] - 2026-12-28
 
 Primera versión, para Ubuntu 24.04 (x86-64).

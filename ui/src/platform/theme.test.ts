@@ -25,6 +25,7 @@ it('applies the preferences to the document', () => {
     fontMono: null,
     hiddenOwners: [],
     checkUpdates: true,
+    notices: { enabled: true, muted: [], repoNames: false, quiet: null },
   };
 
   applyAppearance(preferences, null);

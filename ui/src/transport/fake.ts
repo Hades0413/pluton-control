@@ -1,4 +1,13 @@
 /** El transporte de las pruebas. Rechaza las mismas entradas que el núcleo, con los mismos códigos. */
+import type { AiModel } from '../bindings/AiModel';
+import type { AiPreview } from '../bindings/AiPreview';
+import type { AiUpdate } from '../bindings/AiUpdate';
+import type { Assistant } from '../bindings/Assistant';
+import type { DeviceCode } from '../bindings/DeviceCode';
+import type { GitHubInstallation } from '../bindings/GitHubInstallation';
+import type { NoteSettings } from '../bindings/NoteSettings';
+import type { RepoSharing } from '../bindings/RepoSharing';
+import type { WrittenNote } from '../bindings/WrittenNote';
 import type { AccountsReport } from '../bindings/AccountsReport';
 import type { AppInfo } from '../bindings/AppInfo';
 import type { AppStatus } from '../bindings/AppStatus';
@@ -7,15 +16,19 @@ import type { ConnectedAccount } from '../bindings/ConnectedAccount';
 import type { DataStatus } from '../bindings/DataStatus';
 import type { DependencyAlertDetail } from '../bindings/DependencyAlertDetail';
 import type { Fonts } from '../bindings/Fonts';
+import type { PreferenceChange } from '../bindings/PreferenceChange';
 import type { PullRequestDetail } from '../bindings/PullRequestDetail';
 import type { ReposReport } from '../bindings/ReposReport';
 import type { RunUpdate } from '../bindings/RunUpdate';
+import type { Scope } from '../bindings/Scope';
 import type { SecretAlertDetail } from '../bindings/SecretAlertDetail';
 import type { SecretCode } from '../bindings/SecretCode';
 import type { Settings } from '../bindings/Settings';
 import type { StepLog } from '../bindings/StepLog';
 import type { TodayReport } from '../bindings/TodayReport';
 import type { UpdateStatus } from '../bindings/UpdateStatus';
+import { parseDestination } from './destination';
+import type { GitHubApp } from '../bindings/GitHubApp';
 import { TransportError, type Transport, type TransportErrorCode } from './transport';
 
 export interface FakeData {
@@ -38,6 +51,38 @@ export interface FakeData {
   secretCode?: SecretCode;
   pullRequest?: PullRequestDetail;
   updateStatus?: UpdateStatus;
+  /** Sin dato, apagado. */
+  assistant?: Assistant;
+  aiModels?: AiModel[];
+  aiSharing?: RepoSharing[];
+  aiPreview?: AiPreview;
+  aiUpdates?: AiUpdate[];
+  noteSettings?: NoteSettings;
+  writtenNote?: WrittenNote;
+  githubApp?: GitHubApp;
+  deviceCode?: DeviceCode;
+  githubInstallations?: GitHubInstallation[];
+}
+
+/** Como el núcleo recién instalado. */
+function assistantOff(): Assistant {
+  return {
+    enabled: false,
+    provider: 'anthropic',
+    baseUrl: '',
+    model: '',
+    host: 'api.anthropic.com',
+    origin: 'https://api.anthropic.com',
+    local: false,
+    hasKey: false,
+    maxOutputTokens: 4096,
+    dailyTokenLimit: 200_000,
+    monthlyTokenLimit: 2_000_000,
+    inputPrice: null,
+    outputPrice: null,
+    dayTokens: 0,
+    monthTokens: 0,
+  };
 }
 
 export interface FakeTransport extends Transport {
@@ -49,10 +94,81 @@ export interface FakeTransport extends Transport {
   /** Ejecuciones que se están mirando. */
   watching: number;
   emitDataChanged(): void;
+  /** Como al pulsar un aviso. */
+  emitOpenToday(key: string | null): void;
 }
 
 export function createFakeTransport(data: FakeData): FakeTransport {
   const listeners = new Set<() => void>();
+  const openers = new Set<(key: string | null) => void>();
+  /** De qué prioridad salió cada pospuesto. */
+  const taken = new Map<string, number>();
+  const labelRules = () => fake.data.settings.labelRules ?? reject('config');
+  const sameScope = (a: Scope, b: Scope) =>
+    a.owner.toLowerCase() === b.owner.toLowerCase() &&
+    a.repo?.toLowerCase() === b.repo?.toLowerCase();
+  /** El núcleo avisa tras cualquier cambio. */
+  const changed = () => queueMicrotask(() => fake.emitDataChanged());
+
+  const assistant = () => fake.data.assistant ?? assistantOff();
+  /** Como el núcleo: el servidor sale de la dirección, y la clave es la de cada destino. */
+  const moved = (next: Assistant): Assistant => {
+    const found = parseDestination(
+      next.provider === 'anthropic' ? 'https://api.anthropic.com' : next.baseUrl,
+    );
+    const changed = found?.host !== assistant().host;
+    return {
+      ...next,
+      host: found?.host ?? null,
+      origin: found?.origin ?? null,
+      local: found?.local ?? false,
+      hasKey: changed ? false : next.hasKey,
+    };
+  };
+  const note = () =>
+    fake.data.noteSettings ?? { automatic: false, folder: '', hidePrivateNames: true };
+  const applyFeature = (change: PreferenceChange) => {
+    switch (change.key) {
+      case 'aiEnabled':
+        fake.data.assistant = { ...assistant(), enabled: change.value };
+        break;
+      case 'aiProvider':
+        fake.data.assistant = moved({ ...assistant(), provider: change.value });
+        break;
+      case 'aiBaseUrl':
+        fake.data.assistant = moved({ ...assistant(), baseUrl: change.value });
+        break;
+      case 'aiModel':
+        fake.data.assistant = { ...assistant(), model: change.value };
+        break;
+      case 'aiMaxOutputTokens':
+        fake.data.assistant = { ...assistant(), maxOutputTokens: change.value };
+        break;
+      case 'aiDailyTokens':
+        fake.data.assistant = { ...assistant(), dailyTokenLimit: change.value };
+        break;
+      case 'aiMonthlyTokens':
+        fake.data.assistant = { ...assistant(), monthlyTokenLimit: change.value };
+        break;
+      case 'aiInputPrice':
+        fake.data.assistant = { ...assistant(), inputPrice: change.value };
+        break;
+      case 'aiOutputPrice':
+        fake.data.assistant = { ...assistant(), outputPrice: change.value };
+        break;
+      case 'noteAutomatic':
+        fake.data.noteSettings = { ...note(), automatic: change.value };
+        break;
+      case 'noteFolder':
+        fake.data.noteSettings = { ...note(), folder: change.value };
+        break;
+      case 'noteHidePrivate':
+        fake.data.noteSettings = { ...note(), hidePrivateNames: change.value };
+        break;
+      default:
+        break;
+    }
+  };
 
   const answer = <T>(operation: keyof Transport, value: () => T): Promise<T> => {
     fake.calls.push(operation);
@@ -83,6 +199,91 @@ export function createFakeTransport(data: FakeData): FakeTransport {
     calls: [],
     watching: 0,
     emitDataChanged: () => listeners.forEach((listener) => listener()),
+    emitOpenToday: (key) => openers.forEach((listener) => listener(key)),
+    onOpenToday: (listener) => {
+      openers.add(listener);
+      return () => {
+        openers.delete(listener);
+      };
+    },
+    postpone: (keys, how) =>
+      answer('postpone', () => {
+        const report = fake.data.today;
+        const days = { day: 1, week: 7, month: 30, untilChange: null }[how];
+        if (days === null && keys.some((key) => key.startsWith('secret:'))) {
+          reject('secretNeedsDate');
+        }
+        let done = 0;
+        for (const key of keys) {
+          const at = report.items.findIndex((item) => item.key === key);
+          if (at < 0) {
+            continue;
+          }
+          let end = 0;
+          const section = report.priorities.findIndex(({ count }) => at < (end += count));
+          report.priorities[section]!.count -= 1;
+          taken.set(key, section);
+          const [item] = report.items.splice(at, 1);
+          const until = days === null ? null : report.data.generatedAt + days * 86_400;
+          report.postponed.push({ item: item!, until });
+          done += 1;
+        }
+        report.postponedCount = report.postponed.length;
+        report.allGood &&= report.postponedCount === 0;
+        changed();
+        return done;
+      }),
+    restore: (keys) =>
+      answer('restore', () => {
+        const report = fake.data.today;
+        for (const key of keys) {
+          const at = report.postponed.findIndex(({ item }) => item.key === key);
+          const section = taken.get(key);
+          if (at < 0 || section === undefined) {
+            continue;
+          }
+          const [gone] = report.postponed.splice(at, 1);
+          const end = report.priorities
+            .slice(0, section + 1)
+            .reduce((sum, { count }) => sum + count, 0);
+          report.items.splice(end, 0, gone!.item);
+          report.priorities[section]!.count += 1;
+        }
+        report.postponedCount = report.postponed.length;
+        changed();
+        return undefined;
+      }),
+    setExclusion: (target, excluded) =>
+      answer('setExclusion', () => {
+        if (!/^[\w-]{1,39}$/.test(target.owner) || !/^[\w.-]{1,100}$/.test(target.repo ?? 'all')) {
+          reject('invalidOwner');
+        }
+        const rules = labelRules();
+        const whole = { owner: target.owner, repo: null };
+        if (
+          !excluded &&
+          target.repo !== null &&
+          rules.excluded.some((each) => sameScope(each, whole))
+        ) {
+          reject('coveredByOwner');
+        }
+        rules.excluded = rules.excluded.filter((each) => !sameScope(each, target));
+        if (excluded) {
+          rules.excluded.push(target);
+        }
+        changed();
+        return fake.data.settings;
+      }),
+    setLabels: (target, labels) =>
+      answer('setLabels', () => {
+        const rules = labelRules();
+        rules.labels = [
+          ...rules.labels.filter((each) => !sameScope(each.scope, target)),
+          ...labels.map((label) => ({ scope: target, label })),
+        ];
+        changed();
+        return fake.data.settings;
+      }),
     appInfo: () => answer('appInfo', () => fake.data.appInfo),
     appStatus: () => answer('appStatus', () => fake.data.appStatus),
     today: () => answer('today', () => fake.data.today),
@@ -153,10 +354,39 @@ export function createFakeTransport(data: FakeData): FakeTransport {
         if (change.key === 'fontSize' && (change.value < 12 || change.value > 20)) {
           reject('configNotSaved');
         }
-        fake.data.settings.preferences = {
-          ...fake.data.settings.preferences,
-          [change.key]: change.value,
-        };
+        const { preferences } = fake.data.settings;
+        const { notices } = preferences;
+        switch (change.key) {
+          case 'aiEnabled':
+          case 'aiProvider':
+          case 'aiBaseUrl':
+          case 'aiModel':
+          case 'aiMaxOutputTokens':
+          case 'aiDailyTokens':
+          case 'aiMonthlyTokens':
+          case 'aiInputPrice':
+          case 'aiOutputPrice':
+          case 'noteAutomatic':
+          case 'noteFolder':
+          case 'noteHidePrivate':
+            // Se leen con `assistant()` y `noteSettings()`, no con las preferencias.
+            applyFeature(change);
+            break;
+          case 'notices':
+            preferences.notices = { ...notices, enabled: change.value };
+            break;
+          case 'mutedNotices':
+            preferences.notices = { ...notices, muted: change.value };
+            break;
+          case 'noticeRepoNames':
+            preferences.notices = { ...notices, repoNames: change.value };
+            break;
+          case 'quietHours':
+            preferences.notices = { ...notices, quiet: change.value };
+            break;
+          default:
+            fake.data.settings.preferences = { ...preferences, [change.key]: change.value };
+        }
         if (change.key === 'hiddenOwners') {
           const hidden = change.value.map((owner) => owner.toLowerCase());
           fake.data.accounts.accounts = fake.data.accounts.accounts.map((account) => ({
@@ -180,6 +410,7 @@ export function createFakeTransport(data: FakeData): FakeTransport {
           // Restaurar no vuelve a enseñar lo oculto ni cambia la comprobación de versiones.
           hiddenOwners: fake.data.settings.preferences.hiddenOwners,
           checkUpdates: fake.data.settings.preferences.checkUpdates,
+          notices: fake.data.settings.preferences.notices,
         };
         return fake.data.settings;
       }),
@@ -200,6 +431,82 @@ export function createFakeTransport(data: FakeData): FakeTransport {
         listeners.delete(listener);
       };
     },
+    assistant: () => answer('assistant', assistant),
+    setAiKey: (key, origin) =>
+      answer('setAiKey', () => {
+        if (origin !== assistant().origin) {
+          reject('aiStale');
+        }
+        if (!key.trim()) {
+          reject('aiInvalid');
+        }
+        fake.data.assistant = { ...assistant(), hasKey: true };
+      }),
+    deleteAiKey: () =>
+      answer('deleteAiKey', () => {
+        fake.data.assistant = { ...assistant(), hasKey: false };
+      }),
+    aiModels: () => answer('aiModels', () => fake.data.aiModels ?? []),
+    aiSharing: () => answer('aiSharing', () => fake.data.aiSharing ?? []),
+    setAiIncluded: (repoId, included) =>
+      answer('setAiIncluded', () => {
+        const found = fake.data.aiSharing?.find((repo) => repo.repoId === repoId);
+        (found ?? reject('notFound')).included = included;
+      }),
+    prepareAi: () =>
+      answer('prepareAi', () => {
+        if (!assistant().enabled) {
+          reject('aiDisabled');
+        }
+        return fake.data.aiPreview ?? reject('aiNotConfigured');
+      }),
+    sendAi: (id, accepted, onUpdate) =>
+      answer('sendAi', () => {
+        const preview = fake.data.aiPreview;
+        if (preview?.id !== id) {
+          reject('aiStale');
+        }
+        if (preview?.firstTime && !accepted) {
+          reject('aiPreviewRequired');
+        }
+        for (const update of fake.data.aiUpdates ?? []) {
+          onUpdate(update);
+        }
+      }),
+    stopAi: () => answer('stopAi', () => undefined),
+    resetAi: () => answer('resetAi', () => undefined),
+    noteSettings: () => answer('noteSettings', note),
+    writeNote: () =>
+      answer('writeNote', () =>
+        note().folder
+          ? (fake.data.writtenNote ?? reject('noteFolder'))
+          : reject('noteNotConfigured'),
+      ),
+    githubApp: () =>
+      answer(
+        'githubApp',
+        () =>
+          fake.data.githubApp ?? { configured: false, session: 'none' as const, installUrl: null },
+      ),
+    startGithubLogin: () =>
+      answer('startGithubLogin', () => fake.data.deviceCode ?? reject('githubAppNotConfigured')),
+    waitGithubLogin: () =>
+      answer('waitGithubLogin', () => {
+        const app = fake.data.githubApp ?? reject('githubAppNotConfigured');
+        app.session = 'active';
+      }),
+    cancelGithubLogin: () => answer('cancelGithubLogin', () => undefined),
+    githubInstallations: () =>
+      answer('githubInstallations', () => fake.data.githubInstallations ?? []),
+    connectWithGithub: (owner) =>
+      answer('connectWithGithub', () =>
+        /^[\w-]{1,39}$/.test(owner) ? fake.data.connected : reject('invalidOwner'),
+      ),
+    signOutGithub: () =>
+      answer('signOutGithub', () => {
+        const app = fake.data.githubApp ?? reject('githubAppNotConfigured');
+        app.session = 'none';
+      }),
   };
   return fake;
 }

@@ -1,0 +1,48 @@
+.glyph,
+.large {
+  flex: none;
+  width: var(--glyph-size);
+  height: var(--glyph-size);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.large {
+  width: var(--glyph-large);
+  height: var(--glyph-large);
+}
+
+.planet {
+  flex: none;
+  width: var(--step-size);
+  height: var(--step-size);
+}
+
+.body {
+  fill: var(--color-text);
+}
+
+.ring {
+  fill: none;
+  stroke: var(--color-orbit);
+  stroke-width: 2.2;
+}
+
+.moon {
+  fill: var(--color-accent);
+}
+
+/* Solo mientras responde a «Actualizar ahora». */
+.spinning {
+  animation: orbit 1.6s linear infinite;
+  transform-origin: 46.875% 53.125%;
+}
+
+@keyframes orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}

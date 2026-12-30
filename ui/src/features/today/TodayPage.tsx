@@ -1,6 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DataNotice } from '../../app/DataNotice';
 import { useToday } from '../../app/queries';
 import { useSession } from '../../app/session';
 import type { TodayReport } from '../../bindings/TodayReport';
@@ -10,8 +9,11 @@ import { Loading } from '../../components/States';
 import { useSelection } from '../detail/selection';
 import { AllHidden } from '../owner/OwnerSelect';
 import { useOwner } from '../owner/scope';
+import { Planet } from '../../components/Icon';
+import { Actions } from './Actions';
 import { PrioritySection } from './PrioritySection';
-import { itemKey, scopeItems, sections } from './sections';
+import { LazyPostponed, LazyUndo } from './lazy';
+import { itemKey, itemOwner, scopeItems, sections } from './sections';
 import { Ledger } from './Ledger';
 import { TodayDetail } from './TodayDetail';
 import styles from './Today.module.css';
@@ -32,6 +34,7 @@ function Inbox({ report }: { report: TodayReport }) {
   const { items, priorities } = scopeItems(report.items, report.priorities, owner.shows);
   const found = sections(items, priorities);
   const others = report.items.length - items.length;
+  const postponed = report.postponed.filter(({ item }) => owner.shows(itemOwner(item)));
   const filtering = owner.selected !== '';
 
   const all = found.flatMap(({ priority, groups }) =>
@@ -63,12 +66,22 @@ function Inbox({ report }: { report: TodayReport }) {
     },
   );
 
+  const openFirst = (key: string) => {
+    // Pulsar otra vez la recomendación no cierra lo que ya está abierto.
+    if (selection.selected !== key) {
+      selection.open(key);
+    }
+  };
+
   // Filtrando por propietario nunca se dice «todo bien»: solo que ahí no hay nada.
   let verdict: string;
   if (items.length > 0) {
     verdict = t('today.pending', { count: items.length });
   } else if (!data.complete) {
     verdict = t('today.unknown');
+  } else if (postponed.length > 0) {
+    // Con algo apartado nunca es «todo bien».
+    verdict = t('today.only_postponed', { count: postponed.length });
   } else if (filtering) {
     verdict = t('today.nothingHere');
   } else if (data.hiddenOwners > 0) {
@@ -80,21 +93,26 @@ function Inbox({ report }: { report: TodayReport }) {
 
   return (
     <>
-      <div className={styles['verdict']}>
-        <p className={styles['headline']} role="status">
-          {verdict}
-        </p>
-        {others > 0 && <p>{t('today.elsewhere', { count: others })}</p>}
-        <DataNotice data={data} />
-      </div>
-      <div className={styles['board']}>
-        <div className={styles['columns']}>
-          <Ledger priorities={priorities} complete={data.complete} />
-          <div className={styles['sections']}>
-            {found.map((section) => (
-              <PrioritySection key={section.priority} section={section} selection={selection} />
-            ))}
-          </div>
+      <div className={styles['today']}>
+        {items.length > 0 && <Actions items={items} onOpen={openFirst} />}
+        <div className={styles['verdict']}>
+          {items.length === 0 && <Planet />}
+          <p className={styles[items.length > 0 ? 'count' : 'headline']} role="status">
+            {verdict}
+          </p>
+          {others > 0 && <p>{t('today.elsewhere', { count: others })}</p>}
+          {items.length > 0 && postponed.length > 0 && (
+            <p>{t('today.postponed', { count: postponed.length })}</p>
+          )}
+          {!report.postponedReadable && <p role="alert">{t('postpone.unreadable')}</p>}
+          <LazyUndo />
+        </div>
+        <Ledger priorities={priorities} complete={data.complete} />
+        <div className={styles['sections']}>
+          {found.map((section) => (
+            <PrioritySection key={section.priority} section={section} selection={selection} />
+          ))}
+          {postponed.length > 0 && <LazyPostponed entries={postponed} />}
         </div>
       </div>
       <TodayDetail

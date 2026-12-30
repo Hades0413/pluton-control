@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-wait-github-login"
+description = "Enables the wait_github_login command without any pre-configured scope."
+commands.allow = ["wait_github_login"]
+
+[[permission]]
+identifier = "deny-wait-github-login"
+description = "Denies the wait_github_login command without any pre-configured scope."
+commands.deny = ["wait_github_login"]

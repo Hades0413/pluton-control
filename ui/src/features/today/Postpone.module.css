@@ -1,0 +1,42 @@
+.box,
+.postponed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.choices,
+.undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.title {
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+
+.note {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.undo {
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+}
+
+.group {
+  padding-inline-end: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.choicesRow {
+  grid-column: 1 / -1;
+  padding: var(--space-1) var(--space-3) var(--space-2) var(--space-6);
+}

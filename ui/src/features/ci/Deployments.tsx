@@ -8,7 +8,9 @@ import { DisclosureButton } from '../../components/Disclosure';
 import type { Selection } from '../detail/selection';
 import { List } from '../../components/List';
 import { showIndex } from '../../components/pages';
+import { RepoName } from '../../components/RepoName';
 import { RowButton } from '../../components/RowButton';
+import { Explain, Why } from '../help/Help';
 import { Empty } from '../../components/States';
 import styles from './Run.module.css';
 import { DEPLOYMENT_TONES } from './status';
@@ -33,11 +35,12 @@ export const deploymentKey = (id: string) => `dep:${id}`;
 
 function Environments({ item, selection }: { item: RepoDeployments; selection: Selection }) {
   const { t } = useTranslation();
-  const name = fullName(item);
   return (
     <div className={styles['deployment']}>
       <p className={`${styles['line']} ${styles['repoLine']}`}>
-        <span className={styles['title']}>{name}</span>
+        <span className={styles['title']}>
+          <RepoName owner={item.repo.owner} name={item.repo.name} />
+        </span>
         <Age at={item.updatedAt} />
       </p>
       <ul className={styles['where']}>
@@ -120,6 +123,8 @@ export function Deployments({
   return (
     <section className={styles['section']} aria-labelledby="deployments">
       <h2 id="deployments">{t('ci.deployments')}</h2>
+      <Why>{t('why.deployments')}</Why>
+      <Explain term="deployment" />
       {deployed.length === 0 ? (
         <Empty>{t('ci.noDeploymentsAtAll')}</Empty>
       ) : (

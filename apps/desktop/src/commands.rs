@@ -3,19 +3,25 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use pluton_adapters::BuildInfo;
+use pluton_adapters::{BuildInfo, LabelsEdit};
 use pluton_application::{GetAppInfo, SecretString, StepRef};
 use pluton_contract::{
-    AccountsReportDto, AppInfoDto, AppStatusDto, CiReportDto, CommandErrorDto, ConnectedAccountDto,
-    DataStatusDto, DependencyAlertDetailDto, ErrorCodeDto, FontsDto, PreferenceChangeDto,
-    PullRequestDetailDto, RemovedAccountDto, ReposReportDto, RunUpdateDto, SecretAlertDetailDto,
-    SecretCodeDto, SettingsDto, StepLogDto, TodayReportDto, UpdateStatusDto,
+    AccountsReportDto, AiModelDto, AiPreviewDto, AiSubjectDto, AiUpdateDto, AppInfoDto,
+    AppStatusDto, AssistantDto, CiReportDto, CommandErrorDto, ConnectedAccountDto, DataStatusDto,
+    DependencyAlertDetailDto, DeviceCodeDto, ErrorCodeDto, FeatureCodeDto, FeatureErrorDto,
+    FontsDto, GitHubAppDto, GitHubInstallationDto, LabelDto, NoteSettingsDto, PostponeDto,
+    PreferenceChangeDto, PullRequestDetailDto, RemovedAccountDto, RepoSharingDto, ReposReportDto,
+    RunUpdateDto, ScopeDto, SecretAlertDetailDto, SecretCodeDto, SettingsDto, StepLogDto,
+    TodayReportDto, UpdateStatusDto, WrittenNoteDto,
 };
+use pluton_domain::account::is_owner_name;
 use pluton_domain::id::{JobId, RepoId, RunId};
+use pluton_domain::labels::Scope;
 use serde::{Deserialize, Deserializer};
 use tauri::ipc::{Channel, Invoke};
 use tauri::{Runtime, State};
 
+use crate::backend::Backend;
 use crate::session::{Session, parse_id};
 use crate::settings::{Desktop, fonts_dto};
 
@@ -23,6 +29,8 @@ type Answer<T> = Result<T, CommandErrorDto>;
 type App<'a> = State<'a, Arc<Session>>;
 type Preferences<'a> = State<'a, Arc<Desktop>>;
 
+/// El nombre de repositorio más largo que admite GitHub.
+const MAX_REPO_NAME: usize = 100;
 /// Si `fc-list` tarda más, la lista se queda vacía.
 const FONTS: Duration = Duration::from_secs(5);
 
@@ -53,6 +61,29 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         get_secret_code,
         get_pull_request,
         check_update,
+        postpone_items,
+        restore_items,
+        set_exclusion,
+        set_labels,
+        get_assistant,
+        set_ai_key,
+        delete_ai_key,
+        list_ai_models,
+        get_ai_sharing,
+        set_ai_included,
+        prepare_ai,
+        send_ai,
+        stop_ai,
+        reset_ai,
+        get_note_settings,
+        write_note,
+        get_github_app,
+        start_github_login,
+        wait_github_login,
+        cancel_github_login,
+        list_github_installations,
+        connect_with_github,
+        sign_out_github,
     ]
 }
 
@@ -180,6 +211,64 @@ pub async fn get_pull_request(
     Ok(backend.pull_request(repo, number).await?)
 }
 
+/// Solo local: GitHub no se entera.
+#[tauri::command]
+pub async fn postpone_items(session: App<'_>, keys: Vec<String>, how: PostponeDto) -> Answer<u32> {
+    Ok(session.postpone(keys, how.into()).await?)
+}
+
+#[tauri::command]
+pub async fn restore_items(session: App<'_>, keys: Vec<String>) -> Answer<()> {
+    Ok(session.restore(keys).await?)
+}
+
+/// Un propietario o repositorio bien escrito.
+fn scope(target: ScopeDto) -> Answer<Scope> {
+    let repo_ok = target.repo.as_deref().is_none_or(|name| {
+        !name.is_empty()
+            && name.len() <= MAX_REPO_NAME
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+    });
+    if !is_owner_name(&target.owner) || !repo_ok {
+        return Err(ErrorCodeDto::InvalidOwner.into());
+    }
+    Ok(target.into())
+}
+
+#[tauri::command]
+pub async fn set_exclusion(
+    desktop: Preferences<'_>,
+    session: App<'_>,
+    target: ScopeDto,
+    excluded: bool,
+) -> Answer<SettingsDto> {
+    let target = scope(target)?;
+    let change = if excluded {
+        LabelsEdit::Exclude(target)
+    } else {
+        LabelsEdit::Include(target)
+    };
+    let settings = on_disk(desktop.inner(), move |desktop| desktop.edit_labels(&change)).await?;
+    session.labels_changed().await?;
+    Ok(settings)
+}
+
+#[tauri::command]
+pub async fn set_labels(
+    desktop: Preferences<'_>,
+    session: App<'_>,
+    target: ScopeDto,
+    labels: Vec<LabelDto>,
+) -> Answer<SettingsDto> {
+    let labels = labels.into_iter().map(Into::into).collect();
+    let change = LabelsEdit::SetLabels(scope(target)?, labels);
+    let settings = on_disk(desktop.inner(), move |desktop| desktop.edit_labels(&change)).await?;
+    session.changed();
+    Ok(settings)
+}
+
 /// Con `force` lo pide la persona; sin él se pregunta como mucho una vez al día.
 #[tauri::command]
 pub async fn check_update(session: App<'_>, force: bool) -> Answer<UpdateStatusDto> {
@@ -211,6 +300,149 @@ pub async fn sync_now(session: App<'_>) -> Answer<()> {
 #[tauri::command]
 pub async fn open_link(session: App<'_>, url: String) -> Answer<()> {
     Ok(session.open_link(&url)?)
+}
+
+/// El núcleo para las órdenes del asistente y la nota, cuyos errores tienen códigos propios además de los comunes.
+async fn core(session: &Session) -> Result<Arc<dyn Backend>, FeatureErrorDto> {
+    let running = session
+        .running()
+        .await
+        .map_err(|code| FeatureErrorDto { code: code.into() })?;
+    Ok(Arc::clone(&running.backend))
+}
+
+fn failed(code: FeatureCodeDto) -> FeatureErrorDto {
+    FeatureErrorDto { code }
+}
+
+type AiAnswer<T> = Result<T, FeatureErrorDto>;
+
+#[tauri::command]
+pub async fn get_assistant(session: App<'_>) -> AiAnswer<AssistantDto> {
+    core(&session).await?.assistant().await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn set_ai_key(session: App<'_>, key: Token, origin: String) -> AiAnswer<()> {
+    core(&session)
+        .await?
+        .set_ai_key(key.0, origin)
+        .await
+        .map_err(failed)
+}
+
+#[tauri::command]
+pub async fn delete_ai_key(session: App<'_>) -> AiAnswer<()> {
+    core(&session).await?.delete_ai_key().await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn list_ai_models(session: App<'_>) -> AiAnswer<Vec<AiModelDto>> {
+    core(&session).await?.ai_models().await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn get_ai_sharing(session: App<'_>) -> AiAnswer<Vec<RepoSharingDto>> {
+    core(&session).await?.ai_sharing().await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn set_ai_included(session: App<'_>, repo_id: String, included: bool) -> AiAnswer<()> {
+    let repo = RepoId(parse_id(&repo_id).map_err(|code| failed(code.into()))?);
+    let core = core(&session).await?;
+    core.set_ai_included(repo, included).await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn prepare_ai(
+    session: App<'_>,
+    subject: AiSubjectDto,
+    question: Option<String>,
+    follow_up: bool,
+) -> AiAnswer<AiPreviewDto> {
+    let core = core(&session).await?;
+    core.prepare_ai(subject, question, follow_up)
+        .await
+        .map_err(failed)
+}
+
+#[tauri::command]
+pub async fn send_ai(
+    session: App<'_>,
+    id: u32,
+    accepted: bool,
+    on_update: Channel<AiUpdateDto>,
+) -> AiAnswer<()> {
+    let core = core(&session).await?;
+    let send = Box::new(move |update| on_update.send(update).is_ok());
+    core.send_ai(id, accepted, send).await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn stop_ai(session: App<'_>) -> AiAnswer<()> {
+    core(&session).await?.stop_ai();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn reset_ai(session: App<'_>) -> AiAnswer<()> {
+    core(&session).await?.reset_ai();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_note_settings(session: App<'_>) -> AiAnswer<NoteSettingsDto> {
+    core(&session).await?.note_settings().await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn write_note(session: App<'_>) -> AiAnswer<WrittenNoteDto> {
+    core(&session).await?.write_note().await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn get_github_app(session: App<'_>) -> AiAnswer<GitHubAppDto> {
+    core(&session).await?.github_app().await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn start_github_login(session: App<'_>) -> AiAnswer<DeviceCodeDto> {
+    core(&session).await?.start_login().await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn wait_github_login(session: App<'_>) -> AiAnswer<()> {
+    let core = core(&session).await?;
+    core.wait_login().await.map_err(failed)?;
+    session.changed();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn cancel_github_login(session: App<'_>) -> AiAnswer<()> {
+    core(&session).await?.cancel_login();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn list_github_installations(session: App<'_>) -> AiAnswer<Vec<GitHubInstallationDto>> {
+    core(&session).await?.installations().await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn connect_with_github(session: App<'_>, owner: String) -> AiAnswer<ConnectedAccountDto> {
+    session.connect_with_github(&owner).await.map_err(failed)
+}
+
+#[tauri::command]
+pub async fn sign_out_github(session: App<'_>) -> AiAnswer<()> {
+    core(&session)
+        .await?
+        .sign_out_github()
+        .await
+        .map_err(failed)?;
+    session.changed();
+    Ok(())
 }
 
 /// Los ajustes tocan el disco: fuera del `runtime` y del hilo principal.

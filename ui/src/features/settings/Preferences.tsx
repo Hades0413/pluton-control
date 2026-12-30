@@ -10,6 +10,7 @@ import { ProblemText } from '../../components/ProblemText';
 import { QueryView } from '../../components/QueryView';
 import { Select } from '../../components/Select';
 import { ErrorState } from '../../components/States';
+import { useHelpHidden } from '../help/Help';
 import { errorCode, useTransport, type TransportErrorCode } from '../../transport/transport';
 import styles from './Settings.module.css';
 
@@ -67,6 +68,7 @@ function Appearance({ settings }: { settings: Settings }) {
   const fonts = useFonts().data;
   const { save, failure } = useSave();
   const { preferences } = settings;
+  const [helpHidden, setHelpHidden] = useHelpHidden();
   const change = (next: PreferenceChange) => save(transport.setPreference(next));
   return (
     <section className={styles['section']} aria-labelledby="appearance">
@@ -119,6 +121,12 @@ function Appearance({ settings }: { settings: Settings }) {
           onChange={(value) => change({ key: 'fontMono', value })}
         />
       </div>
+      <Checkbox
+        label={t('help.show')}
+        checked={!helpHidden}
+        onChange={(shown) => setHelpHidden(!shown)}
+      />
+      <p className={styles['muted']}>{t('help.showNote')}</p>
       <div className={styles['actions']}>
         <Button onClick={() => save(transport.resetPreferences())}>{t('preferences.reset')}</Button>
       </div>

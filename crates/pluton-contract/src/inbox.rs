@@ -6,7 +6,8 @@ use pluton_domain::repo::Repo;
 use pluton_domain::status::{IconColor, all_good, icon_color};
 use pluton_domain::sync::SyncState;
 use pluton_domain::time::Timestamp;
-use serde::Serialize;
+use pluton_domain::triage::{Postpone, Postponed};
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::account::TokenIssueDto;
@@ -64,6 +65,7 @@ impl From<&Repo> for RepoRefDto {
 #[ts(export, rename = "InboxItem")]
 pub enum InboxItemDto {
     LeakedSecret {
+        key: String,
         repo: RepoRefDto,
         number: u32,
         secret_type: String,
@@ -72,6 +74,7 @@ pub enum InboxItemDto {
         created_at: i64,
     },
     DependencyAlert {
+        key: String,
         repo: RepoRefDto,
         number: u32,
         severity: SeverityDto,
@@ -81,6 +84,7 @@ pub enum InboxItemDto {
         created_at: i64,
     },
     BrokenDefaultBranch {
+        key: String,
         repo: RepoRefDto,
         run_id: String,
         workflow: String,
@@ -94,6 +98,7 @@ pub enum InboxItemDto {
         last_failed_at: Option<i64>,
     },
     FailedDeployment {
+        key: String,
         repo: RepoRefDto,
         deployment_id: String,
         environment: String,
@@ -102,6 +107,7 @@ pub enum InboxItemDto {
         created_at: i64,
     },
     GreenPullRequest {
+        key: String,
         repo: RepoRefDto,
         number: u32,
         title: String,
@@ -111,6 +117,7 @@ pub enum InboxItemDto {
         created_at: Option<i64>,
     },
     Token {
+        key: String,
         account_id: String,
         owner: String,
         issue: TokenIssueDto,
@@ -120,6 +127,8 @@ pub enum InboxItemDto {
 
 impl From<InboxItem> for InboxItemDto {
     fn from(item: InboxItem) -> Self {
+        // Con esta clave se pospone y la interfaz reconoce el elemento.
+        let key = item.key();
         match item {
             InboxItem::LeakedSecret {
                 repo,
@@ -128,6 +137,7 @@ impl From<InboxItem> for InboxItemDto {
                 url,
                 created_at,
             } => Self::LeakedSecret {
+                key,
                 repo: repo.into(),
                 number,
                 secret_type,
@@ -142,6 +152,7 @@ impl From<InboxItem> for InboxItemDto {
                 url,
                 created_at,
             } => Self::DependencyAlert {
+                key,
                 repo: repo.into(),
                 number,
                 severity: severity.into(),
@@ -158,6 +169,7 @@ impl From<InboxItem> for InboxItemDto {
                 broken_since,
                 last_failed_at,
             } => Self::BrokenDefaultBranch {
+                key,
                 repo: repo.into(),
                 run_id: run_id.0.to_string(),
                 workflow,
@@ -173,6 +185,7 @@ impl From<InboxItem> for InboxItemDto {
                 url,
                 created_at,
             } => Self::FailedDeployment {
+                key,
                 repo: repo.into(),
                 deployment_id: deployment_id.0.to_string(),
                 environment,
@@ -183,9 +196,11 @@ impl From<InboxItem> for InboxItemDto {
                 repo,
                 number,
                 title,
+                sha: _,
                 url,
                 created_at,
             } => Self::GreenPullRequest {
+                key,
                 repo: repo.into(),
                 number,
                 title,
@@ -198,6 +213,7 @@ impl From<InboxItem> for InboxItemDto {
                 issue,
                 url,
             } => Self::Token {
+                key,
                 account_id: account_id.0.to_string(),
                 owner,
                 issue: issue.into(),
@@ -243,6 +259,47 @@ impl TodayDto {
             all_good: all_good(&items, sources),
             icon: icon_color(&items, sources, now, max_age).into(),
             items: items.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+/// Algo apartado de «Hoy» por la persona. Solo en este equipo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, rename = "PostponedItem")]
+pub struct PostponedItemDto {
+    pub item: InboxItemDto,
+    /// `null`: oculto hasta que cambie.
+    #[ts(type = "number | null")]
+    pub until: Option<i64>,
+}
+
+impl From<Postponed> for PostponedItemDto {
+    fn from(postponed: Postponed) -> Self {
+        Self {
+            item: postponed.item.into(),
+            until: postponed.until.map(|at| at.0),
+        }
+    }
+}
+
+/// Cuánto se aparta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "Postpone")]
+pub enum PostponeDto {
+    Day,
+    Week,
+    Month,
+    UntilChange,
+}
+
+impl From<PostponeDto> for Postpone {
+    fn from(how: PostponeDto) -> Self {
+        match how {
+            PostponeDto::Day => Self::Day,
+            PostponeDto::Week => Self::Week,
+            PostponeDto::Month => Self::Month,
+            PostponeDto::UntilChange => Self::UntilChange,
         }
     }
 }

@@ -4,9 +4,11 @@
 //! un adaptador debe tener tiempo límite. Los errores son enumeraciones cerradas para que nunca lleven un token.
 
 use std::future::Future;
+use std::time::Duration;
 
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType};
+use pluton_domain::ai::{AiModel, AiPrompt, AiState, AiStop, AiUsage, Endpoint};
 use pluton_domain::alert::Alert;
 use pluton_domain::ci::{Job, Run};
 use pluton_domain::deployment::Deployment;
@@ -16,12 +18,15 @@ use pluton_domain::detail::{
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::labels::LabelRules;
 use pluton_domain::log::LogTail;
+use pluton_domain::note::{MarksDamaged, NoteState};
+use pluton_domain::notice::NoticeMemory;
 use pluton_domain::preferences::Preferences;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::release::{Release, UpdateRecord};
 use pluton_domain::repo::Repo;
 use pluton_domain::sync::{Resource, SyncError, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
+use pluton_domain::triage::Triage;
 use secrecy::SecretString;
 
 use crate::context::Context;
@@ -88,6 +93,24 @@ pub trait RepoSource: Send + Sync {
         account: &Account,
         token: &SecretString,
     ) -> impl Future<Output = Result<Vec<Repo>, FetchError>> + Send;
+}
+
+/// Una instalación de la GitHub App: en qué propietario y con qué alcance.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppInstallation {
+    pub owner: String,
+    pub owner_type: OwnerType,
+    /// Todos sus repositorios, o solo los elegidos.
+    pub all_repositories: bool,
+    pub suspended: bool,
+}
+
+pub trait InstallationSource: Send + Sync {
+    /// Solo con la sesión de la aplicación.
+    fn installations(
+        &self,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<Vec<AppInstallation>, FetchError>> + Send;
 }
 
 pub trait AlertSource: Send + Sync {
@@ -239,6 +262,11 @@ pub trait SecretStore: Send + Sync {
         ctx: &Context,
         owner: &str,
     ) -> impl Future<Output = Result<(), SecretError>> + Send;
+
+    /// Antes de salir: esperar, como mucho `limit`, a lo que se esté guardando por su cuenta.
+    fn settle(&self, _limit: Duration) -> impl Future<Output = ()> + Send {
+        std::future::ready(())
+    }
 }
 
 /// Datos que se piden repositorio a repositorio.
@@ -464,6 +492,147 @@ pub trait ConfigRepository: Send + Sync {
         &self,
         ctx: &Context,
     ) -> impl Future<Output = Result<Preferences, ConfigError>> + Send;
+}
+
+/// Lo que la persona ha decidido apartar. No es caché: no se puede volver a descargar.
+pub trait TriageStore: Send + Sync {
+    fn triage(&self, ctx: &Context) -> impl Future<Output = Result<Triage, DataError>> + Send;
+
+    /// Lee, aplica `change` y guarda de una vez.
+    fn update_triage<T: Send>(
+        &self,
+        ctx: &Context,
+        change: impl FnOnce(&mut Triage) -> T + Send,
+    ) -> impl Future<Output = Result<T, DataError>> + Send;
+}
+
+/// Lo ya visto para no repetir avisos.
+pub trait NoticeStore: Send + Sync {
+    fn notice_memory(
+        &self,
+        ctx: &Context,
+    ) -> impl Future<Output = Result<NoticeMemory, DataError>> + Send;
+
+    fn save_notice_memory(
+        &self,
+        ctx: &Context,
+        memory: &NoticeMemory,
+    ) -> impl Future<Output = Result<(), DataError>> + Send;
+}
+
+/// Por qué el proveedor de IA no respondió. Sin texto del servidor: podría repetir la clave o lo enviado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum ProviderError {
+    #[error("the provider rejected the key")]
+    KeyRejected,
+    /// La clave vale, pero no permite esto.
+    #[error("the provider does not allow this request")]
+    Forbidden,
+    /// Petición no admitida sin un código que diga por qué (demasiado larga, un parámetro, un límite de gasto…).
+    #[error("the provider rejected the request")]
+    Rejected,
+    #[error("no credit left or rate limited")]
+    Quota,
+    #[error("the model does not exist or is not available to this key")]
+    ModelNotFound,
+    #[error("the request is too large for the model")]
+    ContextTooLarge,
+    /// No se llegó a conectar: no se envió nada.
+    #[error("the provider could not be reached")]
+    Unreachable,
+    /// Se cortó o venció el tiempo con la petición ya enviada.
+    #[error("the connection was lost")]
+    Network,
+    #[error("the provider failed")]
+    Server,
+    #[error("unexpected response")]
+    InvalidResponse,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProviderReply {
+    pub stop: AiStop,
+    pub usage: AiUsage,
+    /// Lo generado, estimado aquí (texto y razonamiento), por si el proveedor no dice cuánto.
+    pub generated: u64,
+}
+
+/// Un servicio de IA. Las implementaciones no siguen redirecciones y no registran la clave ni los cuerpos.
+pub trait AiProvider: Send + Sync {
+    /// El cuerpo exacto que se enviará para `prompt`: es lo que se enseña en la vista previa.
+    fn request_body(&self, endpoint: &Endpoint, prompt: &AiPrompt) -> String;
+
+    /// Envía `body` tal cual y entrega el texto según llega.
+    fn stream(
+        &self,
+        endpoint: &Endpoint,
+        key: Option<&SecretString>,
+        body: &str,
+        max_output_tokens: u32,
+        sink: &mut (dyn FnMut(&str) + Send),
+    ) -> impl Future<Output = Result<ProviderReply, ProviderError>> + Send;
+
+    fn models(
+        &self,
+        endpoint: &Endpoint,
+        key: Option<&SecretString>,
+    ) -> impl Future<Output = Result<Vec<AiModel>, ProviderError>> + Send;
+}
+
+/// Lo gastado y lo decidido sobre el asistente. No es caché.
+pub trait AiStore: Send + Sync {
+    fn ai_state(&self, ctx: &Context) -> impl Future<Output = Result<AiState, DataError>> + Send;
+
+    /// Lee, aplica `change` y guarda de una vez, también entre procesos.
+    fn update_ai<T: Send>(
+        &self,
+        ctx: &Context,
+        change: impl FnOnce(&mut AiState) -> T + Send,
+    ) -> impl Future<Output = Result<T, DataError>> + Send;
+}
+
+/// Las fotos semanales de la nota.
+pub trait NoteStore: Send + Sync {
+    fn note_state(
+        &self,
+        ctx: &Context,
+    ) -> impl Future<Output = Result<NoteState, DataError>> + Send;
+
+    fn update_note<T: Send>(
+        &self,
+        ctx: &Context,
+        change: impl FnOnce(&mut NoteState) -> T + Send,
+    ) -> impl Future<Output = Result<T, DataError>> + Send;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum NoteFileError {
+    /// La carpeta no existe o no es una carpeta.
+    #[error("the folder is not available")]
+    Folder,
+    /// El archivo es un enlace simbólico, no es texto o es demasiado grande.
+    #[error("the file cannot be written safely")]
+    Unsafe,
+    /// Faltan las marcas o están repetidas.
+    #[error("the marks of the note are damaged")]
+    Marks,
+    #[error("the note could not be written")]
+    Io,
+}
+
+/// Escribe la nota dentro de la carpeta elegida y en ningún otro sitio.
+/// Lo que se hace con el texto que hubiera. Propio, para poder ejecutarse en otro hilo.
+pub type NoteChange =
+    Box<dyn Fn(Option<&str>) -> Result<String, MarksDamaged> + Send + Sync + 'static>;
+
+pub trait NoteFiles: Send + Sync {
+    /// Lee `name`, aplica `change` y lo sustituye de forma atómica. Devuelve la ruta escrita.
+    fn rewrite(
+        &self,
+        folder: &str,
+        name: &str,
+        change: NoteChange,
+    ) -> impl Future<Output = Result<String, NoteFileError>> + Send;
 }
 
 /// La hora actual.

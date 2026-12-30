@@ -3,9 +3,35 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button';
 import { OpenLink } from '../../components/OpenLink';
+import { Why } from '../help/Help';
 import { useDetailSlot } from './slot';
-import type { Selection } from './selection';
+import { rowElement, type Selection } from './selection';
 import styles from './Detail.module.css';
+
+/**
+ * Hace `change` sin que se mueva lo que la persona estaba mirando: el botón que pulsó o, si no, la fila de `key` cuando
+ * está a la vista.
+ */
+function keepInPlace(key: string | null, change: () => void) {
+  const scroller = document.querySelector('[data-scroll]');
+  const inView = (element: Element | null | undefined) => {
+    if (!scroller || !element || !scroller.contains(element)) {
+      return false;
+    }
+    const { top, bottom } = element.getBoundingClientRect();
+    const view = scroller.getBoundingClientRect();
+    return bottom > view.top && top < view.bottom;
+  };
+  const active = document.activeElement;
+  const anchor = inView(active)
+    ? active
+    : [key === null ? undefined : rowElement(key)].find(inView);
+  const top = anchor?.getBoundingClientRect().top;
+  change();
+  if (scroller && anchor && top !== undefined) {
+    scroller.scrollTop += anchor.getBoundingClientRect().top - top;
+  }
+}
 
 /** El marco del detalle: título, paso entre elementos, cierre y «Ver en GitHub» como acción secundaria. */
 export function DetailPanel({
@@ -13,13 +39,16 @@ export function DetailPanel({
   title,
   context,
   link,
+  why,
   children,
 }: {
   selection: Selection;
   title: string;
   /** De qué repositorio es y qué clase de aviso. */
   context?: ReactNode;
-  link?: { url: string; subject: string } | null;
+  link?: { url: string; subject: string; label?: string } | null;
+  /** Por qué importa lo que se está viendo. */
+  why?: string | undefined;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -30,10 +59,15 @@ export function DetailPanel({
 
   // El armazón lo usa para colocar el panel; una marca es más barata que `:has()` sobre toda la página.
   // Va antes del foco: hasta que no está puesta, en estrecho el panel sigue oculto y no puede tomarlo.
+  // Al aparecer y al quitarse, la lista cambia de ancho: la fila elegida se queda donde estaba.
+  const current = useRef(selected);
+  useLayoutEffect(() => {
+    current.current = selected;
+  }, [selected]);
   useLayoutEffect(() => {
     const frame = slot?.parentElement;
-    frame?.setAttribute('data-detail', '');
-    return () => frame?.removeAttribute('data-detail');
+    keepInPlace(current.current, () => frame?.setAttribute('data-detail', ''));
+    return () => keepInPlace(current.current, () => frame?.removeAttribute('data-detail'));
   }, [slot]);
 
   useLayoutEffect(() => {
@@ -110,29 +144,26 @@ export function DetailPanel({
         <h2 id={titleId}>{title}</h2>
         {context && <div className={styles['context']}>{context}</div>}
       </header>
-      <div className={styles['body']}>{children}</div>
-      {link && (
-        <div className={styles['link']}>
-          <OpenLink key={link.url} url={link.url} subject={link.subject} />
+      {(link || why) && (
+        <div className={styles['primary']}>
+          {link && (
+            <div>
+              <OpenLink
+                key={link.url}
+                url={link.url}
+                subject={link.subject}
+                {...(link.label === undefined ? {} : { label: link.label })}
+                primary
+              />
+            </div>
+          )}
+          {why && <Why>{why}</Why>}
         </div>
       )}
+      <div className={styles['body']}>{children}</div>
     </aside>,
     slot,
   );
-}
-
-/** El hueco vacío, en ventanas muy anchas: para qué sirve y con qué teclas. */
-export function DetailHint({ children }: { children: ReactNode }) {
-  const { t } = useTranslation();
-  const slot = useDetailSlot();
-  return slot
-    ? createPortal(
-        <aside className={styles['hint']} aria-label={t('detail.label')}>
-          <p>{children}</p>
-        </aside>,
-        slot,
-      )
-    : null;
 }
 
 /** Lo que estaba abierto ya no está: resuelto, borrado o fuera de la vista. */

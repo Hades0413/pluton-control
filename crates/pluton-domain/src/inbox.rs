@@ -85,6 +85,8 @@ pub enum InboxItem {
         repo: RepoRef,
         number: u32,
         title: String,
+        /// Último commit: si cambia, es otra cosa la que se revisa.
+        sha: String,
         url: GitHubUrl,
         /// Cuándo se abrió el PR.
         created_at: Option<Timestamp>,
@@ -111,6 +113,19 @@ impl InboxItem {
             Self::FailedDeployment { .. } => Priority::FailedDeployment,
             Self::GreenPullRequest { .. } => Priority::GreenPullRequest,
             Self::Token { .. } => Priority::Token,
+        }
+    }
+
+    /// El repositorio del que es; `None` si es de una cuenta.
+    #[must_use]
+    pub fn repo(&self) -> Option<&RepoRef> {
+        match self {
+            Self::LeakedSecret { repo, .. }
+            | Self::DependencyAlert { repo, .. }
+            | Self::BrokenDefaultBranch { repo, .. }
+            | Self::FailedDeployment { repo, .. }
+            | Self::GreenPullRequest { repo, .. } => Some(repo),
+            Self::Token { .. } => None,
         }
     }
 
@@ -242,6 +257,7 @@ fn ci_and_pull_request_items(
                 repo: repo_ref(repo),
                 number: pull_request.number,
                 title: pull_request.title.clone(),
+                sha: pull_request.sha.clone(),
                 url: pull_request.url.clone(),
                 created_at: pull_request.created_at,
             });

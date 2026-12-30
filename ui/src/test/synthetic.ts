@@ -68,6 +68,9 @@ const ORDER: Priority[] = [
 ];
 const DAY = 86_400;
 
+/** `Omit` caso a caso de una unión. */
+type Keyless<T> = T extends unknown ? Omit<T, 'key'> : never;
+
 const url = (path: string) => `https://github.com/${path}`;
 
 export function synthetic(shape: Shape): FakeData {
@@ -84,7 +87,7 @@ export function synthetic(shape: Shape): FakeData {
   // 41 de cada 113 tienen Dependabot.
   const watched = Math.max(1, Math.round((shape.repos * 41) / 113));
 
-  const items: (InboxItem & { priority: Priority })[] = [];
+  const items: (Keyless<InboxItem> & { priority: Priority })[] = [];
   for (let i = 0; i < shape.secrets; i += 1) {
     const repo = at(i < 3 ? 1 : 7);
     items.push({
@@ -185,10 +188,17 @@ export function synthetic(shape: Shape): FakeData {
       count: items.filter((item) => item.priority === priority).length,
     })),
     // La prioridad solo sirve para ordenar: el contrato no la lleva en cada elemento.
-    items: items.map((item) => ({ ...item, priority: undefined })),
+    items: items.map((item, index) => ({
+      ...item,
+      key: `${item.kind === 'leakedSecret' ? 'secret' : item.kind}:${index}`,
+      priority: undefined,
+    })),
     allGood: false,
     icon: 'red',
     data: status,
+    postponed: [],
+    postponedCount: 0,
+    postponedReadable: true,
   };
 
   const count = (repoId: string, priority: Priority) =>

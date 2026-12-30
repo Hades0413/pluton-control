@@ -3,11 +3,36 @@ use pluton_domain::labels::{Label, LabelPolicy, LabelRules};
 use pluton_domain::link::GitHubUrl;
 use pluton_domain::repo::{AlertCounts, CiStatus, Repo, RepoFreshness, RepoHealth, Visibility};
 use pluton_domain::time::Timestamp;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 mirror_enum!(VisibilityDto as "Visibility" from Visibility { Public, Private, Internal });
-mirror_enum!(LabelDto as "Label" from Label { Work, Client });
+/// Viaja en los dos sentidos: la aplicación también etiqueta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "Label")]
+pub enum LabelDto {
+    Work,
+    Client,
+}
+
+impl From<Label> for LabelDto {
+    fn from(label: Label) -> Self {
+        match label {
+            Label::Work => Self::Work,
+            Label::Client => Self::Client,
+        }
+    }
+}
+
+impl From<LabelDto> for Label {
+    fn from(label: LabelDto) -> Self {
+        match label {
+            LabelDto::Work => Self::Work,
+            LabelDto::Client => Self::Client,
+        }
+    }
+}
 mirror_enum!(CiStatusDto as "CiStatus" from CiStatus { Passing, Broken, NoRuns });
 
 /// «Sin permiso», «no disponible», «sin consultar» y un valor conocido (cero incluido) son estados distintos.

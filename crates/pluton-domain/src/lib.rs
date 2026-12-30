@@ -4,6 +4,7 @@
 
 pub mod access;
 pub mod account;
+pub mod ai;
 pub mod alert;
 pub mod ci;
 pub mod config;
@@ -14,6 +15,9 @@ pub mod inbox;
 pub mod labels;
 pub mod link;
 pub mod log;
+pub mod mask;
+pub mod note;
+pub mod notice;
 pub mod preferences;
 pub mod pull_request;
 pub mod release;
@@ -22,6 +26,7 @@ pub mod status;
 pub mod sync;
 pub mod text;
 pub mod time;
+pub mod triage;
 
 /// Identidad de la aplicación en ejecución.
 #[derive(Debug, Clone, PartialEq, Eq)]

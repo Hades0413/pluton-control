@@ -4,15 +4,24 @@ use std::env;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::Duration;
 
 use clap::Parser;
 use clap::error::ErrorKind;
 use pluton_adapters::{
-    CacheError, GitHubClient, LocalConfig, SecretServiceStore, SqliteRepository, SystemClock,
-    cache_path, config_dir,
+    AiHttp, CacheError, DeviceFlow, GitHubClient, LocalConfig, LocalNoteFiles, LocalState,
+    SecretServiceStore, SqliteRepository, SystemClock, cache_path, config_dir, state_dir,
 };
-use pluton_cli::{App, Cli, StdinInput, Streams, describe, exit, parse_error_message, run};
+use pluton_application::AppSecrets;
+use pluton_application::ports::SecretStore;
+use pluton_cli::{
+    AccountCommand, App, Cli, Command, Extra, StdinInput, Streams, describe, exit,
+    parse_error_message, run, run_extra,
+};
 use tokio::signal::unix::{SignalKind, signal};
+
+/// Lo que se espera al salir a que acabe de guardarse la sesión renovada.
+const SETTLE: Duration = Duration::from_secs(25);
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args_os()
@@ -79,12 +88,22 @@ fn start(cli: &Cli, err: &mut dyn Write) -> Result<u8, &'static str> {
     }
     let github =
         GitHubClient::new().map_err(|_| "No se pudo preparar la conexión segura (TLS).")?;
-    let secrets = SecretServiceStore::new();
     let config = LocalConfig::new(config_dir(
         directory("XDG_CONFIG_HOME").as_deref(),
         home.as_deref(),
     ));
     report_config(&config, err);
+    let state = LocalState::new(state_dir(
+        directory("XDG_STATE_HOME").as_deref(),
+        home.as_deref(),
+    ));
+    // Las cuentas conectadas con la GitHub App se resuelven aquí; las de token, como siempre.
+    let secrets = AppSecrets::new(
+        SecretServiceStore::new(),
+        DeviceFlow::default(),
+        SystemClock,
+        state.clone(),
+    );
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_io()
         .enable_time()
@@ -97,18 +116,40 @@ fn start(cli: &Cli, err: &mut dyn Write) -> Result<u8, &'static str> {
         data: &data,
         config: &config,
         clock: &SystemClock,
+        state: &state,
     };
-    let code = run(
-        &app,
-        cli,
-        &runtime,
-        &mut StdinInput,
-        &mut Streams {
-            out: &mut io::stdout().lock(),
-            err,
-        },
-        signals,
-    );
+    let mut input = StdinInput;
+    let mut out = io::stdout().lock();
+    let mut streams = Streams { out: &mut out, err };
+    let code = if matches!(
+        cli.command,
+        Some(
+            Command::Ai(_)
+                | Command::Note
+                | Command::Account(
+                    AccountCommand::Github { .. } | AccountCommand::Add { github: true, .. }
+                )
+        )
+    ) {
+        let extra = Extra {
+            ai: &AiHttp::default(),
+            files: &LocalNoteFiles::default(),
+            device: &DeviceFlow::default(),
+        };
+        run_extra(
+            &app,
+            &extra,
+            cli,
+            &runtime,
+            &mut input,
+            &mut streams,
+            signals,
+        )
+    } else {
+        run(&app, cli, &runtime, &mut input, &mut streams, signals)
+    };
+    // Una renovación de la sesión a medias sí: GitHub ya habrá anulado la anterior.
+    runtime.block_on(secrets.settle(SETTLE));
     // No se espera a una llamada al llavero que se haya quedado colgada.
     runtime.shutdown_background();
     Ok(code)

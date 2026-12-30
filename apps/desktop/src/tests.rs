@@ -17,10 +17,13 @@ use fakes::{
     FakeClock, FakeConfig, FakeGitHub, FakeSecrets, SENTINEL, World, critical, job, leaked, repo,
     run, success,
 };
-use pluton_adapters::{Autostart, FontFamilies, LocalConfig, SqliteRepository, config_dir};
+use pluton_adapters::{
+    Autostart, FontFamilies, LocalConfig, LocalState, SqliteRepository, config_dir,
+};
 use pluton_application::{
     Context, GetRunDetail, LiveRuns, RefreshRequests, SecretString, SyncData,
 };
+use pluton_contract::AiSubjectDto;
 use pluton_contract::{ErrorCodeDto, RunUpdateDto};
 use pluton_domain::ci::{Conclusion, RunStatus, Step};
 use pluton_domain::deployment::{Deployment, DeploymentState};
@@ -167,7 +170,13 @@ fn seeded() -> (Core<Fakes>, Folder) {
         secrets: world.secrets,
         config: world.config,
         clock: world.clock,
+        state: LocalState::new(Some(folder.0.join("state"))),
         cache_recreated: false,
+        ai: pluton_adapters::AiHttp::default(),
+        chat: crate::assistant::Chat::default(),
+        note_files: pluton_adapters::LocalNoteFiles::default(),
+        device: pluton_adapters::DeviceFlow::default(),
+        login: crate::github_app::Login::default(),
     };
     block_on(async {
         use crate::backend::Backend;
@@ -331,6 +340,33 @@ fn cases() -> Vec<(&'static str, Value)> {
         ("get_pull_request", json!({ "repoId": "10", "number": 3 })),
         ("get_pull_request", json!({ "repoId": "999", "number": 3 })),
         ("check_update", json!({ "force": false })),
+        (
+            "postpone_items",
+            json!({ "keys": ["alert:10:1"], "how": "day" }),
+        ),
+        ("get_today", json!({})),
+        ("restore_items", json!({ "keys": ["alert:10:1"] })),
+        (
+            "postpone_items",
+            json!({ "keys": ["secret:20:2"], "how": "untilChange" }),
+        ),
+        (
+            "set_labels",
+            json!({ "target": { "owner": "example-user", "repo": null }, "labels": ["work"] }),
+        ),
+        (
+            "set_exclusion",
+            json!({ "target": { "owner": "example-org", "repo": "beta" }, "excluded": true }),
+        ),
+        ("get_settings", json!({})),
+        (
+            "set_exclusion",
+            json!({ "target": { "owner": "example-org", "repo": "beta" }, "excluded": false }),
+        ),
+        (
+            "set_exclusion",
+            json!({ "target": { "owner": "example-org", "repo": "../x" }, "excluded": true }),
+        ),
         (
             "set_preference",
             json!({ "change": { "key": "fontSize", "value": 40 } }),
@@ -715,6 +751,65 @@ fn edits_by_hand_are_noticed_once() {
     assert!(!settings.files_changed());
 }
 
+#[test]
+fn excluding_writes_the_file_and_forgets_at_once() {
+    let app = app();
+    let file = app.folder.0.join(".config/pluton-control/labels.toml");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, "# lo mío\nexclude = [\"example-org\"]\n").unwrap();
+    // Las reglas que lee el núcleo son las del falso.
+    app.core.config.rules.lock().unwrap().excluded = vec![pluton_domain::labels::Scope::Owner(
+        "example-user".to_owned(),
+    )];
+    app.call(
+        "postpone_items",
+        &json!({ "keys": ["secret:20:2"], "how": "week" }),
+    )
+    .unwrap();
+
+    // Cubierto por el propietario entero: no se reescribe el patrón.
+    let one = json!({ "target": { "owner": "example-org", "repo": "beta" }, "excluded": false });
+    assert_eq!(app.code("set_exclusion", &one), "coveredByOwner");
+
+    let other = json!({ "target": { "owner": "example-user", "repo": "alpha" }, "excluded": true });
+    let settings = app.call("set_exclusion", &other).unwrap();
+    assert_eq!(
+        settings["labelRules"]["excluded"].as_array().unwrap().len(),
+        2
+    );
+    let written = fs::read_to_string(&file).unwrap();
+    assert!(written.starts_with("# lo mío\n"), "{written}");
+    assert!(written.contains("example-user/alpha"), "{written}");
+    // Borrado de la caché, no solo filtrado: sin reglas tampoco vuelve.
+    app.core.config.rules.lock().unwrap().excluded.clear();
+    let repos = app.call("list_repos", &json!({})).unwrap();
+    assert!(!repos.to_string().contains("alpha"), "{repos}");
+
+    fs::write(&file, "exclude = [\n").unwrap();
+    assert_eq!(app.code("set_exclusion", &other), "config");
+    assert_eq!(fs::read_to_string(&file).unwrap(), "exclude = [\n");
+}
+
+#[test]
+fn what_is_postponed_is_kept_on_disk_and_forgotten_with_the_account() {
+    let app = app();
+    app.call(
+        "postpone_items",
+        &json!({ "keys": ["secret:20:2"], "how": "week" }),
+    )
+    .unwrap();
+    let file = app.folder.0.join("state/triage.json");
+    assert!(fs::read_to_string(&file).unwrap().contains("secret:20:2"));
+    let today = app.call("get_today", &json!({})).unwrap();
+    assert_eq!(today["postponedCount"], 1);
+    assert_eq!(today["allGood"], false);
+
+    app.call("disconnect_account", &json!({ "accountId": "2" }))
+        .unwrap();
+
+    assert!(!fs::read_to_string(&file).unwrap().contains("secret:20:2"));
+}
+
 fn parse(text: &str) -> Value {
     serde_json::from_str(text).unwrap()
 }
@@ -758,4 +853,69 @@ fn the_webview_stays_locked_down() {
     assert_eq!(config["app"]["withGlobalTauri"], json!(false));
     assert!(csp.starts_with("default-src 'self';"));
     assert!(!csp.contains("unsafe-"));
+}
+
+/// Un proveedor en este equipo que empieza a contestar y no acaba.
+fn endless_provider() -> String {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}/v1", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let mut open = Vec::new();
+        for mut stream in listener.incoming().filter_map(Result::ok) {
+            let mut request = vec![0_u8; 65_536];
+            io::Read::read(&mut stream, &mut request).ok();
+            io::Write::write_all(
+                &mut stream,
+                b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n\
+                  data: {\"choices\":[{\"delta\":{\"content\":\"old\"}}]}\n\n",
+            )
+            .ok();
+            open.push(stream);
+        }
+    });
+    base
+}
+
+#[test]
+fn a_stopped_answer_does_not_enter_the_new_conversation() {
+    use crate::assistant::AssistantBackend;
+
+    let (core, _folder) = seeded();
+    {
+        let mut preferences = core.config.preferences.lock().unwrap();
+        preferences.ai.enabled = true;
+        preferences.ai.provider = pluton_domain::ai::AiProviderKind::OpenAiCompatible;
+        preferences.ai.base_url = endless_provider();
+        "example-model".clone_into(&mut preferences.ai.model);
+    }
+    let prepare = |follow_up| core.prepare_ai(AiSubjectDto::Overview, None, follow_up);
+
+    block_on(async {
+        // Con «Borrar» y con una pregunta que empieza de cero.
+        for starting_over in [false, true] {
+            let id = prepare(false).await.unwrap().id;
+            let answering = Arc::new(tokio::sync::Notify::new());
+            let heard = Arc::clone(&answering);
+            let updates = Box::new(move |_| {
+                heard.notify_one();
+                true
+            });
+            let restart = async {
+                answering.notified().await;
+                if starting_over {
+                    prepare(false).await.unwrap();
+                } else {
+                    core.reset_ai();
+                }
+            };
+            let both = async { tokio::join!(core.send_ai(id, true, updates), restart) };
+
+            let (sent, ()) = tokio::time::timeout(Duration::from_secs(10), both)
+                .await
+                .expect("the previous answer was not stopped");
+
+            sent.unwrap();
+            assert_eq!(prepare(true).await.unwrap().messages.len(), 1);
+        }
+    });
 }

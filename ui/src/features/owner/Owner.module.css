@@ -43,3 +43,38 @@
   align-items: center;
   min-height: var(--target-size);
 }
+
+.box {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-width: 0;
+}
+
+.box > select {
+  min-width: 0;
+  padding-inline-end: var(--space-8);
+  text-overflow: ellipsis;
+}
+
+.box > svg {
+  position: absolute;
+  inset-inline-end: var(--space-2);
+  pointer-events: none;
+}
+
+/* En una barra estrecha el desplegable va al lado del estado; su etiqueta se oye pero no se ve. */
+@container (max-width: 36rem) {
+  .field > label {
+    position: absolute;
+    width: var(--border-width);
+    height: var(--border-width);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .field .select {
+    width: var(--header-field-narrow);
+  }
+}

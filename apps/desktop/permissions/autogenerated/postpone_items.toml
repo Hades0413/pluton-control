@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-postpone-items"
+description = "Enables the postpone_items command without any pre-configured scope."
+commands.allow = ["postpone_items"]
+
+[[permission]]
+identifier = "deny-postpone-items"
+description = "Denies the postpone_items command without any pre-configured scope."
+commands.deny = ["postpone_items"]

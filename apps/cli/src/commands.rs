@@ -4,6 +4,7 @@ use std::future::Future;
 use std::io::{ErrorKind, Write};
 use std::pin::pin;
 
+use pluton_adapters::LocalState;
 use pluton_application::ports::{
     AlertSource, CiSource, Clock, ConfigRepository, DataRepository, DeploymentSource, FetchError,
     IdentityProvider, PullRequestSource, RepoSource, SecretError, SecretStore,
@@ -38,6 +39,8 @@ pub struct App<'a, G, S, D, C, K> {
     pub data: &'a D,
     pub config: &'a C,
     pub clock: &'a K,
+    /// Lo pospuesto desde la aplicación; la CLI solo lo lee.
+    pub state: &'a LocalState,
 }
 
 pub struct Streams<'a> {
@@ -49,12 +52,12 @@ pub struct Streams<'a> {
 
 impl Streams<'_> {
     /// Si la salida de error está cerrada no hay a quién avisar.
-    fn note(&mut self, message: &str) {
+    pub(crate) fn note(&mut self, message: &str) {
         writeln!(self.err, "{message}").ok();
     }
 
     /// Una tubería cerrada (`| head`) no es un fallo.
-    fn data(&mut self, text: &str, code: u8) -> u8 {
+    pub(crate) fn data(&mut self, text: &str, code: u8) -> u8 {
         let written = self
             .out
             .write_all(text.as_bytes())
@@ -68,7 +71,7 @@ impl Streams<'_> {
         }
     }
 
-    fn report<T: Serialize>(
+    pub(crate) fn report<T: Serialize>(
         &mut self,
         json: bool,
         report: &T,
@@ -87,7 +90,7 @@ impl Streams<'_> {
         self.data(&line, code)
     }
 
-    fn fail(&mut self, error: AppError) -> u8 {
+    pub(crate) fn fail(&mut self, error: AppError) -> u8 {
         let (message, code) = describe(error);
         self.note(message);
         code
@@ -144,9 +147,10 @@ fn describe(error: AppError) -> (&'static str, u8) {
             "No hay token guardado para esa cuenta: vuelve a añadirla.",
             exit::ACCESS,
         ),
-        AppError::AccountRequired | AppError::AccountNotFound | AppError::NotFound => {
-            ("No se ha encontrado.", exit::FAILURE)
-        }
+        AppError::AccountRequired
+        | AppError::AccountNotFound
+        | AppError::NotFound
+        | AppError::SecretNeedsDate => ("No se ha encontrado.", exit::FAILURE),
     }
 }
 
@@ -175,23 +179,45 @@ where
 {
     let ctx = Context::local();
     match &cli.command {
-        None | Some(Command::Today) => view(app, cli, View::Today, runtime, streams, interrupt),
+        None => view(
+            app,
+            cli,
+            View::Today { all: false },
+            runtime,
+            streams,
+            interrupt,
+        ),
+        Some(Command::Today { all }) => view(
+            app,
+            cli,
+            View::Today { all: *all },
+            runtime,
+            streams,
+            interrupt,
+        ),
         Some(Command::Repos) => view(app, cli, View::Repos, runtime, streams, interrupt),
         Some(Command::Ci) => view(app, cli, View::Ci, runtime, streams, interrupt),
         Some(Command::Account(AccountCommand::List)) => {
             runtime.block_on(list(app, cli.json, &ctx, streams))
         }
-        Some(Command::Account(AccountCommand::Add { owner })) => {
-            add(app, cli, owner, runtime, input, streams, interrupt)
-        }
+        Some(Command::Account(AccountCommand::Add {
+            owner,
+            github: false,
+        })) => add(app, cli, owner, runtime, input, streams, interrupt),
         Some(Command::Account(AccountCommand::Remove { owner, yes })) => {
             remove(app, cli.json, owner, *yes, runtime, input, streams)
         }
+        // Necesitan más adaptadores: los atiende `run_extra`.
+        Some(
+            Command::Account(AccountCommand::Add { .. } | AccountCommand::Github { .. })
+            | Command::Ai(_)
+            | Command::Note,
+        ) => exit::USAGE,
     }
 }
 
 /// `None` si se interrumpió.
-async fn unless_interrupted<T>(
+pub(crate) async fn unless_interrupted<T>(
     work: impl Future<Output = T>,
     interrupt: impl Future<Output = ()>,
 ) -> Option<T> {
@@ -206,7 +232,7 @@ async fn unless_interrupted<T>(
 
 #[derive(Clone, Copy)]
 enum View {
-    Today,
+    Today { all: bool },
     Repos,
     Ci,
 }
@@ -292,7 +318,7 @@ async fn only<G, S, D: DataRepository, C: ConfigRepository, K>(
 }
 
 /// Pide lo vencido, pasada a pasada. Los fallos de las fuentes quedan en la caché y se avisan después.
-async fn refresh<G, S, D, C, K>(
+pub(crate) async fn refresh<G, S, D, C, K>(
     app: &App<'_, G, S, D, C, K>,
     ctx: &Context,
     streams: &mut Streams<'_>,
@@ -429,7 +455,7 @@ where
     K: Clock,
 {
     let resources: &[Resource] = match view {
-        View::Today => &Resource::ALL,
+        View::Today { .. } => &Resource::ALL,
         View::Repos => &views::REPO_VIEW,
         View::Ci => &views::CI_VIEW,
     };
@@ -477,8 +503,15 @@ where
     };
 
     match view {
-        View::Today => {
-            let report = views::today_report(app.data, app.config, app.clock, ctx, data).await?;
+        View::Today { .. } => {
+            let mut report =
+                views::today_report(app.data, app.config, app.clock, app.state, ctx, data).await?;
+            if !report.postponed_readable {
+                streams.note("No se pudo leer lo pospuesto: se muestra todo, sin apartar nada.");
+            }
+            if let View::Today { all: false } = view {
+                report.postponed.clear();
+            }
             Ok(streams.report(json, &report, render::today, code))
         }
         View::Repos => {

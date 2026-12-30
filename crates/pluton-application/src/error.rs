@@ -25,6 +25,9 @@ pub enum AppError {
     /// No está en la caché, está excluido o queda fuera de la cuenta del contexto.
     #[error("not found")]
     NotFound,
+    /// Un secreto filtrado no se oculta sin fecha de vuelta.
+    #[error("a leaked secret cannot be hidden without a date")]
+    SecretNeedsDate,
 }
 
 impl AppError {

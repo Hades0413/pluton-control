@@ -13,13 +13,21 @@ import { OpenLink } from '../../components/OpenLink';
 import { QueryView } from '../../components/QueryView';
 import { Row } from '../../components/Row';
 import { Empty, ErrorState } from '../../components/States';
+import { Explain, Why } from '../help/Help';
 import { errorCode, useTransport, type TransportErrorCode } from '../../transport/transport';
 import { ConnectDialog } from '../accounts/ConnectDialog';
+import { AssistantSettings } from '../assistant/AssistantSettings';
+import { useJump } from '../assistant/jump';
+import { GitHubSession } from '../github/GitHubSession';
+import { NoteSection } from '../note/NoteSection';
 import { NEW_TOKEN_URL } from '../accounts/permissions';
 import { OWNER_KEY } from '../owner/scope';
 import { DisconnectDialog } from './DisconnectDialog';
+import { Notices } from './Notices';
 import { Preferences } from './Preferences';
+import { Rules } from './Rules';
 import { Updates } from './Updates';
+import { useCurrentSection } from './currentSection';
 import styles from './Settings.module.css';
 import { Sources } from './Sources';
 
@@ -123,25 +131,45 @@ function Hide({ account }: { account: Account }) {
   );
 }
 
-function SyncNow() {
+/** Las secciones, en el orden de la página; cada una es el `id` de su título. */
+const SECTIONS = [
+  ['accounts', 'accounts.title'],
+  ['rules', 'rules.title'],
+  ['notices', 'noticeSettings.title'],
+  ['note', 'note.title'],
+  ['assistant', 'assistant.title'],
+  ['appearance', 'preferences.title'],
+  ['startup', 'startup.title'],
+  ['files', 'config.title'],
+  ['sync', 'sync.title'],
+  ['version', 'update.title'],
+] as const;
+
+function Index() {
   const { t } = useTranslation();
-  const transport = useTransport();
-  const [state, setState] = useState<'idle' | 'requested' | TransportErrorCode>('idle');
+  const [current, jumped] = useCurrentSection(SECTIONS.map(([id]) => id));
   return (
-    <div className={styles['actions']}>
-      <Button
-        onClick={() => {
-          transport.syncNow().then(
-            () => setState('requested'),
-            (error: unknown) => setState(errorCode(error)),
-          );
-        }}
-      >
-        {t('sync.now')}
-      </Button>
-      {state === 'requested' && <p role="status">{t('sync.requested')}</p>}
-      {state !== 'idle' && state !== 'requested' && <ErrorState code={state} />}
-    </div>
+    <nav className={styles['index']} aria-label={t('settings.index')}>
+      <ul>
+        {SECTIONS.map(([id, title]) => (
+          <li key={id}>
+            <button
+              type="button"
+              aria-current={id === current ? 'true' : undefined}
+              onClick={() => {
+                const heading = document.getElementById(id);
+                jumped(id);
+                heading?.setAttribute('tabindex', '-1');
+                heading?.focus();
+                heading?.scrollIntoView?.({ block: 'start' });
+              }}
+            >
+              {t(title)}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
@@ -152,45 +180,65 @@ export function SettingsPage() {
   const heading = useRef<HTMLHeadingElement>(null);
   const accounts = useAccounts();
   const status = useDataStatus();
+  useJump();
 
   return (
-    <>
-      <section className={styles['section']} aria-labelledby="accounts">
-        <h2 id="accounts" ref={heading} tabIndex={-1}>
-          {t('accounts.title')}
-        </h2>
-        <QueryView query={accounts}>
-          {({ accounts: all }) =>
-            all.length === 0 ? (
-              <Empty>{t('accounts.none')}</Empty>
-            ) : (
-              <List
-                id="accounts"
-                label={t('accounts.title')}
-                items={all}
-                itemKey={(account) => account.id}
-              >
-                {(account) => <AccountRow account={account} onDisconnect={setDisconnecting} />}
-              </List>
-            )
-          }
-        </QueryView>
-        <p className={styles['muted']}>{t('owner.hideHelp')}</p>
-        <div className={styles['actions']}>
-          <Button variant="primary" onClick={() => setConnecting(true)}>
-            {t('accounts.connect')}
-          </Button>
+    <div className={styles['page']}>
+      <div className={styles['layout']}>
+        <Index />
+        <div className={styles['sections']}>
+          <section className={styles['section']} aria-labelledby="accounts">
+            <h2 id="accounts" ref={heading} tabIndex={-1}>
+              {t('accounts.title')}
+            </h2>
+            <Why>{t('why.accounts')}</Why>
+            <Explain term="token" />
+            <QueryView query={accounts}>
+              {({ accounts: all }) =>
+                all.length === 0 ? (
+                  <Empty>{t('accounts.none')}</Empty>
+                ) : (
+                  <List
+                    id="accounts"
+                    label={t('accounts.title')}
+                    items={all}
+                    itemKey={(account) => account.id}
+                  >
+                    {(account) => <AccountRow account={account} onDisconnect={setDisconnecting} />}
+                  </List>
+                )
+              }
+            </QueryView>
+            <p className={styles['muted']}>{t('owner.hideHelp')}</p>
+            <div className={styles['actions']}>
+              <Button variant="primary" onClick={() => setConnecting(true)}>
+                {t('accounts.connect')}
+              </Button>
+            </div>
+            <GitHubSession onSignIn={() => setConnecting(true)} />
+          </section>
+          <Rules />
+          <Notices />
+          <section className={styles['section']} aria-labelledby="note">
+            <h2 id="note">{t('note.title')}</h2>
+            <Why>{t('why.note')}</Why>
+            <NoteSection />
+          </section>
+          <section className={styles['section']} aria-labelledby="assistant">
+            <h2 id="assistant">{t('assistant.title')}</h2>
+            <AssistantSettings />
+          </section>
+          <Preferences />
+          <section className={styles['section']} aria-labelledby="sync">
+            <h2 id="sync">{t('sync.title')}</h2>
+            <Why>{t('why.sync')}</Why>
+            <QueryView query={status}>
+              {(data) => <Sources data={data} accounts={accounts.data?.accounts ?? []} />}
+            </QueryView>
+          </section>
+          <Updates />
         </div>
-      </section>
-      <Preferences />
-      <section className={styles['section']} aria-labelledby="sync">
-        <h2 id="sync">{t('sync.title')}</h2>
-        <QueryView query={status}>
-          {(data) => <Sources data={data} accounts={accounts.data?.accounts ?? []} />}
-        </QueryView>
-        <SyncNow />
-      </section>
-      <Updates />
+      </div>
       {connecting && <ConnectDialog onClose={() => setConnecting(false)} />}
       {disconnecting && (
         <DisconnectDialog
@@ -204,6 +252,6 @@ export function SettingsPage() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }

@@ -3,14 +3,51 @@
   grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: var(--space-3);
-  max-width: var(--dialog-width);
+  max-width: var(--help-width);
 }
 
+.welcome {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Tres pasos en orden, unidos como las acciones de «Hoy». */
 .steps {
   display: grid;
-  gap: var(--space-4);
-  margin: 0;
-  padding-inline-start: var(--space-6);
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps > li {
+  position: relative;
+  min-height: var(--step-size);
+  padding: var(--space-1) 0 var(--space-4) calc(var(--step-size) + var(--space-4));
+  counter-increment: step;
+}
+
+.steps > li::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: var(--step-size);
+  height: var(--step-size);
+  border: var(--orbit-width) solid var(--color-orbit);
+  border-radius: var(--radius-round);
+  color: var(--color-text-strong);
+  font-weight: 700;
+  content: counter(step);
+}
+
+.steps > li:not(:last-child)::after {
+  position: absolute;
+  top: var(--step-size);
+  bottom: 0;
+  left: calc((var(--step-size) - var(--orbit-width)) / 2);
+  border-inline-start: var(--orbit-width) dotted var(--color-orbit);
+  content: '';
 }
 
 .steps li > * + * {
@@ -44,4 +81,18 @@
   gap: var(--space-2);
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
+}
+
+.aside {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.warning {
+  color: var(--color-warning);
+}
+
+.methods {
+  display: grid;
+  gap: var(--space-2);
 }

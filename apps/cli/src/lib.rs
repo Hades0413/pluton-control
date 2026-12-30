@@ -6,12 +6,15 @@
 compile_error!("por ahora la CLI solo admite Linux (usa el Secret Service)");
 
 mod args;
+mod assistant;
 mod commands;
+mod github_app;
 mod input;
 mod render;
 mod text;
 
-pub use args::{AccountCommand, Cli, Command, parse_error_message};
+pub use args::{AccountCommand, AiCommand, Cli, Command, parse_error_message};
+pub use assistant::{Extra, run_extra};
 pub use commands::{App, Streams, run};
 pub use input::{Input, InputError, StdinInput, read_token};
 pub use text::describe;

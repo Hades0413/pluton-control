@@ -1,12 +1,18 @@
 //! Preferencias, problemas de la configuración y arranque con el sistema.
 
 use pluton_domain::config::{ConfigFile, ConfigProblem, ProblemKind};
+use pluton_domain::labels::{LabelRules, Scope};
+use pluton_domain::notice::{NoticeClass, QuietHours};
 use pluton_domain::preferences::{
-    AutostartMode, AutostartState, ColorScheme, Density, HiddenOwners, Language, PreferenceChange,
-    Preferences, Theme,
+    AutostartMode, AutostartState, ColorScheme, Density, HiddenOwners, Language, NoticePreferences,
+    PreferenceChange, Preferences, Theme,
 };
+
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+
+use crate::assistant::AiProviderDto;
+use crate::repo::LabelDto;
 
 /// Enumeración que viaja en los dos sentidos.
 macro_rules! two_way_enum {
@@ -51,6 +57,118 @@ mirror_enum!(ProblemKindDto as "ProblemKind" from ProblemKind {
     Unreadable, Disappeared, Syntax, UnknownKey, InvalidValue
 });
 
+two_way_enum!(NoticeClassDto as "NoticeClass" of NoticeClass {
+    LeakedSecret => "leakedSecret", CriticalAlert => "criticalAlert", BrokenCi => "brokenCi",
+    FailedDeployment => "failedDeployment", Token => "token"
+});
+
+/// Minutos desde la medianoche local; puede cruzarla.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, rename = "QuietHours")]
+pub struct QuietHoursDto {
+    pub from: u16,
+    pub to: u16,
+}
+
+impl From<QuietHoursDto> for QuietHours {
+    fn from(hours: QuietHoursDto) -> Self {
+        Self {
+            from: hours.from,
+            to: hours.to,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "NoticePreferences")]
+pub struct NoticePreferencesDto {
+    pub enabled: bool,
+    /// Clases que no se avisan.
+    pub muted: Vec<NoticeClassDto>,
+    pub repo_names: bool,
+    pub quiet: Option<QuietHoursDto>,
+}
+
+impl From<NoticePreferences> for NoticePreferencesDto {
+    fn from(notices: NoticePreferences) -> Self {
+        Self {
+            enabled: notices.enabled,
+            muted: notices.muted.into_iter().map(Into::into).collect(),
+            repo_names: notices.repo_names,
+            quiet: notices.quiet.map(|hours| QuietHoursDto {
+                from: hours.from,
+                to: hours.to,
+            }),
+        }
+    }
+}
+
+/// Un propietario (`repo` a `null`) o un repositorio.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, rename = "Scope")]
+pub struct ScopeDto {
+    pub owner: String,
+    pub repo: Option<String>,
+}
+
+impl From<&Scope> for ScopeDto {
+    fn from(scope: &Scope) -> Self {
+        match scope {
+            Scope::Owner(owner) => Self {
+                owner: owner.clone(),
+                repo: None,
+            },
+            Scope::Repo { owner, name } => Self {
+                owner: owner.clone(),
+                repo: Some(name.clone()),
+            },
+        }
+    }
+}
+
+impl From<ScopeDto> for Scope {
+    fn from(scope: ScopeDto) -> Self {
+        match scope.repo {
+            Some(name) => Self::Repo {
+                owner: scope.owner,
+                name,
+            },
+            None => Self::Owner(scope.owner),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, rename = "LabelEntry")]
+pub struct LabelEntryDto {
+    pub scope: ScopeDto,
+    pub label: LabelDto,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, rename = "LabelRules")]
+pub struct LabelRulesDto {
+    pub excluded: Vec<ScopeDto>,
+    pub labels: Vec<LabelEntryDto>,
+}
+
+impl From<&LabelRules> for LabelRulesDto {
+    fn from(rules: &LabelRules) -> Self {
+        Self {
+            excluded: rules.excluded.iter().map(Into::into).collect(),
+            labels: rules
+                .labels
+                .iter()
+                .map(|(scope, label)| LabelEntryDto {
+                    scope: scope.into(),
+                    label: (*label).into(),
+                })
+                .collect(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename = "Preferences")]
@@ -66,6 +184,7 @@ pub struct PreferencesDto {
     pub hidden_owners: Vec<String>,
     /// Mirar una vez al día si hay una versión nueva.
     pub check_updates: bool,
+    pub notices: NoticePreferencesDto,
 }
 
 impl From<Preferences> for PreferencesDto {
@@ -79,6 +198,7 @@ impl From<Preferences> for PreferencesDto {
             font_mono: preferences.font_mono,
             hidden_owners: preferences.hidden_owners.0,
             check_updates: preferences.check_updates,
+            notices: preferences.notices.into(),
         }
     }
 }
@@ -97,6 +217,24 @@ pub enum PreferenceChangeDto {
     /// La lista entera: sustituye a la anterior.
     HiddenOwners(Vec<String>),
     CheckUpdates(bool),
+    Notices(bool),
+    /// La lista entera: sustituye a la anterior.
+    MutedNotices(Vec<NoticeClassDto>),
+    NoticeRepoNames(bool),
+    QuietHours(Option<QuietHoursDto>),
+    AiEnabled(bool),
+    AiProvider(AiProviderDto),
+    AiBaseUrl(String),
+    AiModel(String),
+    AiMaxOutputTokens(u32),
+    AiDailyTokens(u32),
+    AiMonthlyTokens(u32),
+    /// Microdólares por millón de tokens; `null` es sin precio.
+    AiInputPrice(Option<u32>),
+    AiOutputPrice(Option<u32>),
+    NoteAutomatic(bool),
+    NoteFolder(String),
+    NoteHidePrivate(bool),
 }
 
 impl From<PreferenceChangeDto> for PreferenceChange {
@@ -110,6 +248,24 @@ impl From<PreferenceChangeDto> for PreferenceChange {
             PreferenceChangeDto::FontMono(name) => Self::FontMono(name),
             PreferenceChangeDto::HiddenOwners(owners) => Self::HiddenOwners(HiddenOwners(owners)),
             PreferenceChangeDto::CheckUpdates(check) => Self::CheckUpdates(check),
+            PreferenceChangeDto::Notices(enabled) => Self::Notices(enabled),
+            PreferenceChangeDto::MutedNotices(muted) => {
+                Self::MutedNotices(muted.into_iter().map(Into::into).collect())
+            }
+            PreferenceChangeDto::NoticeRepoNames(names) => Self::NoticeRepoNames(names),
+            PreferenceChangeDto::QuietHours(quiet) => Self::QuietHours(quiet.map(Into::into)),
+            PreferenceChangeDto::AiEnabled(enabled) => Self::AiEnabled(enabled),
+            PreferenceChangeDto::AiProvider(provider) => Self::AiProvider(provider.into()),
+            PreferenceChangeDto::AiBaseUrl(base) => Self::AiBaseUrl(base),
+            PreferenceChangeDto::AiModel(model) => Self::AiModel(model),
+            PreferenceChangeDto::AiMaxOutputTokens(tokens) => Self::AiMaxOutputTokens(tokens),
+            PreferenceChangeDto::AiDailyTokens(tokens) => Self::AiDailyTokens(tokens.into()),
+            PreferenceChangeDto::AiMonthlyTokens(tokens) => Self::AiMonthlyTokens(tokens.into()),
+            PreferenceChangeDto::AiInputPrice(price) => Self::AiInputPrice(price.map(Into::into)),
+            PreferenceChangeDto::AiOutputPrice(price) => Self::AiOutputPrice(price.map(Into::into)),
+            PreferenceChangeDto::NoteAutomatic(automatic) => Self::NoteAutomatic(automatic),
+            PreferenceChangeDto::NoteFolder(folder) => Self::NoteFolder(folder),
+            PreferenceChangeDto::NoteHidePrivate(hide) => Self::NoteHidePrivate(hide),
         }
     }
 }
@@ -170,6 +326,8 @@ pub struct SettingsDto {
     pub tray_available: bool,
     /// Dónde están los archivos, con `~` por la carpeta personal.
     pub config_dir: Option<String>,
+    /// Lo escrito en `labels.toml`; `null` si no se puede usar.
+    pub label_rules: Option<LabelRulesDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]

@@ -58,6 +58,8 @@ describe('runs', () => {
     // Con margen: el reloj también avanza mientras se dibuja la pantalla.
     first!.run.elapsedSecs = 1190;
     first!.run.longRunning = false;
+    // Sin pasar lo estimado, que es cuando hay barra.
+    first!.run.estimatedSecs = 3600;
     first!.run.longRunningAfter = data.ci.data.generatedAt + 11;
     const [row] = [...(await running()).children];
     expect(row!.textContent).toContain('lleva 19 min');
@@ -174,15 +176,20 @@ describe('runs', () => {
     expect(screen.getByText('Solo se muestra el final.')).toBeDefined();
   });
 
-  it('lists failed workflows first and can show only those', async () => {
+  it('groups failures by repository and keeps what works folded away', async () => {
     open();
-    const latest = () => screen.getByRole('list', { name: 'Última de cada flujo' });
     await running();
-    expect(latest().children[0]!.textContent).toContain('Fallida');
+    const failing = screen.getByRole('list', { name: 'Flujos que fallan' });
+    // Con dos o más, el repositorio una vez y debajo sus flujos; con uno solo, una fila.
+    for (const group of failing.children) {
+      const buttons = within(group as HTMLElement).getAllByRole('button');
+      expect(buttons.length === 1 || /fallos/.test(buttons[0]!.textContent)).toBe(true);
+    }
+    expect(screen.queryByRole('list', { name: 'Sin fallos' })).toBeNull();
 
-    fireEvent.click(screen.getByLabelText('Solo las fallidas'));
+    fireEvent.click(screen.getByRole('button', { name: /flujos? sin fallos/ }));
 
-    expect(latest().children).toHaveLength(5);
+    expect(screen.getByRole('list', { name: 'Sin fallos' }).textContent).not.toContain('Fallida');
   });
 
   it('lists only the deployments there are, and counts the rest by reason', async () => {

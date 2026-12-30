@@ -15,6 +15,11 @@
   outline-offset: calc(-1 * var(--focus-width));
 }
 
+/* Abierto con el ratón o el dedo, el foco entra igual pero sin marco alrededor de todo el panel. */
+:global(:root[data-input='pointer']) .panel:focus-visible {
+  outline: none;
+}
+
 .bar {
   position: sticky;
   top: 0;
@@ -58,6 +63,10 @@
 
 .section {
   gap: var(--space-2);
+}
+
+.section h3 {
+  font-size: var(--font-size-heading);
 }
 
 .facts {
@@ -225,19 +234,10 @@
   list-style: none;
 }
 
-.link {
-  padding-top: var(--space-3);
-  border-top: var(--border-width) solid var(--color-border);
-}
-
-.hint {
-  display: none;
-  padding: var(--space-6);
-  color: var(--color-text-muted);
-}
-
-@container (min-width: 80rem) {
-  .hint {
-    display: block;
-  }
+.primary {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: var(--border-width) solid var(--color-border);
 }

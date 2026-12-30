@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Age } from '../../components/Age';
 import { Badge } from '../../components/Badge';
 import { ErrorState, Loading } from '../../components/States';
+import { AskSlot } from '../assistant/AskSlot';
 import { Took } from './Elapsed';
 import styles from './Run.module.css';
 import { runLabel, runTone } from './status';
@@ -23,8 +24,14 @@ export function RunPanel({ repoId, runId }: { repoId: string; runId: string }) {
     return <ErrorState code={update.error} />;
   }
   const { jobs, jobsUpdatedAt, error, finished } = update.detail;
+  const failed = jobs.flatMap((job) =>
+    job.steps
+      .filter((step) => step.status.state === 'completed' && runTone(step.status) === 'danger')
+      .map((step) => ({ jobId: job.id, step: step.number, name: `${job.name}: ${step.name}` })),
+  );
   return (
     <>
+      <AskSlot subject={{ kind: 'ci', repoId, runId }} logSteps={failed} />
       <p className={styles['muted']}>
         {t('data.updated')} <Age at={jobsUpdatedAt} />
         {!finished && `. ${t('ci.live')}`}

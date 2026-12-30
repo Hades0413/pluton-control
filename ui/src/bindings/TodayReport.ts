@@ -2,6 +2,7 @@
 import type { DataStatus } from "./DataStatus";
 import type { IconColor } from "./IconColor";
 import type { InboxItem } from "./InboxItem";
+import type { PostponedItem } from "./PostponedItem";
 import type { PriorityCount } from "./PriorityCount";
 
 export type TodayReport = { items: Array<InboxItem>, 
@@ -12,4 +13,12 @@ priorities: Array<PriorityCount>,
 /**
  * Solo con la bandeja vacía y los datos completos.
  */
-allGood: boolean, icon: IconColor, data: DataStatus, };
+allGood: boolean, icon: IconColor, data: DataStatus, 
+/**
+ * Lo pospuesto u oculto, que no está en `items` ni en los recuentos.
+ */
+postponed: Array<PostponedItem>, postponedCount: number, 
+/**
+ * `false` si lo guardado no se pudo leer: entonces no se aparta nada.
+ */
+postponedReadable: boolean, };

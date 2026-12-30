@@ -6,7 +6,7 @@ import type { TokenIssue } from "./TokenIssue";
 /**
  * Elemento de «Hoy». La interfaz pone los textos; la lista ya llega ordenada.
  */
-export type InboxItem = { "kind": "leakedSecret", repo: RepoRef, number: number, secretType: string, url: string, createdAt: number, } | { "kind": "dependencyAlert", repo: RepoRef, number: number, severity: Severity, summary: string, url: string, createdAt: number, } | { "kind": "brokenDefaultBranch", repo: RepoRef, runId: string, workflow: string, branch: string, url: string, 
+export type InboxItem = { "kind": "leakedSecret", key: string, repo: RepoRef, number: number, secretType: string, url: string, createdAt: number, } | { "kind": "dependencyAlert", key: string, repo: RepoRef, number: number, severity: Severity, summary: string, url: string, createdAt: number, } | { "kind": "brokenDefaultBranch", key: string, repo: RepoRef, runId: string, workflow: string, branch: string, url: string, 
 /**
  * Desde cuándo está rota: la primera ejecución fallida de la racha. `null` si no se sabe.
  */
@@ -14,8 +14,8 @@ brokenSince: number | null,
 /**
  * Cuándo empezó la última ejecución fallida.
  */
-lastFailedAt: number | null, } | { "kind": "failedDeployment", repo: RepoRef, deploymentId: string, environment: string, url: string, createdAt: number, } | { "kind": "greenPullRequest", repo: RepoRef, number: number, title: string, url: string, 
+lastFailedAt: number | null, } | { "kind": "failedDeployment", key: string, repo: RepoRef, deploymentId: string, environment: string, url: string, createdAt: number, } | { "kind": "greenPullRequest", key: string, repo: RepoRef, number: number, title: string, url: string, 
 /**
  * Cuándo se abrió el PR; `null` si aún no se sabe.
  */
-createdAt: number | null, } | { "kind": "token", accountId: string, owner: string, issue: TokenIssue, url: string, };
+createdAt: number | null, } | { "kind": "token", key: string, accountId: string, owner: string, issue: TokenIssue, url: string, };

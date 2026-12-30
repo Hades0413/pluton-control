@@ -1,17 +1,20 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppearance } from './appearance';
+import { useInputMode } from './inputMode';
+import { DataNotice } from './DataNotice';
+import { Glyph, Planet } from '../components/Icon';
 import { ErrorState, Loading } from '../components/States';
 import { DetailSlotContext } from '../features/detail/slot';
 import { OwnerNotice, OwnerSelect } from '../features/owner/OwnerSelect';
-import { OwnerContext, useOwnerState } from '../features/owner/scope';
+import { OWNER_KEY, OwnerContext, useOwnerState } from '../features/owner/scope';
 import { TodayPage } from '../features/today/TodayPage';
 import { UpdateBanner } from '../features/update/UpdateBanner';
-import { errorCode } from '../transport/transport';
+import { errorCode, useTransport } from '../transport/transport';
 import styles from './App.module.css';
 import { ErrorBoundary } from './ErrorBoundary';
 import { ConfigBlocked } from './ConfigBlocked';
-import { useAppStatus, useDataSync, useSettings } from './queries';
+import { useAppStatus, useAssistant, useDataSync, useSettings } from './queries';
 import { href, ROUTES, useRoute, type Route } from './router';
 import { SessionContext, SessionStore, useSession } from './session';
 
@@ -20,6 +23,9 @@ const ReposPage = lazy(async () => ({
   default: (await import('../features/repos/ReposPage')).ReposPage,
 }));
 const CiPage = lazy(async () => ({ default: (await import('../features/ci/CiPage')).CiPage }));
+const AssistantPage = lazy(async () => ({
+  default: (await import('../features/assistant/AssistantPage')).AssistantPage,
+}));
 const SettingsPage = lazy(async () => ({
   default: (await import('../features/settings/SettingsPage')).SettingsPage,
 }));
@@ -28,8 +34,35 @@ const PAGES: Record<Route, () => React.ReactNode> = {
   today: () => <TodayPage />,
   repos: () => <ReposPage />,
   ci: () => <CiPage />,
+  assistant: () => <AssistantPage />,
   settings: () => <SettingsPage />,
 };
+
+const NAV_GLYPHS = {
+  today: 'today',
+  repos: 'repos',
+  ci: 'ci',
+  assistant: 'assistant',
+  settings: 'settings',
+} as const;
+
+/** Al pulsar un aviso: «Hoy», y en él el elemento si era de uno solo. */
+function useOpenFromNotice(): void {
+  const transport = useTransport();
+  const session = useSession();
+  useEffect(
+    () =>
+      transport.onOpenToday((key) => {
+        session.forget('detail.');
+        session.forget('page.');
+        // Con otro propietario elegido el elemento no se vería.
+        session.set(OWNER_KEY, '');
+        session.set('detail.today', key);
+        window.location.hash = href('today');
+      }),
+    [transport, session],
+  );
+}
 
 function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
   const { t } = useTranslation();
@@ -42,6 +75,12 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const session = useSession();
   const owner = useOwnerState();
+  // Apagado, el asistente no está en el menú.
+  const assistant = useAssistant().data?.enabled === true;
+  const routes = ROUTES.filter((each) => each !== 'assistant' || assistant);
+  // La pantalla del asistente no depende del propietario elegido.
+  const scoped = route !== 'settings' && route !== 'assistant';
+  useOpenFromNotice();
   const previous = useRef(route);
   const title = t(`nav.${route}`);
 
@@ -62,63 +101,73 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
 
   const content = (
     <div className={styles['shell']}>
-      <button
-        type="button"
-        className={styles['skip']}
-        onClick={() => {
-          // En estrecho el panel tapa la lista (y el armazón deja de desplazarla): el contenido es el panel.
-          const covered = scroll.current && getComputedStyle(scroll.current).overflow === 'hidden';
-          const panel = covered ? slot?.querySelector<HTMLElement>('[data-panel]') : null;
-          (panel ?? main.current)?.focus();
-        }}
-      >
-        {t('nav.skip')}
-      </button>
-      <header className={styles['header']}>
-        <span className={styles['brand']}>{t('app.title')}</span>
-        <nav aria-label={t('nav.label')}>
-          <ul className={styles['nav']}>
-            {ROUTES.map((each) => (
-              <li key={each}>
-                <a
-                  className={styles['link']}
-                  href={href(each)}
-                  aria-current={each === route ? 'page' : undefined}
-                >
-                  {t(`nav.${each}`)}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        {route !== 'settings' && !blocked && <OwnerSelect />}
-      </header>
-      <div className={styles['frame']}>
-        <div className={styles['body']}>
-          <div ref={scroll} className={styles['scroll']}>
-            <main ref={main} className={styles['main']} tabIndex={-1}>
-              {cacheRecreated && (
-                <div className={styles['notice']} role="status">
-                  <p>{t('app.cacheRecreated')}</p>
-                  <a href={href('settings')}>{t('accounts.goToSettings')}</a>
-                </div>
-              )}
-              <h1 tabIndex={-1}>{title}</h1>
-              <UpdateBanner />
-              {route !== 'settings' && !blocked && <OwnerNotice />}
-              <ErrorBoundary key={route}>
-                <Suspense fallback={<Loading />}>
-                  {blocked ? (
-                    <ConfigBlocked problem={blocked} dir={settings?.configDir ?? null} />
-                  ) : (
-                    PAGES[route]()
-                  )}
-                </Suspense>
-              </ErrorBoundary>
-            </main>
+      <div className={styles['grid']}>
+        <button
+          type="button"
+          className={styles['skip']}
+          onClick={() => {
+            // En estrecho el panel tapa la lista (y el armazón deja de desplazarla): el contenido es el panel.
+            const covered =
+              scroll.current && getComputedStyle(scroll.current).overflow === 'hidden';
+            const panel = covered ? slot?.querySelector<HTMLElement>('[data-panel]') : null;
+            (panel ?? main.current)?.focus();
+          }}
+        >
+          {t('nav.skip')}
+        </button>
+        <header className={styles['rail']}>
+          <span className={styles['brand']}>
+            <Planet />
+            <span className={styles['brandName']}>{t('app.title')}</span>
+          </span>
+          <nav aria-label={t('nav.label')}>
+            <ul className={styles['nav']}>
+              {routes.map((each) => (
+                <li key={each}>
+                  <a
+                    className={styles['link']}
+                    href={href(each)}
+                    aria-current={each === route ? 'page' : undefined}
+                  >
+                    <Glyph name={NAV_GLYPHS[each]} />
+                    {t(`nav.${each}`)}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </header>
+        <section className={styles['top']} aria-label={t('data.barLabel')}>
+          {!blocked && <DataNotice />}
+          {scoped && !blocked && <OwnerSelect />}
+        </section>
+        <div className={styles['frame']}>
+          <div className={styles['body']}>
+            <div ref={scroll} className={styles['scroll']} data-scroll="">
+              <main ref={main} className={styles['main']} tabIndex={-1}>
+                {cacheRecreated && (
+                  <div className={styles['notice']} role="status">
+                    <p>{t('app.cacheRecreated')}</p>
+                    <a href={href('settings')}>{t('accounts.goToSettings')}</a>
+                  </div>
+                )}
+                <h1 tabIndex={-1}>{title}</h1>
+                <UpdateBanner />
+                {scoped && !blocked && <OwnerNotice />}
+                <ErrorBoundary key={route}>
+                  <Suspense fallback={<Loading />}>
+                    {blocked ? (
+                      <ConfigBlocked problem={blocked} dir={settings?.configDir ?? null} />
+                    ) : (
+                      PAGES[route]()
+                    )}
+                  </Suspense>
+                </ErrorBoundary>
+              </main>
+            </div>
+            {/* Aquí dibuja cada pantalla su panel de detalle. */}
+            <div ref={setSlot} className={styles['slot']} />
           </div>
-          {/* Aquí dibuja cada pantalla su panel de detalle. */}
-          <div ref={setSlot} className={styles['slot']} />
         </div>
       </div>
     </div>
@@ -133,6 +182,7 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
 
 export function App() {
   useDataSync();
+  useInputMode();
   useAppearance();
   const status = useAppStatus();
   const [session] = useState(() => new SessionStore());

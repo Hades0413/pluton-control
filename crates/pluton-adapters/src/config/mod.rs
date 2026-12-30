@@ -4,8 +4,11 @@
 //! `config.toml` es tolerante: un valor inválido se avisa y se usa el de por defecto. `labels.toml` falla cerrado:
 //! si no se puede usar entero, no hay reglas y nada se consulta ni se enseña.
 
+mod edit;
 mod labels;
 mod preferences;
+
+pub use edit::{EditRefused, LabelsEdit};
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -45,6 +48,11 @@ pub enum ConfigWriteError {
     Unsafe,
     #[error("the file could not be written: {0}")]
     Io(#[from] io::Error),
+    /// `labels.toml` no se puede usar entero: no se escribe encima.
+    #[error("the labels file cannot be understood")]
+    Broken,
+    #[error("it is covered by an entry for the whole owner")]
+    CoveredByOwner,
 }
 
 /// Preferencias ya interpretadas y lo que hubo que ignorar.
@@ -147,6 +155,43 @@ impl LocalConfig {
         self.rewrite(preferences::reset)
     }
 
+    /// Excluye, vuelve a incluir o etiqueta en `labels.toml`. Devuelve si ha cambiado algo.
+    ///
+    /// # Errors
+    ///
+    /// Si el archivo actual no se entiende, lo pedido lo cubre una entrada del propietario o no se puede escribir.
+    pub fn edit_labels(&self, change: &LabelsEdit) -> Result<bool, ConfigWriteError> {
+        let dir = self.dir.as_deref().ok_or(ConfigWriteError::NoDirectory)?;
+        create_dir(dir)?;
+        let lock = File::open(dir)?;
+        lock.lock()?;
+        let rules = self.load_labels().map_err(|_| ConfigWriteError::Broken)?;
+        let path = dir.join(ConfigFile::Labels.name());
+        // Con un enlace (dotfiles) se escribe su destino, no se sustituye el enlace.
+        let target = match path.symlink_metadata() {
+            Ok(found) if found.is_symlink() => fs::canonicalize(&path)?,
+            _ => path,
+        };
+        let current = read(&target).map_err(|()| ConfigWriteError::Broken)?;
+        let text = current.as_deref().unwrap_or(labels::TEMPLATE);
+        let edited = edit::apply(text, &rules, change).map_err(|refused| match refused {
+            EditRefused::CoveredByOwner => ConfigWriteError::CoveredByOwner,
+            EditRefused::Unsafe => ConfigWriteError::Unsafe,
+        })?;
+        let Some(edited) = edited else {
+            return Ok(false);
+        };
+        let after = labels::parse(&edited).map_err(|_| ConfigWriteError::Unsafe)?;
+        if !edit::is_as_asked(&rules, &after, change) || edited.len() as u64 > MAX_FILE {
+            return Err(ConfigWriteError::Unsafe);
+        }
+        replace(&target, &edited)?;
+        restrict(&target)?;
+        self.seen_exclusions
+            .store(!after.excluded.is_empty(), Ordering::Relaxed);
+        Ok(true)
+    }
+
     fn rewrite(
         &self,
         edit: impl FnOnce(&str) -> Result<String, ConfigWriteError>,
@@ -241,7 +286,7 @@ fn read(path: &Path) -> Result<Option<String>, ()> {
     Ok(Some(text))
 }
 
-fn create_dir(dir: &Path) -> io::Result<()> {
+pub(crate) fn create_dir(dir: &Path) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -303,7 +348,7 @@ fn create_new(target: &Path, text: &str) -> io::Result<()> {
 }
 
 /// Deja un archivo normal solo para su dueño. A través de un enlace no se cambia nada.
-fn restrict(path: &Path) -> io::Result<()> {
+pub(crate) fn restrict(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

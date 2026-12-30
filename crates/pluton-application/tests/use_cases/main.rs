@@ -6,6 +6,7 @@ mod details;
 mod fakes;
 mod inbox;
 mod live;
+mod notices;
 mod owners;
 mod schedule;
 mod sync;

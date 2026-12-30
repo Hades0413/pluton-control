@@ -53,15 +53,6 @@ function Content({ data }: { data: DependencyAlertDetail }) {
           [t('detail.alert.affected'), data.vulnerableRange ?? none],
           [t('detail.alert.patched'), data.patchedVersion ?? t('detail.alert.none')],
           [t('detail.alert.manifest'), data.manifestPath],
-          [t('detail.alert.cve'), [data.cveId, data.ghsaId].filter(Boolean).join(', ') || none],
-          [
-            t('detail.alert.cvss'),
-            data.cvssScore === null
-              ? none
-              : new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 1 }).format(
-                  data.cvssScore,
-                ),
-          ],
         ]}
       />
       {data.description && (
@@ -70,6 +61,21 @@ function Content({ data }: { data: DependencyAlertDetail }) {
           {data.descriptionTruncated && <p>{t('detail.truncated')}</p>}
         </Section>
       )}
+      <Section title={t('detail.technical')}>
+        <Facts
+          items={[
+            [t('detail.alert.cve'), [data.cveId, data.ghsaId].filter(Boolean).join(', ') || none],
+            [
+              t('detail.alert.cvss'),
+              data.cvssScore === null
+                ? none
+                : new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 1 }).format(
+                    data.cvssScore,
+                  ),
+            ],
+          ]}
+        />
+      </Section>
     </>
   );
 }

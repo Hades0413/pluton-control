@@ -18,9 +18,13 @@ use clap::Parser;
 use fakes::{SENTINEL, World, critical, job, leaked, repo, run, success};
 use pluton_adapters::SqliteRepository;
 use pluton_application::ports::{DataRepository, FetchError, RepoResource, SecretError};
-use pluton_application::{Context, SecretString};
-use pluton_cli::{App, Cli, Input, InputError, Streams, exit, parse_error_message, run as execute};
+use pluton_application::{Context, PostponeItems, SecretString};
+use pluton_cli::{
+    App, Cli, Extra, Input, InputError, Streams, exit, parse_error_message, run as execute,
+    run_extra,
+};
 use pluton_domain::access::AccessState;
+use pluton_domain::ai::AiProviderKind;
 use pluton_domain::ci::{Conclusion, RunStatus, Step};
 use pluton_domain::deployment::{Deployment, DeploymentState};
 use pluton_domain::id::{DeploymentId, PullRequestId, RepoId};
@@ -28,6 +32,7 @@ use pluton_domain::link::GitHubUrl;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::sync::SyncError;
 use pluton_domain::time::Timestamp;
+use pluton_domain::triage::Postpone;
 
 fn step(number: u32, name: &str, running: bool) -> Step {
     Step {
@@ -112,7 +117,9 @@ fn pluton_with<D: DataRepository>(
         .enable_time()
         .build()
         .unwrap();
+    let state = pluton_adapters::LocalState::default();
     let app = App {
+        state: &state,
         github: &world.github,
         secrets: &world.secrets,
         data,
@@ -844,4 +851,151 @@ fn ci_warns_when_the_jobs_cannot_be_read_and_asks_no_more() {
         1,
         "{calls:?}"
     );
+}
+
+/// Como si la aplicación lo hubiera pospuesto: la CLI lo respeta, lo cuenta y lo enseña si se pide.
+#[test]
+fn respects_what_was_postponed_and_can_include_it() {
+    let world = World::synced();
+    world.remote().alerts = vec![critical(10, 1), critical(10, 2)];
+    world.advance(3600);
+    pluton(&world, &["today"]);
+    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("postponed-{}", std::process::id()));
+    let state = pluton_adapters::LocalState::new(Some(folder.clone()));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    let ctx = Context::local();
+    let postpone = PostponeItems {
+        data: &world.data,
+        config: &world.config,
+        clock: &world.clock,
+        triage: &state,
+    };
+    let keys = vec!["alert:10:1".to_owned()];
+    runtime
+        .block_on(postpone.execute(&ctx, &keys, Postpone::Week))
+        .unwrap();
+    let show = |args: &[&str]| {
+        let app = App {
+            state: &state,
+            github: &world.github,
+            secrets: &world.secrets,
+            data: &world.data,
+            config: &world.config,
+            clock: &world.clock,
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        execute(
+            &app,
+            &command(args),
+            &runtime,
+            &mut Keyboard::default(),
+            &mut Streams {
+                out: &mut out,
+                err: &mut err,
+            },
+            std::future::pending::<()>,
+        );
+        String::from_utf8(out).unwrap()
+    };
+
+    let shown = show(&["today", "--offline"]);
+    assert_eq!(shown.matches("Alerta crítica").count(), 1, "{shown}");
+    assert!(shown.contains("Pospuestos u ocultos: 1 "), "{shown}");
+    let all = show(&["today", "--offline", "--all"]);
+    assert_eq!(all.matches("Alerta crítica").count(), 2, "{all}");
+    assert!(all.contains("vuelve en"), "{all}");
+    let listed = show(&["today", "--offline", "--json"]);
+    let report: serde_json::Value = serde_json::from_str(&listed).unwrap();
+    assert_eq!(report["postponedCount"], 1);
+    assert_eq!(report["postponed"], serde_json::json!([]));
+    fs::remove_dir_all(folder).unwrap();
+}
+
+/// `pluton ai …` con el asistente encendido hacia un puerto de este equipo en el que no escucha nadie.
+fn assistant(world: &World, state: &pluton_adapters::LocalState, args: &[&str]) -> (u8, String) {
+    {
+        let mut preferences = world.config.preferences.lock().unwrap();
+        preferences.ai.enabled = true;
+        preferences.ai.provider = AiProviderKind::OpenAiCompatible;
+        "http://127.0.0.1:1/v1".clone_into(&mut preferences.ai.base_url);
+        "example-model".clone_into(&mut preferences.ai.model);
+    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let app = App {
+        state,
+        github: &world.github,
+        secrets: &world.secrets,
+        data: &world.data,
+        config: &world.config,
+        clock: &world.clock,
+    };
+    let extra = Extra {
+        ai: &pluton_adapters::AiHttp::default(),
+        files: &pluton_adapters::LocalNoteFiles::default(),
+        device: &pluton_adapters::DeviceFlow::default(),
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut keyboard = Keyboard {
+        terminal: false,
+        ..Keyboard::default()
+    };
+    let code = run_extra(
+        &app,
+        &extra,
+        &command(args),
+        &runtime,
+        &mut keyboard,
+        &mut Streams {
+            out: &mut out,
+            err: &mut err,
+        },
+        std::future::pending::<()>,
+    );
+    (code, String::from_utf8(err).unwrap())
+}
+
+fn state_dir(name: &str) -> pluton_adapters::LocalState {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("ai-{name}-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    pluton_adapters::LocalState::new(Some(dir))
+}
+
+#[test]
+fn yes_alone_does_not_skip_the_preview_of_a_new_destination() {
+    let world = World::synced();
+    let state = state_dir("yes");
+
+    let (code, err) = assistant(&world, &state, &["ai", "ask", "--yes"]);
+    assert_eq!(code, exit::USAGE, "{err}");
+    assert!(err.contains("No se ha enviado nada"), "{err}");
+
+    // Ya vista: ahora sí intenta enviarlo, y no hay nadie al otro lado.
+    let (code, err) = assistant(&world, &state, &["ai", "ask", "--yes"]);
+    assert_eq!(code, exit::FAILURE, "{err}");
+    assert!(err.contains("No se pudo hablar con el proveedor"), "{err}");
+}
+
+#[test]
+fn offline_rejects_what_needs_the_provider() {
+    let world = World::synced();
+    let state = state_dir("offline");
+
+    for args in [
+        &["--offline", "ai", "models"][..],
+        &["--offline", "ai", "ask", "--yes"],
+    ] {
+        let (code, err) = assistant(&world, &state, args);
+        assert_eq!(code, exit::USAGE, "{args:?} {err}");
+        assert!(err.contains("--offline"), "{err}");
+    }
+    let (code, err) = assistant(&world, &state, &["--offline", "ai", "ask", "--preview"]);
+    assert_eq!(code, exit::OK, "{err}");
 }
