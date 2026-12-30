@@ -191,3 +191,8 @@
   font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
+
+/* Sitio para dos líneas: que cambie el texto no mueve la caja. */
+.steady {
+  min-height: 2lh;
+}

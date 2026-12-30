@@ -125,7 +125,7 @@ describe('local git', () => {
     const { user, actions } = await open();
     await user.click(button('Acciones de src/carrito/cupones.ts'));
     await user.click(screen.getByRole('menuitem', { name: 'Descartar cambios…' }));
-    const dialog = screen.getByRole('dialog', { name: '¿Descartar los cambios?' });
+    const dialog = await screen.findByRole('dialog', { name: '¿Descartar los cambios?' });
     expect(dialog.textContent).toContain('copia en «Guardado aparte»');
     expect(actions).toEqual([]);
 
@@ -144,7 +144,9 @@ describe('local git', () => {
       }),
     );
     await user.click(screen.getByRole('menuitem', { name: 'Descartar todo…' }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Descartar' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Descartar' }),
+    );
     await user.click(await screen.findByRole('button', { name: /Deshacer \(recuperar/ }));
 
     await waitFor(() =>
@@ -170,7 +172,7 @@ describe('local git', () => {
   it('creates a branch and switches to it', async () => {
     const { user } = await open();
     await user.click(button('Rama nueva'));
-    const dialog = screen.getByRole('dialog', { name: 'Rama nueva' });
+    const dialog = await screen.findByRole('dialog', { name: 'Rama nueva' });
     await user.type(within(dialog).getByRole('textbox'), 'funcion/nueva{Enter}');
 
     await waitFor(() => expect(status()).toContain('Rama creada.'));
@@ -187,7 +189,7 @@ describe('local git', () => {
     expect(document.activeElement).toBe(trigger);
 
     await user.keyboard('{Enter}{End}{Enter}');
-    const dialog = screen.getByRole('dialog', { name: /Borrar la rama/ });
+    const dialog = await screen.findByRole('dialog', { name: /Borrar la rama/ });
     await user.click(within(dialog).getByRole('button', { name: 'Borrar rama' }));
     await waitFor(() =>
       expect(actions).toEqual([
@@ -205,7 +207,7 @@ describe('local git', () => {
     expect(alert.textContent).toContain('cambios sin guardar que se perderían');
     await user.click(within(alert).getByRole('button', { name: 'Guardar aparte' }));
     await user.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name: 'Guardar aparte' }),
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Guardar aparte' }),
     );
     await waitFor(() => expect(status()).toContain('Cambios guardados aparte.'));
   });
@@ -219,6 +221,10 @@ describe('local git', () => {
     await user.click(
       within(await screen.findByRole('alert')).getByRole('button', { name: 'Mezclar (merge)' }),
     );
+    // Antes de mezclar se enseña qué llega.
+    const preview = await screen.findByRole('dialog', { name: 'Bajar en main' });
+    await within(preview).findByText('Llegan 3 commits.');
+    await user.click(within(preview).getByRole('button', { name: 'Bajar' }));
     await waitFor(() => expect(status()).toContain('Bajado.'));
     expect(actions.at(-1)).toEqual({ kind: 'pull', mode: 'merge', anyKey: false });
   });
@@ -239,14 +245,14 @@ describe('local git', () => {
     await user.click(screen.getByRole('menuitem', { name: /reemplazando/ }));
     expect(actions).toEqual([]);
     await user.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name: 'Reemplazar' }),
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Reemplazar' }),
     );
     await waitFor(() => expect(actions).toEqual([{ kind: 'push', replace: true, anyKey: false }]));
   });
 
   it('resolves a merge file by file and then continues', async () => {
     const { user, actions } = await open('conflict');
-    const banner = group('Mezcla a medias');
+    const banner = await screen.findByRole('region', { name: /^Mezcla a medias/ });
     const next = within(banner).getByRole('button', { name: 'Continuar' });
     expect(next.getAttribute('aria-disabled')).toBe('true');
 
@@ -265,7 +271,7 @@ describe('local git', () => {
 
   it('names the sides of a rebase after whose work they are', async () => {
     const { user, actions } = await open('rebase');
-    const banner = group('Recolocación');
+    const banner = await screen.findByRole('region', { name: /^Recolocación/ });
     await user.click(within(banner).getAllByRole('button', { name: 'Lo de mi rama' })[0]!);
     // El núcleo ya da la vuelta a los lados de git: «current» es el trabajo propio.
     expect(actions[0]).toMatchObject({ side: 'current' });
@@ -299,7 +305,7 @@ describe('local git', () => {
     expect(await within(panel).findByText('3 archivos cambiados')).toBeTruthy();
     await user.click(within(panel).getByRole('button', { name: 'Más acciones' }));
     await user.click(screen.getByRole('menuitem', { name: 'Volver a este commit…' }));
-    expect(screen.getByRole('dialog').textContent).toContain('Cómo quedan los cambios');
+    expect((await screen.findByRole('dialog')).textContent).toContain('Cómo quedan los cambios');
   });
 
   it('draws only a few rows of a long history', async () => {

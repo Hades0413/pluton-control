@@ -2,112 +2,70 @@
  * Un repositorio abierto: acciones arriba, avisos, y tres zonas (ramas, historial o archivo, y cambios o commit). Si no
  * caben las tres, se ven por pestañas. Aquí se actúa: una sola acción a la vez, y lo que devuelve es el estado nuevo.
  */
-import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSession, useSessionState } from '../../app/session';
-import type { GitAction } from '../../bindings/GitAction';
+import { useSessionState } from '../../app/session';
 import type { GitState } from '../../bindings/GitState';
 import { Button } from '../../components/Button';
 import { Loading } from '../../components/States';
 import { Tabs } from '../../components/Tabs';
-import { errorCode, useTransport, type TransportErrorCode } from '../../transport/transport';
-import { Changes, draftKey } from './Changes';
-import { CommitPanel } from './CommitPanel';
+import { errorCode, useTransport } from '../../transport/transport';
+import { Changes } from './Changes';
 import { GitContext, type FileChoice, type FileView as View, type GitRepo } from './context';
-import { Dialogs, type Ask } from './Dialogs';
-import { FileView } from './FileView';
+import type { Ask } from './Dialogs';
 import { CHANGES, History, type Reveal } from './History';
-import { Operation } from './Operation';
 import { GitError, Problem, ProblemText } from './Problem';
-import type { Failure } from './problems';
-import { known, useGitState, useStoreState } from './queries';
+import { useGitState } from './queries';
 import { Refs } from './Refs';
 import { TitleAside } from './TitleAside';
 import { Toolbar } from './Toolbar';
+import { Commands } from './tools/Commands';
+import { Highlight, HighlightContext } from './tools/highlight';
+import { useActions } from './tools/useActions';
 import { useFill } from './useFill';
 import styles from './Workspace.module.css';
 
+// Lo que solo se usa al abrir algo va aparte: la pantalla arranca con lo que se ve.
+const BranchDrag = lazy(async () => ({
+  default: (await import('./tools/BranchDrag')).BranchDrag,
+}));
+const CommitPanel = lazy(async () => ({ default: (await import('./CommitPanel')).CommitPanel }));
+const Dialogs = lazy(async () => ({ default: (await import('./Dialogs')).Dialogs }));
+const FileView = lazy(async () => ({ default: (await import('./FileView')).FileView }));
+const Operation = lazy(async () => ({ default: (await import('./Operation')).Operation }));
+const CompareView = lazy(async () => ({
+  default: (await import('./tools/CompareView')).CompareView,
+}));
+const RebaseView = lazy(async () => ({
+  default: (await import('./rebase/RebaseView')).RebaseView,
+}));
+const ConflictView = lazy(async () => ({
+  default: (await import('./conflict/ConflictView')).ConflictView,
+}));
+
 type Tab = 'changes' | 'history' | 'refs';
 
-interface Done {
-  kind: GitAction['kind'];
-  /** Las copias de lo descartado (una de lo cambiado y otra de lo nuevo), para recuperarlo. */
-  undo: readonly string[];
-}
-
-function useActions(id: string) {
-  const transport = useTransport();
-  const client = useQueryClient();
-  const session = useSession();
-  const [running, setRunning] = useState<GitAction['kind'] | null>(null);
-  const [failure, setFailure] = useState<Failure | null>(null);
-  const [broken, setBroken] = useState<TransportErrorCode | null>(null);
-  const [done, setDone] = useState<Done | null>(null);
-  const busy = useRef(false);
-  const store = useStoreState(id);
-
-  const act = useCallback(
-    async (action: GitAction): Promise<boolean> => {
-      if (busy.current) {
-        return false;
-      }
-      busy.current = true;
-      setRunning(action.kind);
-      setFailure(null);
-      setBroken(null);
-      setDone(null);
-      try {
-        const before = new Set(known(client, id)?.stashes.map(({ sha }) => sha));
-        const outcome = await transport.gitAct(id, action);
-        await store(outcome);
-        void client.invalidateQueries({ queryKey: ['git', 'diff', id] });
-        void client.invalidateQueries({ queryKey: ['git', 'blame', id] });
-        if (outcome.kind === 'failed') {
-          setFailure({ problem: outcome.problem, output: outcome.output, action });
-          return false;
-        }
-        if (action.kind === 'commit') {
-          session.forget(draftKey(id));
-        }
-        const copies = outcome.state.stashes.filter(
-          ({ sha, backup }) => backup && !before.has(sha),
-        );
-        setDone({
-          kind: action.kind,
-          undo: action.kind === 'discard' ? copies.map(({ sha }) => sha) : [],
-        });
-        return true;
-      } catch (error) {
-        setBroken(errorCode(error));
-        return false;
-      } finally {
-        busy.current = false;
-        setRunning(null);
-      }
-    },
-    [transport, client, session, store, id],
-  );
-
-  const dismiss = useCallback(() => {
-    setFailure(null);
-    setBroken(null);
-  }, []);
-
-  return { running, failure, broken, done, act, dismiss };
-}
+/** Lo que ocupa el centro en lugar del historial, además de un archivo. */
+type Overlay =
+  | { kind: 'rebase'; base: string }
+  | { kind: 'conflict'; path: string }
+  | { kind: 'compare'; from: string; to: string | null };
 
 function Open({ state, actions }: { state: GitState; actions: ReturnType<typeof useActions> }) {
   const { t } = useTranslation();
   const transport = useTransport();
   const { id } = state.repo;
-  const { running, failure, broken, done, act, dismiss } = actions;
+  const { running, failure, broken, done, act, addWorktree, dismiss } = actions;
   const [picked, setPicked] = useSessionState<string>(`git.picked.${id}`, CHANGES);
   const [tab, setTab] = useSessionState<Tab>('git.tab', 'changes');
   const [file, setFile] = useState<FileChoice | null>(null);
   const [view, setView] = useState<View>('diff');
   const [ask, setAsk] = useState<Ask | null>(null);
   const [reveal, setReveal] = useState<Reveal | null>(null);
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const [comparing, setComparing] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [highlight] = useState(() => new Highlight());
   const panes = useRef<HTMLDivElement>(null);
   useFill(panes);
 
@@ -121,6 +79,7 @@ function Open({ state, actions }: { state: GitState; actions: ReturnType<typeof 
   };
   const openFile = useCallback(
     (choice: FileChoice, next: View = 'diff') => {
+      setOverlay(null);
       setFile(choice);
       setView(next);
       setTab('history');
@@ -131,6 +90,7 @@ function Open({ state, actions }: { state: GitState; actions: ReturnType<typeof 
     (sha: string) => {
       setPicked(sha);
       setFile(null);
+      setOverlay(null);
       setReveal({ sha });
       setTab('changes');
     },
@@ -140,20 +100,52 @@ function Open({ state, actions }: { state: GitState; actions: ReturnType<typeof 
     (sha: string) => {
       setPicked(sha);
       setFile(null);
+      setOverlay(null);
       setReveal({ sha });
       setTab('history');
     },
     [setPicked, setTab],
   );
+  const open = useCallback(
+    (next: Overlay) => {
+      setOverlay(next);
+      setFile(null);
+      setComparing(null);
+      setTab('history');
+    },
+    [setTab],
+  );
+  const openRebase = useCallback((base: string) => open({ kind: 'rebase', base }), [open]);
+  const openConflict = useCallback((path: string) => open({ kind: 'conflict', path }), [open]);
+  const openCompare = useCallback(
+    (from: string, to: string | null) => open({ kind: 'compare', from, to }),
+    [open],
+  );
+  const compareFrom = useCallback(
+    (sha: string) => {
+      setComparing(sha);
+      setFile(null);
+      setOverlay(null);
+      setTab('history');
+    },
+    [setTab],
+  );
   const select = useCallback(
     (sha: string) => {
-      setPicked(sha);
-      setTab('changes');
+      if (comparing !== null && sha !== comparing) {
+        openCompare(comparing, sha === CHANGES ? null : sha);
+      } else {
+        setPicked(sha);
+        setTab('changes');
+      }
     },
-    [setPicked, setTab],
+    [comparing, openCompare, setPicked, setTab],
   );
+  const stopComparing = useCallback(() => setComparing(null), []);
+  const say = useCallback((message: string) => setNote(message), []);
   const closeFile = () => {
     setFile(null);
+    setOverlay(null);
     // El foco vuelve a la fila de la que salió, o al historial.
     requestAnimationFrame(() =>
       panes.current?.querySelector<HTMLElement>('[data-sha][tabindex="0"]')?.focus(),
@@ -161,8 +153,33 @@ function Open({ state, actions }: { state: GitState; actions: ReturnType<typeof 
   };
 
   const repo = useMemo<GitRepo>(
-    () => ({ state, running, act, ask: setAsk, openFile, openCommit }),
-    [state, running, act, openFile, openCommit],
+    () => ({
+      state,
+      running,
+      act,
+      addWorktree,
+      ask: setAsk,
+      openFile,
+      openCommit,
+      openRebase,
+      openConflict,
+      openCompare,
+      compareFrom,
+      say,
+    }),
+    [
+      state,
+      running,
+      act,
+      addWorktree,
+      openFile,
+      openCommit,
+      openRebase,
+      openConflict,
+      openCompare,
+      compareFrom,
+      say,
+    ],
   );
 
   // Con el commit elegido ya fuera de la historia (deshecho, otra rama borrada), se vuelve a los cambios.
@@ -172,104 +189,161 @@ function Open({ state, actions }: { state: GitState; actions: ReturnType<typeof 
       return;
     }
     handled.current = done;
-    if (done?.kind === 'undoCommit' || done?.kind === 'resetTo') {
+    setNote(null);
+    if (['undoCommit', 'resetTo', 'undo', 'redo'].includes(done?.kind ?? '')) {
       setPicked(CHANGES);
     }
   }, [done, setPicked]);
 
   const current = picked === CHANGES ? null : picked;
 
+  const editing = overlay?.kind === 'rebase' || overlay?.kind === 'conflict';
+  const showChanges = () => {
+    setPicked(CHANGES);
+    setTab('changes');
+  };
+
   return (
     <GitContext value={repo}>
-      <div className={styles['root']}>
-        <Toolbar onCancel={() => void transport.cancelGit(id).catch(() => undefined)} />
-        <Operation />
-        {failure && <Problem failure={failure} onClose={dismiss} />}
-        {broken && <GitError code={broken} />}
-        {/* Siempre presente y en la línea del título: se anuncia sin mover nada. */}
-        <TitleAside>
-          <span className={styles['announce']} role="status">
-            {running ? (
-              <span>
-                {t(
-                  running === 'fetch' ||
-                    running === 'pull' ||
-                    running === 'push' ||
-                    running === 'commit'
-                    ? `git.busy.${running}`
-                    : 'git.busy.generic',
-                )}
-              </span>
-            ) : (
-              done && (
-                <>
-                  <span>{t(`git.done.${done.kind}`)}</span>
-                  {done.undo.length > 0 && (
-                    <Button onClick={() => void bringBack(done.undo)}>
-                      {t('git.undoDiscard')}
-                    </Button>
+      <HighlightContext value={highlight}>
+        <div className={styles['root']}>
+          <Toolbar onCancel={() => void transport.cancelGit(id).catch(() => undefined)} />
+          {(state.operation !== null || state.conflicts.length > 0) && (
+            <Suspense>
+              <Operation compact={overlay?.kind === 'conflict'} />
+            </Suspense>
+          )}
+          {failure && <Problem failure={failure} onClose={dismiss} />}
+          {broken && <GitError code={broken} />}
+          {/* Siempre presente y en la línea del título: se anuncia sin mover nada. */}
+          <TitleAside>
+            <span className={styles['announce']} role="status">
+              {running ? (
+                <span>
+                  {t(
+                    running === 'fetch' ||
+                      running === 'pull' ||
+                      running === 'push' ||
+                      running === 'commit'
+                      ? `git.busy.${running}`
+                      : 'git.busy.generic',
                   )}
-                </>
-              )
-            )}
-          </span>
-        </TitleAside>
-        <div className={styles['tabs']} data-tab={tab}>
-          <Tabs
-            label={t('git.tabs.label')}
-            value={tab}
-            options={[
-              ['changes', t(current ? 'git.tabs.commit' : 'git.tabs.changes')],
-              ['history', t('git.tabs.history')],
-              ['refs', t('git.tabs.refs')],
-            ]}
-            onChange={setTab}
-          />
-        </div>
-        <div
-          ref={panes}
-          className={styles['panes']}
-          data-tab={tab}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && file && !event.defaultPrevented) {
-              event.preventDefault();
-              closeFile();
-            }
-          }}
-        >
-          <div className={styles['refs']}>
-            <h2 className="visually-hidden">{t('git.refs.title')}</h2>
-            <Refs onShow={show} />
+                </span>
+              ) : note ? (
+                <span>{note}</span>
+              ) : (
+                done && (
+                  <>
+                    <span>{t(`git.done.${done.kind}`)}</span>
+                    {done.undo.length > 0 && (
+                      <Button onClick={() => void bringBack(done.undo)}>
+                        {t('git.undoDiscard')}
+                      </Button>
+                    )}
+                  </>
+                )
+              )}
+            </span>
+          </TitleAside>
+          <div className={styles['tabs']} data-tab={tab}>
+            <Tabs
+              label={t('git.tabs.label')}
+              value={tab}
+              options={[
+                ['changes', t(current ? 'git.tabs.commit' : 'git.tabs.changes')],
+                ['history', t('git.tabs.history')],
+                ['refs', t('git.tabs.refs')],
+              ]}
+              onChange={setTab}
+            />
           </div>
-          <div className={styles['center']}>
-            {/* La historia sigue puesta debajo: al volver está donde se dejó. */}
-            <div className={styles['history']} hidden={file !== null}>
-              <h2 className="visually-hidden">{t('git.tabs.history')}</h2>
-              <History selected={picked} reveal={reveal} onSelect={select} />
+          <div
+            ref={panes}
+            className={styles['panes']}
+            data-tab={tab}
+            data-editing={editing || undefined}
+            onKeyDown={(event) => {
+              // Un editor abierto decide él qué hace Escape: puede haber trabajo sin guardar.
+              if (
+                event.key === 'Escape' &&
+                (file || overlay?.kind === 'compare') &&
+                !event.defaultPrevented
+              ) {
+                event.preventDefault();
+                closeFile();
+              }
+            }}
+          >
+            <div className={styles['refs']}>
+              <h2 className="visually-hidden">{t('git.refs.title')}</h2>
+              <Refs onShow={show} />
             </div>
-            {file && <FileView file={file} view={view} onView={setView} onClose={closeFile} />}
-          </div>
-          <div className={styles['side']}>
-            {current ? (
-              <CommitPanel
-                key={current}
-                sha={current}
-                selected={file}
-                onBack={() => {
-                  setPicked(CHANGES);
-                  setFile(null);
-                }}
-              />
-            ) : (
-              <>
-                <h2 className="visually-hidden">{t('git.changes.title')}</h2>
-                <Changes selected={file} />
-              </>
-            )}
+            <div className={styles['center']}>
+              {/* La historia sigue puesta debajo: al volver está donde se dejó. */}
+              <div className={styles['history']} hidden={file !== null || overlay !== null}>
+                <h2 className="visually-hidden">{t('git.tabs.history')}</h2>
+                <History
+                  selected={picked}
+                  reveal={reveal}
+                  comparing={comparing}
+                  onStopComparing={stopComparing}
+                  onSelect={select}
+                />
+              </div>
+              {file && (
+                <Suspense fallback={<Loading />}>
+                  <FileView file={file} view={view} onView={setView} onClose={closeFile} />
+                </Suspense>
+              )}
+              {overlay && (
+                <Suspense fallback={<Loading />}>
+                  {overlay.kind === 'compare' ? (
+                    <CompareView from={overlay.from} to={overlay.to} onClose={closeFile} />
+                  ) : overlay.kind === 'rebase' ? (
+                    <RebaseView key={overlay.base} base={overlay.base} onClose={closeFile} />
+                  ) : (
+                    <ConflictView key={overlay.path} path={overlay.path} onClose={closeFile} />
+                  )}
+                </Suspense>
+              )}
+            </div>
+            <div className={styles['side']}>
+              {current ? (
+                <Suspense fallback={<Loading />}>
+                  <CommitPanel
+                    key={current}
+                    sha={current}
+                    selected={file}
+                    onBack={() => {
+                      setPicked(CHANGES);
+                      setFile(null);
+                    }}
+                  />
+                </Suspense>
+              ) : (
+                <>
+                  <h2 className="visually-hidden">{t('git.changes.title')}</h2>
+                  <Changes selected={file} />
+                </>
+              )}
+            </div>
           </div>
         </div>
-      </div>
-      <Dialogs ask={ask} onClose={() => setAsk(null)} act={(action) => void act(action)} />
+        <Commands editing={editing} onChanges={showChanges} />
+        <Suspense>
+          <BranchDrag area={panes} />
+        </Suspense>
+        {ask && (
+          <Suspense>
+            <Dialogs
+              ask={ask}
+              onAsk={setAsk}
+              onClose={() => setAsk(null)}
+              act={(action) => void act(action)}
+            />
+          </Suspense>
+        )}
+      </HighlightContext>
     </GitContext>
   );
 }

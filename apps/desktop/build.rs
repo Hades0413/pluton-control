@@ -89,6 +89,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "git_act",
             "cancel_git",
             "open_local_folder",
+            "get_rebase_plan",
+            "get_conflict",
+            "preview_merge",
+            "compare_commits",
+            "get_lost_commits",
+            "add_worktree",
+            "open_worktree",
         ]),
     ))?;
     Ok(())

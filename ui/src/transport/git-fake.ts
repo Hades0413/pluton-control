@@ -4,10 +4,13 @@ import type { GitFile } from '../bindings/GitFile';
 import type { GitOutcome } from '../bindings/GitOutcome';
 import type { GitProblem } from '../bindings/GitProblem';
 import type { GitState } from '../bindings/GitState';
+import type { GitUndo } from '../bindings/GitUndo';
+import type { GitWorktree } from '../bindings/GitWorktree';
 import type { LocalCommit } from '../bindings/LocalCommit';
 import type { LocalRepo } from '../bindings/LocalRepo';
 import type { LocalRepos } from '../bindings/LocalRepos';
 import type { GitTransport } from './git';
+import { fakeCompare, fakeConflict, fakeLost, fakePlan, fakePreview } from './git-fake-tools';
 import { fakeFile, fakeSha, gitSample, type FakeFile, type FakeRepo } from './git-samples';
 import type { GitSample } from './git-samples';
 import type { Transport } from './transport';
@@ -116,6 +119,74 @@ export function createGitFake(data: () => GitFakeData, answer: Answer): GitTrans
     saved.set(sha, files);
   };
   const saved = new Map<string, FakeFile[]>();
+
+  /** Deshacer y rehacer de pega: una foto de antes y otra de después de lo último apuntado. */
+  const journal = new Map<FakeRepo, { before: Photo; after: Photo }>();
+  type Photo = Pick<FakeRepo, 'files' | 'history' | 'state'>;
+  const photo = ({ files, history, state }: FakeRepo): Photo =>
+    structuredClone({ files, history, state });
+  const STEPS: Partial<Record<GitAction['kind'], GitUndo['step']>> = {
+    commit: 'commit',
+    undoCommit: 'undoCommit',
+    switchBranch: 'switchBranch',
+    createBranch: 'createBranch',
+    renameBranch: 'renameBranch',
+    deleteBranch: 'deleteBranch',
+    merge: 'merge',
+    rebase: 'rebase',
+    cherryPick: 'cherryPick',
+    cherryPickMany: 'cherryPick',
+    revert: 'revert',
+    resetTo: 'reset',
+    pull: 'pull',
+  };
+  const subjectOf = (entry: FakeRepo, action: GitAction): string => {
+    switch (action.kind) {
+      case 'merge':
+      case 'switchBranch':
+      case 'createBranch':
+      case 'deleteBranch':
+        return action.kind === 'merge' ? action.branch : action.name;
+      case 'renameBranch':
+        return action.newName;
+      case 'rebase':
+        return action.onto;
+      case 'cherryPick':
+      case 'revert':
+      case 'resetTo':
+        return action.sha.slice(0, 7);
+      default:
+        return current(entry)?.name ?? '';
+    }
+  };
+  const perform = (entry: FakeRepo, action: GitAction): Failure | null => {
+    if (action.kind === 'undo' || action.kind === 'redo') {
+      const saved = journal.get(entry);
+      const step = entry.state[action.kind];
+      if (!saved || step?.token !== action.token) {
+        return fail('changed');
+      }
+      const other = action.kind === 'undo' ? 'redo' : 'undo';
+      Object.assign(entry, structuredClone(action.kind === 'undo' ? saved.before : saved.after));
+      entry.state.undo = null;
+      entry.state.redo = null;
+      entry.state[other] = { ...step, token: `${other}-${made++}` };
+      return null;
+    }
+    const step = action.kind === 'commit' && action.amend ? 'amend' : STEPS[action.kind];
+    const before = step ? photo(entry) : null;
+    const subject = step ? subjectOf(entry, action) : '';
+    const failure = run(entry, action);
+    if (!failure && step && before) {
+      entry.state.undo = { token: `undo-${made++}`, step, subject, pushed: false };
+      entry.state.redo = null;
+      journal.set(entry, { before, after: photo(entry) });
+    }
+    if (!failure && action.kind === 'push' && entry.state.undo) {
+      entry.state.undo = { ...entry.state.undo, pushed: true };
+    }
+    return failure;
+  };
 
   const run = (entry: FakeRepo, action: GitAction): Failure | null => {
     const { state } = entry;
@@ -395,6 +466,133 @@ export function createGitFake(data: () => GitFakeData, answer: Answer): GitTrans
         state.tags = state.tags.filter((one) => one.name !== action.name);
         retip(entry);
         return null;
+      case 'squashMerge':
+        if (entry.files.some((one) => one.staged.length > 0)) {
+          return fail('dirtyTree');
+        }
+        entry.files.push(fakeFile('src/carrito/unido.ts', 'added', 'staged'));
+        return null;
+      case 'cherryPickMany':
+        for (const sha of action.shas) {
+          addCommit(entry, entry.history.find((one) => one.sha === sha)?.message ?? '');
+        }
+        return null;
+      case 'restoreFile':
+        entry.files = [
+          ...entry.files.filter((one) => one.path !== action.path),
+          fakeFile(action.path, 'modified'),
+        ];
+        return null;
+      case 'deleteRemoteBranch':
+        if (sample().agentEmpty && !action.anyKey) {
+          return fail('agentEmpty', 'The agent has no identities.');
+        }
+        state.remoteBranches = state.remoteBranches.filter((one) => one.name !== action.name);
+        for (const one of state.branches) {
+          if (one.upstream === action.name) {
+            one.upstreamGone = true;
+          }
+        }
+        for (const commit of entry.history) {
+          commit.remoteBranches = commit.remoteBranches.filter((name) => name !== action.name);
+        }
+        return null;
+      case 'removeWorktree':
+        state.worktrees = state.worktrees.filter((one) => one.id !== action.worktree);
+        if (state.worktrees.length === 1) {
+          state.worktrees = [];
+        }
+        return null;
+      case 'stageLines':
+      case 'unstageLines': {
+        const target = entry.files.find((one) => one.path === action.path);
+        const [from, to] =
+          action.kind === 'stageLines'
+            ? (['unstaged', 'staged'] as const)
+            : (['staged', 'unstaged'] as const);
+        const at = target?.[from].findIndex((one) => one.id === action.hunk) ?? -1;
+        if (!target || at < 0) {
+          return fail('changed');
+        }
+        const { id, hunk } = target[from][at]!;
+        const moved = hunk.lines.filter(
+          (line, index) => line.kind === 'context' || action.lines.includes(index),
+        );
+        const left = hunk.lines.filter((_, index) => !action.lines.includes(index));
+        target[to].push({ id: `${id}+${made++}`, hunk: { ...hunk, lines: moved } });
+        const rest = left.some((line) => line.kind !== 'context')
+          ? [{ id, hunk: { ...hunk, lines: left } }]
+          : [];
+        target[from].splice(at, 1, ...rest);
+        return null;
+      }
+      case 'discardHunk': {
+        const target = entry.files.find((one) => one.path === action.path);
+        const at = target?.unstaged.findIndex((one) => one.id === action.hunk) ?? -1;
+        if (!target || at < 0) {
+          return fail('changed');
+        }
+        stash(entry, `Antes de descartar ${target.path}`, [structuredClone(target)], true);
+        target.unstaged.splice(at, 1);
+        prune(entry);
+        return null;
+      }
+      case 'saveConflict': {
+        const target = entry.files.find((one) => one.path === action.path);
+        if (!target || action.version !== fakeConflict(action.path).version) {
+          return fail('changed');
+        }
+        target.conflicted = false;
+        target.status = 'modified';
+        target.staged = fakeFile(target.path, 'modified', 'staged').staged;
+        target.unstaged = [];
+        return null;
+      }
+      case 'rebaseInteractive': {
+        const below = entry.history.findIndex((one) => one.sha === action.base);
+        if (below < 0 || !branch) {
+          return fail('changed');
+        }
+        let parent = action.base;
+        const redone: LocalCommit[] = [];
+        for (const step of action.steps) {
+          const source = entry.history.find((one) => one.sha === step.sha);
+          if (!source) {
+            return fail('changed');
+          }
+          if (step.choice === 'pick' || step.choice === 'reword') {
+            const commit = {
+              ...source,
+              sha: fakeSha(made++),
+              parents: [parent],
+              message: step.message?.split('\n')[0] ?? source.message,
+            };
+            redone.unshift(commit);
+            parent = commit.sha;
+          }
+        }
+        entry.history = [...redone, ...entry.history.slice(below)];
+        branch.sha = parent;
+        retip(entry);
+        return null;
+      }
+      case 'ignore': {
+        const folder = action.path.slice(0, action.path.lastIndexOf('/') + 1);
+        const extension = action.path.slice(action.path.lastIndexOf('.'));
+        const matches = (path: string) =>
+          action.scope === 'file'
+            ? path === action.path
+            : action.scope === 'folder'
+              ? path.startsWith(folder)
+              : path.endsWith(extension);
+        entry.files = entry.files.filter(
+          (one) => !matches(one.path) || (one.status !== 'untracked' && !action.untrack),
+        );
+        entry.files.push(fakeFile('.gitignore', 'modified'));
+        return null;
+      }
+      default:
+        return fail('notPossible');
     }
   };
 
@@ -528,10 +726,55 @@ export function createGitFake(data: () => GitFakeData, answer: Answer): GitTrans
               }),
         };
       }),
+    rebasePlan: (id, base) => answer('rebasePlan', () => fakePlan(find(id), base)),
+    conflictFile: (_, path) => answer('conflictFile', () => fakeConflict(path)),
+    mergePreview: (_, branch) => answer('mergePreview', () => fakePreview(branch)),
+    compareCommits: (id) =>
+      answer('compareCommits', () => {
+        const entry = find(id);
+        const path = 'src/carrito/total.ts';
+        return fakeCompare([
+          changedOf(entry, path, fakeFile(path, 'modified', 'staged', 1).staged),
+        ]);
+      }),
+    lostCommits: () => answer('lostCommits', () => fakeLost(Math.floor(Date.now() / 1000))),
+    addWorktree: (id, branch) =>
+      answer('addWorktree', (): GitOutcome => {
+        const entry = find(id);
+        const { repo, state } = entry;
+        const tree = (name: string, on: string | null, main: boolean): GitWorktree => ({
+          id: `tree-${made++}`,
+          name,
+          folder: `~/proyectos/${name}`,
+          branch: on,
+          current: main,
+          main,
+          locked: false,
+          missing: false,
+        });
+        if (state.worktrees.length === 0) {
+          state.worktrees = [tree(repo.name, current(entry)?.name ?? null, true)];
+        }
+        state.worktrees.push(tree(`${repo.name}-${branch.replaceAll('/', '-')}`, branch, false));
+        return { kind: 'done', state: snapshot(entry) };
+      }),
+    openWorktree: (id, worktree) =>
+      answer('openWorktree', () => {
+        const entry = find(id);
+        const tree = entry.state.worktrees.find((one) => one.id === worktree) ?? notFound();
+        const known = sample().repos.find((each) => each.repo.name === tree.name);
+        if (known) {
+          return summary(known);
+        }
+        const copy = structuredClone(entry);
+        copy.repo = { ...copy.repo, id: `local-${made++}`, name: tree.name, folder: tree.folder };
+        sample().repos.push(copy);
+        return summary(copy);
+      }),
     gitAct: (id, action) =>
       answer('gitAct', (): GitOutcome => {
         const entry = find(id);
-        const failure = run(entry, action);
+        const failure = perform(entry, action);
         return failure
           ? { kind: 'failed', ...failure, state: snapshot(entry) }
           : { kind: 'done', state: snapshot(entry) };

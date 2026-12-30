@@ -9,6 +9,8 @@ import styles from './Git.module.css';
 import { GitIcon, type GitIconName } from './GitIcon';
 import { Menu } from './Menu';
 import { TitleAside } from './TitleAside';
+import { usePull } from './tools/usePull';
+import { useUndoStep } from './tools/useUndoStep';
 
 /** «Subir (push)»: en estrecho, la palabra de git sobra a la vista, pero se sigue leyendo en la ayuda del botón. */
 function Name({ label }: { label: string }) {
@@ -32,8 +34,11 @@ function Tool({
   busyLabel,
   blocked,
   attached = false,
+  shrinks = false,
   onClick,
 }: {
+  /** Su texto puede ser largo: cede sitio antes que hacer otra fila. */
+  shrinks?: boolean;
   icon: GitIconName;
   label: string;
   hint: string;
@@ -45,7 +50,11 @@ function Tool({
   onClick: () => void;
 }) {
   return (
-    <span className={attached ? styles['attached'] : styles['tool']}>
+    <span
+      className={
+        attached ? styles['attached'] : `${styles['tool']} ${shrinks ? styles['shrinks'] : ''}`
+      }
+    >
       <ActionButton title={hint} blocked={blocked} busy={busy} onClick={onClick}>
         <GitIcon name={icon} />
         <Name label={busy && busyLabel ? busyLabel : label} />
@@ -60,6 +69,8 @@ export function Toolbar({ onCancel }: { onCancel: () => void }) {
   const transport = useTransport();
   const { state, running, act, ask } = useGit();
   const { repo, upstream, remotes, head, lastPushed, fetchedAt, branches, conflicts } = state;
+  const step = useUndoStep();
+  const pull = usePull();
   const blocked = running !== null;
   const current = branches.find((branch) => branch.current);
   const remote =
@@ -67,10 +78,8 @@ export function Toolbar({ onCancel }: { onCancel: () => void }) {
   const noRemote = remotes.length === 0;
   const changes = state.staged.length + state.unstaged.length;
 
-  const pull = (mode: 'fastForward' | 'merge' | 'rebase') =>
-    void act({ kind: 'pull', mode, anyKey: false });
   const push = (replace: boolean) => void act({ kind: 'push', replace, anyKey: false });
-  const undo = () => {
+  const dropCommit = () => {
     const run = () => void act({ kind: 'undoCommit' });
     if (lastPushed) {
       ask({
@@ -182,15 +191,36 @@ export function Toolbar({ onCancel }: { onCancel: () => void }) {
             blocked={blocked || head === null || changes === 0 || conflicts.length > 0}
             onClick={() => ask({ kind: 'stash' })}
           />
-          <Tool
-            icon="undo"
-            label={t('git.bar.undo')}
-            hint={t('git.bar.undoHint')}
-            busy={running === 'undoCommit'}
-            busyLabel={t('git.busy.generic')}
-            blocked={blocked || head === null}
-            onClick={undo}
-          />
+          {(['undo', 'redo'] as const).map((kind) => (
+            <Tool
+              key={kind}
+              icon={kind}
+              shrinks={Boolean(state[kind])}
+              label={step.label(kind)}
+              hint={state[kind] ? step.label(kind) : t(`git.bar.${kind}None`)}
+              busy={running === kind}
+              busyLabel={t('git.busy.generic')}
+              blocked={blocked || !state[kind]}
+              onClick={() => step.run(kind)}
+            />
+          ))}
+          <span className={styles['tool']}>
+            <Menu
+              label={t('git.bar.more')}
+              items={[
+                {
+                  label: t('git.bar.undoCommit'),
+                  disabled: blocked || head === null,
+                  run: dropCommit,
+                },
+                { label: t('git.bar.lost'), run: () => ask({ kind: 'lost' }) },
+                { label: t('git.bar.shortcuts'), run: () => ask({ kind: 'shortcuts' }) },
+              ]}
+            >
+              {t('git.bar.more')}
+              <span className={styles['chevron']} aria-hidden="true" />
+            </Menu>
+          </span>
         </span>
         {/* No es de git: va junto al nombre del repositorio. */}
         <TitleAside>

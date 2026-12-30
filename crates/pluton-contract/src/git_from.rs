@@ -27,6 +27,8 @@ macro_rules! same_variants {
     };
 }
 
+pub(crate) use same_variants;
+
 same_variants!(RepoProblem => LocalRepoProblemDto { Missing, NotARepo, NotTrusted, Unreadable });
 same_variants!(FileState => GitFileStatusDto {
     Added, Modified, Deleted, Renamed, Untracked, TypeChanged, Conflicted
@@ -43,7 +45,7 @@ same_variants!(PullModeDto => PullMode { FastForward, Merge, Rebase });
 same_variants!(ConflictSideDto => ConflictSide { Current, Incoming, AsIs });
 same_variants!(ResetModeDto => ResetMode { Soft, Mixed });
 
-fn all<T, U: From<T>>(items: Vec<T>) -> Vec<U> {
+pub(crate) fn all<T, U: From<T>>(items: Vec<T>) -> Vec<U> {
     items.into_iter().map(Into::into).collect()
 }
 
@@ -179,6 +181,9 @@ impl From<State> for GitStateDto {
             last_message: repo.last_message,
             last_pushed: repo.last_pushed,
             fetched_at: repo.fetched_at,
+            undo: state.undo.map(Into::into),
+            redo: state.redo.map(Into::into),
+            worktrees: all(repo.worktrees),
         }
     }
 }
@@ -339,6 +344,38 @@ impl From<GitActionDto> for GitAction {
             Dto::CreateTag { name, sha, message } => Self::CreateTag { name, sha, message },
             Dto::DeleteTag { name } => Self::DeleteTag { name },
             Dto::PushTag { name, any_key } => Self::PushTag { name, any_key },
+            Dto::StageLines { path, hunk, lines } => Self::StageLines { path, hunk, lines },
+            Dto::UnstageLines { path, hunk, lines } => Self::UnstageLines { path, hunk, lines },
+            Dto::DiscardHunk { path, hunk } => Self::DiscardHunk { path, hunk },
+            Dto::SquashMerge { branch } => Self::SquashMerge { branch },
+            Dto::RebaseInteractive { base, steps } => Self::RebaseInteractive {
+                base,
+                steps: all(steps),
+            },
+            Dto::CherryPickMany { shas } => Self::CherryPickMany { shas },
+            Dto::SaveConflict {
+                path,
+                version,
+                text,
+            } => Self::SaveConflict {
+                path,
+                version,
+                text,
+            },
+            Dto::RestoreFile { sha, path } => Self::RestoreFile { sha, path },
+            Dto::Ignore {
+                path,
+                scope,
+                untrack,
+            } => Self::Ignore {
+                path,
+                scope: scope.into(),
+                untrack,
+            },
+            Dto::DeleteRemoteBranch { name, any_key } => Self::DeleteRemoteBranch { name, any_key },
+            Dto::RemoveWorktree { worktree } => Self::RemoveWorktree { worktree },
+            Dto::Undo { token } => Self::Undo { token },
+            Dto::Redo { token } => Self::Redo { token },
         }
     }
 }

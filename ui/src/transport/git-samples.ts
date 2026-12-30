@@ -38,7 +38,8 @@ export interface GitSample {
   agentEmpty?: boolean;
 }
 
-export type GitVariant = 'normal' | 'empty' | 'conflict' | 'rebase' | 'agent' | 'many' | 'nogit';
+export type GitVariant =
+  'normal' | 'empty' | 'conflict' | 'rebase' | 'agent' | 'many' | 'nogit' | 'bigdiff';
 
 const HOUR = 3600;
 
@@ -64,6 +65,26 @@ export function hunk(path: string, at: number, added: string, removed: string): 
         { kind: 'added', old: null, new: at + 2, text: '  // redondea al final, no en cada línea' },
         { kind: 'context', old: at + 2, new: at + 3, text: '}' },
       ],
+    },
+  };
+}
+
+/** Un bloque enorme, para medir que las diferencias grandes siguen fluidas. */
+function bigHunk(total: number): FakeHunk {
+  return {
+    id: 'big#1',
+    hunk: {
+      header: `@@ -1,${total} +1,${total} @@`,
+      lines: Array.from({ length: total }, (_, index) => {
+        const kind = index % 5 === 1 ? 'removed' : index % 5 === 2 ? 'added' : 'context';
+        const text = `  const value${index - (kind === 'added' ? 1 : 0)} = read(${kind === 'added' ? 'next' : 'previous'}, ${index % 7});`;
+        return {
+          kind,
+          old: kind === 'added' ? null : index + 1,
+          new: kind === 'removed' ? null : index + 1,
+          text,
+        };
+      }),
     },
   };
 }
@@ -165,6 +186,9 @@ function baseState(history: LocalCommit[], now: number): FakeRepo['state'] {
     signs: true,
     lastPushed: false,
     fetchedAt: now - 2 * HOUR,
+    undo: null,
+    redo: null,
+    worktrees: [],
   };
 }
 
@@ -224,6 +248,9 @@ export function gitSample(variant: GitVariant = 'normal', now = 1_790_000_000): 
       fakeFile('src/recibo/formato.ts', 'conflicted'),
       fakeFile('README.md', 'modified', 'staged'),
     ];
+  }
+  if (variant === 'bigdiff') {
+    main.files[0]!.unstaged = [bigHunk(5000)];
   }
   const payments = fakeHistory(30, now - 3 * HOUR);
   payments[0]!.branches = ['funcion/reembolsos'];

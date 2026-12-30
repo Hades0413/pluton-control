@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::detail::ChangedFileDto;
+use crate::git_tools::{GitUndoDto, GitWorktreeDto, IgnoreScopeDto, RebaseStepDto};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -191,6 +192,11 @@ pub struct GitStateDto {
     /// Cuándo se trajo del remoto por última vez.
     #[ts(type = "number | null")]
     pub fetched_at: Option<i64>,
+    /// Lo último que se puede deshacer aquí; `null` si nada, o si el repositorio cambió por fuera.
+    pub undo: Option<GitUndoDto>,
+    pub redo: Option<GitUndoDto>,
+    /// Todas, la principal primero; vacío si solo hay una.
+    pub worktrees: Vec<GitWorktreeDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -426,6 +432,66 @@ pub enum GitActionDto {
     PushTag {
         name: String,
         any_key: bool,
+    },
+    /// Solo unas líneas de un bloque: `lines` son sus posiciones en el bloque, contando desde 0 tras la cabecera.
+    StageLines {
+        path: String,
+        hunk: String,
+        lines: Vec<u32>,
+    },
+    UnstageLines {
+        path: String,
+        hunk: String,
+        lines: Vec<u32>,
+    },
+    /// Descarta un bloque sin preparar; deja antes una copia del archivo en lo guardado aparte.
+    DiscardHunk {
+        path: String,
+        hunk: String,
+    },
+    /// Mezcla `branch` como un solo cambio preparado, sin hacer el commit.
+    SquashMerge {
+        branch: String,
+    },
+    /// Rehace los commits por encima de `base`, en este orden. Tienen que estar todos.
+    RebaseInteractive {
+        base: String,
+        steps: Vec<RebaseStepDto>,
+    },
+    /// Del más antiguo al más nuevo.
+    CherryPickMany {
+        shas: Vec<String>,
+    },
+    /// Guarda un archivo en conflicto ya arreglado y lo da por resuelto.
+    SaveConflict {
+        path: String,
+        version: String,
+        text: String,
+    },
+    /// Deja un archivo como estaba en un commit, sin preparar; si había cambios, antes guarda una copia.
+    RestoreFile {
+        sha: String,
+        path: String,
+    },
+    /// Lo apunta en el `.gitignore` de la raíz; con `untrack`, además deja de seguirlo sin borrarlo del disco.
+    Ignore {
+        path: String,
+        scope: IgnoreScopeDto,
+        untrack: bool,
+    },
+    DeleteRemoteBranch {
+        name: String,
+        any_key: bool,
+    },
+    /// Nunca con cambios sin guardar ni la abierta ni la principal.
+    RemoveWorktree {
+        worktree: String,
+    },
+    Undo {
+        token: String,
+    },
+    Redo {
+        token: String,
     },
 }
 

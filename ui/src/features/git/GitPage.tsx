@@ -1,5 +1,5 @@
 /** «Git local»: los repositorios de este equipo. Uno abierto, todos en una tabla, o cómo empezar. */
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSessionState } from '../../app/session';
 import type { LocalRepo } from '../../bindings/LocalRepo';
@@ -10,13 +10,14 @@ import { Select } from '../../components/Select';
 import { errorCode, useTransport, type TransportErrorCode } from '../../transport/transport';
 import { GitError } from './Problem';
 import { useAddRepos } from './AddRepos';
-import { AllRepos } from './AllRepos';
 import { GitIcon } from './GitIcon';
 import styles from './GitPage.module.css';
 import { Menu } from './Menu';
 import { REPO_KEY, useLocalRepos, useStoreRepos } from './queries';
 import { TitleAside } from './TitleAside';
 import { Workspace } from './Workspace';
+
+const AllRepos = lazy(async () => ({ default: (await import('./AllRepos')).AllRepos }));
 
 function useOptionText() {
   const { t } = useTranslation();
@@ -112,7 +113,9 @@ function Repos({ repos }: { repos: readonly LocalRepo[] }) {
       {selected ? (
         <Workspace key={selected} id={selected} onRemove={() => remove(selected)} />
       ) : (
-        <AllRepos repos={repos} onOpen={setSelected} onRemove={remove} />
+        <Suspense>
+          <AllRepos repos={repos} onOpen={setSelected} onRemove={remove} />
+        </Suspense>
       )}
       {add.dialogs}
     </>

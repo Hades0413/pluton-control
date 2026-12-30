@@ -13,6 +13,7 @@ import { useGit, type FileChoice } from './context';
 import { FileRow } from './FileRows';
 import { GitIcon } from './GitIcon';
 import { Menu } from './Menu';
+import { useCommitItems } from './tools/commitItems';
 
 export function useLocalCommit(id: string, sha: string | null) {
   const transport = useTransport();
@@ -57,10 +58,26 @@ export function CommitPanel({
   const { t } = useTranslation();
   const transport = useTransport();
   const { state, running, act, ask, openFile, openCommit } = useGit();
+  const items = useCommitItems();
   const query = useLocalCommit(state.repo.id, sha);
   const commit = query.data;
-  const branch = state.repo.branch ?? t('git.commit.thisBranch');
-  const blocked = running !== null;
+  const blocked = running !== null || state.operation !== null;
+  const changed = [...state.staged, ...state.unstaged];
+  /** Vuelve a dejar un archivo como estaba en este commit; si tiene cambios, antes se avisa. */
+  const restore = (path: string) => {
+    const run = () => void act({ kind: 'restoreFile', sha, path });
+    if (changed.some((file) => file.path === path)) {
+      ask({
+        kind: 'confirm',
+        title: t('git.confirm.restore.title'),
+        body: t('git.confirm.restore.body', { path }),
+        go: t('git.confirm.restore.go'),
+        run,
+      });
+    } else {
+      run();
+    }
+  };
 
   return (
     <section className={styles['panel']} aria-label={t('git.detail.label')}>
@@ -98,34 +115,7 @@ export function CommitPanel({
           <div className={styles['actions']}>
             <Menu
               label={t('git.detail.actions')}
-              items={[
-                {
-                  label: t('git.detail.branch'),
-                  disabled: blocked,
-                  run: () => ask({ kind: 'newBranch', from: sha, fromLabel: sha.slice(0, 7) }),
-                },
-                {
-                  label: t('git.detail.tag'),
-                  disabled: blocked,
-                  run: () => ask({ kind: 'tag', sha }),
-                },
-                {
-                  label: t('git.detail.cherryPick', { branch }),
-                  disabled: blocked || sha === state.head,
-                  run: () => void act({ kind: 'cherryPick', sha }),
-                },
-                {
-                  label: t('git.detail.revert'),
-                  disabled: blocked,
-                  run: () => void act({ kind: 'revert', sha }),
-                },
-                {
-                  label: t('git.detail.reset'),
-                  danger: true,
-                  disabled: blocked || sha === state.head,
-                  run: () => ask({ kind: 'reset', sha, message: commit.title, branch }),
-                },
-              ]}
+              items={items({ sha, message: commit.title, parents: commit.parents })}
             >
               {t('git.detail.actions')}
               <GitIcon name="more" />
@@ -149,6 +139,26 @@ export function CommitPanel({
                 word={t(`git.changes.status.${WORD[file.status]}`)}
                 selected={selected?.path === file.path}
                 onOpen={() => openFile({ path: file.path, source: { sha } })}
+                items={[
+                  {
+                    label: t('git.changes.open'),
+                    run: () => openFile({ path: file.path, source: { sha } }),
+                  },
+                  {
+                    label: t('git.changes.fileHistory'),
+                    run: () => openFile({ path: file.path, source: { sha } }, 'history'),
+                  },
+                  // Si aquí se borró, no hay versión que recuperar.
+                  ...(file.status === 'removed'
+                    ? []
+                    : [
+                        {
+                          label: t('git.detail.restore'),
+                          disabled: blocked,
+                          run: () => restore(file.path),
+                        },
+                      ]),
+                ]}
               >
                 <span className={styles['delta']} aria-hidden="true">
                   <span className={styles['plus']}>+{file.additions}</span>

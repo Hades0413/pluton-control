@@ -30,6 +30,7 @@ impl GitCli {
                 cancel: None,
                 ceiling: None,
                 work_tree: None,
+                env: Vec::new(),
             },
             &self.env,
         );
@@ -161,7 +162,8 @@ impl GitCli {
                 _ => false,
             };
             let name = upstream.unwrap_or_default();
-            let mut args = vec!["rebase", "--no-autostash"];
+            let mark = self.comment_mark(repo, &[format!("{onto}..HEAD")], true)?;
+            let mut args = vec!["-c", &mark, "rebase", "--no-autostash"];
             if current {
                 args.extend_from_slice(&["--fork-point", &name]);
             } else {
@@ -239,6 +241,58 @@ impl GitCli {
         let full = format!("refs/tags/{name}");
         let refspec = format!("{full}:{full}");
         let args = ["push", "--recurse-submodules=no", &remote, &refspec];
+        let done = self.write(Call::new(repo, args).cancel(cancel));
+        done.map(drop)
+            .map_err(|failure| self.hooked(repo, &["pre-push"], failure))
+    }
+
+    /// Con la condición de que allí siga lo que aquí se ve: nunca se borra trabajo que otra persona haya subido.
+    pub(super) fn delete_remote_branch(
+        &self,
+        repo: &Path,
+        name: &str,
+        any_key: bool,
+        cancel: &AtomicBool,
+    ) -> GitResult<()> {
+        let config = self.config(repo)?;
+        let (remote, branch) = config
+            .remotes()
+            .into_iter()
+            .filter_map(|remote| {
+                let branch = name.strip_prefix(remote.as_str())?.strip_prefix('/')?;
+                Some((remote, branch.to_owned()))
+            })
+            .max_by_key(|(remote, _)| remote.len())
+            .ok_or(GitProblem::Changed)?;
+        let remote = Self::named(Some(remote))?;
+        let full = format!("refs/remotes/{name}");
+        let seen = self.look(Call::new(repo, ["rev-parse", "-q", "--verify", &full]))?;
+        if !seen.ok() {
+            return Err(GitProblem::Changed.into());
+        }
+        let head = format!("refs/remotes/{remote}/HEAD");
+        let default = self.look(Call::new(repo, ["symbolic-ref", "-q", &head]))?;
+        // Sin saber cuál es la principal, las de nombre habitual se tratan como si lo fueran.
+        let protected = if default.ok() {
+            default.line() == full
+        } else {
+            matches!(branch.as_str(), "main" | "master")
+        };
+        if protected || branch == "HEAD" {
+            return Err(GitProblem::NotPossible.into());
+        }
+        self.check_remote(repo, &remote, true, any_key)?;
+        let there = format!("refs/heads/{branch}");
+        let lease = format!("--force-with-lease={there}:{}", seen.line());
+        let gone = format!(":{there}");
+        let args = [
+            "push",
+            "--no-follow-tags",
+            "--recurse-submodules=no",
+            &lease,
+            &remote,
+            &gone,
+        ];
         let done = self.write(Call::new(repo, args).cancel(cancel));
         done.map(drop)
             .map_err(|failure| self.hooked(repo, &["pre-push"], failure))

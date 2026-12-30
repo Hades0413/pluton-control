@@ -80,7 +80,9 @@ impl GitCli {
                 // Una marca vieja no vale para otra recolocación.
                 folder.join(BROKEN).exists()
                     || (!started.trim().is_empty()
-                        && read_text(&folder.join("orig-head"), 4096).trim() == started.trim())
+                        && ["orig-head", "head"].iter().any(|name| {
+                            read_text(&folder.join(name), 4096).trim() == started.trim()
+                        }))
             })
     }
 

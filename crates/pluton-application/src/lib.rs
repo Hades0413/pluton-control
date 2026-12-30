@@ -10,6 +10,7 @@ mod context;
 mod deployments;
 mod details;
 mod error;
+mod git_journal;
 mod github_app;
 mod insight;
 mod install;

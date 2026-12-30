@@ -1,14 +1,45 @@
 .history {
   display: grid;
   container-type: inline-size;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   min-height: 0;
   height: 100%;
 }
 
+.searchRow {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.searchRow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Sin avisos, la fila de en medio no ocupa nada. */
+.banners {
+  display: grid;
+  gap: var(--space-1);
+  grid-row: 2;
+}
+
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-width) solid var(--color-accent);
+  border-radius: var(--radius);
+  background: var(--color-accent-soft);
+}
+
 .scroll {
+  grid-row: 3;
   /* Los textos solo para lectores de dentro no alargan la página. */
   position: relative;
   overflow: auto;
@@ -164,6 +195,11 @@
 
 /* En estrecho, solo la primera rama; las demás se cuentan en el detalle. */
 @container (max-width: 36rem) {
+  /* La rama no se encoge por debajo de lo suyo: si no, se monta sobre el mensaje. */
+  .refs {
+    flex-shrink: 0;
+  }
+
   .ref ~ .ref,
   .more[data-fit='wide'] {
     display: none;
@@ -176,7 +212,9 @@
   }
 
   .row {
-    grid-template-columns: auto minmax(0, 1fr) var(--col-author) var(--col-sha) var(--col-when);
+    grid-template-columns:
+      auto minmax(0, 1fr) var(--track-author, var(--col-author)) var(--track-sha, var(--col-sha))
+      var(--track-date, var(--col-when));
     grid-template-areas: 'draw message author sha date';
     column-gap: var(--space-3);
   }
@@ -196,4 +234,47 @@
     font-family: var(--font-mono);
     font-size: var(--font-size-small);
   }
+}
+
+.history[data-hide~='author'] {
+  --track-author: 0;
+}
+
+.history[data-hide~='sha'] {
+  --track-sha: 0;
+}
+
+.history[data-hide~='date'] {
+  --track-date: 0;
+}
+
+.history[data-hide~='author'] .author,
+.history[data-hide~='sha'] .sha,
+.history[data-hide~='date'] .date {
+  visibility: hidden;
+  overflow: hidden;
+}
+
+/* Marcado: además del fondo, una barra a la derecha. */
+.row[data-marked] {
+  background: var(--color-selected);
+  box-shadow: inset calc(-1 * var(--spine-width)) 0 0 var(--color-accent);
+}
+
+.row[data-marked][aria-current='true'] {
+  box-shadow:
+    inset var(--spine-width) 0 0 var(--color-accent),
+    inset calc(-1 * var(--spine-width)) 0 0 var(--color-accent);
+}
+
+.row[data-dim] > * {
+  opacity: 0.4;
+}
+
+.ref[data-branch] {
+  cursor: grab;
+}
+
+.ref[data-drop] {
+  outline: var(--focus-width) dashed var(--color-accent);
 }

@@ -12,6 +12,7 @@ export function CommitSearch({
   onChange,
   onStep,
   hideLabel = false,
+  placeholder,
 }: {
   value: string;
   /** El resultado en el que se está, desde 0; -1 si en ninguno. */
@@ -20,6 +21,8 @@ export function CommitSearch({
   onChange: (value: string) => void;
   onStep: (delta: 1 | -1) => void;
   hideLabel?: boolean;
+  /** Si aquí se puede buscar algo más que en el grafo de CI. */
+  placeholder?: string;
 }) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
@@ -60,7 +63,7 @@ export function CommitSearch({
         value={value}
         onChange={onChange}
         aria-keyshortcuts="/"
-        placeholder={t('ci.graph.searchHint')}
+        placeholder={placeholder ?? t('ci.graph.searchHint')}
       />
       <span className={styles['found']} role="status">
         {searching &&

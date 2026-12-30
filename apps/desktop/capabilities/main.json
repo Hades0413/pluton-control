@@ -92,6 +92,13 @@
     "allow-get-blame",
     "allow-git-act",
     "allow-cancel-git",
-    "allow-open-local-folder"
+    "allow-open-local-folder",
+    "allow-get-rebase-plan",
+    "allow-get-conflict",
+    "allow-preview-merge",
+    "allow-compare-commits",
+    "allow-get-lost-commits",
+    "allow-add-worktree",
+    "allow-open-worktree"
   ]
 }

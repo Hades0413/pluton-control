@@ -21,6 +21,13 @@ export function splitPath(path: string): [folder: string, name: string] {
   return [path.slice(0, at + 1), path.slice(at + 1)];
 }
 
+/** Cómo se llama en el menú lo que se va a ignorar. */
+export function ignoreTargets(path: string) {
+  const [folder, name] = splitPath(path);
+  const dot = name.lastIndexOf('.');
+  return { name, folder, extension: dot > 0 ? name.slice(dot) : '' };
+}
+
 export function FileRow({
   path,
   status,

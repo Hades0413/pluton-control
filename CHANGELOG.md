@@ -9,14 +9,22 @@ versiones según [SemVer](https://semver.org/lang/es/).
 
 - **Git local**: trabajar con los repositorios de tu equipo sin salir de la aplicación. Usa el `git` instalado, con tu
   configuración, tu firma, tus *hooks* y tus credenciales.
-  - Ver los cambios, preparar archivos o bloques sueltos, hacer commit, corregir el último o deshacerlo.
+  - Ver los cambios, en una o dos columnas; preparar archivos, bloques o líneas sueltas; hacer commit, corregir el
+    último o deshacerlo.
   - Crear, cambiar, renombrar, mezclar, recolocar y borrar ramas; etiquetas; llevar un commit a otra rama o revertirlo.
   - Traer, bajar y subir, siempre al pulsar un botón. Con el agente SSH sin claves avisa antes de conectar.
-  - Guardar cambios aparte, resolver conflictos por archivo y cancelar una mezcla a medias.
+  - Guardar cambios aparte, arreglar conflictos trozo a trozo viendo cómo quedará el archivo, y cancelar una mezcla a
+    medias. Antes de mezclar se avisa de qué archivos chocarán.
+  - Deshacer y rehacer (Ctrl+Z) lo último hecho desde la aplicación, mientras el repositorio siga igual.
+  - *Rebase* interactivo: ordenar, unir, quitar commits y cambiar su mensaje.
+  - Arrastrar una rama sobre otra para mezclarla o recolocarla, unirla como un solo commit u ocultarla del historial.
+  - Comparar dos commits o ramas, llevar varios commits a la vez, recuperar commits perdidos y restaurar un archivo.
+  - Tener varias ramas abiertas en carpetas distintas (*worktrees*), ignorar archivos y borrar ramas del remoto.
+  - Atajos de teclado y menú con el botón derecho en ramas, commits y archivos.
   - Historial con su grafo, historia de un archivo y quién escribió cada línea.
   - Añadir repositorios buscándolos en una carpeta o clonando los de GitHub que ya ves.
   - Descartar deja una copia en lo guardado aparte, y antes de un commit se avisa si parece llevar una clave.
-- Menos memoria: la ventana se dibuja sin la tarjeta gráfica, que aquí no aportaba nada (de 335 a 180 MB en las
+- Menos memoria: la ventana se dibuja sin la tarjeta gráfica, que aquí no aportaba nada (de 344 a 190 MB en las
   pruebas). Con `PLUTON_GPU=1` se usa como antes.
 - Buscar en «Hoy» por repositorio, texto o paquete (Ctrl+F) y acotar a lo crítico o a una etiqueta.
 - Guardar los filtros de «Hoy» y «Repos» como vistas, renombrarlas y borrarlas; vienen hechas «Solo críticos»,

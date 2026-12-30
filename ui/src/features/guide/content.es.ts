@@ -195,11 +195,22 @@ export default function guide(t: TFunction): GuideSection[] {
             `Envíalo con «${t('git.bar.push')}».`,
           ],
         },
+        { heading: 'Ordenar, comparar y recuperar' },
+        {
+          list: [
+            `«${t('git.bar.undo')}» y «${t('git.bar.redo')}» dicen qué van a deshacer (un commit, una mezcla, un cambio de rama…). Si ya está subido, antes se pregunta.`,
+            'Arrastra una rama sobre otra, o usa su menú «⋯», para mezclar, unir como un solo cambio o recolocar. Antes se enseña cuántos commits llegan y qué archivos chocarían.',
+            `El ojo de cada rama la oculta del historial; «${t('git.refs.solo')}» deja solo esa. «${t('git.history.showAll')}» las devuelve.`,
+            'El botón derecho sobre un commit permite ordenar los commits desde ahí (rebase interactivo), compararlo, copiarlo, revertirlo o volver a él. Con Ctrl y clic marcas varios para copiarlos a tu rama.',
+            `En los archivos de un commit, «${t('git.detail.restore')}» recupera esa versión.`,
+            `En «${t('git.bar.more')}», «${t('git.bar.lost')}» encuentra lo que se quedó sin rama.`,
+          ],
+        },
         { heading: 'Si algo sale mal' },
         {
           list: [
             `Descartar cambios deja antes una copia en «${t('git.refs.stashes')}».`,
-            `«${t('git.bar.undo')}» quita el último commit y deja sus cambios preparados.`,
+            `«${t('git.bar.undoCommit')}» (en «${t('git.bar.more')}») quita el último commit y deja sus cambios preparados.`,
             'Si dos personas cambiaron lo mismo, sale un aviso arriba: eliges en cada archivo con qué te quedas, o cancelas y todo vuelve a como estaba.',
             'Antes de algo que pueda perder trabajo se pide confirmación.',
           ],
@@ -467,6 +478,8 @@ export default function guide(t: TFunction): GuideSection[] {
             ],
             [['Esc'], 'Cerrar el detalle, un diálogo o una ayuda.'],
             [['Ctrl', 'Intro'], `En ${t('nav.git')}, guardar el commit que estás escribiendo.`],
+            [['Ctrl', 'Z'], `En ${t('nav.git')}, deshacer lo último; con Mayús, rehacerlo.`],
+            [['?'], `En ${t('nav.git')}, ver todos sus atajos.`],
             [['Tab'], 'Pasar de un control a otro. «' + t('nav.skip') + '» es el primero.'],
           ],
         },

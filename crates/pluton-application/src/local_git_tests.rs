@@ -6,8 +6,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 
 use pluton_domain::git::{
-    Area, Blame, CloneOutcome, FileDiff, Found, GitAction, GitProblem, GitResult, History,
-    LocalCommitDetail, Outcome, RepoState, RepoSummary, StoredRepo,
+    Area, Blame, CloneOutcome, Compare, ConflictFile, FileDiff, Found, GitAction, GitProblem,
+    GitResult, History, LocalCommitDetail, LostCommits, MergePreview, Outcome, RebasePlan,
+    RepoState, RepoSummary, Rewind, StoredRepo,
 };
 
 use super::{LocalGit, LocalGitError};
@@ -71,6 +72,30 @@ impl GitWorkspace for Fake {
             paths: vec![folder.join("app")],
             truncated: false,
         }
+    }
+    fn rebase_plan(&self, _: &Path, _: &str) -> GitResult<RebasePlan> {
+        Err(GitProblem::Changed.into())
+    }
+    fn conflict(&self, _: &Path, _: &str) -> GitResult<ConflictFile> {
+        Err(GitProblem::Changed.into())
+    }
+    fn preview_merge(&self, _: &Path, _: &str) -> GitResult<MergePreview> {
+        Err(GitProblem::Changed.into())
+    }
+    fn compare(&self, _: &Path, _: &str, _: Option<&str>) -> GitResult<Compare> {
+        Err(GitProblem::Changed.into())
+    }
+    fn lost_commits(&self, _: &Path) -> GitResult<LostCommits> {
+        Err(GitProblem::Changed.into())
+    }
+    fn add_worktree(&self, _: &Path, _: &str, _: &Path, _: &AtomicBool) -> GitResult<()> {
+        Ok(())
+    }
+    fn worktree_folder(&self, _: &Path, _: &str) -> GitResult<PathBuf> {
+        Err(GitProblem::Changed.into())
+    }
+    fn rewind(&self, _: &Path, _: &Rewind, _: &AtomicBool) -> GitResult<()> {
+        Ok(())
     }
 }
 

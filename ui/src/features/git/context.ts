@@ -3,6 +3,7 @@ import { createContext, use } from 'react';
 import type { GitAction } from '../../bindings/GitAction';
 import type { GitState } from '../../bindings/GitState';
 import type { Ask } from './Dialogs';
+import type { Running } from './tools/useActions';
 
 export interface FileChoice {
   path: string;
@@ -15,13 +16,25 @@ export type FileView = 'diff' | 'history' | 'blame';
 export interface GitRepo {
   state: GitState;
   /** La acción en marcha; con una, las demás se bloquean. */
-  running: GitAction['kind'] | null;
+  running: Running | null;
   act: (action: GitAction) => Promise<boolean>;
   /** Abre una confirmación o un formulario. */
   ask: (ask: Ask) => void;
   openFile: (file: FileChoice, view?: FileView) => void;
   /** Enseña un commit: lo elige y lo pone a la vista en el historial. */
   openCommit: (sha: string) => void;
+  /** Ordenar a mano los commits que hay por encima de `base`. */
+  openRebase: (base: string) => void;
+  /** Arreglar por trozos un archivo en conflicto. */
+  openConflict: (path: string) => void;
+  /** Dos commits, o uno con la carpeta (`to` null). */
+  openCompare: (from: string, to: string | null) => void;
+  /** Deja `sha` como primer lado: el siguiente que se elija en el historial es el otro. */
+  compareFrom: (sha: string) => void;
+  /** Crea otra carpeta de trabajo con esa rama. */
+  addWorktree: (branch: string) => Promise<boolean>;
+  /** Lo anuncia junto al título, también a los lectores de pantalla. */
+  say: (message: string) => void;
 }
 
 export const GitContext = createContext<GitRepo | null>(null);

@@ -1,5 +1,5 @@
 /** Las preguntas antes de algo delicado y los formularios cortos (rama, etiqueta, guardar aparte). */
-import { useState, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GitAction } from '../../bindings/GitAction';
 import type { ResetMode } from '../../bindings/ResetMode';
@@ -9,7 +9,17 @@ import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field } from '../../components/Field';
 import { Select } from '../../components/Select';
 import { Explain } from '../help/Help';
+import { useGit } from './context';
 import styles from './Git.module.css';
+import type { Incoming } from './tools/PreviewDialog';
+
+const PreviewDialog = lazy(async () => ({
+  default: (await import('./tools/PreviewDialog')).PreviewDialog,
+}));
+const LostDialog = lazy(async () => ({ default: (await import('./tools/LostDialog')).LostDialog }));
+const ShortcutsDialog = lazy(async () => ({
+  default: (await import('./tools/ShortcutsDialog')).ShortcutsDialog,
+}));
 
 export type Ask =
   | { kind: 'confirm'; title: string; body: string; go: string; run: () => void }
@@ -17,7 +27,10 @@ export type Ask =
   | { kind: 'rename'; name: string }
   | { kind: 'tag'; sha: string }
   | { kind: 'stash' }
-  | { kind: 'reset'; sha: string; message: string; branch: string };
+  | { kind: 'reset'; sha: string; message: string; branch: string }
+  | { kind: 'incoming'; mode: Incoming; branch: string; run: () => void }
+  | { kind: 'lost' }
+  | { kind: 'shortcuts' };
 
 interface Props {
   onClose: () => void;
@@ -214,7 +227,13 @@ function Reset({
   );
 }
 
-export function Dialogs({ ask, onClose, act }: Props & { ask: Ask | null }) {
+export function Dialogs({
+  ask,
+  onClose,
+  onAsk,
+  act,
+}: Props & { ask: Ask | null; onAsk?: (ask: Ask) => void }) {
+  const { state } = useGit();
   const { t } = useTranslation();
   const props = { onClose, act };
   switch (ask?.kind) {
@@ -251,5 +270,35 @@ export function Dialogs({ ask, onClose, act }: Props & { ask: Ask | null }) {
       return <Stash {...props} />;
     case 'reset':
       return <Reset {...props} sha={ask.sha} message={ask.message} branch={ask.branch} />;
+    case 'incoming':
+      return (
+        <Suspense>
+          <PreviewDialog
+            state={state}
+            mode={ask.mode}
+            branch={ask.branch}
+            run={ask.run}
+            onClose={onClose}
+          />
+        </Suspense>
+      );
+    case 'lost':
+      return (
+        <Suspense>
+          <LostDialog
+            id={state.repo.id}
+            onClose={onClose}
+            onBranch={(sha) =>
+              onAsk?.({ kind: 'newBranch', from: sha, fromLabel: sha.slice(0, 7) })
+            }
+          />
+        </Suspense>
+      );
+    case 'shortcuts':
+      return (
+        <Suspense>
+          <ShortcutsDialog onClose={onClose} />
+        </Suspense>
+      );
   }
 }

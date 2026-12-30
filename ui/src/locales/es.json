@@ -1175,6 +1175,18 @@
     "conflict": {
       "ask": "¿Qué es un conflicto?",
       "text": "Los dos lados cambiaron las mismas líneas y git no sabe cuál vale. Lo decides tú, archivo por archivo."
+    },
+    "rebase": {
+      "ask": "¿Qué es un rebase?",
+      "text": "Recolocar (rebase) es volver a poner tus commits, uno a uno, encima de otra rama. La historia queda en línea recta, pero son commits nuevos: mejor no hacerlo con lo que ya has subido."
+    },
+    "squash": {
+      "ask": "¿Qué es unir como un solo cambio?",
+      "text": "Unir (squash) trae todo lo de otra rama junto, como un único cambio preparado. Tú haces el commit, y su historia paso a paso no se copia."
+    },
+    "worktree": {
+      "ask": "¿Qué es una carpeta de trabajo?",
+      "text": "Una carpeta de trabajo (worktree) es otra carpeta del mismo repositorio con otra rama abierta. Sirve para mirar o arreglar algo sin guardar aparte lo que tienes a medias."
     }
   },
   "why": {
@@ -2109,6 +2121,151 @@
     }
   },
   "git": {
+    "lines": {
+      "more_one": "Ver más (queda {{count}} línea)",
+      "more_other": "Ver más (quedan {{count}} líneas)",
+      "wrap": "Ajustar líneas",
+      "split": "Dos columnas",
+      "hint": "Para preparar o quitar líneas sueltas, márcalas en el margen: clic, arrastrar, Mayús+flechas o Espacio.",
+      "pick": {
+        "added": "Línea añadida {{number}}",
+        "removed": "Línea quitada {{number}}"
+      },
+      "selection": "Líneas elegidas",
+      "selected_one": "{{count}} línea elegida",
+      "selected_other": "{{count}} líneas elegidas",
+      "stage_one": "Preparar {{count}} línea",
+      "stage_other": "Preparar {{count}} líneas",
+      "unstage_one": "Quitar {{count}} línea",
+      "unstage_other": "Quitar {{count}} líneas",
+      "clear": "Desmarcar",
+      "discardBlock": "Descartar este bloque…",
+      "discarded": "Bloque descartado. Hay una copia en «Guardado aparte».",
+      "undo": "Deshacer",
+      "confirm": {
+        "title": "¿Descartar este bloque?",
+        "body": "Esas líneas vuelven a como estaban antes. Primero se deja una copia en «Guardado aparte» y podrás deshacerlo.",
+        "go": "Descartar bloque"
+      }
+    },
+    "ignoring": {
+      "item": {
+        "file": "Ignorar este archivo",
+        "extension": "Ignorar los archivos {{extension}}",
+        "folder": "Ignorar la carpeta {{folder}}"
+      },
+      "title": {
+        "file": "¿Ignorar {{name}}?",
+        "extension": "¿Ignorar los archivos {{extension}}?",
+        "folder": "¿Ignorar la carpeta {{folder}}?"
+      },
+      "tracked": "Git ya sigue {{path}}: con solo ignorarlo (.gitignore) seguirá viendo sus cambios.",
+      "untrack": "Y dejar de seguirlo (el archivo se queda en tu equipo; en el próximo commit constará como borrado)",
+      "go": "Ignorar",
+      "copy": "Copiar ruta"
+    },
+    "conflictView": {
+      "open": "Arreglar por partes",
+      "label": "Arreglar el conflicto de {{path}}",
+      "mine": "Lo tuyo ({{label}})",
+      "theirs": "Lo que llega ({{label}})",
+      "mineRebase": "Lo de tu rama ({{label}})",
+      "theirsRebase": "Lo de la rama base ({{label}})",
+      "position": "Conflicto {{number}} de {{total}}",
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "allMine": "Todo lo tuyo",
+      "allTheirs": "Todo lo que llega",
+      "other": "Otras formas de arreglar este trozo",
+      "take": {
+        "current": "Quedarme con lo tuyo",
+        "incoming": "Quedarme con lo que llega",
+        "both": "Los dos: primero lo tuyo",
+        "bothReversed": "Los dos: primero lo que llega",
+        "manual": "Escribirlo a mano"
+      },
+      "manual": "Cómo quieres que quede este trozo",
+      "base": "Cómo era antes",
+      "nothing": "(nada: aquí no hay líneas)",
+      "cut": "Es muy largo: aquí solo se ve el principio. Se guarda entero.",
+      "same_one": "Ver {{count}} línea igual",
+      "same_other": "Ver {{count}} líneas iguales",
+      "fold": "Plegar",
+      "result": "Cómo quedará el archivo",
+      "undecided": "Conflicto {{number}}: sin decidir",
+      "decided": "Conflicto {{number}}",
+      "save": "Guardar y dar por arreglado",
+      "cancel": "Salir sin guardar",
+      "pending_one": "Falta {{count}} trozo por decidir.",
+      "pending_other": "Faltan {{count}} trozos por decidir.",
+      "ready": "Todo decidido.",
+      "changed": "El archivo ha cambiado mientras lo arreglabas. Se ha vuelto a leer: revisa lo que habías decidido antes de guardar.",
+      "written": "Lo que habías escrito",
+      "understood": "Entendido",
+      "none": "Este archivo ya no tiene trozos en conflicto.",
+      "leave": {
+        "title": "¿Salir sin guardar?",
+        "body": "Se pierde lo que has decidido en este archivo. El conflicto sigue como estaba.",
+        "go": "Salir"
+      },
+      "block": {
+        "binary": "No es un archivo de texto.",
+        "tooBig": "Es demasiado grande para arreglarlo aquí.",
+        "encoding": "Su codificación de texto no es UTF-8.",
+        "deleted": "Uno de los dos lados lo ha borrado.",
+        "sensitive": "Suele guardar claves: su contenido no se enseña.",
+        "special": "Es un enlace, un submódulo u otro archivo especial."
+      },
+      "whole": "Aquí no se puede arreglar por partes. Quédate con un lado entero, o arréglalo en tu editor y pulsa «Ya lo he arreglado».",
+      "side": {
+        "title": "¿Quedarte con un lado entero?"
+      }
+    },
+    "rebaseView": {
+      "title": "Ordenar commits (rebase interactivo)",
+      "about": "El más nuevo está arriba. Elige qué hacer con cada uno y arrástralos para cambiar el orden. No se toca nada hasta que pulses «Aplicar».",
+      "list": "Commits, el más nuevo arriba",
+      "drag": "Mover {{name}}",
+      "dragHint": "Arrastra, o usa Alt+flechas. Teclas: P dejar, R cambiar mensaje, S unir, D quitar.",
+      "up": "Subir {{name}}",
+      "down": "Bajar {{name}}",
+      "action": "Qué hacer con {{name}}",
+      "choice": {
+        "pick": "Dejar",
+        "reword": "Cambiar mensaje",
+        "squash": "Unir al anterior",
+        "drop": "Quitar"
+      },
+      "first": "Es el más antiguo: no tiene ninguno anterior al que unirse.",
+      "fixup": "Descartar su mensaje y conservar solo el del anterior (fixup)",
+      "pushed": "ya en el remoto",
+      "alreadyPushed": "Algunos de estos commits ya están en el remoto. Después habrá que subir reemplazando (push forzado), y avisar a quien trabaje en la rama.",
+      "result": "Cómo quedará",
+      "empty": "No quedará ningún commit: se quitan todos.",
+      "reworded": "mensaje nuevo",
+      "joined_one": "une {{count}} commit más",
+      "joined_other": "une {{count}} commits más",
+      "orphan": "El más antiguo que conservas no puede unirse al anterior: no hay ninguno. Cámbialo a «Dejar» o muévelo más arriba.",
+      "noMessage": "Falta el resumen de un mensaje que quieres cambiar.",
+      "run_one": "Aplicar a {{count}} commit",
+      "run_other": "Aplicar a {{count}} commits",
+      "reset": "Restablecer",
+      "cancel": "Salir",
+      "unchanged": "Aún no has cambiado nada.",
+      "moved": "{{name}}: posición {{number}} de {{total}}.",
+      "leave": {
+        "title": "¿Salir sin rehacer?",
+        "body": "Se pierde el orden que has preparado. El historial sigue como estaba.",
+        "go": "Salir"
+      },
+      "block": {
+        "merges": "Entre estos commits hay mezclas (merge) y ordenarlos a mano las desharía. Elige un commit posterior a la última mezcla.",
+        "tooMany": "Son demasiados commits para ordenarlos a mano. Elige un punto más reciente.",
+        "notBelow": "Ese commit no está por debajo de la rama actual. Elige uno de su historial.",
+        "nothing": "No hay ningún commit por encima de ese: no hay nada que ordenar.",
+        "busy": "Hay algo a medias o cambios sin guardar. Termínalo (o guárdalos aparte) y vuelve a intentarlo."
+      }
+    },
     "repo": {
       "label": "Repositorio",
       "all": "Todos mis repositorios",
@@ -2200,12 +2357,19 @@
       "branchHint": "Una línea de trabajo aparte, sin tocar la actual.",
       "stash": "Guardar aparte (stash)",
       "stashHint": "Aparta los cambios sin hacer commit, para recuperarlos luego.",
-      "undo": "Deshacer (commit)",
+      "undo": "Deshacer",
       "undoHint": "Quita el último commit y deja sus cambios preparados.",
       "folder": "Abrir carpeta",
       "cancel": "Cancelar",
       "fetched": "Traído del remoto",
-      "neverFetched": "Aún no se ha traído nada del remoto."
+      "neverFetched": "Aún no se ha traído nada del remoto.",
+      "redo": "Rehacer",
+      "undoNone": "No hay nada que deshacer desde aquí.",
+      "redoNone": "No hay nada que rehacer.",
+      "more": "Más",
+      "undoCommit": "Deshacer el último commit",
+      "lost": "Recuperar commits perdidos…",
+      "shortcuts": "Atajos de teclado"
     },
     "busy": {
       "fetch": "Trayendo…",
@@ -2215,6 +2379,12 @@
       "generic": "Trabajando…"
     },
     "done": {
+      "stageLines": "Líneas preparadas.",
+      "unstageLines": "Líneas quitadas de lo preparado.",
+      "discardHunk": "Bloque descartado.",
+      "saveConflict": "Conflicto arreglado.",
+      "rebaseInteractive": "Commits rehechos.",
+      "ignore": "Añadido a .gitignore.",
       "stage": "Preparado.",
       "stageAll": "Todo preparado.",
       "unstage": "Quitado de lo preparado.",
@@ -2245,7 +2415,15 @@
       "stashDrop": "Guardado borrado.",
       "createTag": "Etiqueta creada.",
       "deleteTag": "Etiqueta borrada.",
-      "pushTag": "Etiqueta subida."
+      "pushTag": "Etiqueta subida.",
+      "undo": "Deshecho.",
+      "redo": "Rehecho.",
+      "addWorktree": "Carpeta de trabajo creada.",
+      "squashMerge": "Unido: los cambios están preparados, falta guardarlos (commit).",
+      "cherryPickMany": "Commits copiados a tu rama.",
+      "restoreFile": "Archivo dejado como estaba: revísalo y guárdalo.",
+      "deleteRemoteBranch": "Rama del remoto borrada.",
+      "removeWorktree": "Carpeta de trabajo quitada."
     },
     "undoDiscard": "Deshacer (recuperar lo descartado)",
     "problem": {
@@ -2341,8 +2519,8 @@
         "todo": "La rama puede estar protegida: crea otra rama, súbela y abre un pull request."
       },
       "timedOut": {
-        "title": "El remoto tarda demasiado.",
-        "todo": "Reintenta dentro de un momento."
+        "title": "Git no ha llegado a terminar.",
+        "todo": "Si era con el remoto, reintenta en un momento. Si ha quedado algo a medias, déjalo como estaba."
       },
       "cancelled": {
         "title": "Cancelado.",
@@ -2450,7 +2628,15 @@
       "deleteTag": "Borrar etiqueta",
       "apply": "Recuperar (se conserva)",
       "pop": "Recuperar y quitar de la lista",
-      "drop": "Borrar…"
+      "drop": "Borrar…",
+      "hide": "Ocultar {{name}} del historial",
+      "hideIt": "Ocultar del historial",
+      "unhide": "Volver a enseñar en el historial",
+      "solo": "Ver solo esta",
+      "squash": "Unir {{name}} a {{branch}} como un solo cambio",
+      "interactive": "Rebase interactivo sobre {{name}} (ordenar commits)",
+      "deleteRemote": "Borrar {{name}} del remoto…",
+      "worktree": "Abrir en otra carpeta…"
     },
     "history": {
       "label": "Historial de commits",
@@ -2463,7 +2649,24 @@
       "current": "rama actual",
       "remote": "en el remoto",
       "tag": "etiqueta",
-      "branch": "rama"
+      "branch": "rama",
+      "searchHint": "Mensaje, autor, sha o autor:nombre",
+      "columns": "Columnas del historial",
+      "column": {
+        "author": "Autor",
+        "sha": "Identificador (sha)",
+        "date": "Fecha"
+      },
+      "hiddenBranches_one": "{{count}} rama oculta",
+      "hiddenBranches_other": "{{count}} ramas ocultas",
+      "soloBranch": "Se ve solo {{name}}",
+      "showAll": "Mostrar todas",
+      "marked": "marcado",
+      "picked_one": "{{count}} commit marcado",
+      "picked_other": "{{count}} commits marcados",
+      "pickAll": "Copiar a {{branch}} (cherry-pick)",
+      "unmark": "Quitar marcas",
+      "commitMenu": "Acciones del commit {{sha}}"
     },
     "changes": {
       "title": "Cambios",
@@ -2512,17 +2715,31 @@
       "save_one": "Guardar {{count}} archivo en {{branch}}",
       "save_other": "Guardar {{count}} archivos en {{branch}}",
       "amendSave": "Corregir el último commit de {{branch}}",
-      "needFiles": "Prepara algún archivo para guardar.",
+      "needFiles": "Prepara algún archivo.",
       "needMessage": "Escribe qué has cambiado.",
       "signs": "Se firmará como {{author}}.",
       "as": "A nombre de {{author}}.",
       "hiddenMessage": "El mensaje anterior no se muestra porque llevaba una credencial. Déjalo vacío para conservarlo, o escribe otro.",
       "shortcut": "Ctrl+Intro para guardar",
       "duringOperation": "Para guardar, resuelve los conflictos y pulsa «Continuar».",
-      "thisBranch": "la rama actual"
+      "thisBranch": "la rama actual",
+      "stagedOnly": "Todo preparado. Revisa el título del commit y guárdalo."
     },
     "palette": {
-      "open": "Git local: {{name}}"
+      "open": "Git local: {{name}}",
+      "action": "{{action}} en {{name}}",
+      "actions": {
+        "fetch": "Traer (fetch)",
+        "pull": "Bajar (pull)",
+        "push": "Subir (push)",
+        "branch": "Rama nueva",
+        "stash": "Guardar aparte",
+        "stageAll": "Preparar todo",
+        "undo": "Deshacer",
+        "redo": "Rehacer",
+        "lost": "Recuperar commits perdidos",
+        "shortcuts": "Atajos de Git local"
+      }
     },
     "error": {
       "notFound": "Eso ya no está: el repositorio, el archivo o el commit han cambiado. Vuelve a elegirlo.",
@@ -2544,7 +2761,11 @@
       "reset": "Volver a este commit…",
       "github": "Ver en GitHub",
       "copy": "Copiar identificador",
-      "parent": "Anterior: {{sha}}"
+      "parent": "Anterior: {{sha}}",
+      "rebaseHere": "Rebase interactivo desde aquí (ordenar commits)",
+      "compareFolder": "Comparar con la carpeta",
+      "compareWith": "Comparar con otro commit…",
+      "restore": "Dejarlo como estaba aquí"
     },
     "file": {
       "label": "Archivo {{path}}",
@@ -2630,7 +2851,124 @@
         "body": "Si lo cambias, tu rama dejará de coincidir con la del remoto y habrá que subir reemplazando. Otras personas pueden tenerlo ya.",
         "go": "Cambiarlo igualmente"
       },
-      "cancel": "Cancelar"
-    }
+      "cancel": "Cancelar",
+      "undo": {
+        "body": "Esto ya está en el remoto. Si lo deshaces aquí, tu rama deja de coincidir con la de los demás."
+      },
+      "restore": {
+        "title": "¿Dejarlo como estaba?",
+        "body": "{{path}} tiene cambios sin guardar y se van a reemplazar. Antes queda una copia en «Guardado aparte».",
+        "go": "Reemplazar"
+      },
+      "deleteRemote": {
+        "title": "¿Borrar la rama {{name}} del remoto?",
+        "body": "«{{name}}» dejará de existir en el remoto para todo el mundo. Tu rama local, si la tienes, no se toca.",
+        "go": "Borrar del remoto"
+      },
+      "worktree": {
+        "title": "¿Quitar la carpeta de trabajo {{name}}?",
+        "body": "Se borra la carpeta {{folder}}. La rama y sus commits se quedan. Con cambios sin guardar no se quita.",
+        "go": "Quitar carpeta"
+      }
+    },
+    "step": {
+      "commit": "commit en {{subject}}",
+      "amend": "corrección del commit en {{subject}}",
+      "undoCommit": "quitar el commit de {{subject}}",
+      "switchBranch": "cambio a {{subject}}",
+      "createBranch": "rama nueva {{subject}}",
+      "renameBranch": "renombrar a {{subject}}",
+      "deleteBranch": "borrar {{subject}}",
+      "merge": "mezcla de {{subject}}",
+      "rebase": "recolocar {{subject}} (rebase)",
+      "cherryPick": "copia de {{subject}}",
+      "revert": "reversión de {{subject}}",
+      "reset": "volver a {{subject}}",
+      "pull": "bajar en {{subject}}"
+    },
+    "worktrees": {
+      "title": "Carpetas de trabajo",
+      "current": "abierta ahora",
+      "main": "carpeta principal",
+      "locked": "bloqueada",
+      "missing": "ya no está",
+      "open": "Abrir",
+      "remove": "Quitar carpeta…"
+    },
+    "drag": {
+      "menu": "{{source}} sobre {{target}}",
+      "merge": "Mezclar {{source}} en {{target}} (merge)",
+      "squash": "Unir como un solo cambio (squash)",
+      "rebase": "Recolocar {{source}} sobre {{target}} (rebase)",
+      "onlyCurrent": "Solo se puede mezclar o recolocar la rama en la que estás ({{branch}}).",
+      "switch": "Cambiar a {{name}}"
+    },
+    "preview": {
+      "title": {
+        "merge": "Mezclar {{branch}} en {{current}}",
+        "squash": "Unir {{branch}} a {{current}} como un solo cambio",
+        "rebase": "Recolocar {{current}} sobre {{branch}}",
+        "pull": "Bajar en {{current}}"
+      },
+      "go": {
+        "merge": "Mezclar",
+        "squash": "Unir",
+        "rebase": "Recolocar",
+        "pull": "Bajar"
+      },
+      "nothing": "{{branch}} no tiene nada que no tengas ya.",
+      "incoming_one": "Llega {{count}} commit.",
+      "incoming_other": "Llegan {{count}} commits.",
+      "moved_one": "Se moverá {{count}} commit tuyo",
+      "moved_other": "Se moverán {{count}} commits tuyos",
+      "onTop_one": "encima de {{count}} nuevo.",
+      "onTop_other": "encima de {{count}} nuevos.",
+      "clean": "Sin conflictos.",
+      "clash_one": "Chocará {{count}} archivo:",
+      "clash_other": "Chocarán {{count}} archivos:",
+      "mayClash_one": "Puede chocar {{count}} archivo:",
+      "mayClash_other": "Pueden chocar {{count}} archivos:",
+      "unknown": "No se ha podido comprobar si habrá conflictos. Si los hay, podrás arreglarlos o cancelar.",
+      "squash": "Los cambios quedan preparados: el commit lo haces tú.",
+      "lastFetch": "Según lo último que se trajo del remoto."
+    },
+    "compare": {
+      "picking": "Comparando desde {{sha}}: elige el otro commit.",
+      "folder": "la carpeta",
+      "label": "Comparación de {{from}} con {{to}}",
+      "title": "{{from}} → {{to}}",
+      "ahead_one": "{{count}} commit solo está en {{sha}}.",
+      "ahead_other": "{{count}} commits solo están en {{sha}}.",
+      "behind_one": "{{count}} solo está en {{sha}}.",
+      "behind_other": "{{count}} solo están en {{sha}}.",
+      "same": "No hay diferencias en los archivos."
+    },
+    "lost": {
+      "title": "Recuperar commits perdidos",
+      "about": "Al borrar una rama o volver atrás, sus commits no desaparecen enseguida: git los guarda un tiempo. Crea una rama en el que quieras recuperar.",
+      "none": "No hay ningún commit perdido.",
+      "branchAt": "Crear rama en {{sha}}",
+      "truncated": "Solo se enseñan los más recientes."
+    },
+    "shortcuts": {
+      "title": "Atajos de «Git local»",
+      "branch": "Rama nueva",
+      "stageAll": "Preparar todo",
+      "stageCommit": "Preparar todo y guardar",
+      "commit": "Guardar lo preparado (en la caja del commit)",
+      "undo": "Deshacer",
+      "redo": "Rehacer",
+      "move": "Bajar y subir por el historial",
+      "mark": "Marcar varios commits para copiarlos",
+      "compare": "Comparar con el elegido",
+      "search": "Buscar en el historial",
+      "shortcuts": "Esta lista",
+      "key": {
+        "Shift": "Mayús",
+        "Enter": "Intro",
+        "Click": "clic"
+      }
+    },
+    "close": "Cerrar"
   }
 }

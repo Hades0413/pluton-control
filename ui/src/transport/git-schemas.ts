@@ -2,12 +2,18 @@
 import { z } from 'zod';
 import type { Blame } from '../bindings/Blame';
 import type { CloneOutcome } from '../bindings/CloneOutcome';
+import type { ConflictFile } from '../bindings/ConflictFile';
 import type { FoundRepos } from '../bindings/FoundRepos';
+import type { GitCompare } from '../bindings/GitCompare';
 import type { GitOutcome } from '../bindings/GitOutcome';
 import type { LocalCommitDetail } from '../bindings/LocalCommitDetail';
 import type { LocalFileDiff } from '../bindings/LocalFileDiff';
 import type { LocalHistory } from '../bindings/LocalHistory';
+import type { LocalRepo } from '../bindings/LocalRepo';
 import type { LocalRepos } from '../bindings/LocalRepos';
+import type { LostCommits } from '../bindings/LostCommits';
+import type { MergePreview } from '../bindings/MergePreview';
+import type { RebasePlan } from '../bindings/RebasePlan';
 import { changedFile, contract } from './schemas';
 
 const time = z.number().nullable();
@@ -26,6 +32,8 @@ const localRepo = z.object({
   github: z.string().nullable(),
   problem: z.enum(['missing', 'notARepo', 'notTrusted', 'unreadable']).nullable(),
 });
+
+export const localRepoSchema = contract<LocalRepo>()(localRepo);
 
 export const localReposSchema = contract<LocalRepos>()(
   z.object({ gitVersion: z.string().nullable(), repos: z.array(localRepo) }),
@@ -93,6 +101,29 @@ const file = z.object({
   sensitive: z.boolean(),
 });
 
+const undo = z
+  .object({
+    token: z.string(),
+    step: z.enum([
+      'commit',
+      'amend',
+      'undoCommit',
+      'switchBranch',
+      'createBranch',
+      'renameBranch',
+      'deleteBranch',
+      'merge',
+      'rebase',
+      'cherryPick',
+      'revert',
+      'reset',
+      'pull',
+    ]),
+    subject: z.string(),
+    pushed: z.boolean(),
+  })
+  .nullable();
+
 const state = z.object({
   repo: localRepo,
   head: z.string().nullable(),
@@ -126,6 +157,20 @@ const state = z.object({
   lastMessage: z.string().nullable(),
   lastPushed: z.boolean(),
   fetchedAt: time,
+  undo,
+  redo: undo,
+  worktrees: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      folder: z.string(),
+      branch: z.string().nullable(),
+      current: z.boolean(),
+      main: z.boolean(),
+      locked: z.boolean(),
+      missing: z.boolean(),
+    }),
+  ),
 });
 
 export const gitOutcomeSchema = contract<GitOutcome>()(
@@ -189,6 +234,59 @@ export const blameSchema = contract<Blame>()(
       }),
     ),
     withheld: z.boolean(),
+    truncated: z.boolean(),
+  }),
+);
+
+export const rebasePlanSchema = contract<RebasePlan>()(
+  z.object({
+    commits: z.array(
+      z.object({
+        sha: z.string(),
+        message: z.string(),
+        author: z.string(),
+        date: z.number(),
+        pushed: z.boolean(),
+      }),
+    ),
+    block: z.enum(['merges', 'tooMany', 'notBelow', 'nothing', 'busy']).nullable(),
+  }),
+);
+
+export const conflictFileSchema = contract<ConflictFile>()(
+  z.object({
+    path: z.string(),
+    version: z.string(),
+    pieces: z.array(
+      z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('same'), text: z.string() }),
+        z.object({
+          kind: z.literal('conflict'),
+          current: z.string(),
+          base: z.string().nullable(),
+          incoming: z.string(),
+        }),
+      ]),
+    ),
+    currentLabel: z.string(),
+    incomingLabel: z.string(),
+    block: z.enum(['binary', 'tooBig', 'encoding', 'deleted', 'sensitive', 'special']).nullable(),
+  }),
+);
+
+export const mergePreviewSchema = contract<MergePreview>()(
+  z.object({ known: z.boolean(), incoming: count, own: count, conflicts: strings }),
+);
+
+export const gitCompareSchema = contract<GitCompare>()(
+  z.object({ files: z.array(changedFile), moreFiles: z.boolean(), ahead: count, behind: count }),
+);
+
+export const lostCommitsSchema = contract<LostCommits>()(
+  z.object({
+    commits: z.array(
+      z.object({ sha: z.string(), message: z.string(), author: z.string(), date: z.number() }),
+    ),
     truncated: z.boolean(),
   }),
 );

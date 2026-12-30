@@ -1,6 +1,6 @@
 /** Un archivo en el centro: sus cambios (bloque a bloque), los commits que lo tocaron y quién escribió cada línea. */
-import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GitArea } from '../../bindings/GitArea';
 import { Button } from '../../components/Button';
@@ -9,13 +9,14 @@ import { Tabs } from '../../components/Tabs';
 import { dateTime, shortDate } from '../../format/format';
 import { useNowText } from '../../format/now';
 import { errorCode, useTransport } from '../../transport/transport';
-import { Lines } from '../diff/FileDiffs';
 import { GitError } from './Problem';
 import { ActionButton } from './Action';
 import { useLocalCommit } from './CommitPanel';
 import { useGit, type FileChoice, type FileView as View } from './context';
+import { FileViewDiff } from './FileViewDiff';
 import styles from './FileView.module.css';
 import { GitIcon } from './GitIcon';
+import { known } from './queries';
 import { gap, useVirtual } from './useVirtual';
 
 const FILE_HISTORY = 200;
@@ -24,7 +25,15 @@ function Note({ children }: { children: string }) {
   return <p className={styles['note']}>{children}</p>;
 }
 
-function AreaDiff({ path, area }: { path: string; area: GitArea }) {
+function AreaDiff({
+  path,
+  area,
+  onDiscard,
+}: {
+  path: string;
+  area: GitArea;
+  onDiscard: (hunk: string) => void;
+}) {
   const { t } = useTranslation();
   const transport = useTransport();
   const { state, running, act } = useGit();
@@ -44,34 +53,96 @@ function AreaDiff({ path, area }: { path: string; area: GitArea }) {
   }
   const { file, hunks } = query.data;
   const staged = area === 'staged';
+  const blocked = running !== null;
+  const block = (index: number) => t('git.file.blockNumber', { number: index + 1 });
   return (
-    <Lines
+    <FileViewDiff
       diff={file.diff}
       path={path}
-      hunkAction={
+      actions={
         hunks.length === 0
           ? undefined
-          : (index) => (
-              <ActionButton
-                aria-label={`${t(staged ? 'git.file.unstageBlock' : 'git.file.stageBlock')}, ${t(
-                  'git.file.blockNumber',
-                  { number: index + 1 },
-                )}`}
-                blocked={running !== null}
-                onClick={() =>
-                  void act({
-                    kind: staged ? 'unstageHunk' : 'stageHunk',
-                    path,
-                    hunk: hunks[index]!,
-                  })
-                }
-              >
-                {t(staged ? 'git.file.unstageBlock' : 'git.file.stageBlock')}
-              </ActionButton>
-            )
+          : {
+              staged,
+              blocked,
+              hunk: (index) => (
+                <span className={styles['blockActions']}>
+                  <ActionButton
+                    aria-label={`${t(staged ? 'git.file.unstageBlock' : 'git.file.stageBlock')}, ${block(index)}`}
+                    blocked={blocked}
+                    onClick={() =>
+                      void act({
+                        kind: staged ? 'unstageHunk' : 'stageHunk',
+                        path,
+                        hunk: hunks[index]!,
+                      })
+                    }
+                  >
+                    {t(staged ? 'git.file.unstageBlock' : 'git.file.stageBlock')}
+                  </ActionButton>
+                  {!staged && (
+                    <ActionButton
+                      aria-label={`${t('git.lines.discardBlock')}, ${block(index)}`}
+                      blocked={blocked}
+                      onClick={() => onDiscard(hunks[index]!)}
+                    >
+                      {t('git.lines.discardBlock')}
+                    </ActionButton>
+                  )}
+                </span>
+              ),
+              lines: (index, lines) =>
+                void act({
+                  kind: staged ? 'unstageLines' : 'stageLines',
+                  path,
+                  hunk: hunks[index]!,
+                  lines,
+                }),
+            }
       }
     />
   );
+}
+
+/** Descartar un bloque: se confirma, y lo que deja en «Guardado aparte» se puede recuperar desde aquí mismo. */
+function useDiscardBlock(path: string) {
+  const { t } = useTranslation();
+  const client = useQueryClient();
+  const { state, act, ask } = useGit();
+  const { id } = state.repo;
+  const [left, setLeft] = useState<{ path: string; copies: readonly string[] } | null>(null);
+  const copies = (left?.path === path ? left.copies : []).filter((sha) =>
+    state.stashes.some((each) => each.sha === sha),
+  );
+  const discard = (hunk: string) =>
+    ask({
+      kind: 'confirm',
+      title: t('git.lines.confirm.title'),
+      body: t('git.lines.confirm.body'),
+      go: t('git.lines.confirm.go'),
+      run: () => {
+        const before = new Set(state.stashes.map(({ sha }) => sha));
+        void act({ kind: 'discardHunk', path, hunk }).then((done) => {
+          if (done) {
+            const now = known(client, id)?.stashes ?? [];
+            setLeft({
+              path,
+              copies: now
+                .filter(({ sha, backup }) => backup && !before.has(sha))
+                .map(({ sha }) => sha),
+            });
+          }
+        });
+      },
+    });
+  const undo = async () => {
+    for (const sha of copies) {
+      if (!(await act({ kind: 'stashApply', sha, remove: true }))) {
+        return;
+      }
+    }
+  };
+  return { discard, undo, pending: copies.length > 0 };
 }
 
 function CommitDiff({ path, sha }: { path: string; sha: string }) {
@@ -85,7 +156,7 @@ function CommitDiff({ path, sha }: { path: string; sha: string }) {
     return <Loading />;
   }
   const file = query.data.files.find((each) => each.path === path);
-  return file ? <Lines diff={file.diff} path={path} /> : <Note>{t('git.file.gone')}</Note>;
+  return file ? <FileViewDiff diff={file.diff} path={path} /> : <Note>{t('git.file.gone')}</Note>;
 }
 
 function When({ at }: { at: number }) {
@@ -219,9 +290,10 @@ export function FileView({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const { state } = useGit();
+  const { state, running } = useGit();
   const title = useRef<HTMLHeadingElement>(null);
   const { path, source } = file;
+  const blockDiscard = useDiscardBlock(path);
 
   // Al abrir otro archivo el foco va a su nombre.
   useEffect(() => {
@@ -262,6 +334,14 @@ export function FileView({
         ]}
         onChange={onView}
       />
+      {blockDiscard.pending && (
+        <div className={styles['undo']}>
+          <span>{t('git.lines.discarded')}</span>
+          <ActionButton blocked={running !== null} onClick={() => void blockDiscard.undo()}>
+            {t('git.lines.undo')}
+          </ActionButton>
+        </div>
+      )}
       <div className={styles['content']}>
         {view === 'history' ? (
           <FileHistory path={path} />
@@ -270,7 +350,7 @@ export function FileView({
         ) : typeof source !== 'string' ? (
           <CommitDiff path={path} sha={source.sha} />
         ) : area ? (
-          <AreaDiff path={path} area={area} />
+          <AreaDiff path={path} area={area} onDiscard={blockDiscard.discard} />
         ) : (
           <Note>{t('git.file.gone')}</Note>
         )}

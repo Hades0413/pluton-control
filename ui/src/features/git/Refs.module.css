@@ -109,3 +109,49 @@
 .meta:empty {
   display: none;
 }
+
+.eye {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--control-height);
+  min-height: var(--control-height);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+/* Sin señalar la fila no estorba, pero sigue ahí para el teclado; oculta, se ve siempre. */
+.eye:not([aria-pressed='true']) {
+  opacity: 0;
+}
+
+.row:hover .eye,
+.row:focus-within .eye,
+.eye:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .eye:not([aria-pressed='true']) {
+    opacity: 1;
+  }
+}
+
+.row[data-hidden] .label {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+
+.name[data-branch] {
+  touch-action: none;
+}
+
+.name[data-drop] {
+  outline: var(--focus-width) dashed var(--color-accent);
+  outline-offset: calc(-1 * var(--focus-width));
+  border-radius: var(--radius);
+}

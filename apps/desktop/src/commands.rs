@@ -131,6 +131,13 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         crate::git::git_act,
         crate::git::cancel_git,
         crate::git::open_local_folder,
+        crate::git::get_rebase_plan,
+        crate::git::get_conflict,
+        crate::git::preview_merge,
+        crate::git::compare_commits,
+        crate::git::get_lost_commits,
+        crate::git::add_worktree,
+        crate::git::open_worktree,
     ]
 }
 

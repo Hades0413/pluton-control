@@ -1,14 +1,20 @@
 /** «Git local»: los repositorios de este equipo. Forma parte de `Transport`. */
 import type { Blame } from '../bindings/Blame';
 import type { CloneOutcome } from '../bindings/CloneOutcome';
+import type { ConflictFile } from '../bindings/ConflictFile';
 import type { FoundRepos } from '../bindings/FoundRepos';
 import type { GitAction } from '../bindings/GitAction';
 import type { GitArea } from '../bindings/GitArea';
+import type { GitCompare } from '../bindings/GitCompare';
 import type { GitOutcome } from '../bindings/GitOutcome';
 import type { LocalCommitDetail } from '../bindings/LocalCommitDetail';
 import type { LocalFileDiff } from '../bindings/LocalFileDiff';
 import type { LocalHistory } from '../bindings/LocalHistory';
+import type { LocalRepo } from '../bindings/LocalRepo';
 import type { LocalRepos } from '../bindings/LocalRepos';
+import type { LostCommits } from '../bindings/LostCommits';
+import type { MergePreview } from '../bindings/MergePreview';
+import type { RebasePlan } from '../bindings/RebasePlan';
 
 export interface GitTransport {
   localRepos(): Promise<LocalRepos>;
@@ -26,6 +32,18 @@ export interface GitTransport {
   localCommit(id: string, sha: string): Promise<LocalCommitDetail>;
   localDiff(id: string, area: GitArea, path: string): Promise<LocalFileDiff>;
   blame(id: string, path: string): Promise<Blame>;
+  /** Los commits por encima de `base`, para ordenarlos a mano. */
+  rebasePlan(id: string, base: string): Promise<RebasePlan>;
+  conflictFile(id: string, path: string): Promise<ConflictFile>;
+  /** Qué pasaría al mezclar esa rama (local o `origin/rama`) en la actual. No toca nada. */
+  mergePreview(id: string, branch: string): Promise<MergePreview>;
+  /** Dos commits, o uno con lo que hay ahora en la carpeta (`to` null). */
+  compareCommits(id: string, from: string, to: string | null): Promise<GitCompare>;
+  lostCommits(id: string): Promise<LostCommits>;
+  /** Pide dónde y crea otra carpeta de trabajo con esa rama local. Cerrar el selector responde `cancelled`. */
+  addWorktree(id: string, branch: string): Promise<GitOutcome>;
+  /** Añade esa carpeta de trabajo a la lista (si no estaba) y devuelve su repositorio. */
+  openWorktree(id: string, worktree: string): Promise<LocalRepo>;
   gitAct(id: string, action: GitAction): Promise<GitOutcome>;
   /** Corta la acción en marcha con el remoto. */
   cancelGit(id: string): Promise<void>;

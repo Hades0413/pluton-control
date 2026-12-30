@@ -10,9 +10,9 @@ use std::sync::Arc;
 use pluton_adapters::{GitCli, LocalState, desktop_bus};
 use pluton_application::{LocalGit, LocalGitError};
 use pluton_contract::{
-    BlameDto, CloneOutcomeDto, CommandErrorDto, ErrorCodeDto, FoundReposDto, GitActionDto,
-    GitAreaDto, GitOutcomeDto, LocalCommitDetailDto, LocalFileDiffDto, LocalHistoryDto,
-    LocalReposDto,
+    BlameDto, CloneOutcomeDto, CommandErrorDto, ConflictFileDto, ErrorCodeDto, FoundReposDto,
+    GitActionDto, GitAreaDto, GitCompareDto, GitOutcomeDto, LocalCommitDetailDto, LocalFileDiffDto,
+    LocalHistoryDto, LocalRepoDto, LocalReposDto, LostCommitsDto, MergePreviewDto, RebasePlanDto,
 };
 use pluton_domain::git::{GitAction, GitProblem};
 use pluton_domain::id::RepoId;
@@ -193,6 +193,74 @@ pub async fn git_act(desk: Desk<'_>, id: String, action: GitActionDto) -> Answer
     let action = GitAction::from(action);
     Ok(desk
         .blocking(move |git| git.act(&id, &action))
+        .await?
+        .into())
+}
+
+#[tauri::command]
+pub async fn get_rebase_plan(desk: Desk<'_>, id: String, base: String) -> Answer<RebasePlanDto> {
+    Ok(desk
+        .blocking(move |git| git.rebase_plan(&id, &base))
+        .await?
+        .into())
+}
+
+#[tauri::command]
+pub async fn get_conflict(desk: Desk<'_>, id: String, path: String) -> Answer<ConflictFileDto> {
+    Ok(desk
+        .blocking(move |git| git.conflict(&id, &path))
+        .await?
+        .into())
+}
+
+#[tauri::command]
+pub async fn preview_merge(desk: Desk<'_>, id: String, branch: String) -> Answer<MergePreviewDto> {
+    Ok(desk
+        .blocking(move |git| git.preview_merge(&id, &branch))
+        .await?
+        .into())
+}
+
+#[tauri::command]
+pub async fn compare_commits(
+    desk: Desk<'_>,
+    id: String,
+    from: String,
+    to: Option<String>,
+) -> Answer<GitCompareDto> {
+    Ok(desk
+        .blocking(move |git| git.compare(&id, &from, to.as_deref()))
+        .await?
+        .into())
+}
+
+#[tauri::command]
+pub async fn get_lost_commits(desk: Desk<'_>, id: String) -> Answer<LostCommitsDto> {
+    Ok(desk
+        .blocking(move |git| git.lost_commits(&id))
+        .await?
+        .into())
+}
+
+/// La persona elige dónde se crea; la ventana no ve ni manda carpetas.
+#[tauri::command]
+pub async fn add_worktree(
+    desk: Desk<'_>,
+    desktop: State<'_, Arc<Desktop>>,
+    id: String,
+    branch: String,
+) -> Answer<GitOutcomeDto> {
+    let parent = desk.pick(desktop.preferences().language).await?;
+    Ok(desk
+        .blocking(move |git| git.add_worktree(&id, &branch, parent.as_deref()))
+        .await?
+        .into())
+}
+
+#[tauri::command]
+pub async fn open_worktree(desk: Desk<'_>, id: String, worktree: String) -> Answer<LocalRepoDto> {
+    Ok(desk
+        .blocking(move |git| git.open_worktree(&id, &worktree))
         .await?
         .into())
 }
