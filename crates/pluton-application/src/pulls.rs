@@ -41,7 +41,7 @@ impl<D: DataRepository, C: ConfigRepository> ListPullRequests<'_, D, C> {
             .map(|repo| (repo.id, repo))
             .collect();
         let mut runs: HashMap<RepoId, Vec<Run>> = HashMap::new();
-        for run in self.data.runs(ctx).await? {
+        for run in self.data.deciding_runs(ctx).await? {
             runs.entry(run.repo_id).or_default().push(run);
         }
         let mut found: Vec<OpenPull> = self

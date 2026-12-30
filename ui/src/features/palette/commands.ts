@@ -58,7 +58,7 @@ export function useCommands(): Command[] {
   const cached = useRepos().data?.repos ?? [];
   const repos = blocked ? [] : cached;
   const themes = useThemes().data?.themes ?? [];
-  const local = useLocalRepos().data?.repos ?? [];
+  const local = useLocalRepos(60_000).data?.repos ?? [];
 
   /** Cambia de pantalla; en la misma, el foco va a `focus`. */
   const go = (route: Route, focus: string | null = 'h1'): Done => {

@@ -53,7 +53,7 @@ impl<D: DataRepository, C: ConfigRepository, K: Clock, T: TriageStore>
         let repos = scope::repos(self.data, ctx, &accounts, &rules).await?;
         let alerts = self.data.alerts(ctx).await?;
         let pull_requests = self.data.pull_requests(ctx).await?;
-        let runs = self.data.runs(ctx).await?;
+        let runs = self.data.deciding_runs(ctx).await?;
         let deployments = self.data.deployments(ctx).await?;
         let states = self.data.sync_states(ctx).await?;
         let now = self.clock.now();

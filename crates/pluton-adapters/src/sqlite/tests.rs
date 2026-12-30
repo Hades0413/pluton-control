@@ -1030,3 +1030,72 @@ async fn a_version_5_cache_keeps_its_secrets_without_a_place() {
         }]
     );
 }
+
+/// Regla: para saber cómo está algo bastan la rama principal y el último commit de cada PR abierto.
+#[tokio::test]
+async fn deciding_runs_are_those_of_the_default_branch_and_of_open_pull_requests() {
+    let folder = Folder::new();
+    let store = SqliteRepository::open(&folder.db()).unwrap();
+    let ctx = Context::local();
+    filled(&store, &ctx, ACCOUNT, &[1, 2]).await;
+    let on = |id, branch: &str, sha: &str| Run {
+        branch: branch.to_owned(),
+        sha: sha.to_owned(),
+        ..run(id, 1, RunStatus::Queued)
+    };
+    let runs = vec![
+        on(1, "main", "old"),
+        on(2, "feature/x", "abc"),
+        on(3, "feature/x", "old"),
+        on(4, "other", "old"),
+    ];
+    let update = RepoUpdate::Runs(runs);
+    store
+        .save_repo_data(&ctx, RepoId(1), update, AT)
+        .await
+        .unwrap();
+
+    let found = store.deciding_runs(&ctx).await.unwrap();
+    let ids = found.iter().filter(|run| run.repo_id == RepoId(1));
+    assert_eq!(ids.map(|run| run.id.0).collect::<Vec<_>>(), [1, 2]);
+}
+
+/// Regla: casi todas las lecturas traen lo que ya había, y entonces no se escribe ninguna fila de datos. Lo que cambia
+/// o desaparece sí se nota.
+#[test]
+fn saving_the_same_again_writes_nothing() {
+    let mut db = Connection::open_in_memory().unwrap();
+    MIGRATIONS.to_latest(&mut db).unwrap();
+    let owner = queries::Owner::from(&Context::local());
+    db.execute_batch(
+        "INSERT INTO account VALUES ('local', 'default', 1, 'example-org', 'organization', NULL, 'active')",
+    )
+    .unwrap();
+    let repos = [repo(1, AccountId(1))];
+    let save = |update: &RepoUpdate| {
+        let before = db.total_changes();
+        queries::save_repo_data(&db, &owner, RepoId(1), update, AT).unwrap();
+        db.total_changes() - before
+    };
+    queries::replace_repos(&db, &owner, AccountId(1), &repos).unwrap();
+    let before = db.total_changes();
+    queries::replace_repos(&db, &owner, AccountId(1), &repos).unwrap();
+    assert_eq!(db.total_changes(), before);
+
+    let changed = PullRequest {
+        title: "Another title".to_owned(),
+        ..pull(1)
+    };
+    for update in [
+        RepoUpdate::DependabotAlerts(vec![alert(1, false)]),
+        RepoUpdate::SecretAlerts(vec![alert(1, true)]),
+        RepoUpdate::PullRequests(vec![pull(1)]),
+        RepoUpdate::Deployments(vec![deployment(1)]),
+    ] {
+        assert_eq!(save(&update), 2);
+        // Solo la fecha de la lectura.
+        assert_eq!(save(&update), 1);
+    }
+    assert_eq!(save(&RepoUpdate::PullRequests(vec![changed])), 2);
+    assert_eq!(save(&RepoUpdate::PullRequests(vec![])), 2);
+}

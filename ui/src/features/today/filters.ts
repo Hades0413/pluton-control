@@ -64,12 +64,13 @@ export function matches(
   text: string,
   labels: readonly Label[],
 ): boolean {
+  const wanted = fold(search.trim());
   return (
     (only === 'all' ||
       item.kind === 'leakedSecret' ||
       (item.kind === 'dependencyAlert' && item.severity === 'critical')) &&
     (priority === '' || priorityOf(item) === priority) &&
     (label === '' || labels.includes(label)) &&
-    fold(text).includes(fold(search.trim()))
+    (!wanted || fold(text).includes(wanted))
   );
 }

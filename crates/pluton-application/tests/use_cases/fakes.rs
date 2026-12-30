@@ -1053,6 +1053,17 @@ impl DataRepository for FakeData {
         Ok(lock(&self.0).runs.clone())
     }
 
+    async fn deciding_runs(&self, _ctx: &Context) -> Result<Vec<Run>, DataError> {
+        let state = lock(&self.0);
+        let decides = |run: &&Run| {
+            let mut repos = state.repos.iter();
+            let mut pulls = state.pull_requests.iter();
+            repos.any(|repo| repo.id == run.repo_id && repo.default_branch == run.branch)
+                || pulls.any(|pull| pull.repo_id == run.repo_id && pull.sha == run.sha)
+        };
+        Ok(state.runs.iter().filter(decides).cloned().collect())
+    }
+
     async fn repo_runs(&self, _ctx: &Context, repo: RepoId) -> Result<Vec<Run>, DataError> {
         let runs = &lock(&self.0).runs;
         Ok(runs

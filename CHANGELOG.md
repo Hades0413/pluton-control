@@ -30,6 +30,9 @@ versiones según [SemVer](https://semver.org/lang/es/).
   - Descartar deja una copia en lo guardado aparte, y antes de un commit se avisa si parece llevar una clave.
 - Menos memoria: la ventana se dibuja sin la tarjeta gráfica, que aquí no aportaba nada (de 344 a 190 MB en las
   pruebas), y con NVIDIA ya no se cargan sus bibliotecas (unos 40 MB menos). Con `PLUTON_GPU=1` se usa como antes.
+- Menos trabajo de fondo: cada sincronización lee solo la CI que decide algo, no vuelve a escribir en disco lo que llega
+  igual y rehace la foto de «Tendencias» de vez en cuando. En «Git local», mirar si hay novedades y abrir un archivo ya
+  no recorren el repositorio entero.
 - Cambiar de pantalla es bastante más rápido: se prepara al acercar el ratón a su enlace y ya no pasa por «Cargando…».
   «Hoy» aparece entera de una vez, sin que la lista se mueva. Con Ctrl+1…9 se va a cada pantalla por su orden.
 - Buscar en «Hoy» por repositorio, texto o paquete (Ctrl+F) y acotar a lo crítico o a una etiqueta.

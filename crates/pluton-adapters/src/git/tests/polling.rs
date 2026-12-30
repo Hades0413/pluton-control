@@ -75,5 +75,8 @@ fn a_quiet_repository_costs_fewer_processes() {
     assert!(first.contains("--merged="), "{first}");
     assert!(!second.contains("--merged="), "{second}");
     assert!(!second.contains("--contains="), "{second}");
-    assert_eq!(first.lines().count() - second.lines().count(), 3);
+    // La distancia al remoto, que también recorre la historia.
+    assert!(first.contains("upstream:track"), "{first}");
+    assert!(!second.contains("upstream:track"), "{second}");
+    assert_eq!(first.lines().count() - second.lines().count(), 4);
 }

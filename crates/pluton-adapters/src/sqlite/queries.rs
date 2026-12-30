@@ -63,7 +63,9 @@ queries! {
     SAVE_REPO = "INSERT INTO repo VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
         ON CONFLICT DO UPDATE SET account_id = excluded.account_id, owner = excluded.owner, name = excluded.name,
         visibility = excluded.visibility, default_branch = excluded.default_branch, archived = excluded.archived,
-        last_activity = excluded.last_activity, fork = excluded.fork";
+        last_activity = excluded.last_activity, fork = excluded.fork WHERE (account_id, owner, name, visibility,
+        default_branch, archived, last_activity, fork) IS NOT (excluded.account_id, excluded.owner, excluded.name,
+        excluded.visibility, excluded.default_branch, excluded.archived, excluded.last_activity, excluded.fork)";
     AUDITS = "SELECT repo_id, checked_at, facts FROM repo_audit WHERE user = ?1 AND profile = ?2
         ORDER BY repo_id";
     SAVE_AUDIT = "INSERT INTO repo_audit VALUES (?1, ?2, ?3, ?4, ?5)
@@ -79,12 +81,25 @@ queries! {
         WHERE user = ?1 AND profile = ?2 AND repo_id = ?3 AND resource = ?4";
     REPO_FAILURES = "SELECT repo_id, resource, error, error_at FROM repo_failure
         WHERE user = ?1 AND profile = ?2 ORDER BY repo_id, resource";
-    DROP_ALERTS = "DELETE FROM alert WHERE user = ?1 AND profile = ?2 AND repo_id = ?3 AND kind = ?4";
-    SAVE_ALERT = "INSERT OR REPLACE INTO alert VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)";
+    // Como las ejecuciones: casi siempre llega lo mismo que ya hay, y entonces no se escribe nada.
+    DROP_GONE_ALERTS = "DELETE FROM alert WHERE user = ?1 AND profile = ?2 AND repo_id = ?3 AND kind = ?4
+        AND number NOT IN (SELECT value FROM json_each(?5))";
+    SAVE_ALERT = "INSERT INTO alert VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+        ON CONFLICT DO UPDATE SET severity = excluded.severity, state = excluded.state, summary = excluded.summary,
+        url = excluded.url, created_at = excluded.created_at, package = excluded.package, path = excluded.path, line
+        = excluded.line WHERE (severity, state, summary, url, created_at, package, path, line) IS NOT
+        (excluded.severity, excluded.state, excluded.summary, excluded.url, excluded.created_at, excluded.package,
+        excluded.path, excluded.line)";
     ALERTS = "SELECT repo_id, kind, number, severity, state, summary, url, created_at, package, path, line FROM alert
         WHERE user = ?1 AND profile = ?2 ORDER BY repo_id, kind, number";
-    DROP_PULLS = "DELETE FROM pull_request WHERE user = ?1 AND profile = ?2 AND repo_id = ?3";
-    SAVE_PULL = "INSERT OR REPLACE INTO pull_request VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)";
+    DROP_GONE_PULLS = "DELETE FROM pull_request WHERE user = ?1 AND profile = ?2 AND repo_id = ?3
+        AND id NOT IN (SELECT value FROM json_each(?4))";
+    SAVE_PULL = "INSERT INTO pull_request VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+        ON CONFLICT DO UPDATE SET number = excluded.number, title = excluded.title, author = excluded.author, draft
+        = excluded.draft, branch = excluded.branch, sha = excluded.sha, url = excluded.url, created_at =
+        excluded.created_at WHERE (number, title, author, draft, branch, sha, url, created_at) IS NOT
+        (excluded.number, excluded.title, excluded.author, excluded.draft, excluded.branch, excluded.sha,
+        excluded.url, excluded.created_at)";
     PULLS = "SELECT repo_id, id, number, title, author, draft, branch, sha, url, created_at FROM pull_request
         WHERE user = ?1 AND profile = ?2 ORDER BY repo_id, id";
     DROP_GONE_RUNS = "DELETE FROM run WHERE user = ?1 AND profile = ?2 AND repo_id = ?3
@@ -100,6 +115,12 @@ queries! {
         excluded.status, excluded.started_at, excluded.ended_at, excluded.url, excluded.title)";
     RUNS = "SELECT id, repo_id, workflow, branch, sha, event, actor, status, started_at, ended_at, url, title FROM run
         WHERE user = ?1 AND profile = ?2 ORDER BY id";
+    // Los dos conjuntos se calculan una vez: preguntarlo fila a fila costaría tanto como leerlas todas.
+    DECIDING_RUNS = "SELECT id, repo_id, workflow, branch, sha, event, actor, status, started_at, ended_at, url, title
+        FROM run WHERE user = ?1 AND profile = ?2
+        AND ((repo_id, branch) IN (SELECT id, default_branch FROM repo WHERE user = ?1 AND profile = ?2)
+        OR (repo_id, sha) IN (SELECT repo_id, sha FROM pull_request WHERE user = ?1 AND profile = ?2))
+        ORDER BY id";
     REPO_RUNS = "SELECT id, repo_id, workflow, branch, sha, event, actor, status, started_at, ended_at, url, title FROM run
         INDEXED BY run_by_repo WHERE user = ?1 AND profile = ?2 AND repo_id = ?3";
     RUN_ACTIVITY = "SELECT repo_id, max(status IN ('queued', 'in_progress')), max(started_at) FROM run
@@ -114,8 +135,13 @@ queries! {
     STEPS = "SELECT number, name, status, started_at, ended_at FROM step
         WHERE user = ?1 AND profile = ?2 AND job_id = ?3 ORDER BY number";
     JOBS_UPDATED = "SELECT jobs_updated_at FROM run WHERE user = ?1 AND profile = ?2 AND id = ?3";
-    DROP_DEPLOYMENTS = "DELETE FROM deployment WHERE user = ?1 AND profile = ?2 AND repo_id = ?3";
-    SAVE_DEPLOYMENT = "INSERT OR REPLACE INTO deployment VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)";
+    DROP_GONE_DEPLOYMENTS = "DELETE FROM deployment WHERE user = ?1 AND profile = ?2 AND repo_id = ?3
+        AND id NOT IN (SELECT value FROM json_each(?4))";
+    SAVE_DEPLOYMENT = "INSERT INTO deployment VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+        ON CONFLICT DO UPDATE SET environment = excluded.environment, version = excluded.version, state =
+        excluded.state, created_at = excluded.created_at, actor = excluded.actor, url = excluded.url WHERE
+        (environment, version, state, created_at, actor, url) IS NOT (excluded.environment, excluded.version,
+        excluded.state, excluded.created_at, excluded.actor, excluded.url)";
     DEPLOYMENTS = "SELECT repo_id, id, environment, version, state, created_at, actor, url FROM deployment
         WHERE user = ?1 AND profile = ?2 ORDER BY repo_id, id";
     UPDATE_RECORD = "SELECT attempted_at, checked_at, version, published_at, notes, notes_truncated, url
@@ -303,10 +329,11 @@ fn save_alerts(
     kind: &str,
     alerts: &[Alert],
 ) -> rusqlite::Result<()> {
+    let kept = json(alerts.iter().map(|alert| alert.number.into()));
     execute(
         db,
-        DROP_ALERTS,
-        params![owner.user, owner.profile, id(repo.0), kind],
+        DROP_GONE_ALERTS,
+        params![owner.user, owner.profile, id(repo.0), kind, kept],
     )?;
     for alert in alerts {
         let (severity, summary, package, path, line) = match &alert.kind {
@@ -350,10 +377,11 @@ fn save_pulls(
     repo: RepoId,
     pulls: &[PullRequest],
 ) -> rusqlite::Result<()> {
+    let kept = json(pulls.iter().map(|pull| pull.id.0));
     execute(
         db,
-        DROP_PULLS,
-        params![owner.user, owner.profile, id(repo.0)],
+        DROP_GONE_PULLS,
+        params![owner.user, owner.profile, id(repo.0), kept],
     )?;
     for pull in pulls {
         execute(
@@ -416,10 +444,11 @@ fn save_deployments(
     repo: RepoId,
     deployments: &[Deployment],
 ) -> rusqlite::Result<()> {
+    let kept = json(deployments.iter().map(|deployment| deployment.id.0));
     execute(
         db,
-        DROP_DEPLOYMENTS,
-        params![owner.user, owner.profile, id(repo.0)],
+        DROP_GONE_DEPLOYMENTS,
+        params![owner.user, owner.profile, id(repo.0), kept],
     )?;
     for deployment in deployments {
         execute(
@@ -686,6 +715,18 @@ fn read_run(row: &Row<'_>) -> rusqlite::Result<Run> {
 
 pub(super) fn runs(db: &rusqlite::Transaction<'_>, owner: &Owner) -> rusqlite::Result<Vec<Run>> {
     rows(db, RUNS, params![owner.user, owner.profile], read_run)
+}
+
+pub(super) fn deciding_runs(
+    db: &rusqlite::Transaction<'_>,
+    owner: &Owner,
+) -> rusqlite::Result<Vec<Run>> {
+    rows(
+        db,
+        DECIDING_RUNS,
+        params![owner.user, owner.profile],
+        read_run,
+    )
 }
 
 pub(super) fn repo_runs(

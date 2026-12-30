@@ -12,6 +12,9 @@ import { errorCode, type Transport, type TransportErrorCode } from '../../transp
 /** La conversación de la pantalla «Asistente». Lo demás son explicaciones sueltas, una por elemento. */
 export const CHAT = 'chat';
 
+/** Cada cuánto se enseña lo que va llegando: se lee igual de seguido y se pinta diez veces por segundo como mucho. */
+const TOGETHER_MS = 100;
+
 export type Phase = 'preparing' | 'preview' | 'sending' | 'streaming' | 'done' | 'failed';
 
 export interface Request {
@@ -151,16 +154,17 @@ export class ChatStore {
     }
     this.#patch(id, { phase: 'sending', answer: '', stop: null, error: null });
 
-    // El texto llega a trozos más deprisa que la pantalla: se junta por fotograma.
+    // El texto llega a trozos más deprisa que la pantalla: se junta. A 60 por segundo, sin gráfica, ocuparía un
+    // núcleo entero mientras llega.
     let text = '';
-    let frame = 0;
+    let timer = 0;
     const flush = () => {
       // Sin nada pendiente no se toca: la respuesta ya puede estar terminada.
-      if (frame === 0) {
+      if (timer === 0) {
         return;
       }
-      cancelAnimationFrame(frame);
-      frame = 0;
+      window.clearTimeout(timer);
+      timer = 0;
       if (this.#find(id)) {
         this.#patch(id, { answer: text, phase: 'streaming' });
       }
@@ -168,7 +172,7 @@ export class ChatStore {
     const receive = (update: AiUpdate) => {
       if (update.kind === 'delta') {
         text += update.text;
-        frame ||= requestAnimationFrame(flush);
+        timer ||= window.setTimeout(flush, TOGETHER_MS);
       } else {
         flush();
         this.#patch(id, { phase: 'done', stop: update.stop });

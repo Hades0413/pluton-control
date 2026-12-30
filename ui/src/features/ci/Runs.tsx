@@ -1,5 +1,5 @@
 /** La pestaña «Ejecuciones»: buscar, quedarse con un tipo y ver primero lo que falla. */
-import type { ReactNode } from 'react';
+import { useDeferredValue, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSessionState } from '../../app/session';
 import type { CiRun } from '../../bindings/CiRun';
@@ -45,7 +45,7 @@ export function useRunGroups(runs: readonly CiRun[]) {
   const { t } = useTranslation();
   const [search, setSearch] = useSessionState('ci.search', '');
   const [filter, setFilter] = useSessionState<RunFilter>('ci.filter', 'all');
-  const wanted = fold(search.trim());
+  const wanted = fold(useDeferredValue(search).trim());
   const found = !wanted
     ? runs
     : runs.filter(({ run, repo }) =>

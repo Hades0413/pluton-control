@@ -32,9 +32,15 @@ impl Drop for World {
 
 fn script(path: &Path, body: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    // Con otro nombre y renombrado: así nunca se ejecuta un archivo aún abierto para escribir.
     let temporary = path.with_extension("tmp");
-    fs::write(&temporary, format!("#!/bin/sh\n{body}\n")).unwrap();
+    // Lo escribe otro proceso. Si se abriera aquí, lo que lance a la vez otra prueba heredaría el archivo abierto un
+    // instante, y ejecutarlo fallaría con «archivo ocupado», aunque se renombre.
+    let written = Command::new("/bin/sh")
+        .args(["-c", "printf '%s' \"$1\" > \"$0\""])
+        .arg(&temporary)
+        .arg(format!("#!/bin/sh\n{body}\n"))
+        .status();
+    assert!(written.unwrap().success());
     fs::set_permissions(&temporary, fs::Permissions::from_mode(0o755)).unwrap();
     fs::rename(temporary, path).unwrap();
 }
@@ -392,6 +398,51 @@ fn a_rename_is_listed_shown_and_unstaged_whole() {
         paths: paths(&["b.txt"]),
     });
     assert_eq!(world.state().staged.len(), 0);
+}
+
+/// Regla: mirar solo un archivo da lo mismo que mirarlos todos, también renombrado y vuelto a cambiar.
+#[test]
+fn a_renamed_and_changed_file_keeps_its_two_halves() {
+    let world = World::seeded();
+    world.write("a.txt", "one\ntwo\nthree\nfour\nfive\nsix\n");
+    world.run(&["commit", "-qam", "longer"]);
+    world.run(&["mv", "a.txt", "b.txt"]);
+    world.write("b.txt", "one\ntwo\nthree\nfour\nfive\n6\n");
+    world.write("new.txt", "new\n");
+
+    let diff = |area, path| world.git.diff(&world.repo, area, path);
+    let staged = diff(Area::Staged, "b.txt").unwrap();
+    assert_eq!(staged.file.status, FileStatus::Renamed);
+    assert_eq!(diff(Area::Unstaged, "b.txt").unwrap().hunks.len(), 1);
+    let new = diff(Area::Unstaged, "new.txt").unwrap();
+    assert_eq!(new.file.status, FileStatus::Added);
+    assert!(diff(Area::Staged, "new.txt").is_err() && diff(Area::Unstaged, "a.txt").is_err());
+}
+
+/// Regla: lo recordado de las ramas nunca tapa un cambio: ni un commit, ni otra rama a la que seguir, ni un cambio de
+/// rama en el mismo commit.
+#[test]
+fn remembered_branches_follow_every_change() {
+    let world = World::seeded();
+    let (_remote, _other) = world.with_remote();
+    let main = |world: &World| {
+        let mut found = world.state().branches.into_iter();
+        found.find(|branch| branch.name == "main").unwrap()
+    };
+    let first = main(&world);
+    assert_eq!(main(&world), first);
+
+    world.commit_file("ahead.txt", "x\n", "ahead");
+    let ahead = main(&world);
+    assert_ne!(ahead, first);
+    assert_eq!(main(&world), ahead);
+
+    world.run(&["branch", "--unset-upstream", "main"]);
+    let alone = main(&world);
+    assert_eq!(alone.upstream, None);
+
+    world.run(&["switch", "-qc", "side"]);
+    assert!(!main(&world).current);
 }
 
 #[test]

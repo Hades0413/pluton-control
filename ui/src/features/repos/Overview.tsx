@@ -290,6 +290,7 @@ function About({ repo }: { repo: Repo }) {
       return transport.repoOverview(repo.id);
     },
     staleTime: 60_000,
+    gcTime: 60_000,
   });
   if (query.isError) {
     const code = errorCode(query.error);

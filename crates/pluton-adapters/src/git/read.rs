@@ -5,9 +5,9 @@ use std::fmt::Write as _;
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
-use std::sync::PoisonError;
+use std::sync::{Arc, PoisonError};
 use std::thread;
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use pluton_domain::detail::{ChangedFile, FileStatus};
 use pluton_domain::diff::{Diff, NoDiff, cap_response};
@@ -64,7 +64,7 @@ fn status_args() -> [&'static str; 8] {
     ]
 }
 
-/// Repositorios de los que se recuerda [`Tip`].
+/// Repositorios de los que se recuerdan [`Tip`] y [`Listed`].
 const MAX_TIPS: usize = 8;
 
 /// Lo que dice la historia de la rama actual.
@@ -76,6 +76,13 @@ pub(super) struct Tip {
     merged: BTreeSet<String>,
     message: Option<String>,
     pushed: bool,
+}
+
+/// Las referencias con su distancia al remoto.
+#[derive(Clone)]
+pub(super) struct Listed {
+    key: u64,
+    output: Arc<Output>,
 }
 
 impl GitCli {
@@ -126,19 +133,7 @@ impl GitCli {
         let config = self.config(repo)?;
         let (status, refs, stashes, author) = thread::scope(|scope| {
             let status = scope.spawn(|| self.status(repo, &config));
-            let refs = scope.spawn(|| {
-                self.read(Call::new(
-                    repo,
-                    [
-                        "for-each-ref",
-                        "--sort=-creatordate",
-                        parse::REFS_FORMAT,
-                        "refs/heads",
-                        "refs/remotes",
-                        "refs/tags",
-                    ],
-                ))
-            });
+            let refs = scope.spawn(|| self.refs(repo));
             let stashes = scope.spawn(|| {
                 self.read(Call::new(
                     repo,
@@ -216,17 +211,71 @@ impl GitCli {
         })
     }
 
+    /// Las referencias. La distancia de cada rama a la suya del remoto recorre la historia: mientras no se mueva
+    /// ninguna, ni cambie a cuál sigue, vale lo de la última vez.
+    fn refs(&self, repo: &Path) -> GitResult<Arc<Output>> {
+        let mark = self.read(Call::new(
+            repo,
+            [
+                "for-each-ref",
+                parse::REFS_MARK_FORMAT,
+                "refs/heads",
+                "refs/remotes",
+                "refs/tags",
+                "refs/replace",
+            ],
+        ))?;
+        let mut hasher = DefaultHasher::new();
+        mark.stdout.hash(&mut hasher);
+        Self::shallow_since(repo).hash(&mut hasher);
+        let key = hasher.finish();
+        let known = self
+            .refs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(repo)
+            .filter(|listed| listed.key == key && !mark.truncated)
+            .map(|listed| Arc::clone(&listed.output));
+        if let Some(output) = known {
+            return Ok(output);
+        }
+        let output = Arc::new(self.read(Call::new(
+            repo,
+            [
+                "for-each-ref",
+                "--sort=-creatordate",
+                parse::REFS_FORMAT,
+                "refs/heads",
+                "refs/remotes",
+                "refs/tags",
+            ],
+        ))?);
+        // Si algo se movió entre las dos órdenes, no se guarda: quedaría apuntado como lo de antes.
+        let whole = !mark.truncated && !output.truncated;
+        if whole && parse::same_refs(&mark.stdout, &output.stdout) {
+            let mut refs = self.refs.lock().unwrap_or_else(PoisonError::into_inner);
+            if refs.len() >= MAX_TIPS {
+                refs.clear();
+            }
+            let output = Arc::clone(&output);
+            refs.insert(repo.to_owned(), Listed { key, output });
+        }
+        Ok(output)
+    }
+
+    /// Traer la historia que le falta a un clon parcial la cambia sin mover ninguna referencia.
+    fn shallow_since(repo: &Path) -> Option<SystemTime> {
+        let dir = Self::common_dir(repo)?;
+        fs::metadata(dir.join("shallow")).ok()?.modified().ok()
+    }
+
     /// Lo que depende de que haya commits. Recorre la historia, y solo cambia si lo hacen `HEAD` o las referencias:
     /// mientras sigan igual vale lo de la última vez.
     fn tip(&self, repo: &Path, head: &str, refs: &Output) -> GitResult<Tip> {
         let mut hasher = DefaultHasher::new();
         head.hash(&mut hasher);
         refs.stdout.hash(&mut hasher);
-        // Traer la historia que le falta a un clon parcial la cambia sin mover ninguna referencia.
-        Self::common_dir(repo)
-            .and_then(|dir| fs::metadata(dir.join("shallow")).ok())
-            .and_then(|found| found.modified().ok())
-            .hash(&mut hasher);
+        Self::shallow_since(repo).hash(&mut hasher);
         let key = hasher.finish();
         let known = self
             .tips
@@ -452,16 +501,42 @@ impl GitCli {
         area: Area,
         path: &str,
     ) -> GitResult<GitFile> {
-        let output = self.read(Call::new(repo, status_args()).with(&config.neutral))?;
-        let status = parse::status(&output.stdout, usize::MAX);
-        let list = match area {
-            Area::Staged => status.staged,
-            Area::Unstaged => status.unstaged,
+        let find = |call: Call<'_>, sure: fn(&GitFile) -> bool| -> GitResult<Option<GitFile>> {
+            let output = self.read(call.with(&config.neutral))?;
+            let mut status = parse::status(&output.stdout, usize::MAX);
+            let lists = [
+                &mut status.staged,
+                &mut status.unstaged,
+                &mut status.conflicts,
+            ];
+            for list in lists {
+                list.retain(|file| file.path == path);
+                if !list.iter().all(sure) {
+                    return Ok(None);
+                }
+            }
+            let list = match area {
+                Area::Staged => status.staged,
+                Area::Unstaged => status.unstaged,
+            };
+            Ok(list.into_iter().chain(status.conflicts).next())
         };
-        list.into_iter()
-            .chain(status.conflicts)
-            .find(|file| file.path == path)
-            .ok_or_else(|| GitProblem::Changed.into())
+        // Mirando solo ese archivo no se recorre la carpeta entera. Pero así un cambio de nombre parece uno añadido o
+        // borrado: entonces, o si no aparece, se mira todo.
+        let alone = Call::new(repo, status_args()).paths([path]);
+        let same_alone = |file: &GitFile| {
+            matches!(
+                file.status,
+                FileState::Modified
+                    | FileState::TypeChanged
+                    | FileState::Conflicted
+                    | FileState::Untracked
+            )
+        };
+        if let Some(file) = find(alone, same_alone)? {
+            return Ok(file);
+        }
+        find(Call::new(repo, status_args()), |_| true)?.ok_or_else(|| GitProblem::Changed.into())
     }
 
     /// La misma orden para enseñar un bloque y para aplicarlo: así su id vale.

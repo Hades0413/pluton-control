@@ -329,6 +329,10 @@ impl DataRepository for SqliteRepository {
         self.read(ctx, queries::runs).await
     }
 
+    async fn deciding_runs(&self, ctx: &Context) -> Result<Vec<Run>, DataError> {
+        self.read(ctx, queries::deciding_runs).await
+    }
+
     async fn repo_runs(&self, ctx: &Context, repo: RepoId) -> Result<Vec<Run>, DataError> {
         self.read(ctx, move |db, owner| queries::repo_runs(db, owner, repo))
             .await

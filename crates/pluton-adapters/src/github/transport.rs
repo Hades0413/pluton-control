@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use pluton_application::ports::FetchError;
@@ -108,9 +108,9 @@ pub(super) struct Page<T> {
 pub(super) struct Transport {
     api: Client,
     /// Aparte, para que las descargas de registros no puedan heredar nada de la API.
-    download: Client,
+    download: OnceLock<Client>,
     /// Los paquetes: sin plazo para la descarga entera, solo para un silencio.
-    assets: Client,
+    assets: OnceLock<Client>,
     base: Url,
     config: Config,
     cache: Mutex<Cache>,
@@ -187,6 +187,19 @@ fn assets_client(config: &Config) -> Result<Client, ClientError> {
     builder.build().map_err(|_| ClientError)
 }
 
+/// Los que casi nunca hacen falta se crean al usarlos: cada uno carga los certificados del sistema.
+fn on_demand<'a>(
+    slot: &'a OnceLock<Client>,
+    config: &Config,
+    create: fn(&Config) -> Result<Client, ClientError>,
+) -> Result<&'a Client, FetchError> {
+    if let Some(client) = slot.get() {
+        return Ok(client);
+    }
+    let client = create(config).map_err(|_| failed(SyncError::Network))?;
+    Ok(slot.get_or_init(|| client))
+}
+
 /// Cuánto se da por hecho que no hay red.
 const OFFLINE: Duration = Duration::from_secs(30);
 /// Saltos como mucho hasta llegar al archivo.
@@ -206,11 +219,9 @@ impl Transport {
             .map_err(|()| invalid())?
             .pop_if_empty()
             .extend(segments);
+        let assets = on_demand(&self.assets, &self.config, assets_client)?;
         for _ in 0..=ASSET_HOPS {
-            let mut response = Transport::get(&self.assets, url)
-                .send()
-                .await
-                .map_err(network)?;
+            let mut response = Transport::get(assets, url).send().await.map_err(network)?;
             let status = response.status();
             if status.is_redirection() {
                 url = header(response.headers(), LOCATION.as_str())
@@ -249,8 +260,8 @@ impl Transport {
     pub(super) fn new(config: Config) -> Result<Self, ClientError> {
         Ok(Self {
             api: client(&config)?,
-            download: client(&config)?,
-            assets: assets_client(&config)?,
+            download: OnceLock::new(),
+            assets: OnceLock::new(),
             base: Url::parse(config.base).map_err(|_| ClientError)?,
             cache: Mutex::new(Cache::new(config.cache_entries, config.cache_bytes)),
             blocked: Mutex::default(),
@@ -738,7 +749,8 @@ impl Session<'_> {
                 let target = header(response.headers(), LOCATION.as_str())
                     .and_then(|target| download_target(target, transport.config.insecure))
                     .ok_or_else(invalid)?;
-                let download = Transport::get(&transport.download, target)
+                let client = on_demand(&transport.download, &transport.config, client)?;
+                let download = Transport::get(client, target)
                     .send()
                     .await
                     .map_err(network)?;

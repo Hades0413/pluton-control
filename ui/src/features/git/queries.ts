@@ -22,14 +22,14 @@ export function known(client: QueryClient, id: string): GitState | null {
   return client.getQueryData<GitOutcome>(stateKey(id))?.state ?? null;
 }
 
-export function useLocalRepos(enabled = true) {
+/** `staleTime`: mirarlos lanza git en cada uno; quien solo quiere los nombres puede esperar. */
+export function useLocalRepos(staleTime = 0) {
   const transport = useTransport();
   return useQuery({
     queryKey: REPOS,
     queryFn: () => transport.localRepos(),
-    staleTime: 0,
+    staleTime,
     refetchOnWindowFocus: true,
-    enabled,
   });
 }
 
@@ -93,12 +93,34 @@ export function useStoreState(id: string): (outcome: GitOutcome) => Promise<void
   };
 }
 
-/** La historia solo se vuelve a pedir si cambia algún sha. */
-function signature({ head, branches, remoteBranches, tags }: GitState): string {
-  return [
+const signatures = new WeakMap<GitState, string>();
+
+/**
+ * La historia solo se vuelve a pedir si cambia algún sha. Es un resumen (cyrb53, 53 bits) y no el texto: con cientos de
+ * ramas serían decenas de kB que se recorren cada vez que se pinta.
+ */
+function signature(state: GitState): string {
+  const known = signatures.get(state);
+  if (known !== undefined) {
+    return known;
+  }
+  const { head, branches, remoteBranches, tags } = state;
+  const text = [
     head,
     ...[...branches, ...remoteBranches, ...tags].map((each) => `${each.name} ${each.sha}`),
   ].join('\n');
+  let high = 0xdeadbeef;
+  let low = 0x41c6ce57;
+  for (let at = 0; at < text.length; at += 1) {
+    const code = text.charCodeAt(at);
+    high = Math.imul(high ^ code, 2654435761);
+    low = Math.imul(low ^ code, 1597334677);
+  }
+  high = Math.imul(high ^ (high >>> 16), 2246822507) ^ Math.imul(low ^ (low >>> 13), 3266489909);
+  low = Math.imul(low ^ (low >>> 16), 2246822507) ^ Math.imul(high ^ (high >>> 13), 3266489909);
+  const made = `${text.length}-${4294967296 * (2097151 & low) + (high >>> 0)}`;
+  signatures.set(state, made);
+  return made;
 }
 
 export function useHistory(state: GitState) {
