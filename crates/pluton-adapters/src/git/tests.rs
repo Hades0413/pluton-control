@@ -32,9 +32,15 @@ impl Drop for World {
 
 fn script(path: &Path, body: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    // Con otro nombre y renombrado: así nunca se ejecuta un archivo aún abierto para escribir.
     let temporary = path.with_extension("tmp");
-    fs::write(&temporary, format!("#!/bin/sh\n{body}\n")).unwrap();
+    // Lo escribe otro proceso. Si se abriera aquí, lo que lance a la vez otra prueba heredaría el archivo abierto un
+    // instante, y ejecutarlo fallaría con «archivo ocupado», aunque se renombre.
+    let written = Command::new("/bin/sh")
+        .args(["-c", "printf '%s' \"$1\" > \"$0\""])
+        .arg(&temporary)
+        .arg(format!("#!/bin/sh\n{body}\n"))
+        .status();
+    assert!(written.unwrap().success());
     fs::set_permissions(&temporary, fs::Permissions::from_mode(0o755)).unwrap();
     fs::rename(temporary, path).unwrap();
 }
