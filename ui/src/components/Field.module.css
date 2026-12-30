@@ -87,3 +87,12 @@
   opacity: 0.5;
   cursor: default;
 }
+
+.search {
+  min-width: 0;
+}
+
+.search > input {
+  width: 100%;
+  min-width: 0;
+}

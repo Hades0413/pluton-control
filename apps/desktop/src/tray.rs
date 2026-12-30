@@ -344,9 +344,10 @@ pub async fn run(app: AppHandle, refresh: Arc<Notify>, start_hidden: bool) {
     }
 }
 
+/// Soltada también cuenta: hay que poder volver a ella.
 fn is_hidden(app: &AppHandle) -> bool {
     app.get_webview_window("main")
-        .is_some_and(|window| matches!(window.is_visible(), Ok(false)))
+        .is_none_or(|window| matches!(window.is_visible(), Ok(false)))
 }
 
 #[cfg(test)]

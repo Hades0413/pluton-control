@@ -16,10 +16,10 @@ const ctrlK = () => fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
 
 async function openPalette(transport = createFakeTransport(fakeData()), hash = '') {
   renderApp(transport, hash);
-  const button = await screen.findByRole('button', { name: /^Buscar/ });
+  const button = await screen.findByRole('button', { name: /^Ir a…/ });
   button.focus();
   fireEvent.click(button);
-  const input = await screen.findByRole<HTMLInputElement>('combobox', { name: /^Buscar una/ });
+  const input = await screen.findByRole<HTMLInputElement>('combobox', { name: /^Ir a una/ });
   return { transport, button, input };
 }
 
@@ -30,7 +30,7 @@ const active = (input: HTMLInputElement) =>
 const type = (input: HTMLInputElement, value: string) =>
   fireEvent.change(input, { target: { value } });
 const press = (input: HTMLInputElement, key: string) => fireEvent.keyDown(input, { key });
-const dialog = () => screen.queryByRole('dialog', { name: 'Ir a o hacer' });
+const dialog = () => screen.queryByRole('dialog', { name: 'Ir a…' });
 
 describe('matching', () => {
   it('ignores accents and capitals, needs every word and ranks the start first', () => {
@@ -63,11 +63,11 @@ describe('command palette', () => {
 
   it('opens with Ctrl+K and closes with it, giving the focus back', async () => {
     renderApp();
-    const button = await screen.findByRole('button', { name: /^Buscar/ });
+    const button = await screen.findByRole('button', { name: /^Ir a…/ });
     button.focus();
 
     ctrlK();
-    const input = await screen.findByRole('combobox', { name: /^Buscar una/ });
+    const input = await screen.findByRole('combobox', { name: /^Ir a una/ });
     expect(document.activeElement).toBe(input);
     await expect(accessibilityProblems()).resolves.toEqual([]);
     ctrlK();
@@ -178,7 +178,7 @@ describe('command palette', () => {
     await waitFor(() => expect(document.activeElement).toBe(button));
 
     fireEvent.click(button);
-    const again = await screen.findByRole<HTMLInputElement>('combobox', { name: /^Buscar una/ });
+    const again = await screen.findByRole<HTMLInputElement>('combobox', { name: /^Ir a una/ });
     type(again, 'ver solo example-user');
     press(again, 'Enter');
     await waitFor(() =>

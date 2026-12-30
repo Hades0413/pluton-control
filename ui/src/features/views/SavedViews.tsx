@@ -134,9 +134,12 @@ export function SavedViews({
   factory,
   current,
   onApply,
+  covered = () => false,
 }: {
   screen: ViewScreen;
   factory: readonly FactoryView[];
+  /** Lo que ya ofrece otro control: no se repite aquí (las guardadas se siguen gestionando). */
+  covered?: (filters: FilterValues) => boolean;
   /** Los filtros puestos, sin lo que está como siempre. */
   current: FilterValues;
   onApply: (filters: FilterValues) => void;
@@ -152,7 +155,7 @@ export function SavedViews({
       filters,
     })),
     ...own.map(({ name, filters }) => ({ key: `own:${name}`, name, filters })),
-  ];
+  ].filter(({ filters }) => !covered(filters));
   const filtered = Object.keys(current).length > 0;
   const full = views.length >= MAX_VIEWS;
   return (
@@ -175,11 +178,13 @@ export function SavedViews({
           </button>
         );
       })}
-      {filtered && !all.some(({ filters }) => sameValues(filters, current)) && (
-        <Button disabled={full} onClick={() => setOpen('save')}>
-          {t('views.saveCurrent')}
-        </Button>
-      )}
+      {filtered &&
+        !covered(current) &&
+        !all.some(({ filters }) => sameValues(filters, current)) && (
+          <Button disabled={full} onClick={() => setOpen('save')}>
+            {t('views.saveCurrent')}
+          </Button>
+        )}
       {filtered && full && <span>{t('views.full', { count: MAX_VIEWS })}</span>}
       {own.length > 0 && <Button onClick={() => setOpen('manage')}>{t('views.manage')}</Button>}
       {open === 'save' && (

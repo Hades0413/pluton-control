@@ -150,7 +150,10 @@ where
                     run.error = Some(error);
                     if matches!(
                         error,
-                        SyncError::Unauthorized | SyncError::RateLimited | SyncError::Network
+                        SyncError::Unauthorized
+                            | SyncError::RateLimited
+                            | SyncError::Network
+                            | SyncError::Slow
                     ) {
                         stopped.insert(account.id);
                     }

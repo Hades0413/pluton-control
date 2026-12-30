@@ -51,6 +51,12 @@ fn hostile(path: &str) -> ResponseTemplate {
         ["repos", _, name, "pulls", _] => ok(&pull(name, 1)),
         ["repos", _, name, "actions", "jobs", _, "steps", _, "logs"] => ResponseTemplate::new(200)
             .set_body_string(format!("LOG-{name} password={} {EMAIL}\n", token())),
+        ["repos", _, _, "secret-scanning", "alerts"] => ok(&json!([{
+            "number": 1, "state": "open", "created_at": "2026-12-27T10:00:00Z",
+            "html_url": "https://github.com/example-user/example/security/1",
+            "secret_type": "example_key",
+            "first_location_detected": { "path": "list-path-sentinel.env", "start_line": 4321 }
+        }])),
         ["repos", _, name, "dependabot", "alerts"] => ok(&json!([{
             "number": 1, "state": "open", "created_at": "2026-12-27T10:00:00Z",
             "html_url": "https://github.com/example-user/example/security/1",
@@ -202,6 +208,9 @@ fn assert_clean(sent: &[String]) {
             "a1b2a1b2",
             EMAIL,
             "disk-sentinel",
+            // El archivo y la línea que trae la lista de secretos.
+            "list-path-sentinel",
+            "4321",
         ] {
             assert!(!lower.contains(never), "{never} was sent: {body}");
         }
@@ -234,6 +243,7 @@ async fn nothing_excluded_private_or_secret_reaches_the_provider() {
     let sent = ai.sent().await;
     assert_eq!(sent.len(), 6);
     assert_clean(&sent);
+    assert!(sent[0].contains("secreto filtrado #1"), "{}", sent[0]);
     for marker in ["visible-repo", "TITLE-visible-repo", "ADV-visible-repo"] {
         assert!(sent[0].contains(marker), "{marker}: {}", sent[0]);
     }
@@ -607,6 +617,11 @@ async fn the_weekly_note_names_neither_excluded_nor_private_repos() {
 
     let text = write(true).await;
     assert!(text.contains("visible-repo"), "{text}");
+    assert!(text.contains("example_key"), "{text}");
+    assert!(
+        !text.contains("list-path-sentinel") && !text.contains("4321"),
+        "{text}"
+    );
     for never in ["/private-repo", "/hidden-repo", "hidden-org/"] {
         assert!(!text.contains(never), "{never}: {text}");
     }

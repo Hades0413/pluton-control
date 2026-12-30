@@ -45,17 +45,30 @@
       "problem": "Not everything could be read",
       "never": "Not read yet",
       "stale": "Old data",
-      "ok": "Up to date"
+      "ok": "Up to date",
+      "partial": "Incomplete data"
     },
     "why": {
       "requested": "Asked GitHub. Data arrives in batches over a few minutes.",
       "offline": "You are seeing the last data read. It retries by itself in a few minutes.",
       "never": "The first read takes a few minutes.",
       "staleSource": "Furthest behind: {{resource}} of {{owner}}.",
-      "stale": "The app only reads while it is open or in the tray."
+      "stale": "The app only reads while it is open or in the tray.",
+      "partial": "Something is still unread: not seeing it here does not mean it is fine."
     },
     "barLabel": "Data status",
-    "whyToggle": "Why"
+    "whyToggle": "Why",
+    "and": "and",
+    "missing": "Missing: {{what}}.",
+    "missingFrom": "Missing: {{what}} from {{owners}}.",
+    "missingOf": {
+      "repos": "the repositories",
+      "dependabotAlerts": "the Dependabot alerts",
+      "secretAlerts": "the secret alerts",
+      "pullRequests": "the pull requests",
+      "runs": "the workflow runs",
+      "deployments": "the deployments"
+    }
   },
   "availability": {
     "noPermission": "No permission",
@@ -138,7 +151,8 @@
     "forbidden": "Missing permissions",
     "server": "GitHub error",
     "invalidResponse": "Invalid response",
-    "keyring": "Keyring not accessible"
+    "keyring": "Keyring not accessible",
+    "slow": "GitHub is slow"
   },
   "link": {
     "open": "Open on GitHub",
@@ -158,12 +172,9 @@
     "unknown": "No warnings, but data is missing: there is no telling whether all is well.",
     "pending_one": "{{count}} open notice in total",
     "pending_other": "{{count}} open notices in total",
-    "summary": "Summary by priority",
-    "noData": "no data",
     "inRepos_one": "in {{count}} repository",
     "inRepos_other": "in {{count}} repositories",
     "oldest": "oldest,",
-    "ofRepo": "From {{repo}}",
     "broken": "Workflow {{workflow}} on {{branch}}",
     "deployment": "Environment {{environment}}",
     "tally": {
@@ -193,12 +204,29 @@
     "only_postponed_other": "Nothing else in view: {{count}} are postponed.",
     "postponed_one": "{{count}} postponed or hidden, not counted.",
     "postponed_other": "{{count}} postponed or hidden, not counted.",
-    "search": "Search Today",
-    "only": "Severity",
-    "onlyCritical": "Critical only",
-    "noMatch": "Nothing open matches the search.",
+    "search": "Filter notices",
+    "noMatch": "Nothing open matches the filter.",
     "matches_one": "{{shown}} of {{count}} item",
-    "matches_other": "{{shown}} of {{count}} items"
+    "matches_other": "{{shown}} of {{count}} items",
+    "byPriority": "Filter by priority",
+    "alertNumber": "Alert #{{number}}",
+    "missing": {
+      "noPermission": "no permission",
+      "failed": "could not be read",
+      "reading": "still reading",
+      "unavailable": "not available"
+    },
+    "missingIn": {
+      "noPermission_one": "no permission in {{count}} repo",
+      "noPermission_other": "no permission in {{count}} repos",
+      "unavailable_one": "not available in {{count}} repo",
+      "unavailable_other": "not available in {{count}} repos"
+    },
+    "howToFix": "How to fix it",
+    "ofGroup": "From {{name}}",
+    "groupBy": "Group {{section}} by",
+    "byPackage": "Library",
+    "byRepo": "Repository"
   },
   "repos": {
     "empty": "No repositories yet.",
@@ -274,13 +302,11 @@
       "none": "No deployments"
     },
     "summary": {
-      "fine": "None of your workflows is failing.",
-      "failing_one": "{{count}} of your workflows is failing.",
-      "failing_other": "{{count}} of your workflows are failing.",
-      "pending_one": "{{count}} running or queued.",
-      "pending_other": "{{count}} running or queued.",
-      "dependabot_one": "Also, {{count}} failure is from Dependabot.",
-      "dependabot_other": "Also, {{count}} failures are from Dependabot."
+      "fine": "None of your workflows fail",
+      "failing_one": "{{count}} of your workflows fails",
+      "failing_other": "{{count}} of your workflows fail",
+      "dependabot_one": "{{count}} Dependabot failure",
+      "dependabot_other": "{{count}} Dependabot failures"
     },
     "failing": "Failing workflows",
     "updates": "Dependabot failures",
@@ -301,7 +327,137 @@
     "stuck": {
       "queued": "Queued for {{time}}: there may be no runner available",
       "waiting": "Waiting for approval for {{time}}: someone has to approve it on GitHub"
-    }
+    },
+    "views": {
+      "label": "CI/CD views",
+      "runs": "Runs",
+      "branches": "Branches",
+      "deployments": "Deployments"
+    },
+    "search": "Search by repository, workflow or branch",
+    "filter": {
+      "all": "All",
+      "failing": "Failing",
+      "running": "Running",
+      "dependabot": "From Dependabot",
+      "passing": "Passing"
+    },
+    "reasonWhy": {
+      "noPermission": "The token is not allowed to read their deployments.",
+      "unavailable": "GitHub does not offer deployments for these repositories.",
+      "notSynced": "They have not been checked yet.",
+      "none": "GitHub has no deployment recorded for them: they do not publish to environments, or do it some other way."
+    },
+    "jobs": "Jobs",
+    "needs": "Needs {{jobs}}",
+    "cause": "Where and why",
+    "place": "{{path}}, line {{line}}",
+    "level": {
+      "failure": "Error",
+      "warning": "Warning",
+      "notice": "Note"
+    },
+    "allAnnotations_one": "Show the message",
+    "allAnnotations_other": "Show all {{count}} messages",
+    "noAnnotations": "GitHub does not let this token read the messages of this run.",
+    "showInGraph": "Show in the graph",
+    "showGraph": "Show the branch graph",
+    "outcome": {
+      "invalid": "The workflow file has an error, so GitHub never started.",
+      "invalidAt": "The workflow file has an error on line {{line}}, so GitHub never started.",
+      "invalidTodo": "Fix the file and push it again: it will run again.",
+      "neverStarted": "No job ever started.",
+      "neverStartedTodo": "Open the run on GitHub in case it says more.",
+      "queued": "It is queued: it has not started yet.",
+      "waiting": "It is waiting for someone to approve it on GitHub.",
+      "inProgress": "It is running.",
+      "success": "It finished fine.",
+      "failure": "It failed.",
+      "cancelled": "It was cancelled before finishing.",
+      "skipped": "It was skipped: there was nothing to do.",
+      "neutral": "It finished with neither success nor failure.",
+      "timedOut": "It ran out of time.",
+      "actionRequired": "Someone has to act on GitHub.",
+      "startupFailure": "It could not start.",
+      "stale": "It expired without finishing.",
+      "noDetail": "It failed, and GitHub does not say in which job.",
+      "failedAt": "Job “{{job}}” failed at step “{{step}}”.",
+      "failedJob": "Job “{{job}}” failed.",
+      "more_one": "Another job failed too.",
+      "more_other": "{{count}} other jobs failed too."
+    },
+    "history": {
+      "title": "Failing since when",
+      "label_one": "Last run",
+      "label_other": "Last {{count}} runs, oldest to newest",
+      "lastGood": "Last passing",
+      "firstBad": "First failing",
+      "compare": "Compare the changes on GitHub"
+    },
+    "file": {
+      "title": "Workflow file",
+      "choose": "File",
+      "label": "Contents of {{path}}",
+      "errorHere": "Error here. {{message}}",
+      "why": {
+        "notACommit": "It is not a file in the repository.",
+        "binary": "The file is binary or not UTF-8 text.",
+        "tooLarge": "The file is too large to show.",
+        "noPermission": "To see it, give the token the read-only “Contents” permission.",
+        "gone": "GitHub no longer has this version of the file, or the token cannot reach it.",
+        "mismatch": "It is not shown because it does not match what was expected."
+      }
+    },
+    "graph": {
+      "choose": "Choose a repository to see its branches. Those with failures come first, marked with a red cross.",
+      "repos": "your repositories",
+      "change": "Change repository",
+      "failing": "Has failures",
+      "empty": "This repository has no changes to show.",
+      "noPermission": "To see the branches, the token needs the read-only “Contents” permission.",
+      "summary": "In short",
+      "list": "Saved changes, newest first",
+      "branch": "Branch",
+      "joins": "joins branch {{from}} into {{into}}",
+      "joinsUnknown": "joins two branches",
+      "ahead_one": "{{branch}} is {{count}} change ahead of {{main}}",
+      "ahead_other": "{{branch}} is {{count}} changes ahead of {{main}}",
+      "behind_one": "and is missing {{count}} of its changes.",
+      "behind_other": "and is missing {{count}} of its changes.",
+      "failedSince": "The failure started at change “{{commit}}”, on branch {{branch}}.",
+      "highlight": "Highlight a branch",
+      "allBranches": "All",
+      "moreBranches": "There are more branches than shown.",
+      "author": "Author",
+      "when": "When",
+      "branches": "Branch",
+      "openPull": "View PR #{{number}}",
+      "openRun": "View the run on GitHub",
+      "checks": "Checks",
+      "noChecks": "No checks are recorded for this change.",
+      "state": {
+        "passing": "CI passing",
+        "failing": "CI failing",
+        "running": "CI running",
+        "inconclusive": "CI with no result",
+        "noRuns": "No checks"
+      },
+      "legend": {
+        "label": "How to read it",
+        "dot": "Dot: a saved change",
+        "line": "Line: where it comes from",
+        "join": "Join: branches brought together"
+      },
+      "pr": "PR #{{number}}",
+      "loading": "Reading branches and changes from GitHub. It takes several requests, so it may take a moment.",
+      "truncated": "These are the most recent changes.",
+      "onlyBehind_one": "{{branch}} is missing {{count}} change from {{main}}.",
+      "onlyBehind_other": "{{branch}} is missing {{count}} changes from {{main}}."
+    },
+    "stage": "Stage {{number}}",
+    "noMatch": "No run matches.",
+    "reading": "Reading more data…",
+    "unread": "The rest of the data for this run could not be read."
   },
   "runStatus": {
     "queued": "Queued",
@@ -389,13 +545,14 @@
     "tooSoon_other": "It was requested a moment ago. You can repeat it in {{count}} seconds."
   },
   "syncAdvice": {
-    "network": "Check the connection; it retries by itself.",
-    "rateLimited": "GitHub asks to wait; it retries by itself in a few minutes.",
-    "unauthorized": "Create a new token and connect the account again in Settings.",
-    "forbidden": "Add the read-only permission to the token on GitHub.",
-    "server": "GitHub is failing; it retries by itself.",
-    "invalidResponse": "It retries by itself. If it persists, report it in the Plutón Control repository.",
-    "keyring": "Unlock the keyring and press “Update now”."
+    "network": "The connection failed; it retries on its own.",
+    "rateLimited": "GitHub asks to wait; it retries on its own in a few minutes.",
+    "unauthorized": "GitHub rejects the token: create a new one and reconnect the account in Settings.",
+    "forbidden": "The token lacks a permission: add the read-only one on GitHub.",
+    "server": "GitHub failed; it retries on its own.",
+    "invalidResponse": "GitHub answered something unreadable; it retries on its own. If it keeps happening, report it in the Plutón Control repository.",
+    "keyring": "The keyring is locked: unlock it and press “Refresh now”.",
+    "slow": "GitHub took too long; it retries on its own."
   },
   "priority": {
     "leakedSecret_one": "Leaked secret",
@@ -615,7 +772,8 @@
       "validity": {
         "active": "Active: it still works. Revoke it now.",
         "inactive": "GitHub reports it as inactive",
-        "unknown": "Unknown whether it still works: treat it as active"
+        "unknown": "Unknown whether it still works: treat it as active",
+        "activeAppKey": "Active: it works. Check what it can be used for."
       },
       "leaked": "Publicly leaked",
       "notLeaked": "GitHub does not flag it as publicly leaked",
@@ -641,9 +799,7 @@
       "alert": {
         "title": "The alert",
         "open": "View the alert on GitHub",
-        "number": "Number",
         "state": "State",
-        "type": "Type",
         "provider": "Provider",
         "places": "Locations",
         "placesMore": "More than {{count}}",
@@ -663,7 +819,7 @@
         "more": "Show more lines",
         "flagged": "Flagged line",
         "label": "Code from {{path}}",
-        "by": "By {{author}}",
+        "by": "by {{author}}",
         "why": {
           "notACommit": "It is not in a repository file, so there is no code to show.",
           "binary": "No code: the file is binary or not UTF-8 text.",
@@ -671,6 +827,19 @@
           "noPermission": "No code: add the read-only Contents permission to the token.",
           "gone": "No code: GitHub no longer has this version of the file, or the token cannot reach it.",
           "mismatch": "No code: the location does not match the file, so nothing is shown."
+        },
+        "commit": "Commit",
+        "commitTitled": "Commit “{{title}}”"
+      },
+      "appKey": {
+        "check": "It may not be a secret, but check it.",
+        "about": "According to the Firebase documentation, these keys identify your app and are public by design: they can live in code unless they grant access to other APIs. A key with access to the Gemini API must never be in code.",
+        "step": {
+          "check": "In Google Cloud, “Credentials”, see which APIs the key allows and from which app.",
+          "limit": "If it has no restrictions, limit it to the Firebase APIs you use and to your app.",
+          "replace": "If it allows Gemini (“Generative Language API”) or other paid APIs, create another key and revoke this one.",
+          "rules": "Check your Firebase security rules: they are what protect the data.",
+          "close": "Close the alert on GitHub, stating the reason."
         }
       }
     },
@@ -731,7 +900,11 @@
       "branch": "Branch",
       "commit": "Commit",
       "started": "Started",
-      "event": "Event"
+      "event": "Event",
+      "number": "Run",
+      "attempt": "#{{number}}, attempt {{attempt}}",
+      "file": "Workflow path",
+      "author": "Author"
     },
     "deployment": {
       "environment": "Environment",
@@ -822,7 +995,6 @@
     "month": "1 month",
     "untilChange": "Hide until it changes",
     "note": "On this computer only: nothing changes on GitHub. It comes back when the time is up or if it gets worse.",
-    "group": "Postpone everything in {{repo}}",
     "done_one": "{{count}} postponed. Nothing changed on GitHub.",
     "done_other": "{{count}} postponed. Nothing changed on GitHub.",
     "undo": "Undo",
@@ -834,7 +1006,10 @@
     "returns": "Returns",
     "hidden": "Hidden until it changes",
     "unreadable": "What you postponed could not be read: everything is shown.",
-    "short": "Postpone"
+    "group_one": "Postpone this {{count}} notice from {{name}}",
+    "group_other": "Postpone these {{count}} notices from {{name}}",
+    "short_one": "Postpone this {{count}}",
+    "short_other": "Postpone these {{count}}"
   },
   "rules": {
     "title": "Labels and exclusions",
@@ -924,7 +1099,8 @@
     "accounts": "Everything is read from these accounts. It only reads: nothing changes on GitHub.",
     "sync": "When each source last answered and, if it fails, what to do.",
     "ciPull": "The checks of a Dependabot PR are failing: better not to merge it like this, and the library is unchanged.",
-    "note": "One summary per week in a file of yours, to look back or share."
+    "note": "One summary per week in a file of yours, to look back or share.",
+    "appKey": "It may not be a secret: the risk depends on what this key can be used for."
   },
   "plan": {
     "title": "Start here",
@@ -1001,6 +1177,11 @@
       "why": "Once it expires, whatever depends on it stops working.",
       "button_one": "See which",
       "button_other": "See the first"
+    },
+    "appKeys": {
+      "title_one": "Check {{count}} Google key",
+      "title_other": "Check {{count}} Google keys",
+      "why": "It may not be a secret, but check what it can be used for before trusting it."
     }
   },
   "verdict": {
@@ -1348,11 +1529,11 @@
     "start": "Start screen"
   },
   "palette": {
-    "open": "Search",
+    "open": "Go to…",
     "shortcut": "Ctrl K",
-    "title": "Go to or do",
-    "search": "Search a screen, a repository or an action",
-    "placeholder": "Type to search…",
+    "title": "Go to…",
+    "search": "Go to a screen, a repository or an action",
+    "placeholder": "Type where to go…",
     "goTo": "Go to {{name}}",
     "view": "View {{name}} in {{screen}}",
     "owner": "Show only {{name}}",
@@ -1511,10 +1692,10 @@
     "empty": "No repositories to check. Connect an account in Settings.",
     "missing": "What is missing most",
     "nothingMissing": "Nothing is missing among what could be checked.",
-    "missingIn_one": "missing in {{failing}} of {{count}}",
-    "missingIn_other": "missing in {{failing}} of {{count}}",
-    "unknownIn_one": "unknown in {{count}}",
-    "unknownIn_other": "unknown in {{count}}",
+    "missingIn_one": "without it: {{failing}} of {{count}} repository",
+    "missingIn_other": "without it: {{failing}} of {{count}} repositories",
+    "unknownIn_one": "cannot tell for {{count}}",
+    "unknownIn_other": "cannot tell for {{count}}",
     "howTo": "How to fix it:",
     "where": "Repositories missing it",
     "byRepo": "By repository",
@@ -1712,5 +1893,11 @@
     "in_other": "Expires in {{count}} days",
     "ago_one": "Expired {{count}} day ago",
     "ago_other": "Expired {{count}} days ago"
+  },
+  "names": {
+    "search": "Search in: {{list}}",
+    "all_one": "Show {{count}}",
+    "all_other": "Show all {{count}}",
+    "noMatch": "No name matches."
   }
 }

@@ -15,9 +15,10 @@ use std::time::Duration;
 use pluton_application::ports::{
     AlertSource, AuditReading, AuditSource, AuditStore, CachedJobs, CiSource, Clock, ConfigError,
     ConfigRepository, DataError, DataRepository, DeploymentSource, DetailSource, ExpirationStore,
-    FetchError, Identity, IdentityProvider, NoticeStore, PackageSource, Planning, PlanningStore,
-    PullRequestSource, ReleaseSource, RepoDataState, RepoDataStatus, RepoFailure, RepoResource,
-    RepoSource, RepoUpdate, RunActivity, SecretError, SecretStore, TriageStore, UpdateStore,
+    FetchError, Identity, IdentityProvider, InsightSource, NoticeStore, PackageSource, Planning,
+    PlanningStore, PullRequestSource, ReleaseSource, RepoDataState, RepoDataStatus, RepoFailure,
+    RepoResource, RepoSource, RepoUpdate, RunActivity, SecretError, SecretStore, TriageStore,
+    UpdateStore,
 };
 use pluton_application::{
     AppError, ConnectAccount, ConnectedAccount, Context, DisconnectAccount, GetRunDetail,
@@ -35,7 +36,9 @@ use pluton_domain::detail::{
     SecretAlertDetail, SecretCode,
 };
 use pluton_domain::expiry::Expiration;
+use pluton_domain::graph::{BranchList, Commit};
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
+use pluton_domain::insight::{Annotation, HistoryRun, RunInfo, WorkflowSource};
 use pluton_domain::labels::LabelRules;
 use pluton_domain::link::GitHubUrl;
 use pluton_domain::notice::NoticeMemory;
@@ -114,6 +117,8 @@ pub fn leaked(repo: u64, number: u32) -> Alert {
         number,
         AlertKind::SecretScanning {
             secret_type: "example".to_owned(),
+            path: None,
+            line: None,
         },
     )
 }
@@ -124,6 +129,7 @@ pub fn run(id: u64, repo: u64, status: RunStatus) -> Run {
         id: RunId(id),
         repo_id: RepoId(repo),
         workflow: "build".to_owned(),
+        title: String::new(),
         branch: "main".to_owned(),
         sha: "abc".to_owned(),
         event: "push".to_owned(),
@@ -190,6 +196,15 @@ pub struct Remote {
     pub download_error: Option<FetchError>,
     /// Con esto, pedir un detalle falla así.
     pub detail_error: Option<FetchError>,
+    pub info: Option<RunInfo>,
+    pub info_error: Option<FetchError>,
+    pub annotations: Vec<Annotation>,
+    pub annotations_error: Option<FetchError>,
+    pub workflows: HashMap<String, WorkflowSource>,
+    pub history: Vec<HistoryRun>,
+    pub branches: BranchList,
+    /// Por punto de partida (sha o rama).
+    pub commits: HashMap<String, Vec<Commit>>,
 }
 
 #[derive(Default)]
@@ -415,11 +430,96 @@ impl DeploymentSource for FakeGitHub {
 }
 
 impl FakeGitHub {
+    /// Apunta la petición y deja ver lo que hay.
+    fn asked(&self, call: String, token: &SecretString) -> MutexGuard<'_, Remote> {
+        assert_eq!(token.expose_secret(), SENTINEL);
+        let mut remote = lock(&self.0);
+        remote.calls.push(call);
+        remote
+    }
+
     fn detail<T>(&self, call: String, token: &SecretString, data: T) -> Result<T, FetchError> {
         assert_eq!(token.expose_secret(), SENTINEL);
         let mut remote = lock(&self.0);
         remote.calls.push(call);
         remote.detail_error.map_or(Ok(data), Err)
+    }
+}
+
+impl InsightSource for FakeGitHub {
+    async fn run_info(
+        &self,
+        repo: &Repo,
+        run: RunId,
+        token: &SecretString,
+    ) -> Result<RunInfo, FetchError> {
+        let remote = self.asked(format!("run_info:{}#{}", repo.name, run.0), token);
+        remote
+            .info_error
+            .map_or_else(|| remote.info.clone().ok_or(FetchError::Unavailable), Err)
+    }
+
+    async fn annotations(
+        &self,
+        repo: &Repo,
+        job: JobId,
+        token: &SecretString,
+    ) -> Result<Vec<Annotation>, FetchError> {
+        let remote = self.asked(format!("annotations:{}#{}", repo.name, job.0), token);
+        remote.annotations_error.map_or_else(
+            || {
+                let mine = remote.annotations.iter().filter(|a| a.job == job);
+                Ok(mine.cloned().collect())
+            },
+            Err,
+        )
+    }
+
+    async fn workflow(
+        &self,
+        _repo: &Repo,
+        path: &str,
+        commit: &str,
+        token: &SecretString,
+    ) -> Result<WorkflowSource, FetchError> {
+        let remote = self.asked(format!("workflow:{path}@{commit}"), token);
+        remote
+            .workflows
+            .get(path)
+            .cloned()
+            .ok_or(FetchError::Unavailable)
+    }
+
+    async fn flow_runs(
+        &self,
+        repo: &Repo,
+        workflow: u64,
+        branch: &str,
+        token: &SecretString,
+    ) -> Result<Vec<HistoryRun>, FetchError> {
+        let call = format!("flow_runs:{}#{workflow}@{branch}", repo.name);
+        Ok(self.asked(call, token).history.clone())
+    }
+
+    async fn branches(&self, repo: &Repo, token: &SecretString) -> Result<BranchList, FetchError> {
+        let remote = self.asked(format!("branches:{}", repo.name), token);
+        remote
+            .detail_error
+            .map_or_else(|| Ok(remote.branches.clone()), Err)
+    }
+
+    async fn commits(
+        &self,
+        _repo: &Repo,
+        from: &str,
+        token: &SecretString,
+    ) -> Result<Vec<Commit>, FetchError> {
+        let remote = self.asked(format!("commits:{from}"), token);
+        remote
+            .commits
+            .get(from)
+            .cloned()
+            .ok_or(FetchError::Unavailable)
     }
 }
 

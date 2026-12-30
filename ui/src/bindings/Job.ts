@@ -3,4 +3,12 @@ import type { RunStatus } from "./RunStatus";
 import type { RunnerOrigin } from "./RunnerOrigin";
 import type { Step } from "./Step";
 
-export type Job = { id: string, runId: string, name: string, origin: RunnerOrigin, runner: string | null, status: RunStatus, startedAt: number | null, endedAt: number | null, currentStep: number | null, steps: Array<Step>, };
+export type Job = { id: string, runId: string, name: string, origin: RunnerOrigin, runner: string | null, status: RunStatus, startedAt: number | null, endedAt: number | null, currentStep: number | null, steps: Array<Step>, 
+/**
+ * `null` sin terminar o si las fechas no encajan.
+ */
+durationSecs: number | null, 
+/**
+ * Trabajos de los que depende. Solo en el detalle y con `graphAvailable`.
+ */
+needs: Array<string>, };

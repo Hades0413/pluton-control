@@ -101,6 +101,8 @@ fn alert(repo: u64, secret: bool) -> Alert {
         kind: if secret {
             AlertKind::SecretScanning {
                 secret_type: "Sample token".to_owned(),
+                path: Some("config/example.env".to_owned()),
+                line: Some(12),
             }
         } else {
             AlertKind::Dependabot {
@@ -135,6 +137,7 @@ fn run(id: u64, repo: u64, status: RunStatus) -> Run {
         id: RunId(id),
         repo_id: RepoId(repo),
         workflow: "build".to_owned(),
+        title: String::new(),
         branch: "main".to_owned(),
         sha: "abc".to_owned(),
         event: "push".to_owned(),
@@ -615,7 +618,7 @@ fn the_migrations_are_valid_and_upgrade_an_empty_database() {
     let version: i64 = db
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 5);
+    assert_eq!(version, 6);
 }
 
 #[tokio::test]
@@ -711,7 +714,7 @@ fn every_value_has_a_code_of_its_own() {
     check::<RepoResource>(5);
     check::<RepoDataState>(3);
     check::<Resource>(6);
-    check::<SyncError>(7);
+    check::<SyncError>(8);
 }
 
 #[test]
@@ -991,4 +994,39 @@ async fn what_the_audit_read_lives_and_dies_with_its_repository() {
     let store = SqliteRepository::open(&folder.db()).unwrap();
     assert!(store.repos(&ctx).await.unwrap()[0].fork);
     assert_eq!(store.audit_facts(&ctx).await.unwrap(), [(RepoId(1), facts)]);
+}
+
+/// Una alerta de secreto guardada antes de conocer su ubicación.
+const VERSION_5_SECRET: &str = "
+    INSERT INTO account VALUES ('local', 'default', 1, 'example-org', 'organization', NULL, 'granted');
+    INSERT INTO repo VALUES ('local', 'default', 1, 1, 'example-org', 'repo-1', 'private', 'main', 0, NULL, 0);
+    INSERT INTO alert VALUES ('local', 'default', 1, 'secret', 1, NULL, 'open', 'Sample token',
+        'https://github.com/settings/tokens', 3, '');
+";
+
+#[tokio::test]
+async fn a_version_5_cache_keeps_its_secrets_without_a_place() {
+    let folder = Folder::new();
+    fs::create_dir_all(folder.db().parent().unwrap()).unwrap();
+    {
+        let mut db = Connection::open(folder.db()).unwrap();
+        Migrations::from_slice(&STEPS[..5])
+            .to_latest(&mut db)
+            .unwrap();
+        db.execute_batch(VERSION_5_SECRET).unwrap();
+    }
+
+    let store = SqliteRepository::open(&folder.db()).unwrap();
+
+    assert!(!store.was_recreated());
+    let alerts = store.alerts(&Context::local()).await.unwrap();
+    let kinds: Vec<_> = alerts.into_iter().map(|alert| alert.kind).collect();
+    assert_eq!(
+        kinds,
+        [AlertKind::SecretScanning {
+            secret_type: "Sample token".to_owned(),
+            path: None,
+            line: None,
+        }]
+    );
 }

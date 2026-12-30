@@ -11,6 +11,7 @@ mod deployments;
 mod details;
 mod error;
 mod github_app;
+mod insight;
 mod install;
 mod inventory;
 mod live;
@@ -50,6 +51,7 @@ pub use github_app::{
     AppSecrets, AppTokens, AuthError, DeviceAuthorizer, DeviceCode, GitHubApp, InstallationAccess,
     LoginError, MARKER, Poll, SessionLock, SessionState,
 };
+pub use insight::{GetBranchGraph, GetRunHistory, GetRunInsight, GetWorkflowFile};
 pub use install::{DownloadUpdate, InstallError, ReadyPackage, verify_package};
 pub use inventory::{Candidate, GetInventory, Inventory, SetInventoryMonths, SetRepoKept};
 pub use live::{LiveRun, LiveRuns};
@@ -63,7 +65,7 @@ pub use schedule::{
     SyncActivity, period,
 };
 pub use secrecy::SecretString;
-pub use status::{DataStatus, GetDataStatus};
+pub use status::{DataGap, DataStatus, GapReason, GetDataStatus};
 pub use sync::{SourceFailure, SyncData, SyncReport, SyncScope};
 pub use today::{GetTodayInbox, TodayInbox};
 pub use trends::{Trends, local_day};

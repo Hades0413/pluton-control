@@ -1,5 +1,6 @@
 //! Vistas completas: los datos y cuánto se puede confiar en ellos.
 
+use pluton_application::GapReason;
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -11,6 +12,19 @@ use crate::inbox::{
 };
 use crate::repo::{RepoDto, RepoHealthDto};
 use crate::sync::{ResourceDto, SyncStateDto};
+
+mirror_enum!(GapReasonDto as "GapReason" from GapReason {
+    NotSynced, NoPermission, Unavailable,
+});
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "DataGap")]
+pub struct DataGapDto {
+    pub resource: ResourceDto,
+    pub reason: GapReasonDto,
+    pub repos: u32,
+}
 
 /// Antigüedad e integridad de una vista.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -26,6 +40,8 @@ pub struct DataStatusDto {
     pub complete: bool,
     /// Repositorios con datos que nunca se han consultado.
     pub pending_repos: u32,
+    /// Cuántos repositorios visibles no tienen cada dato, y por qué.
+    pub gaps: Vec<DataGapDto>,
     /// Propietarios conectados que están ocultos: lo que se ve y «todo bien» no los incluyen.
     pub hidden_owners: u32,
     pub sources: Vec<SyncStateDto>,
@@ -153,6 +169,7 @@ mod tests {
                 updated_at: Some(0),
                 complete,
                 pending_repos: u32::from(!complete),
+                gaps: Vec::new(),
                 hidden_owners: 0,
                 sources: vec![],
             };
@@ -177,6 +194,7 @@ mod tests {
             updated_at: Some(0),
             complete: true,
             pending_repos: 0,
+            gaps: Vec::new(),
             hidden_owners: 0,
             sources: vec![],
         };

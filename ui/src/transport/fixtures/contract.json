@@ -23,6 +23,7 @@
         "allGood": false,
         "data": {
           "complete": true,
+          "gaps": [],
           "generatedAt": 10000000,
           "hiddenOwners": 0,
           "pendingRepos": 0,
@@ -108,7 +109,9 @@
             "createdAt": 1,
             "key": "secret:20:2",
             "kind": "leakedSecret",
+            "line": 3,
             "number": 2,
+            "path": "config/example.env",
             "repo": {
               "id": "20",
               "name": "beta",
@@ -174,6 +177,7 @@
       "response": {
         "data": {
           "complete": true,
+          "gaps": [],
           "generatedAt": 10000000,
           "hiddenOwners": 0,
           "pendingRepos": 0,
@@ -353,6 +357,7 @@
       "response": {
         "data": {
           "complete": true,
+          "gaps": [],
           "generatedAt": 10000000,
           "hiddenOwners": 0,
           "pendingRepos": 0,
@@ -438,9 +443,11 @@
             "jobs": [
               {
                 "currentStep": 2,
+                "durationSecs": null,
                 "endedAt": null,
                 "id": "7",
                 "name": "test",
+                "needs": [],
                 "origin": "selfHosted",
                 "runId": "2",
                 "runner": "example-runner",
@@ -493,6 +500,7 @@
               "status": {
                 "state": "inProgress"
               },
+              "title": "",
               "updatedAt": 10000000,
               "url": "https://github.com/settings/personal-access-tokens",
               "workflow": "build"
@@ -506,6 +514,7 @@
       "command": "get_data_status",
       "response": {
         "complete": true,
+        "gaps": [],
         "generatedAt": 10000000,
         "hiddenOwners": 0,
         "pendingRepos": 0,
@@ -1314,6 +1323,169 @@
     },
     {
       "args": {
+        "repoId": "10",
+        "runId": "2"
+      },
+      "command": "get_workflow_file",
+      "response": {
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "diagnosisLine": null,
+        "lines": [
+          {
+            "flagged": false,
+            "number": 1,
+            "text": "jobs:"
+          },
+          {
+            "flagged": false,
+            "number": 2,
+            "text": "  test:"
+          }
+        ],
+        "path": ".github/workflows/build.yml",
+        "paths": [
+          ".github/workflows/build.yml"
+        ],
+        "url": "https://github.com/example-user/alpha/blob/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/.github/workflows/build.yml",
+        "withheld": null
+      }
+    },
+    {
+      "args": {
+        "path": "README.md",
+        "repoId": "10",
+        "runId": "2"
+      },
+      "command": "get_workflow_file",
+      "error": {
+        "code": "notFound"
+      }
+    },
+    {
+      "args": {
+        "repoId": "10",
+        "runId": "2"
+      },
+      "command": "get_run_history",
+      "response": {
+        "compareUrl": "https://github.com/example-user/alpha/compare/cccccccccccccccccccccccccccccccccccccccc...bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "firstBad": {
+          "durationSecs": 90,
+          "runId": "4",
+          "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "startedAt": 2000,
+          "status": {
+            "conclusion": "failure",
+            "state": "completed"
+          },
+          "title": "Example change",
+          "url": "https://github.com/example-user/alpha/actions/runs/4"
+        },
+        "lastGood": {
+          "durationSecs": 90,
+          "runId": "3",
+          "sha": "cccccccccccccccccccccccccccccccccccccccc",
+          "startedAt": 1000,
+          "status": {
+            "conclusion": "success",
+            "state": "completed"
+          },
+          "title": "Example change",
+          "url": "https://github.com/example-user/alpha/actions/runs/3"
+        },
+        "runs": [
+          {
+            "durationSecs": 90,
+            "runId": "4",
+            "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "startedAt": 2000,
+            "status": {
+              "conclusion": "failure",
+              "state": "completed"
+            },
+            "title": "Example change",
+            "url": "https://github.com/example-user/alpha/actions/runs/4"
+          },
+          {
+            "durationSecs": 90,
+            "runId": "3",
+            "sha": "cccccccccccccccccccccccccccccccccccccccc",
+            "startedAt": 1000,
+            "status": {
+              "conclusion": "success",
+              "state": "completed"
+            },
+            "title": "Example change",
+            "url": "https://github.com/example-user/alpha/actions/runs/3"
+          }
+        ]
+      }
+    },
+    {
+      "args": {
+        "repoId": "999",
+        "runId": "2"
+      },
+      "command": "get_run_history",
+      "error": {
+        "code": "notFound"
+      }
+    },
+    {
+      "args": {
+        "repoId": "10"
+      },
+      "command": "get_branch_graph",
+      "response": {
+        "branches": [
+          {
+            "ahead": 0,
+            "behind": 0,
+            "isDefault": true,
+            "name": "main",
+            "protected": true,
+            "pullRequest": null,
+            "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "commits": [
+          {
+            "author": "someone",
+            "branches": [
+              "main"
+            ],
+            "ci": null,
+            "date": 9000000,
+            "message": "Example change (#3)",
+            "parents": [],
+            "pullRequest": {
+              "number": 3,
+              "url": "https://github.com/example-user/alpha/pull/3"
+            },
+            "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "url": "https://github.com/example-user/alpha/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "moreBranches": false,
+        "repo": {
+          "id": "10",
+          "name": "alpha",
+          "owner": "example-user"
+        },
+        "truncated": false
+      }
+    },
+    {
+      "args": {
+        "repoId": "999"
+      },
+      "command": "get_branch_graph",
+      "error": {
+        "code": "notFound"
+      }
+    },
+    {
+      "args": {
         "force": false
       },
       "command": "check_update",
@@ -1348,6 +1520,7 @@
         "allGood": false,
         "data": {
           "complete": true,
+          "gaps": [],
           "generatedAt": 10000000,
           "hiddenOwners": 0,
           "pendingRepos": 0,
@@ -1433,7 +1606,9 @@
             "createdAt": 1,
             "key": "secret:20:2",
             "kind": "leakedSecret",
+            "line": 3,
             "number": 2,
+            "path": "config/example.env",
             "repo": {
               "id": "20",
               "name": "beta",
@@ -2347,14 +2522,33 @@
   "runUpdates": [
     {
       "detail": {
+        "annotations": [],
+        "annotationsAvailable": true,
+        "diagnosis": null,
         "error": null,
         "finished": false,
+        "graphAvailable": true,
+        "info": {
+          "attempt": 1,
+          "author": "someone",
+          "commitMessage": "Example change (#3)",
+          "commitUrl": "https://github.com/example-user/alpha/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "number": 12,
+          "pullRequest": {
+            "number": 3,
+            "url": "https://github.com/example-user/alpha/pull/3"
+          },
+          "title": "Example change",
+          "workflowPath": ".github/workflows/build.yml"
+        },
         "jobs": [
           {
             "currentStep": 2,
+            "durationSecs": null,
             "endedAt": null,
             "id": "7",
             "name": "test",
+            "needs": [],
             "origin": "selfHosted",
             "runId": "2",
             "runner": "example-runner",
@@ -2407,6 +2601,7 @@
           "status": {
             "state": "inProgress"
           },
+          "title": "",
           "updatedAt": null,
           "url": "https://github.com/settings/personal-access-tokens",
           "workflow": "build"

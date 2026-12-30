@@ -1,10 +1,10 @@
 /** Filtrar y ordenar la lista de repositorios. Solo presentación: los datos y sus estados vienen del núcleo. */
-import type { Label } from '../../bindings/Label';
 import type { RepoReport } from '../../bindings/RepoReport';
-import type { Visibility } from '../../bindings/Visibility';
 import type { FactoryView } from '../views/SavedViews';
 import type { FilterRules } from '../views/views';
-import { matchesQuick, QUICK_FILTERS, type Quick } from './verdict';
+import { fold } from '../../format/text';
+import { NO_FILTERS, type Filters } from './defaults';
+import { matchesQuick, QUICK_FILTERS } from './verdict';
 
 export const SEVERITY_FILTERS = ['any', 'critical', 'high', 'medium', 'low', 'secrets'] as const;
 export const DEPENDABOT_FILTERS = [
@@ -16,25 +16,7 @@ export const DEPENDABOT_FILTERS = [
 ] as const;
 export const ORDERS = ['attention', 'name', 'activity'] as const;
 
-export interface Filters {
-  quick: Quick;
-  search: string;
-  label: Label | '';
-  severity: (typeof SEVERITY_FILTERS)[number];
-  dependabot: (typeof DEPENDABOT_FILTERS)[number];
-  visibility: Visibility | '';
-  order: (typeof ORDERS)[number];
-}
-
-export const NO_FILTERS: Filters = {
-  quick: 'all',
-  search: '',
-  label: '',
-  severity: 'any',
-  dependabot: 'any',
-  visibility: '',
-  order: 'attention',
-};
+export { NO_FILTERS, type Filters };
 
 export const REPO_RULES: FilterRules<Filters> = {
   quick: QUICK_FILTERS,
@@ -74,8 +56,6 @@ function hasSeverity({ health }: RepoReport, severity: Filters['severity']): boo
   const upTo = { critical, high: critical + high, medium: critical + high + medium };
   return (severity === 'low' ? critical + high + medium + low : upTo[severity]) > 0;
 }
-
-export const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 const fullName = ({ repo }: RepoReport) => `${repo.owner}/${repo.name}`;
 

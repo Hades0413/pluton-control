@@ -30,6 +30,8 @@ impl Resource {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyncError {
     Network,
+    /// Hubo conexión, pero la respuesta no llegó a tiempo.
+    Slow,
     RateLimited,
     Unauthorized,
     Forbidden,

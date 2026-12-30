@@ -11,6 +11,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Notify;
 
+use crate::release::Screen;
 use crate::session::Session;
 use crate::settings::Desktop;
 
@@ -133,7 +134,12 @@ pub async fn run(app: AppHandle, changed: Arc<Notify>) {
                 let Some(Clicked(item)) = clicked.clicked(id) else {
                     return;
                 };
+                // Sin ventana a la que decírselo, lo abre al crearse.
+                let later = window.state::<Arc<Screen>>().open_later(item.as_deref());
                 crate::show_main_window(&window);
+                if later {
+                    return;
+                }
                 if let Err(error) = window.emit(OPEN_TODAY, item) {
                     tracing::warn!(%error, "the window could not be told what to open");
                 }

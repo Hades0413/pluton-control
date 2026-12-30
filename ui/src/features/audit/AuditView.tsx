@@ -12,6 +12,7 @@ import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { DisclosureButton } from '../../components/Disclosure';
 import { List } from '../../components/List';
+import { FoldedNames } from '../../components/NameList';
 import { showIndex } from '../../components/pages';
 import { QueryView } from '../../components/QueryView';
 import { RepoName } from '../../components/RepoName';
@@ -66,15 +67,19 @@ function Missing({
           <p>
             <strong>{t('audit.howTo')}</strong> {t(`audit.rule.${rule}.fix`)}
           </p>
-          <ul className={styles['names']} aria-label={t('audit.where')}>
-            {failingRepos(rule, repos).map(({ repo }) => (
-              <li key={repo.id}>
-                <Button onClick={() => onOpen(repo.id)}>
-                  <RepoName owner={repo.owner} name={repo.name} />
-                </Button>
-              </li>
-            ))}
-          </ul>
+          <FoldedNames
+            id={`audit.${rule}`}
+            label={t('audit.where')}
+            items={failingRepos(rule, repos)}
+            itemKey={({ repo }) => repo.id}
+            name={({ repo }) => `${repo.owner}/${repo.name}`}
+          >
+            {({ repo }) => (
+              <Button onClick={() => onOpen(repo.id)}>
+                <RepoName owner={repo.owner} name={repo.name} />
+              </Button>
+            )}
+          </FoldedNames>
         </div>
       )}
     </li>

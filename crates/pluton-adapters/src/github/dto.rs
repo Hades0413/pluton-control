@@ -1,7 +1,8 @@
 //! Lo que se lee de GitHub: solo los campos que se usan. Los campos nuevos se ignoran y los valores de enumeración
 //! llegan como texto para que uno desconocido no rompa la respuesta.
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
+use serde_json::Value;
 
 use super::transport::Payload;
 
@@ -68,12 +69,15 @@ retained! {
     AlertedPackage { name }
     Advisory { summary, severity }
     Vulnerability { severity }
-    SecretAlert { number, state, secret_type, secret_type_display_name, html_url, created_at }
+    SecretAlert {
+        number, state, secret_type, secret_type_display_name, html_url, created_at, first_location_detected
+    }
+    FirstLocation { path, start_line }
     PullRequest { id, number, title, user, draft, head, html_url, created_at }
     Head { branch, sha }
     Runs { workflow_runs }
     Run {
-        id, name, path, head_branch, head_sha, event, actor, status, conclusion, started_at, created_at,
+        id, name, display_title, path, head_branch, head_sha, event, actor, status, conclusion, started_at, created_at,
         updated_at, html_url
     }
     Jobs { total_count, jobs }
@@ -191,6 +195,26 @@ pub(super) struct SecretAlert {
     pub(super) secret_type_display_name: Option<String>,
     pub(super) html_url: String,
     pub(super) created_at: String,
+    #[serde(default, deserialize_with = "first_location")]
+    pub(super) first_location_detected: FirstLocation,
+}
+
+/// Lo que se usa de la primera ubicación de un secreto.
+#[derive(Default)]
+pub(super) struct FirstLocation {
+    pub(super) path: Option<String>,
+    pub(super) start_line: Option<u32>,
+}
+
+/// GitHub no documenta sus campos: lo que no tenga la forma esperada se queda en `None`, sin romper la lista.
+fn first_location<'de, D: Deserializer<'de>>(source: D) -> Result<FirstLocation, D::Error> {
+    let value = Value::deserialize(source)?;
+    Ok(FirstLocation {
+        path: value["path"].as_str().map(str::to_owned),
+        start_line: value["start_line"]
+            .as_u64()
+            .and_then(|line| u32::try_from(line).ok()),
+    })
 }
 
 #[derive(Deserialize)]
@@ -228,6 +252,7 @@ impl Payload for Runs {
 pub(super) struct Run {
     pub(super) id: u64,
     pub(super) name: Option<String>,
+    pub(super) display_title: Option<String>,
     pub(super) path: Option<String>,
     pub(super) head_branch: Option<String>,
     pub(super) head_sha: String,

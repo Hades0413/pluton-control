@@ -63,6 +63,13 @@
   background: var(--color-hover);
 }
 
+/* El filtro puesto se marca con fondo, borde y peso, no solo con color. */
+.entry[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-selected);
+  font-weight: 700;
+}
+
 .entry > span {
   color: var(--color-text);
 }
@@ -73,8 +80,20 @@
 }
 
 .zero {
+  flex-wrap: wrap;
   border-style: dashed;
   color: var(--color-text-muted);
+}
+
+.fix {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-size);
+}
+
+/* Filtrando, la página no se acorta de golpe bajo el campo. */
+.sections[data-filtering] {
+  min-height: 100vh;
 }
 
 .danger {

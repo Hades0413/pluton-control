@@ -162,7 +162,8 @@ const SENSITIVE: [&str; 16] = [
     "clave",
 ];
 
-fn sensitive(text: &str) -> bool {
+#[must_use]
+pub fn sensitive(text: &str) -> bool {
     let text = text.to_lowercase();
     SENSITIVE.iter().any(|word| text.contains(word))
 }
@@ -289,6 +290,27 @@ pub fn literals(line: &str) -> impl Iterator<Item = (Range<usize>, bool)> {
     })
 }
 
+/// Lo que va suelto detrás de una opción: `--password x`, `--token x` y la contraseña de `-u usuario:x`. Una variable
+/// (`$TOKEN`, `${{ … }}`) no es un valor.
+fn option_values(line: &str, ranges: &mut Vec<Range<usize>>) {
+    let start = |word: &str| word.as_ptr().addr() - line.as_ptr().addr();
+    let mut words = line.split_whitespace().peekable();
+    while let Some(option) = words.next() {
+        let Some(&value) = words.peek() else { break };
+        if !option.starts_with('-') || value.starts_with(['-', '$']) {
+            continue;
+        }
+        let at = start(value);
+        if matches!(option, "-u" | "--user") {
+            if let Some((user, _)) = value.split_once(':') {
+                ranges.push(at + user.len() + 1..at + value.len());
+            }
+        } else if option.starts_with("--") && !option.contains('=') && sensitive(option) {
+            ranges.push(at..at + value.len());
+        }
+    }
+}
+
 /// Lo que parece una credencial, sin saber nada del archivo.
 fn suspects(line: &str, ranges: &mut Vec<Range<usize>>) {
     for word in words(line).filter(|word| known_prefix(word) || looks_random(word)) {
@@ -301,6 +323,7 @@ fn suspects(line: &str, ranges: &mut Vec<Range<usize>>) {
     {
         ranges.push(value_range(line, value));
     }
+    option_values(line, ranges);
     let named = sensitive(line);
     for (range, name) in literals(line) {
         let text = &line[range.clone()];

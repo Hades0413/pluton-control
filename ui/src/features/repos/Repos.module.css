@@ -20,7 +20,6 @@
   gap: var(--space-3);
 }
 
-.fields,
 .more {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(var(--field-width), 100%), 1fr));
@@ -28,20 +27,17 @@
   gap: var(--space-2) var(--space-3);
 }
 
-.search {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
+/* El buscador se queda con lo que sobra de la línea. */
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2) var(--space-3);
 }
 
-.input {
-  min-height: var(--target-size);
-  min-width: 0;
-  padding: var(--space-1) var(--space-2);
-  border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius);
-  background: var(--color-surface-raised);
-  color: var(--color-text);
+.fields > :first-child {
+  flex: 1 1 var(--dialog-width);
+  max-width: var(--dialog-wide);
 }
 
 .result {

@@ -11,7 +11,15 @@ import { ErrorState } from '../components/States';
 import { useNow } from '../format/now';
 import { errorCode, useTransport, type TransportErrorCode } from '../transport/transport';
 import styles from './DataNotice.module.css';
-import { currentFailures, dataState, oldestSource, type DataState } from './dataState';
+import {
+  currentFailures,
+  dataState,
+  failureMarks,
+  isUrgent,
+  oldestSource,
+  withoutFailures,
+  type DataState,
+} from './dataState';
 import { useAccounts, useDataStatus, useRefreshCore, useRepos, useSyncActivity } from './queries';
 
 // Solo se enseñan cuando algo falla: no van en la carga inicial.
@@ -21,6 +29,7 @@ const GLYPHS: Partial<Record<DataState, GlyphName>> = {
   offline: 'offline',
   problem: 'warning',
   stale: 'warning',
+  partial: 'warning',
   ok: 'ok',
 };
 
@@ -63,12 +72,15 @@ function Explanation({ data, state }: { data: DataStatus; state: DataState }) {
       </p>
     );
   }
-  return state === 'requested' || state === 'offline' || state === 'never' ? (
+  return state === 'requested' ||
+    state === 'offline' ||
+    state === 'never' ||
+    state === 'partial' ? (
     <p>{t(`data.why.${state}`)}</p>
   ) : null;
 }
 
-function Bar({ data }: { data: DataStatus }) {
+function Bar({ data: latest }: { data: DataStatus }) {
   const { t } = useTranslation();
   const transport = useTransport();
   const activity = useSyncActivity().data;
@@ -79,11 +91,23 @@ function Bar({ data }: { data: DataStatus }) {
   const [reasonOpen, setReasonOpen] = useState(false);
   const reasonId = useId();
   const now = Math.floor(useNow() / 1000);
-  const state = dataState(data, now, activity?.refreshing === true);
-  const failures = currentFailures(data.sources);
+  const refreshing = activity?.refreshing === true;
+  const [previous, setPrevious] = useState<ReadonlySet<string> | null>(null);
+  if (refreshing !== (previous !== null)) {
+    setPrevious(refreshing ? failureMarks(latest.sources) : null);
+  }
+  const data = previous
+    ? { ...latest, sources: withoutFailures(latest.sources, previous) }
+    : latest;
+  const state = dataState(data, now, refreshing);
+  // Sin conexión ya lo dice el estado: no se repite fuente por fuente.
+  const failures = currentFailures(data.sources).filter(
+    ({ error }) => state !== 'offline' || error !== 'network',
+  );
+  const urgent = isUrgent(data.sources);
   const busy = state === 'requested' || state === 'updating' || activity?.syncing === true;
   const glyph = GLYPHS[state];
-  const reasoned = ['requested', 'offline', 'never', 'stale'].includes(state);
+  const reasoned = ['requested', 'offline', 'never', 'stale', 'partial'].includes(state);
   useEffect(() => {
     if (ignored === null) {
       return undefined;
@@ -92,7 +116,11 @@ function Bar({ data }: { data: DataStatus }) {
     return () => window.clearTimeout(timer);
   }, [ignored]);
   return (
-    <div className={`${styles['notice']} ${styles[state]}`} data-state={state}>
+    <div
+      className={`${styles['notice']} ${styles[state]} ${urgent ? styles['urgent'] : ''}`}
+      data-state={state}
+      data-urgent={urgent || undefined}
+    >
       <div className={styles['row']}>
         {glyph ? <Glyph name={glyph} /> : <Planet spinning={busy} />}
         <p className={styles['line']}>
@@ -102,7 +130,10 @@ function Bar({ data }: { data: DataStatus }) {
               {t('data.updated')} <Age at={data.updatedAt} />
             </span>
           )}
-          {!data.complete && <Badge tone="warning">{t('data.incomplete')}</Badge>}
+          {/* En los demás estados el mensaje ya lo explica. */}
+          {!data.complete && state === 'stale' && data.pendingRepos === 0 && (
+            <Badge tone="warning">{t('data.incomplete')}</Badge>
+          )}
           {data.pendingRepos > 0 && <Progress pending={data.pendingRepos} />}
           {reasoned && (
             // Donde no cabe, el motivo se pide.
@@ -139,17 +170,19 @@ function Bar({ data }: { data: DataStatus }) {
           <Glyph name="refresh" />
           <span className={styles['buttonText']}>{t('sync.now')}</span>
         </Button>
+        <div className={styles['more']}>
+          {/* Siempre presente: un aviso que aparece de golpe no siempre se anuncia. */}
+          <p className={styles['ignored']} role="status">
+            {ignored === null ? '' : t('sync.tooSoon', { count: ignored })}
+          </p>
+          {failures.length > 0 && (
+            <Suspense>
+              <Failures failures={failures} urgent={urgent} />
+            </Suspense>
+          )}
+          {failure && <ErrorState code={failure} />}
+        </div>
       </div>
-      {/* Siempre presente: un aviso que aparece de golpe no siempre se anuncia. */}
-      <p className={styles['ignored']} role="status">
-        {ignored === null ? '' : t('sync.tooSoon', { count: ignored })}
-      </p>
-      {failures.length > 0 && (
-        <Suspense>
-          <Failures failures={failures} />
-        </Suspense>
-      )}
-      {failure && <ErrorState code={failure} />}
     </div>
   );
 }

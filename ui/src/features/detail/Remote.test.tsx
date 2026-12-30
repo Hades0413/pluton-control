@@ -77,7 +77,7 @@ function open(fake: FakeData, hash = ''): FakeTransport {
   return transport;
 }
 
-const ready = () => screen.findByRole('navigation', { name: 'Resumen por prioridad' });
+const ready = () => screen.findByRole('group', { name: 'Filtrar por prioridad' });
 const rows = () => [...screen.getByRole('main').querySelectorAll<HTMLElement>('[data-row]')];
 const panel = () => screen.getByRole('complementary', { name: /^(?!Detalle$)/ });
 const openFirst = async () => {
@@ -180,16 +180,12 @@ describe('the detail from the core', () => {
     expect(within(file).getByRole('button', { name: /^Ver el archivo en GitHub/ })).toBeDefined();
     expect(within(panel()).queryByRole('button', { name: /^Ver en GitHub/ })).toBeNull();
     // La ficha, sin nada vacío.
-    for (const fact of [
-      '#1',
-      'Abierta',
-      'Example API key',
-      'Example Cloud',
-      'Más de 2',
-      'Se saltó',
-    ]) {
+    for (const fact of ['Example Cloud', 'Más de 2', 'Se saltó']) {
       expect(alert.textContent).toContain(fact);
     }
+    // Lo que ya se dice arriba no se repite.
+    expect(alert.textContent).not.toContain('Abierta');
+    expect(alert.textContent).not.toContain('Example API key');
     expect(alert.textContent).not.toContain('Otros repositorios');
     expect(alert.textContent).not.toContain('Resuelta');
     expect(alert.textContent).not.toContain('detail.');
@@ -209,7 +205,9 @@ describe('the detail from the core', () => {
     const [, flagged] = within(code).getAllByRole('listitem');
     expect(flagged!.hasAttribute('data-flagged')).toBe(true);
     expect(flagged!.textContent).toBe('3▶Línea señaladaAPI_KEY=••••••••');
-    expect(panel().textContent).toContain('Add example settings De Example Person');
+    expect(panel().textContent).toContain(
+      'Commit «Add example settings», de Example Person, anteayer',
+    );
     expect(transport.calls.filter((call) => call.startsWith('secretCode@'))).toEqual([
       'secretCode@0+0',
     ]);

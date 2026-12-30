@@ -12,6 +12,9 @@ import {
   downloadProgressSchema,
   fontsSchema,
   pullRequestSchema,
+  workflowFileSchema,
+  runHistorySchema,
+  branchGraphSchema,
   removedAccountSchema,
   reposReportSchema,
   runUpdateSchema,
@@ -50,6 +53,7 @@ import { TransportError, type Transport } from './transport';
 const DATA_CHANGED = 'data-changed';
 const OPEN_TODAY = 'open-today';
 const SYNC_CHANGED = 'sync-changed';
+const RELEASE_ASKED = 'release-asked';
 const nothing = z.null();
 
 async function call<T>(command: string, schema: z.ZodType<T>, args?: InvokeArgs): Promise<T> {
@@ -73,11 +77,12 @@ async function run(command: string, args?: InvokeArgs): Promise<void> {
   await call(command, nothing, args);
 }
 
-/** Un aviso sin carga del núcleo. */
-function subscribe(event: string, listener: () => void): () => void {
+/** Un aviso sin carga del núcleo. `now`: además se llama al suscribirse, por lo que cambiara antes. */
+function subscribe(event: string, listener: () => void, now = true): () => void {
   const subscription = listen(event, () => listener());
-  // Lo que cambiara antes de estar suscrito se recoge ahora.
-  void subscription.then(listener, () => undefined);
+  if (now) {
+    void subscription.then(listener, () => undefined);
+  }
   return () => {
     void subscription.then(
       (unlisten) => unlisten(),
@@ -134,6 +139,10 @@ export const tauriTransport: Transport = {
   secretCode: (repoId, number, location, expand) =>
     call('get_secret_code', secretCodeSchema, { repoId, number, location, expand }),
   pullRequest: (repoId, number) => call('get_pull_request', pullRequestSchema, { repoId, number }),
+  workflowFile: ({ repoId, runId }, path) =>
+    call('get_workflow_file', workflowFileSchema, { repoId, runId, path }),
+  runHistory: ({ repoId, runId }) => call('get_run_history', runHistorySchema, { repoId, runId }),
+  branchGraph: (repoId) => call('get_branch_graph', branchGraphSchema, { repoId }),
   checkUpdate: (force) => call('check_update', updateStatusSchema, { force }),
   syncNow: () => call('sync_now', syncRequestSchema),
   syncActivity: () => call('get_sync_activity', syncActivitySchema),
@@ -161,6 +170,8 @@ export const tauriTransport: Transport = {
   restore: (keys) => run('restore_items', { keys }),
   setExclusion: (target, excluded) => call('set_exclusion', settingsSchema, { target, excluded }),
   setLabels: (target, labels) => call('set_labels', settingsSchema, { target, labels }),
+  onReleaseAsked: (listener) => subscribe(RELEASE_ASKED, listener, false),
+  releaseWindow: (state) => call('release_window', z.boolean(), { state }),
   onOpenToday: (listener) => {
     const subscription = listen(OPEN_TODAY, ({ payload }) => {
       const key = z.string().nullable().safeParse(payload);

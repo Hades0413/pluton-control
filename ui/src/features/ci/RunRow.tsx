@@ -78,6 +78,11 @@ export function RunRow({
               )}
             </span>
           </RowButton>
+          {run.title !== '' && (
+            <p className={styles['commit']} title={run.title}>
+              {run.title}
+            </p>
+          )}
           {!finished && (
             <>
               <p className={styles['line']}>
@@ -100,7 +105,8 @@ export function RunRow({
           {finished && (
             <>
               <span className={styles['mono']}>{run.branch}</span>
-              {run.elapsedSecs !== null && (
+              {/* Sin una duración creíble no se dice nada: nunca «duró 0 s». */}
+              {run.elapsedSecs !== null && run.elapsedSecs > 0 && (
                 <span className={styles['muted']}>
                   {t('ci.took', { time: duration(run.elapsedSecs, i18n.language) })}
                 </span>

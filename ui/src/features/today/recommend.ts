@@ -6,6 +6,7 @@
 import type { InboxItem } from '../../bindings/InboxItem';
 import type { Priority } from '../../bindings/Priority';
 import type { RepoReport } from '../../bindings/RepoReport';
+import { isAppKey } from '../detail/appKey';
 
 export const ACTION_ORDER = [
   'tokenRejected',
@@ -36,6 +37,8 @@ export interface Action {
   /** El elemento de «Hoy» por el que se empieza; `null` si se resuelve en «Repos». */
   first: InboxItem | null;
   priority: Priority | null;
+  /** Todas las claves son de las que identifican una app: se pide comprobarlas, no revocarlas. */
+  appKeys?: boolean;
 }
 
 const PRIORITY_OF: Record<
@@ -125,6 +128,12 @@ export function recommend(items: readonly InboxItem[], repos: readonly RepoRepor
             count: entry.count,
             repos: byRepo(entry.repos),
             first: entry.first,
+            ...(kind === 'secrets' &&
+            items.every(
+              (item) => item.kind !== 'leakedSecret' || isAppKey(item.secretType, item.path),
+            )
+              ? { appKeys: true }
+              : {}),
             priority:
               kind === 'token' || kind === 'tokenRejected' || kind === 'expiry'
                 ? 'token'

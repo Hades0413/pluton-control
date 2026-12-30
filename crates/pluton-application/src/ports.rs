@@ -21,7 +21,9 @@ use pluton_domain::detail::{
     DependencyAlertDetail, PullRequestDetail, SecretAlertDetail, SecretCode,
 };
 use pluton_domain::expiry::Expiration;
+use pluton_domain::graph::{BranchList, Commit};
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
+use pluton_domain::insight::{Annotation, HistoryRun, RunInfo, WorkflowSource};
 use pluton_domain::labels::LabelRules;
 use pluton_domain::log::LogTail;
 use pluton_domain::note::{MarksDamaged, NoteState};
@@ -226,6 +228,57 @@ pub trait DetailSource: Send + Sync {
         number: u32,
         token: &SecretString,
     ) -> impl Future<Output = Result<PullRequestDetail, FetchError>> + Send;
+}
+
+/// Lo que se lee solo al abrir una ejecución o el grafo de ramas. Todos los textos de terceros salen **ya tapados**
+/// (salvo los nombres de rama, que sirven para emparejar). Nada se guarda en disco.
+pub trait InsightSource: Send + Sync {
+    fn run_info(
+        &self,
+        repo: &Repo,
+        run: RunId,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<RunInfo, FetchError>> + Send;
+
+    /// Los avisos de un trabajo. Requiere el permiso «Checks».
+    fn annotations(
+        &self,
+        repo: &Repo,
+        job: JobId,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<Vec<Annotation>, FetchError>> + Send;
+
+    /// Un archivo de flujo en un commit. Que no se pueda enseñar no es un error.
+    fn workflow(
+        &self,
+        repo: &Repo,
+        path: &str,
+        commit: &str,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<WorkflowSource, FetchError>> + Send;
+
+    /// Las últimas ejecuciones de un flujo en una rama (en todas, si va vacía).
+    fn flow_runs(
+        &self,
+        repo: &Repo,
+        workflow: u64,
+        branch: &str,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<Vec<HistoryRun>, FetchError>> + Send;
+
+    fn branches(
+        &self,
+        repo: &Repo,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<BranchList, FetchError>> + Send;
+
+    /// Los últimos commits desde `from` (un commit o una rama). Un repositorio vacío es «no disponible».
+    fn commits(
+        &self,
+        repo: &Repo,
+        from: &str,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<Vec<Commit>, FetchError>> + Send;
 }
 
 /// La última versión publicada de la aplicación, sin ningún token.

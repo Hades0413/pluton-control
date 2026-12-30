@@ -80,8 +80,8 @@ queries! {
     REPO_FAILURES = "SELECT repo_id, resource, error, error_at FROM repo_failure
         WHERE user = ?1 AND profile = ?2 ORDER BY repo_id, resource";
     DROP_ALERTS = "DELETE FROM alert WHERE user = ?1 AND profile = ?2 AND repo_id = ?3 AND kind = ?4";
-    SAVE_ALERT = "INSERT OR REPLACE INTO alert VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)";
-    ALERTS = "SELECT repo_id, kind, number, severity, state, summary, url, created_at, package FROM alert
+    SAVE_ALERT = "INSERT OR REPLACE INTO alert VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)";
+    ALERTS = "SELECT repo_id, kind, number, severity, state, summary, url, created_at, package, path, line FROM alert
         WHERE user = ?1 AND profile = ?2 ORDER BY repo_id, kind, number";
     DROP_PULLS = "DELETE FROM pull_request WHERE user = ?1 AND profile = ?2 AND repo_id = ?3";
     SAVE_PULL = "INSERT OR REPLACE INTO pull_request VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)";
@@ -91,16 +91,16 @@ queries! {
         AND id NOT IN (SELECT value FROM json_each(?4))";
     // No sustituye la fila: borraría en cascada los trabajos guardados. Sin cambios no escribe nada, que es lo normal
     // al sondear.
-    SAVE_RUN = "INSERT INTO run VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, NULL)
+    SAVE_RUN = "INSERT INTO run VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, NULL, ?14)
         ON CONFLICT DO UPDATE SET repo_id = excluded.repo_id, workflow = excluded.workflow, branch = excluded.branch,
         sha = excluded.sha, event = excluded.event, actor = excluded.actor, status = excluded.status,
-        started_at = excluded.started_at, ended_at = excluded.ended_at, url = excluded.url
-        WHERE (repo_id, workflow, branch, sha, event, actor, status, started_at, ended_at, url)
+        started_at = excluded.started_at, ended_at = excluded.ended_at, url = excluded.url, title = excluded.title
+        WHERE (repo_id, workflow, branch, sha, event, actor, status, started_at, ended_at, url, title)
         IS NOT (excluded.repo_id, excluded.workflow, excluded.branch, excluded.sha, excluded.event, excluded.actor,
-        excluded.status, excluded.started_at, excluded.ended_at, excluded.url)";
-    RUNS = "SELECT id, repo_id, workflow, branch, sha, event, actor, status, started_at, ended_at, url FROM run
+        excluded.status, excluded.started_at, excluded.ended_at, excluded.url, excluded.title)";
+    RUNS = "SELECT id, repo_id, workflow, branch, sha, event, actor, status, started_at, ended_at, url, title FROM run
         WHERE user = ?1 AND profile = ?2 ORDER BY id";
-    REPO_RUNS = "SELECT id, repo_id, workflow, branch, sha, event, actor, status, started_at, ended_at, url FROM run
+    REPO_RUNS = "SELECT id, repo_id, workflow, branch, sha, event, actor, status, started_at, ended_at, url, title FROM run
         INDEXED BY run_by_repo WHERE user = ?1 AND profile = ?2 AND repo_id = ?3";
     RUN_ACTIVITY = "SELECT repo_id, max(status IN ('queued', 'in_progress')), max(started_at) FROM run
         WHERE user = ?1 AND profile = ?2 GROUP BY repo_id";
@@ -309,13 +309,17 @@ fn save_alerts(
         params![owner.user, owner.profile, id(repo.0), kind],
     )?;
     for alert in alerts {
-        let (severity, summary, package) = match &alert.kind {
+        let (severity, summary, package, path, line) = match &alert.kind {
             AlertKind::Dependabot {
                 severity,
                 summary,
                 package,
-            } => (Some(severity.code()), summary, package.as_str()),
-            AlertKind::SecretScanning { secret_type } => (None, secret_type, ""),
+            } => (Some(severity.code()), summary, package.as_str(), None, None),
+            AlertKind::SecretScanning {
+                secret_type,
+                path,
+                line,
+            } => (None, secret_type, "", path.as_deref(), *line),
         };
         execute(
             db,
@@ -332,6 +336,8 @@ fn save_alerts(
                 alert.url.as_str(),
                 alert.created_at.0,
                 package,
+                path,
+                line,
             ],
         )?;
     }
@@ -397,6 +403,7 @@ fn save_runs(db: &Connection, owner: &Owner, repo: RepoId, runs: &[Run]) -> rusq
                 secs(run.started_at),
                 secs(run.ended_at),
                 run.url.as_str(),
+                run.title,
             ],
         )?;
     }
@@ -624,6 +631,8 @@ pub(super) fn alerts(
             },
             SECRET => AlertKind::SecretScanning {
                 secret_type: row.get(5)?,
+                path: row.get(9)?,
+                line: row.get(10)?,
             },
             _ => return Err(corrupt(1)),
         };
@@ -671,6 +680,7 @@ fn read_run(row: &Row<'_>) -> rusqlite::Result<Run> {
         started_at: time(row, 8)?,
         ended_at: time(row, 9)?,
         url: url(row, 10)?,
+        title: row.get(11)?,
     })
 }
 

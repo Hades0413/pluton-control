@@ -1,0 +1,109 @@
+.jobs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  container-type: inline-size;
+}
+
+/* En lista, la misma separación entre columnas que entre cajas. */
+.flow {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.boxes {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.open {
+  display: grid;
+  align-content: center;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: var(--target-size);
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.open:hover {
+  background: var(--color-hover);
+}
+
+.open[data-tone='danger'] {
+  border-color: var(--color-danger);
+}
+
+.open[aria-expanded='true'] {
+  background: var(--color-selected);
+  box-shadow: inset var(--spine-width) 0 0 var(--color-accent);
+}
+
+.name {
+  overflow: hidden;
+  color: var(--color-text-strong);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.links {
+  display: none;
+}
+
+/* Con sitio, una columna por etapa; las líneas van detrás. Las medidas son las de `BOX` en Jobs.tsx. */
+@container (min-width: 30rem) {
+  .scroll {
+    overflow-x: auto;
+    padding: var(--space-1);
+  }
+
+  .flow {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    width: max-content;
+    gap: var(--job-gap-x);
+  }
+
+  .links {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    fill: none;
+    stroke: var(--color-border-strong);
+    stroke-width: 1.5;
+  }
+
+  .flow .boxes {
+    position: relative;
+    align-content: start;
+    gap: var(--job-gap-y);
+  }
+
+  .flow .box {
+    width: var(--job-width);
+    height: var(--job-height);
+  }
+
+  .flow .open {
+    height: 100%;
+    overflow: hidden;
+  }
+}

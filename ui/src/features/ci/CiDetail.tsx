@@ -4,7 +4,7 @@ import type { Deployment } from '../../bindings/Deployment';
 import { Age } from '../../components/Age';
 import { Badge } from '../../components/Badge';
 import { DetailPanel } from '../detail/DetailPanel';
-import { Facts, Section } from '../detail/parts';
+import { Facts } from '../detail/parts';
 import type { Selection } from '../detail/selection';
 import { describeEvent, describeRun, isDependabot, parseUpdate } from './jargon';
 import { RunPanel } from './RunPanel';
@@ -43,17 +43,6 @@ export function RunDetail({ item, selection }: { item: CiRun; selection: Selecti
         {t('ci.by', { actor: run.actor, event: describeEvent(run.event, t) })}
       </p>
       <RunPanel key={run.id} repoId={repo.id} runId={run.id} />
-      <Section title={t('detail.technical')}>
-        <Facts
-          items={[
-            [t('detail.ci.workflow'), run.workflow],
-            [t('detail.ci.event'), run.event],
-            [t('detail.ci.branch'), run.branch],
-            [t('detail.ci.commit'), run.sha.slice(0, 7)],
-            [t('detail.ci.started'), <Age key="age" at={run.startedAt} />],
-          ]}
-        />
-      </Section>
     </DetailPanel>
   );
 }

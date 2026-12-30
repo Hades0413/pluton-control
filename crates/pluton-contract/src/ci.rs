@@ -7,6 +7,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::inbox::RepoRefDto;
+use crate::insight::{AnnotationDto, DiagnosisDto, RunInfoDto};
 use crate::sync::SyncErrorDto;
 
 mirror_enum!(ConclusionDto as "Conclusion" from Conclusion {
@@ -44,6 +45,8 @@ pub struct RunDto {
     pub id: String,
     pub repo_id: String,
     pub workflow: String,
+    /// Título del commit o del PR; vacío si no se sabe.
+    pub title: String,
     pub branch: String,
     pub sha: String,
     pub event: String,
@@ -77,6 +80,7 @@ impl RunDto {
         updated_at: Option<Timestamp>,
         now: Timestamp,
     ) -> Self {
+        let ended_at = run.reliable_end();
         let elapsed_secs = run.elapsed(now).map(|elapsed| elapsed.as_secs());
         let long_running = run.is_running_long(now);
         let long_running_after = run.long_running_after().map(|at| at.0);
@@ -84,13 +88,14 @@ impl RunDto {
             id: run.id.0.to_string(),
             repo_id: run.repo_id.0.to_string(),
             workflow: run.workflow,
+            title: run.title,
             branch: run.branch,
             sha: run.sha,
             event: run.event,
             actor: run.actor,
             status: run.status.into(),
             started_at: run.started_at.map(|at| at.0),
-            ended_at: run.ended_at.map(|at| at.0),
+            ended_at: ended_at.map(|at| at.0),
             url: run.url.into_string(),
             elapsed_secs,
             estimated_secs: estimate.map(|duration| duration.as_secs()),
@@ -142,12 +147,20 @@ pub struct JobDto {
     pub ended_at: Option<i64>,
     pub current_step: Option<u32>,
     pub steps: Vec<StepDto>,
+    /// `null` sin terminar o si las fechas no encajan.
+    #[ts(type = "number | null")]
+    pub duration_secs: Option<u64>,
+    /// Trabajos de los que depende. Solo en el detalle y con `graphAvailable`.
+    pub needs: Vec<String>,
 }
 
 impl From<Job> for JobDto {
     fn from(job: Job) -> Self {
         let current_step = job.current_step().map(|step| step.number);
+        let duration_secs = job.duration().map(|duration| duration.as_secs());
         Self {
+            duration_secs,
+            needs: Vec::new(),
             id: job.id.0.to_string(),
             run_id: job.run_id.0.to_string(),
             name: job.name,
@@ -177,6 +190,15 @@ pub struct RunDetailDto {
     pub error: Option<SyncErrorDto>,
     /// No habrá más actualizaciones.
     pub finished: bool,
+    /// `null` si no se han podido leer los datos de la ejecución.
+    pub info: Option<RunInfoDto>,
+    pub annotations: Vec<AnnotationDto>,
+    /// Falso si GitHub no deja leer los avisos (permiso «Checks»).
+    pub annotations_available: bool,
+    /// Solo en una ejecución fallida sin ningún trabajo.
+    pub diagnosis: Option<DiagnosisDto>,
+    /// Si `needs` de los trabajos vale para dibujar el flujo.
+    pub graph_available: bool,
 }
 
 /// Registro de un paso, ya sin secuencias de terminal. Se muestra como texto, nunca como HTML, y no se guarda.

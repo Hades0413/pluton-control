@@ -4,6 +4,7 @@ import { RepoName } from '../../components/RepoName';
 import { RowButton } from '../../components/RowButton';
 import type { Selection } from '../detail/selection';
 import { ItemDate } from './ItemDate';
+import { SecretPlace } from './SecretPlace';
 import { itemKey, useItemText } from './sections';
 import styles from './Today.module.css';
 
@@ -40,6 +41,7 @@ export function ItemRow({
           </span>
         )}
         <span>{text}</span>
+        {item.kind === 'leakedSecret' && <SecretPlace item={item} />}
       </RowButton>
     </Row>
   );

@@ -3,25 +3,29 @@ import { useTranslation } from 'react-i18next';
 import { useAppearance } from './appearance';
 import { useInputMode } from './inputMode';
 import { useKeepFocus } from './keepFocus';
-import { DataNotice } from './DataNotice';
 import { Glyph, Planet } from '../components/Icon';
 import { ErrorState, Loading } from '../components/States';
 import { DetailSlotContext } from '../features/detail/slot';
 import { OwnerNotice, OwnerSelect } from '../features/owner/OwnerSelect';
-import { OWNER_KEY, OwnerContext, useOwnerState } from '../features/owner/scope';
+import { OwnerContext, useOwnerState } from '../features/owner/scope';
 import { PaletteHost } from '../features/palette/PaletteHost';
 import { TodayPage } from '../features/today/TodayPage';
 import { UpdateBanner } from '../features/update/UpdateBanner';
 import { errorCode, useTransport } from '../transport/transport';
 import styles from './App.module.css';
 import { ErrorBoundary } from './ErrorBoundary';
-import { ConfigBlocked } from './ConfigBlocked';
 import { useAppStatus, useAssistant, useDataSync, useSettings } from './queries';
 import { canHide, orderedModules, useInterface } from './remember';
+import { openToday, restoredSession, takeScreen, useRelease } from './release';
 import { href, useRoute, type Route } from './router';
-import { SessionContext, SessionStore, useSession } from './session';
+import { SessionContext, useSession } from './session';
 
-// «Hoy» es la primera pantalla; las demás se cargan al visitarlas.
+// «Hoy» es la primera pantalla; las demás se cargan al visitarlas. Tampoco hacen falta para pintarla la barra de estado
+// ni el aviso de configuración rota.
+const DataNotice = lazy(async () => ({ default: (await import('./DataNotice')).DataNotice }));
+const ConfigBlocked = lazy(async () => ({
+  default: (await import('./ConfigBlocked')).ConfigBlocked,
+}));
 const ReposHub = lazy(async () => ({
   default: (await import('../features/audit/ReposHub')).ReposHub,
 }));
@@ -51,6 +55,9 @@ const PAGES: Record<Route, () => React.ReactNode> = {
   settings: () => <SettingsPage />,
 };
 
+/** Las pantallas de lista, que usan el ancho que haya. */
+const WIDE: readonly Route[] = ['today', 'repos', 'ci', 'calendar'];
+
 const NAV_GLYPHS = {
   today: 'today',
   repos: 'repos',
@@ -66,20 +73,7 @@ const NAV_GLYPHS = {
 function useOpenFromNotice(): void {
   const transport = useTransport();
   const session = useSession();
-  useEffect(
-    () =>
-      transport.onOpenToday((key) => {
-        session.forget('detail.');
-        session.forget('page.');
-        // Con otro propietario elegido el elemento no se vería.
-        session.set(OWNER_KEY, '');
-        // Ni con una búsqueda o un filtro puestos en «Hoy».
-        session.forget('today.filters');
-        session.set('detail.today', key);
-        window.location.hash = href('today');
-      }),
-    [transport, session],
-  );
+  useEffect(() => transport.onOpenToday((key) => openToday(session, key)), [transport, session]);
 }
 
 function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
@@ -107,6 +101,7 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
   // Estas pantallas no dependen del propietario elegido.
   const scoped = !['settings', 'assistant', 'calendar', 'trends', 'pc'].includes(route);
   useOpenFromNotice();
+  useRelease();
   useKeepFocus();
   const previous = useRef(route);
   const title = t(`nav.${route}`);
@@ -165,14 +160,23 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
           </nav>
         </header>
         <section className={styles['top']} aria-label={t('data.barLabel')}>
-          {!blocked && <DataNotice />}
+          {!blocked && (
+            <Suspense>
+              <DataNotice />
+            </Suspense>
+          )}
           {scoped && !blocked && <OwnerSelect />}
           <PaletteHost />
         </section>
         <div className={styles['frame']}>
           <div className={styles['body']}>
             <div ref={scroll} className={styles['scroll']} data-scroll="">
-              <main ref={main} className={styles['main']} tabIndex={-1}>
+              <main
+                ref={main}
+                className={styles['main']}
+                data-wide={WIDE.includes(route) || undefined}
+                tabIndex={-1}
+              >
                 {cacheRecreated && (
                   <div className={styles['notice']} role="status">
                     <p>{t('app.cacheRecreated')}</p>
@@ -227,7 +231,7 @@ export function App() {
   const status = useAppStatus();
   // Lo recordado tiene que estar antes de pintar la primera lista.
   const remembering = useSettings().isPending;
-  const [session] = useState(() => new SessionStore());
+  const [session] = useState(() => restoredSession(takeScreen()));
   const { t } = useTranslation();
   const failure = status.isError ? errorCode(status.error) : status.data?.startupError;
 

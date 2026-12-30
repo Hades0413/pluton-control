@@ -122,6 +122,7 @@ codes!(Resource {
 });
 codes!(SyncError {
     SyncError::Network => "network",
+    SyncError::Slow => "slow",
     SyncError::RateLimited => "rate_limited",
     SyncError::Unauthorized => "unauthorized",
     SyncError::Forbidden => "forbidden",

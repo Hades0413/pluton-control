@@ -8,7 +8,7 @@ import { Button } from '../../components/Button';
 import { RepoName } from '../../components/RepoName';
 import { Why } from '../help/Help';
 import { useOwner } from '../owner/scope';
-import { NO_FILTERS } from '../repos/filters';
+import { NO_FILTERS } from '../repos/defaults';
 import { itemKey } from './sections';
 import { recommend, type Action } from './recommend';
 import styles from './Actions.module.css';
@@ -36,21 +36,28 @@ function Where({ action }: { action: Action }) {
   );
 }
 
+/** Las tres por las que empezar, sobre lo que se ve del propietario elegido. */
+export function useActions(items: readonly InboxItem[]): Action[] {
+  const { shows } = useOwner();
+  const repos = useRepos().data?.repos ?? [];
+  return recommend(
+    items,
+    repos.filter(({ repo }) => shows(repo.owner)),
+  ).slice(0, SHOWN);
+}
+
 export function Actions({
-  items,
+  actions,
+  detailOpen,
   onOpen,
 }: {
-  items: readonly InboxItem[];
+  actions: readonly Action[];
+  /** Con un detalle abierto, el botón principal es el suyo. */
+  detailOpen: boolean;
   onOpen: (key: string) => void;
 }) {
   const { t } = useTranslation();
   const session = useSession();
-  const { shows } = useOwner();
-  const repos = useRepos().data?.repos ?? [];
-  const actions = recommend(
-    items,
-    repos.filter(({ repo }) => shows(repo.owner)),
-  ).slice(0, SHOWN);
   if (actions.length === 0) {
     return null;
   }
@@ -67,34 +74,36 @@ export function Actions({
     <section className={styles['plan']} aria-labelledby="plan">
       <h2 id="plan">{t('plan.title')}</h2>
       <ol className={styles['steps']}>
-        {actions.map((action, index) => (
-          <li key={action.kind} className={styles['step']}>
-            <span className={styles['number']} aria-hidden="true">
-              {index + 1}
-            </span>
-            <div className={styles['text']}>
-              <h3>
-                {t(`plan.${action.kind}.title`, { count: action.count })}
-                {action.repos.length > 1 &&
-                  action.kind !== 'dependabot' &&
-                  ` ${t('plan.in', { count: action.repos.length })}`}
-              </h3>
-              <Why>{t(`plan.${action.kind}.why`)}</Why>
-              <Where action={action} />
-            </div>
-            <Button
-              variant={index === 0 ? 'primary' : 'secondary'}
-              // Empieza por el texto visible, para quien maneja la pantalla con la voz.
-              aria-label={`${t(`plan.${action.kind}.button`, { count: action.count })}: ${t(
-                `plan.${action.kind}.title`,
-                { count: action.count },
-              )}`}
-              onClick={() => start(action)}
-            >
-              {t(`plan.${action.kind}.button`, { count: action.count })}
-            </Button>
-          </li>
-        ))}
+        {actions.map((action, index) => {
+          const text = action.appKeys ? 'appKeys' : action.kind;
+          const title = t(`plan.${text}.title`, { count: action.count });
+          const button = t(`plan.${action.kind}.button`, { count: action.count });
+          return (
+            <li key={action.kind} className={styles['step']}>
+              <span className={styles['number']} aria-hidden="true">
+                {index + 1}
+              </span>
+              <div className={styles['text']}>
+                <h3>
+                  {title}
+                  {action.repos.length > 1 &&
+                    action.kind !== 'dependabot' &&
+                    ` ${t('plan.in', { count: action.repos.length })}`}
+                </h3>
+                <Why>{t(`plan.${text}.why`)}</Why>
+                <Where action={action} />
+              </div>
+              <Button
+                variant={index === 0 && !detailOpen ? 'primary' : 'secondary'}
+                // Empieza por el texto visible, para quien maneja la pantalla con la voz.
+                aria-label={`${button}: ${title}`}
+                onClick={() => start(action)}
+              >
+                {button}
+              </Button>
+            </li>
+          );
+        })}
       </ol>
     </section>
   );

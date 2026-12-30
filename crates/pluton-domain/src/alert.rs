@@ -29,7 +29,13 @@ pub enum AlertKind {
         package: String,
     },
     /// `secret_type` es el nombre del tipo de secreto, nunca su valor.
-    SecretScanning { secret_type: String },
+    SecretScanning {
+        secret_type: String,
+        /// Archivo de la primera ubicación, si GitHub lo da.
+        path: Option<String>,
+        /// Su línea; solo si hay `path`.
+        line: Option<u32>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,6 +112,8 @@ mod tests {
                 AlertState::Open,
                 AlertKind::SecretScanning {
                     secret_type: "example".to_owned(),
+                    path: None,
+                    line: None,
                 },
             ),
         ];

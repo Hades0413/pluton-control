@@ -37,6 +37,7 @@ mod deployment;
 mod detail;
 mod extras;
 mod inbox;
+mod insight;
 mod planning;
 mod pull_request;
 mod repo;
@@ -75,6 +76,10 @@ pub use inbox::{
     IconColorDto, InboxItemDto, PostponeDto, PostponedItemDto, PriorityCountDto, PriorityDto,
     RepoRefDto, SeverityDto, TodayDto,
 };
+pub use insight::{
+    AnnotationDto, AnnotationLevelDto, BranchGraphDto, CommitRunDto, DiagnosisDto, GraphBranchDto,
+    GraphCommitDto, HistoryRunDto, PullRequestRefDto, RunHistoryDto, RunInfoDto, WorkflowFileDto,
+};
 pub use planning::{
     ArchiveReasonDto, AuditReportDto, AuditRuleDto, CalendarDto, CalendarExportDto, CandidateDto,
     CheckDto, ExpirationDraftDto, ExpirationDto, ExpiryStatusDto, InventoryDto, NaReasonDto,
@@ -86,8 +91,8 @@ pub use repo::{
     RepoFreshnessDto, RepoHealthDto, VisibilityDto,
 };
 pub use report::{
-    AccountsReportDto, CiReportDto, CiRunDto, ConnectedAccountDto, DataStatusDto,
-    RemovedAccountDto, RepoReportDto, ReposReportDto, TodayReportDto,
+    AccountsReportDto, CiReportDto, CiRunDto, ConnectedAccountDto, DataGapDto, DataStatusDto,
+    GapReasonDto, RemovedAccountDto, RepoReportDto, ReposReportDto, TodayReportDto,
 };
 pub use settings::{
     AutostartDto, AutostartModeDto, ColorSchemeDto, ConfigFileDto, ConfigProblemDto, DensityDto,

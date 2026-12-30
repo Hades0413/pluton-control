@@ -4,6 +4,7 @@ import type { InboxItem } from '../../bindings/InboxItem';
 import type { Priority } from '../../bindings/Priority';
 import { Loading } from '../../components/States';
 import { itemPlace, useItemText } from '../today/sections';
+import { isAppKey } from './appKey';
 import type { ItemBody } from './ItemBody';
 
 // Va en su propio trozo, que se pide nada más cargar «Hoy»: así el primer detalle no espera. `lazy` por sí solo
@@ -20,7 +21,11 @@ export function useItemHeading(item: InboxItem, priority: Priority | null) {
   const where = itemPlace(item);
   return {
     title: text,
-    context: [where, priority && t(`priority.${priority}`, { count: 1 })]
+    context: [
+      where,
+      priority && t(`priority.${priority}`, { count: 1 }),
+      item.kind === 'leakedSecret' && `#${item.number}`,
+    ]
       .filter(Boolean)
       .join(', '),
     // El de un secreto lleva nombre propio, para no confundirlo con el del archivo.
@@ -33,7 +38,12 @@ export function useItemHeading(item: InboxItem, priority: Priority | null) {
             subject: `${where} ${text}`,
             ...(item.kind === 'leakedSecret' ? { label: t('detail.secret.alert.open') } : {}),
           },
-    why: priority ? t(`why.${priority}`) : undefined,
+    why:
+      item.kind === 'leakedSecret' && isAppKey(item.secretType, item.path)
+        ? t('why.appKey')
+        : priority
+          ? t(`why.${priority}`)
+          : undefined,
   };
 }
 

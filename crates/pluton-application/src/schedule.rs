@@ -456,7 +456,7 @@ where
                 for failure in &report.failures {
                     let stops = match failure.error {
                         SyncError::Unauthorized | SyncError::RateLimited => true,
-                        SyncError::Network | SyncError::Server => {
+                        SyncError::Network | SyncError::Slow | SyncError::Server => {
                             !progressed.contains(&failure.account_id)
                         }
                         SyncError::Forbidden | SyncError::InvalidResponse | SyncError::Keyring => {

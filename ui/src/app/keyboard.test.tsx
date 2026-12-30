@@ -23,7 +23,7 @@ const open = (route: string) => {
 const READY = {
   today: 'Actualizado',
   repos: 'Lo urgente primero',
-  ci: 'production: correcto',
+  ci: 'Flujos que fallan',
   calendar: /Aún no hay nada apuntado/,
   assistant: 'Se envía a api.anthropic.com',
   trends: 'Una foto al día',

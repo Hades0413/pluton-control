@@ -8,6 +8,7 @@ import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { OpenLink } from '../../components/OpenLink';
 import { useTransport } from '../../transport/transport';
+import { isAppKey } from './appKey';
 import styles from './Detail.module.css';
 import { Facts, Loaded, Section } from './parts';
 import { useDetailQuery } from './remote';
@@ -16,9 +17,10 @@ import { SecretCodeView } from './SecretCodeView';
 type Item = Extract<InboxItem, { kind: 'leakedSecret' }>;
 
 const STEPS = ['rotate', 'revoke', 'review', 'close'] as const;
+const APP_KEY_STEPS = ['check', 'limit', 'replace', 'rules', 'close'] as const;
 
 /** Lo que decide la prisa: si sigue valiendo y si se ha visto fuera. */
-function Urgency({ data }: { data: SecretAlertDetail }) {
+function Urgency({ data, appKey }: { data: SecretAlertDetail; appKey: boolean }) {
   const { t } = useTranslation();
   if (data.state !== 'open') {
     return null;
@@ -29,9 +31,17 @@ function Urgency({ data }: { data: SecretAlertDetail }) {
     <ul className={styles['tags']}>
       <li>
         <Badge
-          tone={validity === 'active' ? 'danger' : validity === 'inactive' ? 'neutral' : 'warning'}
+          tone={
+            validity === 'inactive'
+              ? 'neutral'
+              : validity === 'active' && !appKey
+                ? 'danger'
+                : 'warning'
+          }
         >
-          {t(`detail.secret.validity.${validity}`)}
+          {t(
+            `detail.secret.validity.${validity === 'active' && appKey ? 'activeAppKey' : validity}`,
+          )}
         </Badge>
       </li>
       {data.publiclyLeaked !== null && (
@@ -47,22 +57,20 @@ function Urgency({ data }: { data: SecretAlertDetail }) {
   );
 }
 
-/** La ficha de la alerta: solo lo que GitHub dice. */
+/** Lo que GitHub dice y no está ya arriba. Sin nada que añadir, el bloque no sale. */
 function AlertFacts({ data }: { data: SecretAlertDetail }) {
   const { t } = useTranslation();
-  const facts: [string, ReactNode][] = [
-    [t('detail.secret.alert.number'), `#${data.number}`],
-    [t('detail.secret.alert.state'), t(`detail.state.${data.state}`)],
-  ];
+  const facts: [string, ReactNode][] = [];
   const add = (name: string, value: ReactNode) => facts.push([name, value]);
-  if (data.secretType) {
-    add(t('detail.secret.alert.type'), data.secretType);
+  if (data.state !== 'open') {
+    add(t('detail.secret.alert.state'), t(`detail.state.${data.state}`));
   }
-  if (data.provider) {
+  // El tipo suele nombrar ya al proveedor.
+  if (data.provider && !data.secretType.toLowerCase().includes(data.provider.toLowerCase())) {
     add(t('detail.secret.alert.provider'), data.provider);
   }
   const places = data.locations.length;
-  if (places > 0) {
+  if (places > 1 || data.moreLocations) {
     add(
       t('detail.secret.alert.places'),
       data.moreLocations ? t('detail.secret.alert.placesMore', { count: places }) : places,
@@ -86,7 +94,11 @@ function AlertFacts({ data }: { data: SecretAlertDetail }) {
   if (data.multiRepo) {
     add(t('detail.secret.alert.multiRepo'), t('detail.secret.alert.inSeveral'));
   }
-  return <Facts items={facts} />;
+  return facts.length === 0 ? null : (
+    <Section title={t('detail.secret.alert.title')}>
+      <Facts items={facts} />
+    </Section>
+  );
 }
 
 function lines({ path, startLine, endLine }: SecretLocation): string | null {
@@ -172,28 +184,35 @@ export function SecretDetail({ item }: { item: Item }) {
   const query = useDetailQuery('secretAlert', item.repo.id, item.number, () =>
     transport.secretAlert(item.repo.id, item.number),
   );
+  const appKey = isAppKey(item.secretType, item.path);
   return (
     <>
       <p>
         {t('detail.detected')} <Age at={item.createdAt} />
       </p>
       <Loaded query={query} kind="secretAlert">
-        {(data) => <Urgency data={data} />}
+        {(data) => <Urgency data={data} appKey={appKey} />}
       </Loaded>
       <Section title={t('detail.todo')}>
-        {/* Numerados porque el orden importa: primero deja de valer, después se cierra. */}
+        {appKey && (
+          <>
+            <p>
+              <strong>{t('detail.secret.appKey.check')}</strong>
+            </p>
+            <p>{t('detail.secret.appKey.about')}</p>
+          </>
+        )}
+        {/* Numerados porque el orden importa. */}
         <ol className={styles['steps']}>
-          {STEPS.map((step) => (
-            <li key={step}>{t(`detail.secret.step.${step}`)}</li>
-          ))}
+          {appKey
+            ? APP_KEY_STEPS.map((step) => (
+                <li key={step}>{t(`detail.secret.appKey.step.${step}`)}</li>
+              ))
+            : STEPS.map((step) => <li key={step}>{t(`detail.secret.step.${step}`)}</li>)}
         </ol>
       </Section>
       {query.data && <Locations item={item} data={query.data} />}
-      {query.data && (
-        <Section title={t('detail.secret.alert.title')}>
-          <AlertFacts data={query.data} />
-        </Section>
-      )}
+      {query.data && <AlertFacts data={query.data} />}
       <p className={styles['note']}>{t('detail.secret.hidden')}</p>
     </>
   );

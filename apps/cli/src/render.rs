@@ -75,6 +75,25 @@ fn broken_for(since: Option<i64>, last: Option<i64>, now: i64) -> String {
     }
 }
 
+fn alert_title(severity: SeverityDto) -> &'static str {
+    match severity {
+        SeverityDto::Critical => "Alerta crítica",
+        SeverityDto::High => "Alerta alta",
+        SeverityDto::Medium => "Alerta media",
+        SeverityDto::Low => "Alerta baja",
+    }
+}
+
+/// El tipo del secreto y, si se sabe, dónde está.
+fn secret(repo: &str, number: u32, kind: &str, path: Option<&str>, line: Option<u32>) -> String {
+    let place = match (path, line) {
+        (Some(path), Some(line)) => format!(" en {}:{line}", clean(path)),
+        (Some(path), None) => format!(" en {}", clean(path)),
+        (None, _) => String::new(),
+    };
+    format!("{repo} #{number} {}{place}", clean(kind))
+}
+
 fn item_lines(out: &mut String, item: &InboxItemDto, now: i64) {
     let (kind, what, url) = match item {
         InboxItemDto::Expiration {
@@ -88,11 +107,13 @@ fn item_lines(out: &mut String, item: &InboxItemDto, now: i64) {
             repo,
             number,
             secret_type,
+            path,
+            line,
             url,
             ..
         } => (
             "Secreto filtrado",
-            format!("{} #{number} {}", name(repo), clean(secret_type)),
+            secret(&name(repo), *number, secret_type, path.as_deref(), *line),
             url,
         ),
         InboxItemDto::DependencyAlert {
@@ -103,12 +124,7 @@ fn item_lines(out: &mut String, item: &InboxItemDto, now: i64) {
             url,
             ..
         } => (
-            match severity {
-                SeverityDto::Critical => "Alerta crítica",
-                SeverityDto::High => "Alerta alta",
-                SeverityDto::Medium => "Alerta media",
-                SeverityDto::Low => "Alerta baja",
-            },
+            alert_title(*severity),
             format!("{} #{number} {}", name(repo), clean(summary)),
             url,
         ),

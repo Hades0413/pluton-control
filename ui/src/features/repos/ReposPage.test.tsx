@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { fakeData } from '../../test/fixtures';
 import { renderApp } from '../../test/render';
 import { REAL_SIZE, synthetic } from '../../test/synthetic';
 import { createFakeTransport } from '../../transport/fake';
@@ -78,5 +79,24 @@ describe('repositories', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Ver en GitHub: example/ }));
 
     expect(view.transport.calls).toContain('openLink');
+  });
+});
+
+describe('filters and views', () => {
+  it('keeps one row of filters and only the views that add something', async () => {
+    const data = fakeData();
+    data.settings.preferences.interface.views = [
+      { name: 'Urgent', screen: 'repos', filters: { quick: 'critical' } },
+      { name: 'Mine', screen: 'repos', filters: { search: 'alpha' } },
+    ];
+    renderApp(createFakeTransport(data), '#/repos');
+
+    const views = within(await screen.findByRole('group', { name: 'Vistas' }));
+    expect(views.getByRole('button', { name: 'Vista Clientes' })).toBeDefined();
+    expect(views.getByRole('button', { name: 'Vista Mine' })).toBeDefined();
+    expect(views.queryByRole('button', { name: /críticos|Sin vigilar|Urgent/ })).toBeNull();
+    // La guardada que repite un filtro sigue ahí: se puede renombrar o borrar.
+    fireEvent.click(views.getByRole('button', { name: 'Gestionar vistas' }));
+    expect(screen.getByRole('textbox', { name: 'Nombre de la vista Urgent' })).toBeDefined();
   });
 });

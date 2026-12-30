@@ -17,6 +17,7 @@ pub(super) const STEPS: &[M<'static>] = &[
     M::up(include_str!("details.sql")),
     M::up(include_str!("alert_package.sql")),
     M::up(include_str!("audit.sql")),
+    M::up(include_str!("alert_location.sql")),
 ];
 pub(super) const MIGRATIONS: Migrations<'static> = Migrations::from_slice(STEPS);
 

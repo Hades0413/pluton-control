@@ -1,0 +1,21 @@
+.names {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.names input {
+  max-width: var(--dialog-width);
+}
+
+.columns > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--column-width), 100%), 1fr));
+  gap: var(--space-1) var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+/* En columnas no hay raya entre filas. */
+.names .columns > ul > li + li {
+  border-top: 0;
+}

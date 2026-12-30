@@ -21,6 +21,7 @@ use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::labels::LabelRules;
 use pluton_domain::repo::{Repo, Visibility};
 use pluton_domain::sync::{Resource, SyncError};
+use pluton_domain::text::MAX_PATH;
 use pluton_domain::time::Timestamp;
 use secrecy::SecretString;
 use serde_json::{Value, json};
@@ -128,6 +129,7 @@ const UNAUTHORIZED: FetchError = FetchError::Failed(SyncError::Unauthorized);
 const LIMITED: FetchError = FetchError::Failed(SyncError::RateLimited);
 const INVALID: FetchError = FetchError::Failed(SyncError::InvalidResponse);
 const NETWORK: FetchError = FetchError::Failed(SyncError::Network);
+const SLOW: FetchError = FetchError::Failed(SyncError::Slow);
 const SERVER: FetchError = FetchError::Failed(SyncError::Server);
 
 // --- Repositorios, paginación y ETag ---
@@ -431,6 +433,132 @@ async fn secret_alerts_always_hide_the_secret_and_never_keep_it() {
             .collect();
         assert_eq!(hide, ["true"]);
     }
+}
+
+fn secret_json(number: u32) -> Value {
+    json!({
+        "number": number, "state": "open", "secret_type": "example_key", "created_at": NOW,
+        "html_url": "https://github.com/example-org/example.project/security/secret-scanning/1"
+    })
+}
+
+#[tokio::test]
+async fn the_first_location_of_a_secret_is_read_leniently() {
+    let cases = [
+        (
+            json!({ "path": "src/app.env", "start_line": 4, "commit_sha": "abc", "extra": [1] }),
+            Some("src/app.env"),
+            Some(4),
+        ),
+        (json!(null), None, None),
+        (json!("src/app.env"), None, None),
+        (json!([{ "path": "src/app.env" }]), None, None),
+        (
+            json!({ "issue_body_url": "https://example.test/1" }),
+            None,
+            None,
+        ),
+        (json!({ "path": 7, "start_line": 4 }), None, None),
+        (
+            json!({ "path": "a.env", "start_line": "4" }),
+            Some("a.env"),
+            None,
+        ),
+        (
+            json!({ "path": "a.env", "start_line": -1 }),
+            Some("a.env"),
+            None,
+        ),
+        (
+            json!({ "path": "a.env", "start_line": 0 }),
+            Some("a.env"),
+            None,
+        ),
+        (
+            json!({ "path": "a.env", "start_line": 5_000_000_000_u64 }),
+            Some("a.env"),
+            None,
+        ),
+        (
+            json!({ "path": "a\u{1b}[31m.env", "start_line": 4 }),
+            None,
+            None,
+        ),
+        (
+            json!({ "path": "a".repeat(MAX_PATH + 1), "start_line": 4 }),
+            None,
+            None,
+        ),
+    ];
+    let mut listed: Vec<Value> = (1..)
+        .zip(&cases)
+        .map(|(number, (location, ..))| {
+            let mut alert = secret_json(number);
+            alert["first_location_detected"] = location.clone();
+            alert
+        })
+        .collect();
+    // Sin el campo.
+    listed.push(secret_json(99));
+    let server = MockServer::start().await;
+    serve(
+        &server,
+        &format!("{BASE}/secret-scanning/alerts"),
+        ok(&json!(listed)).insert_header("etag", "\"v1\""),
+    )
+    .await;
+    let client = client(&server);
+
+    let alerts = client.secret_alerts(&repo(), &token()).await.unwrap();
+
+    let places: Vec<_> = alerts
+        .iter()
+        .map(|alert| match &alert.kind {
+            AlertKind::SecretScanning { path, line, .. } => (path.as_deref(), *line),
+            AlertKind::Dependabot { .. } => panic!("unexpected kind"),
+        })
+        .collect();
+    let mut expected: Vec<_> = cases.iter().map(|&(_, path, line)| (path, line)).collect();
+    expected.push((None, None));
+    assert_eq!(places, expected);
+
+    // Con un 304 se entrega lo ya leído, también el archivo y la línea.
+    server.reset().await;
+    serve(
+        &server,
+        &format!("{BASE}/secret-scanning/alerts"),
+        ResponseTemplate::new(304),
+    )
+    .await;
+    assert_eq!(
+        client.secret_alerts(&repo(), &token()).await.unwrap(),
+        alerts
+    );
+}
+
+#[tokio::test]
+async fn a_server_that_accepts_and_says_nothing_is_slow_and_no_server_is_network() {
+    let silent = raw_server("", Duration::from_secs(30)).await;
+    let impatient = GitHubClient::with(Config {
+        timeout: Duration::from_millis(200),
+        ..silent.config()
+    })
+    .unwrap();
+    let result = impatient.open_pull_requests(&repo(), &token()).await;
+    assert_eq!(result.unwrap_err(), SLOW);
+
+    // Un puerto sin nadie escuchando: no hay conexión.
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let uri = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+    let unreachable = GitHubClient::with(Config {
+        base: Box::leak(uri.into_boxed_str()),
+        insecure: true,
+        ..Config::default()
+    })
+    .unwrap();
+    let result = unreachable.open_pull_requests(&repo(), &token()).await;
+    assert_eq!(result.unwrap_err(), NETWORK);
 }
 
 #[tokio::test]
@@ -774,7 +902,7 @@ async fn bounds_the_size_and_the_time_of_a_response() {
     .unwrap();
 
     let result = impatient.open_pull_requests(&repo(), &token()).await;
-    assert_eq!(result.unwrap_err(), NETWORK);
+    assert_eq!(result.unwrap_err(), SLOW);
 }
 
 /// Para lo que `wiremock` no sabe hacer mal: responde siempre `response` tal cual, tras `delay`, y cierra.
