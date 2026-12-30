@@ -62,7 +62,54 @@ fn is_workflow(path: &str) -> bool {
 /// Un archivo que, subido, suele llevar credenciales: ni plantillas ni flujos que solo se llaman así.
 pub(super) fn committed_secret_file(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
-    secret_file(path) && !EXAMPLES.iter().any(|end| lower.ends_with(end)) && !is_workflow(path)
+    secret_file(path)
+        && !EXAMPLES.iter().any(|end| lower.ends_with(end))
+        && !is_workflow(path)
+        && !ordinary(&lower)
+}
+
+/// Lo que en pantalla se tapa por si acaso, pero es normal subir: ajustes, certificados y claves públicas, y código que
+/// solo se llama `id_…`. Si el resto del nombre o su carpeta delatan (`secrets.ini`), no es de estos.
+fn ordinary(path: &str) -> bool {
+    let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let Some((stem, extension)) = name.rsplit_once('.').filter(|(stem, _)| !stem.is_empty()) else {
+        return false;
+    };
+    let public = matches!(
+        extension,
+        "ini" | "properties" | "crt" | "asc" | "gpg" | "pub"
+    );
+    let code = matches!(
+        extension,
+        "ts" | "tsx"
+            | "js"
+            | "mjs"
+            | "cjs"
+            | "jsx"
+            | "rs"
+            | "py"
+            | "go"
+            | "rb"
+            | "java"
+            | "kt"
+            | "cs"
+            | "php"
+            | "c"
+            | "h"
+            | "cpp"
+            | "sql"
+            | "md"
+            | "css"
+            | "html"
+            | "svg"
+            | "png"
+    );
+    let stem = if code || extension == "pub" {
+        stem.strip_prefix("id_").unwrap_or(stem)
+    } else {
+        stem
+    };
+    (public || code) && !secret_file(&format!("{folder}/{stem}.txt"))
 }
 
 /// Lo que delata una línea. Sin los ceros, lo escrito en UTF-16 se reconoce igual.
@@ -1081,6 +1128,10 @@ mod tests {
             "secrets/x",
             "config/secrets.yaml",
             "id_rsa",
+            "server.pem",
+            "secrets.ini",
+            "secrets/app.properties",
+            ".env.ini",
         ] {
             assert!(committed_secret_file(path), "{path}");
         }
@@ -1090,6 +1141,11 @@ mod tests {
             ".env.template",
             "secrets.yaml.dist",
             ".github/workflows/secret-scan.yml",
+            "php.ini",
+            "gradle.properties",
+            "certs/ca.crt",
+            "id_ed25519.pub",
+            "src/id_utils.py",
         ] {
             assert!(!committed_secret_file(path), "{path}");
         }
