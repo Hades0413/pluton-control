@@ -63,6 +63,7 @@ pub const TEMPLATE: &str = r#"# Preferencias de Plutón Control. Lo comentado us
 # selected_owner = ""       # propietario elegido en la cabecera; "" es todos
 # page_size = 25            # 25, 50 o 100
 # show_help = true          # «Mostrar explicaciones»
+# review_dependencies = false # al subir, preguntar a GitHub por vulnerabilidades de las dependencias
 # start_screen = "today"    # "today", "repos", "git", "ci", "pulls", "calendar", "trends", "assistant", "pc", "guide" o "settings"
 # module_order = []         # orden del menú; lo que falte va al final
 # hidden_modules = []       # "repos", "git", "ci", "pulls", "calendar", "trends", "assistant", "pc", "guide"; «Hoy» y «Ajustes» no se ocultan
@@ -397,6 +398,7 @@ fn entry(change: &PreferenceChange) -> (&'static str, Value) {
         PreferenceChange::SelectedOwner(owner) => ("selected_owner", owner.as_str().into()),
         PreferenceChange::PageSize(size) => ("page_size", i64::from(*size).into()),
         PreferenceChange::ShowHelp(show) => ("show_help", (*show).into()),
+        PreferenceChange::ReviewDependencies(on) => ("review_dependencies", (*on).into()),
         PreferenceChange::StartScreen(screen) => ("start_screen", interface::module_name(*screen)),
         PreferenceChange::ModuleOrder(order) => ("module_order", interface::written_modules(order)),
         PreferenceChange::HiddenModules(hidden) => {

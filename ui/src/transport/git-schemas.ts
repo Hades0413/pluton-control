@@ -5,7 +5,9 @@ import type { CloneOutcome } from '../bindings/CloneOutcome';
 import type { ConflictFile } from '../bindings/ConflictFile';
 import type { FoundRepos } from '../bindings/FoundRepos';
 import type { GitCompare } from '../bindings/GitCompare';
+import type { GitDependencyReport } from '../bindings/GitDependencyReport';
 import type { GitOutcome } from '../bindings/GitOutcome';
+import type { GitReview } from '../bindings/GitReview';
 import type { LocalCommitDetail } from '../bindings/LocalCommitDetail';
 import type { LocalFileDiff } from '../bindings/LocalFileDiff';
 import type { LocalHistory } from '../bindings/LocalHistory';
@@ -288,5 +290,58 @@ export const lostCommitsSchema = contract<LostCommits>()(
       z.object({ sha: z.string(), message: z.string(), author: z.string(), date: z.number() }),
     ),
     truncated: z.boolean(),
+  }),
+);
+
+const severity = z.enum(['low', 'medium', 'high', 'critical']);
+const ecosystem = z.enum(['npm', 'rust', 'pip', 'go', 'composer', 'rubygems', 'nuget']);
+
+export const gitReviewSchema = contract<GitReview>()(
+  z.object({
+    commits: z.number(),
+    findings: z.array(
+      z.object({
+        kind: z.enum([
+          'secret',
+          'sensitiveFile',
+          'untrustedCode',
+          'broadPermissions',
+          'unpinnedAction',
+        ]),
+        severity,
+        path: z.string(),
+        line: z.number().nullable(),
+        commit: z.string().nullable(),
+        onlyHistory: z.boolean(),
+        detail: z.string().nullable(),
+      }),
+    ),
+    more: z.number(),
+    complete: z.boolean(),
+    lockfiles: z.array(z.object({ path: z.string(), ecosystem, packages: z.number() })),
+    unread: z.array(z.string()),
+  }),
+);
+
+export const gitDependencyReportSchema = contract<GitDependencyReport>()(
+  z.object({
+    packages: z.number(),
+    skipped: z.number(),
+    vulnerabilities: z.array(
+      z.object({
+        ecosystem,
+        package: z.string(),
+        version: z.string(),
+        paths: z.array(z.string()),
+        ghsa: z.string(),
+        cve: z.string().nullable(),
+        severity: severity.nullable(),
+        summary: z.string(),
+        url: z.string(),
+        malware: z.boolean(),
+        fixed: z.string().nullable(),
+      }),
+    ),
+    complete: z.boolean(),
   }),
 );

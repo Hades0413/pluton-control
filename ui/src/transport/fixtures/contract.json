@@ -748,6 +748,7 @@
             "pageSize": 25,
             "selectedOwner": "",
             "showHelp": true,
+            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },
@@ -800,6 +801,7 @@
             "pageSize": 25,
             "selectedOwner": "",
             "showHelp": true,
+            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },
@@ -847,6 +849,7 @@
             "pageSize": 25,
             "selectedOwner": "",
             "showHelp": true,
+            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },
@@ -897,6 +900,7 @@
             "pageSize": 25,
             "selectedOwner": "",
             "showHelp": true,
+            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },
@@ -947,6 +951,7 @@
             "pageSize": 25,
             "selectedOwner": "",
             "showHelp": true,
+            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },
@@ -1164,6 +1169,7 @@
             "pageSize": 25,
             "selectedOwner": "",
             "showHelp": true,
+            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },
@@ -1953,6 +1959,7 @@
             "pageSize": 25,
             "selectedOwner": "",
             "showHelp": true,
+            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },
@@ -2019,6 +2026,7 @@
             "pageSize": 25,
             "selectedOwner": "",
             "showHelp": true,
+            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },
@@ -2079,6 +2087,7 @@
             "pageSize": 25,
             "selectedOwner": "",
             "showHelp": true,
+            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },
@@ -2140,6 +2149,7 @@
             "pageSize": 25,
             "selectedOwner": "",
             "showHelp": true,
+            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },

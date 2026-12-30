@@ -932,6 +932,7 @@ fn fetch_pull_push_and_tags_against_a_remote() {
     let push = |replace| GitAction::Push {
         replace,
         any_key: false,
+        allow_secrets: false,
     };
 
     world.done(GitAction::Fetch { any_key: false });
@@ -973,6 +974,7 @@ fn replacing_never_overwrites_work_of_others() {
     let replace = || GitAction::Push {
         replace: true,
         any_key: false,
+        allow_secrets: false,
     };
     assert_eq!(world.fails(replace()), GitProblem::RemoteAhead);
     // Ni siquiera después de traerlo, mientras no se haya incorporado.
@@ -1003,6 +1005,7 @@ fn a_new_branch_is_published_under_its_own_name() {
     world.done(GitAction::Push {
         replace: false,
         any_key: false,
+        allow_secrets: false,
     });
 
     assert_eq!(world.run_in(&bare, &["rev-parse", "main"]), main);
@@ -1061,6 +1064,7 @@ fn an_empty_agent_never_connects() {
         GitAction::Push {
             replace: false,
             any_key,
+            allow_secrets: false,
         },
         GitAction::PushTag {
             name: "v1".to_owned(),
@@ -1112,6 +1116,7 @@ fn a_running_action_can_be_cancelled_or_times_out_with_its_children() {
         let push = GitAction::Push {
             replace: false,
             any_key: false,
+            allow_secrets: false,
         };
 
         let failed = std::thread::scope(|scope| {

@@ -337,7 +337,15 @@ impl From<GitActionDto> for GitAction {
                 mode: mode.into(),
                 any_key,
             },
-            Dto::Push { replace, any_key } => Self::Push { replace, any_key },
+            Dto::Push {
+                replace,
+                any_key,
+                allow_secrets,
+            } => Self::Push {
+                replace,
+                any_key,
+                allow_secrets,
+            },
             Dto::StashSave { message, untracked } => Self::StashSave { message, untracked },
             Dto::StashApply { sha, remove } => Self::StashApply { sha, remove },
             Dto::StashDrop { sha } => Self::StashDrop { sha },

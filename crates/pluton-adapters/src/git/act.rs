@@ -1000,7 +1000,9 @@ impl GitCli {
             GitAction::AbortOperation => self.operate(repo, false, cancel),
             GitAction::Fetch { any_key } => self.fetch(repo, *any_key, cancel),
             GitAction::Pull { mode, any_key } => self.pull(repo, *mode, *any_key, cancel),
-            GitAction::Push { replace, any_key } => self.push(repo, *replace, *any_key, cancel),
+            GitAction::Push {
+                replace, any_key, ..
+            } => self.push(repo, *replace, *any_key, cancel),
             GitAction::StashSave { message, untracked } => {
                 self.stash_save(repo, message, *untracked, cancel)
             }

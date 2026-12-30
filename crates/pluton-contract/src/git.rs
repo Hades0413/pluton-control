@@ -409,6 +409,8 @@ pub enum GitActionDto {
         /// Reescribe la del remoto, solo si nadie más ha subido nada (`--force-with-lease`).
         replace: bool,
         any_key: bool,
+        /// Sube aunque los commits lleven lo que parece una credencial.
+        allow_secrets: bool,
     },
     StashSave {
         message: String,

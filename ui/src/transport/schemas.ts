@@ -542,6 +542,7 @@ export const settingsSchema = contract<Settings>()(
         selectedOwner: z.string(),
         pageSize: z.number(),
         showHelp: z.boolean(),
+        reviewDependencies: z.boolean(),
         startScreen: moduleId,
         moduleOrder: z.array(moduleId),
         hiddenModules: z.array(moduleId),

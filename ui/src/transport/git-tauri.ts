@@ -41,6 +41,10 @@ export function gitTransport(call: Call): GitTransport {
       call('add_worktree', (await schemas()).gitOutcomeSchema, { id, branch }),
     openWorktree: async (id, worktree) =>
       call('open_worktree', (await schemas()).localRepoSchema, { id, worktree }),
+    reviewRepo: async (id, scope) =>
+      call('review_repo', (await schemas()).gitReviewSchema, { id, scope }),
+    checkDependencies: async (id) =>
+      call('check_dependencies', (await schemas()).gitDependencyReportSchema, { id }),
     gitAct: async (id, action) =>
       call('git_act', (await schemas()).gitOutcomeSchema, { id, action }),
     cancelGit: (id) => run('cancel_git', { id }),

@@ -193,6 +193,7 @@ pub enum PreferenceChange {
     SelectedOwner(String),
     PageSize(u8),
     ShowHelp(bool),
+    ReviewDependencies(bool),
     StartScreen(Module),
     /// La lista entera.
     ModuleOrder(Vec<Module>),
@@ -239,6 +240,7 @@ impl PreferenceChange {
             }
             Self::SavedViews(views) => are_valid_views(views),
             Self::ShowHelp(_)
+            | Self::ReviewDependencies(_)
             | Self::MyPc(_)
             | Self::StartScreen(_)
             | Self::AiEnabled(_)

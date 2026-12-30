@@ -247,7 +247,11 @@ describe('local git', () => {
     await user.click(
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Reemplazar' }),
     );
-    await waitFor(() => expect(actions).toEqual([{ kind: 'push', replace: true, anyKey: false }]));
+    await waitFor(() =>
+      expect(actions).toEqual([
+        { kind: 'push', replace: true, anyKey: false, allowSecrets: false },
+      ]),
+    );
   });
 
   it('resolves a merge file by file and then continues', async () => {

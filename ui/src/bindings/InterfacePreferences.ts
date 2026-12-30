@@ -6,4 +6,8 @@ export type InterfacePreferences = {
 /**
  * Vacío: todos.
  */
-selectedOwner: string, pageSize: number, showHelp: boolean, startScreen: Module, moduleOrder: Array<Module>, hiddenModules: Array<Module>, views: Array<SavedView>, };
+selectedOwner: string, pageSize: number, showHelp: boolean, 
+/**
+ * Preguntar también por las dependencias cada vez que se sube.
+ */
+reviewDependencies: boolean, startScreen: Module, moduleOrder: Array<Module>, hiddenModules: Array<Module>, views: Array<SavedView>, };

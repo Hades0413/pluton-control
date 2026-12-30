@@ -139,6 +139,7 @@ export const defaultInterface = (): InterfacePreferences => ({
   selectedOwner: '',
   pageSize: 25,
   showHelp: true,
+  reviewDependencies: false,
   startScreen: 'today',
   moduleOrder: [],
   hiddenModules: [],
@@ -517,6 +518,7 @@ export function createFakeTransport(data: FakeData): FakeTransport {
           case 'selectedOwner':
           case 'pageSize':
           case 'showHelp':
+          case 'reviewDependencies':
           case 'startScreen':
           case 'moduleOrder':
           case 'hiddenModules':

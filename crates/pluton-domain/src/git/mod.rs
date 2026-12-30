@@ -4,6 +4,7 @@
 pub mod names;
 pub mod parse;
 pub mod problem;
+pub mod review;
 pub mod tools;
 
 use std::path::PathBuf;
@@ -356,6 +357,8 @@ pub enum GitAction {
     Push {
         replace: bool,
         any_key: bool,
+        /// Aunque los commits lleven lo que parece una credencial.
+        allow_secrets: bool,
     },
     StashSave {
         message: String,

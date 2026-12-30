@@ -78,7 +78,8 @@ export function Toolbar({ onCancel }: { onCancel: () => void }) {
   const noRemote = remotes.length === 0;
   const changes = state.staged.length + state.unstaged.length;
 
-  const push = (replace: boolean) => void act({ kind: 'push', replace, anyKey: false });
+  const push = (replace: boolean) =>
+    void act({ kind: 'push', replace, anyKey: false, allowSecrets: false });
   const dropCommit = () => {
     const run = () => void act({ kind: 'undoCommit' });
     if (lastPushed) {

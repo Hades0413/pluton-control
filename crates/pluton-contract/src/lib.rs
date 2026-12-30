@@ -38,6 +38,7 @@ mod detail;
 mod extras;
 mod git;
 mod git_from;
+mod git_review;
 mod git_tools;
 mod git_tools_from;
 mod inbox;
@@ -84,6 +85,10 @@ pub use git::{
     GitProblemDto, GitStashDto, GitStateDto, GitTagDto, LocalBranchDto, LocalCommitDetailDto,
     LocalCommitDto, LocalFileDiffDto, LocalHistoryDto, LocalRepoDto, LocalRepoProblemDto,
     LocalReposDto, PullModeDto, RemoteBranchDto, ResetModeDto,
+};
+pub use git_review::{
+    GitDependencyReportDto, GitFindingDto, GitFindingKindDto, GitLockfileDto, GitReviewDto,
+    GitReviewScopeDto, GitVulnerabilityDto, PackageEcosystemDto,
 };
 pub use git_tools::{
     ConflictBlockDto, ConflictFileDto, ConflictPieceDto, GitCompareDto, GitStepDto, GitUndoDto,

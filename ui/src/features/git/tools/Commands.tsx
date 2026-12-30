@@ -81,7 +81,7 @@ export function Commands({
         pull('fastForward');
         break;
       case 'push':
-        void act({ kind: 'push', replace: false, anyKey: false });
+        void act({ kind: 'push', replace: false, anyKey: false, allowSecrets: false });
         break;
       case 'branch':
         ask({ kind: 'newBranch', from: null, fromLabel: repo.branch ?? head!.slice(0, 7) });

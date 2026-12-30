@@ -15,6 +15,7 @@ export const DEFAULT_INTERFACE: InterfacePreferences = {
   selectedOwner: '',
   pageSize: 25,
   showHelp: true,
+  reviewDependencies: false,
   startScreen: 'today',
   moduleOrder: [],
   hiddenModules: [],
@@ -28,6 +29,7 @@ export type InterfaceChange = Extract<
       | 'selectedOwner'
       | 'pageSize'
       | 'showHelp'
+      | 'reviewDependencies'
       | 'startScreen'
       | 'moduleOrder'
       | 'hiddenModules'
