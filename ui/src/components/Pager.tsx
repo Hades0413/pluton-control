@@ -1,6 +1,8 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from './Button';
+import field from './Field.module.css';
+import { Glyph } from './Icon';
 import { PAGE_SIZES } from './pages';
 import styles from './Pager.module.css';
 
@@ -41,18 +43,21 @@ export function Pager({
       </Button>
       <span className={styles['size']}>
         <label htmlFor={id}>{t('pager.size')}</label>
-        <select
-          id={id}
-          className={styles['select']}
-          value={size}
-          onChange={(event) => onSize(Number(event.target.value))}
-        >
-          {PAGE_SIZES.map((each) => (
-            <option key={each} value={each}>
-              {each}
-            </option>
-          ))}
-        </select>
+        <span className={field['select']}>
+          <select
+            id={id}
+            className={field['input']}
+            value={size}
+            onChange={(event) => onSize(Number(event.target.value))}
+          >
+            {PAGE_SIZES.map((each) => (
+              <option key={each} value={each}>
+                {each}
+              </option>
+            ))}
+          </select>
+          <Glyph name="chevron" />
+        </span>
       </span>
     </div>
   );

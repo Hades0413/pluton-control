@@ -5,6 +5,7 @@
 //! un secreto solo existe un fragmento ([`CodeSnippet`]) que el adaptador entrega ya tapado.
 
 use crate::alert::{AlertState, Severity};
+use crate::diff::Diff;
 use crate::link::GitHubUrl;
 use crate::time::Timestamp;
 
@@ -214,6 +215,8 @@ pub struct ChangedFile {
     pub status: FileStatus,
     pub additions: u32,
     pub deletions: u32,
+    /// Ya tapadas.
+    pub diff: Diff,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -14,7 +14,8 @@
   width: var(--header-field-width);
   max-width: 100%;
   min-width: 0;
-  min-height: var(--control-height);
+  height: var(--control-height);
+  overflow: hidden;
   padding: 0 var(--space-2);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius);
@@ -52,10 +53,14 @@
   min-width: 0;
 }
 
+/* Sin el aspecto del sistema: en WebKit es lo que permite los puntos suspensivos. */
 .box > select {
   min-width: 0;
   padding-inline-end: var(--space-8);
   text-overflow: ellipsis;
+  white-space: nowrap;
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .box > svg {
@@ -76,7 +81,7 @@
   }
 
   .field .select {
-    width: var(--header-field-narrow);
+    width: var(--field-width);
   }
 }
 

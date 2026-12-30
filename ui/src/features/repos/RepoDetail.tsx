@@ -1,24 +1,22 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToday } from '../../app/queries';
-import { useSession } from '../../app/session';
 import type { InboxItem } from '../../bindings/InboxItem';
 import type { RepoReport } from '../../bindings/RepoReport';
-import { Age } from '../../components/Age';
 import type { Tone } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { OpenLink } from '../../components/OpenLink';
 import { List } from '../../components/List';
 import { Available } from '../../components/States';
 import { DetailPanel, GonePanel } from '../detail/DetailPanel';
-import { openGraph } from '../ci/openGraph';
 import { ItemDetail } from '../detail/ItemDetail';
-import { Facts, Section, Status } from '../detail/parts';
+import { Section, Status } from '../detail/parts';
 import detail from '../detail/Detail.module.css';
 import type { Selection } from '../detail/selection';
 import { ScopeRules } from '../rules/ScopeRules';
 import { ItemDate } from '../today/ItemDate';
 import { itemKey, useItemText } from '../today/sections';
+import { Overview } from './Overview';
 import { SEVERITIES } from './RepoRow';
 import { repoVerdict, type Level } from './verdict';
 import styles from './Repos.module.css';
@@ -51,7 +49,6 @@ function Content({ report }: { report: RepoReport }) {
   const { t } = useTranslation();
   const { repo, health } = report;
   const today = useToday().data;
-  const session = useSession();
   // Lo suyo de «Hoy», que se puede abrir aquí mismo.
   const items = (today?.items ?? []).filter((item) => 'repo' in item && item.repo.id === repo.id);
   const [open, setOpen] = useState<string | null>(null);
@@ -149,25 +146,9 @@ function Content({ report }: { report: RepoReport }) {
           </List>
         )}
       </Section>
-      <div className={detail['action']}>
-        <Button onClick={() => openGraph(session, repo.id, null)}>{t('ci.showGraph')}</Button>
-      </div>
+      <Overview report={report} />
       <Section title={t('rules.local')}>
         <ScopeRules target={{ owner: repo.owner, repo: repo.name }} />
-      </Section>
-      <Section title={t('detail.technical')}>
-        <Facts
-          items={[
-            [t('filters.visibility'), t(`visibility.${repo.visibility}`)],
-            [
-              t('detail.repo.branch'),
-              <code key="branch" className={detail['path']}>
-                {repo.defaultBranch}
-              </code>,
-            ],
-            [t('detail.repo.activity'), <Age key="age" at={repo.lastActivity} variant="full" />],
-          ]}
-        />
       </Section>
     </>
   );

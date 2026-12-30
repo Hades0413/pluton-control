@@ -33,6 +33,12 @@ const CalendarPage = lazy(async () => ({
   default: (await import('../features/calendar/CalendarPage')).CalendarPage,
 }));
 const CiPage = lazy(async () => ({ default: (await import('../features/ci/CiPage')).CiPage }));
+const PullsPage = lazy(async () => ({
+  default: (await import('../features/pulls/PullsPage')).PullsPage,
+}));
+const GuidePage = lazy(async () => ({
+  default: (await import('../features/guide/GuidePage')).GuidePage,
+}));
 const AssistantPage = lazy(async () => ({
   default: (await import('../features/assistant/AssistantPage')).AssistantPage,
 }));
@@ -49,9 +55,11 @@ const PAGES: Record<Route, () => React.ReactNode> = {
   repos: () => <ReposHub />,
   calendar: () => <CalendarPage />,
   ci: () => <CiPage />,
+  pulls: () => <PullsPage />,
   trends: () => <TrendsPage />,
   pc: () => <PcPage />,
   assistant: () => <AssistantPage />,
+  guide: () => <GuidePage />,
   settings: () => <SettingsPage />,
 };
 
@@ -59,10 +67,12 @@ const NAV_GLYPHS = {
   today: 'today',
   repos: 'repos',
   ci: 'ci',
+  pulls: 'pulls',
   trends: 'trends',
   pc: 'pc',
   calendar: 'calendar',
   assistant: 'assistant',
+  guide: 'guide',
   settings: 'settings',
 } as const;
 
@@ -96,7 +106,7 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
       (each !== 'pc' || pc),
   );
   // Estas pantallas no dependen del propietario elegido.
-  const scoped = !['settings', 'assistant', 'calendar', 'trends', 'pc'].includes(route);
+  const scoped = !['settings', 'assistant', 'calendar', 'trends', 'pc', 'guide'].includes(route);
   useOpenFromNotice();
   useRelease();
   useKeepFocus();

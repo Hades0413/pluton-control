@@ -16,6 +16,9 @@ import type { NoteSettings } from '../bindings/NoteSettings';
 import type { RepoSharing } from '../bindings/RepoSharing';
 import type { WrittenNote } from '../bindings/WrittenNote';
 import type { BranchGraph } from '../bindings/BranchGraph';
+import type { CommitDetail } from '../bindings/CommitDetail';
+import type { PullsReport } from '../bindings/PullsReport';
+import type { RepoOverview } from '../bindings/RepoOverview';
 import type { RunHistory } from '../bindings/RunHistory';
 import type { WorkflowFile } from '../bindings/WorkflowFile';
 import type { AccountsReport } from '../bindings/AccountsReport';
@@ -85,6 +88,12 @@ export interface Transport extends ExtrasTransport, PlanningTransport {
   runHistory(run: RunRef): Promise<RunHistory>;
   /** Solo al pedirlo: ramas y commits recientes. */
   branchGraph(repoId: string): Promise<BranchGraph>;
+  /** Solo al abrir un cambio: mensaje, archivos y diferencias ya tapadas. `sha` completo. */
+  commit(repoId: string, sha: string): Promise<CommitDetail>;
+  /** Todos los PR abiertos que hay en caché, sin pedir nada a GitHub. */
+  pulls(): Promise<PullsReport>;
+  /** Solo al abrir la ficha de un repositorio. */
+  repoOverview(repoId: string): Promise<RepoOverview>;
   /** Sin `force` pregunta como mucho una vez al día; no descarga ni instala nada. */
   checkUpdate(force: boolean): Promise<UpdateStatus>;
   /** Si llega demasiado seguido, el núcleo lo ignora y lo dice. */

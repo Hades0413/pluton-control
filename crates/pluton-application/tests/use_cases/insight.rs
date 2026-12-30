@@ -1,16 +1,23 @@
 //! Lo que se pide al mirar una ejecución y el grafo de ramas.
 
 use pluton_application::ports::FetchError;
-use pluton_application::{AppError, GetBranchGraph, GetRunHistory, GetRunInsight, GetWorkflowFile};
+use pluton_application::{
+    AppError, GetBranchGraph, GetCommit, GetRepoOverview, GetRunHistory, GetRunInsight,
+    GetWorkflowFile, ListPullRequests,
+};
 use pluton_domain::ci::{Conclusion, Job, RunStatus};
+use pluton_domain::commit::CommitDetail;
 use pluton_domain::detail::CodeLine;
 use pluton_domain::graph::{BranchHead, BranchList, Commit};
-use pluton_domain::id::{JobId, RepoId, RunId};
+use pluton_domain::id::{JobId, PullRequestId, RepoId, RunId};
 use pluton_domain::insight::{
     Annotation, AnnotationLevel, Diagnosis, OutlineJob, RunInfo, RunInsight, WorkflowRead,
     WorkflowSource,
 };
 use pluton_domain::labels::Scope;
+use pluton_domain::link::GitHubUrl;
+use pluton_domain::profile::RepoProfile;
+use pluton_domain::pull_request::{CommitCi, PullRequest};
 use pluton_domain::time::Timestamp;
 
 use crate::fakes::{FakeConfig, FakeData, FakeGitHub, FakeSecrets, World, block_on, job, run};
@@ -349,7 +356,7 @@ fn the_graph_stays_within_its_requests_and_skips_gone_branches() {
     let (_, graph) =
         block_on(use_case!(GetBranchGraph, world).execute(&world.ctx, RepoId(10))).unwrap();
 
-    assert_eq!(world.remote().calls.len(), 10);
+    assert_eq!(world.remote().calls.len(), 11);
     let names: Vec<&str> = graph.branches.iter().map(|b| b.name.as_str()).collect();
     assert_eq!(names, ["main", "feature/0"]);
     assert_eq!(graph.branches[0].sha, "m");
@@ -368,5 +375,157 @@ fn an_empty_repository_has_an_empty_graph() {
         block_on(use_case!(GetBranchGraph, world).execute(&world.ctx, RepoId(10))).unwrap();
 
     assert!(graph.branches.is_empty() && graph.commits.is_empty() && !graph.more_branches);
-    assert_eq!(world.remote().calls, ["branches:alpha"]);
+    assert_eq!(world.remote().calls, ["branches:alpha", "tags:alpha"]);
+}
+
+fn detail_of(sha: &str) -> CommitDetail {
+    CommitDetail {
+        sha: sha.to_owned(),
+        title: "Example change".to_owned(),
+        body: String::new(),
+        body_truncated: false,
+        author: None,
+        committed_at: None,
+        additions: 0,
+        deletions: 0,
+        files: Vec::new(),
+        more_files: false,
+        verified: None,
+        parents: Vec::new(),
+    }
+}
+
+#[test]
+fn a_commit_needs_a_whole_identifier_and_a_visible_repository() {
+    let world = world(Vec::new());
+    let sha = "a".repeat(40);
+    world.remote().commit_detail = Some(detail_of(&sha));
+    let get =
+        |sha: &str| block_on(use_case!(GetCommit, world).execute(&world.ctx, RepoId(10), sha));
+
+    for bad in [
+        "",
+        "main",
+        "abc123",
+        "../../user",
+        &"g".repeat(40),
+        &"a".repeat(41),
+    ] {
+        assert_eq!(get(bad).unwrap_err(), AppError::NotFound, "{bad}");
+    }
+    assert_eq!(world.remote().calls, [] as [String; 0]);
+    assert_eq!(get(&sha).unwrap().1.sha, sha);
+
+    world.remote().commit_detail = None;
+    assert_eq!(get(&sha).unwrap_err(), AppError::NotFound);
+    world.hide("example-user");
+    world.remote().calls.clear();
+    assert_eq!(get(&sha).unwrap_err(), AppError::NotFound);
+    assert_eq!(world.remote().calls, [] as [String; 0]);
+}
+
+#[test]
+fn the_overview_is_only_asked_for_visible_repositories() {
+    let world = world(Vec::new());
+    world.remote().profile = Some(RepoProfile::default());
+    let get = || block_on(use_case!(GetRepoOverview, world).execute(&world.ctx, RepoId(10)));
+
+    assert_eq!(get().unwrap().1, RepoProfile::default());
+    world
+        .rules()
+        .excluded
+        .push(Scope::Owner("example-user".to_owned()));
+    world.remote().calls.clear();
+    assert_eq!(get().unwrap_err(), AppError::NotFound);
+    assert_eq!(world.remote().calls, [] as [String; 0]);
+}
+
+#[test]
+fn the_graph_carries_its_tags_and_comes_out_without_them_too() {
+    let world = world(Vec::new());
+    {
+        let mut remote = world.remote();
+        remote.branches = BranchList {
+            branches: vec![BranchHead {
+                name: "main".to_owned(),
+                sha: "m".to_owned(),
+                protected: None,
+            }],
+            more: false,
+        };
+        remote
+            .commits
+            .insert("m".to_owned(), vec![commit("m", &[], 10)]);
+        remote.tags = vec![
+            ("v1".to_owned(), "m".to_owned()),
+            ("elsewhere".to_owned(), "z".to_owned()),
+        ];
+    }
+    let tags = || {
+        let found = block_on(use_case!(GetBranchGraph, world).execute(&world.ctx, RepoId(10)));
+        found.unwrap().1.commits[0].tags.clone()
+    };
+
+    assert_eq!(tags(), ["v1"]);
+    world.remote().tags_error = Some(FetchError::NoPermission);
+    assert_eq!(tags(), [] as [String; 0]);
+}
+
+#[test]
+fn open_pull_requests_come_from_the_cache_newest_first() {
+    let world = World::new();
+    world.add_owner(1, "example-user");
+    world.add_owner(2, "example-org");
+    let pull = |id: u64, repo: u64, number: u32, at: Option<i64>| PullRequest {
+        id: PullRequestId(id),
+        repo_id: RepoId(repo),
+        number,
+        title: "Example change".to_owned(),
+        author: "someone".to_owned(),
+        draft: false,
+        branch: "feature/example".to_owned(),
+        sha: "a1".to_owned(),
+        url: GitHubUrl::token_settings(),
+        created_at: at.map(Timestamp),
+    };
+    {
+        let mut remote = world.remote();
+        remote.repos = vec![
+            crate::fakes::repo(10, 1, "example-user", "alpha"),
+            crate::fakes::repo(20, 2, "example-org", "beta"),
+        ];
+        remote.pull_requests = vec![
+            pull(1, 10, 1, None),
+            pull(2, 10, 2, Some(100)),
+            pull(3, 20, 3, Some(200)),
+        ];
+    }
+    assert!(world.connect("example-user").is_ok());
+    assert!(world.connect("example-org").is_ok());
+    assert!(world.sync().is_ok());
+    world.remote().calls.clear();
+    let list = || {
+        let use_case = ListPullRequests {
+            data: &world.data,
+            config: &world.config,
+        };
+        block_on(use_case.execute(&world.ctx)).unwrap()
+    };
+    let numbers = || {
+        list()
+            .iter()
+            .map(|open| open.pull.number)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(numbers(), [3, 2, 1]);
+    assert_eq!(list()[0].ci, CommitCi::NoRuns);
+    world.hide("example-org");
+    assert_eq!(numbers(), [2, 1]);
+    world
+        .rules()
+        .excluded
+        .push(Scope::Owner("example-user".to_owned()));
+    assert_eq!(numbers(), [] as [u32; 0]);
+    assert_eq!(world.remote().calls, [] as [String; 0]);
 }

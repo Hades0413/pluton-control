@@ -13,7 +13,8 @@ export default defineConfig({
   envPrefix: ['VITE_', 'TAURI_ENV_'],
   server: { port: 5173, strictPort: true },
   build: {
-    target: 'safari13',
+    // La app solo corre en WebKitGTK reciente (Ubuntu 24.04): sin transpilar de más, arranca antes.
+    target: 'safari16.4',
     minify: !debug,
     sourcemap: debug,
   },

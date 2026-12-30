@@ -21,24 +21,30 @@ pub enum Module {
     Today,
     Repos,
     Ci,
+    /// Los PR abiertos.
+    Pulls,
     /// Lo que caduca.
     Calendar,
     Trends,
     Assistant,
     /// «Mi PC».
     Pc,
+    /// El manual dentro de la aplicación.
+    Guide,
     Settings,
 }
 
 impl Module {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::Today,
         Self::Repos,
         Self::Ci,
+        Self::Pulls,
         Self::Calendar,
         Self::Trends,
         Self::Assistant,
         Self::Pc,
+        Self::Guide,
         Self::Settings,
     ];
 
@@ -170,10 +176,12 @@ mod tests {
             [
                 Module::Repos,
                 Module::Ci,
+                Module::Pulls,
                 Module::Calendar,
                 Module::Trends,
                 Module::Assistant,
-                Module::Pc
+                Module::Pc,
+                Module::Guide
             ]
         );
     }

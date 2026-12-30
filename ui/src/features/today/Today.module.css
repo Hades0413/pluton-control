@@ -36,32 +36,54 @@
   container-type: inline-size;
 }
 
-/* Los contadores, del mismo tamaño en todas las filas. */
+/*
+ * Las columnas salen del hueco real (también con el detalle abierto). Sin `grid-auto-rows: 1fr`: en WebKit dejaba el
+ * botón más bajo que su texto.
+ */
 .entries {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--field-width), 45%), 1fr));
   gap: var(--space-2);
   list-style: none;
 }
 
-.entries > li {
-  display: grid;
-  min-width: 0;
+/* Con la letra grande en estrecho no caben dos. */
+@container (max-width: 18rem) {
+  .entries {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
-@container (min-width: 36rem) {
-  .entries {
+/* Según cuántos haya, para que ninguno se quede solo en la segunda línea. */
+@container (min-width: 40rem) {
+  .entries:has(> :nth-child(5):last-child) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .entries:has(> :nth-child(6):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .entries:has(> :nth-child(7):last-child) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
 @container (min-width: 84rem) {
-  .entries {
-    grid-template-columns: none;
-    grid-auto-columns: minmax(0, 1fr);
-    grid-auto-flow: column;
+  .entries:has(> :nth-child(6):last-child),
+  .entries:has(> :nth-child(7):last-child) {
+    grid-template-columns: repeat(auto-fit, minmax(var(--field-width), 1fr));
   }
+}
+
+/* En WebKit un botón estirado por la rejilla no vuelve a medir su alto al estrecharse; dentro de una fila flexible sí. */
+.entries > li {
+  display: flex;
+  min-width: 0;
+}
+
+.entries > li > button {
+  flex: 1;
 }
 
 .entry,
@@ -73,7 +95,13 @@
   padding: var(--space-1) var(--space-3);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-large);
+  overflow-wrap: break-word;
   text-align: start;
+}
+
+.entry > span,
+.zero > span {
+  min-width: 0;
 }
 
 .entry {
@@ -96,7 +124,9 @@
   color: var(--color-text);
 }
 
+/* La cifra no se parte nunca. */
 .entry > .count {
+  flex: none;
   color: var(--color-text-strong);
   font-weight: 700;
 }
@@ -141,10 +171,11 @@
   gap: var(--space-2);
 }
 
+/* Por la línea base: al abrir una explicación, el título no se mueve. */
 .heading {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-1) var(--space-3);
 }
 
@@ -195,7 +226,7 @@
     align-items: baseline;
   }
 
-  .item[data-repo] > :first-child {
+  .item[data-repo] > :first-child:nth-last-child(3) {
     grid-row: span 2;
   }
 
@@ -270,17 +301,6 @@
   display: grid;
   flex: 1 1 var(--nav-rail);
   gap: var(--space-1);
-}
-
-.search input {
-  min-width: 0;
-  min-height: var(--control-height);
-  padding: var(--space-1) var(--space-3);
-  border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
 }
 
 .matches {

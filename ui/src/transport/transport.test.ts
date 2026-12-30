@@ -21,6 +21,9 @@ import type { ThemeSaved } from '../bindings/ThemeSaved';
 import type { Trends } from '../bindings/Trends';
 import type { UpdateStatus } from '../bindings/UpdateStatus';
 import type { BranchGraph } from '../bindings/BranchGraph';
+import type { CommitDetail } from '../bindings/CommitDetail';
+import type { PullsReport } from '../bindings/PullsReport';
+import type { RepoOverview } from '../bindings/RepoOverview';
 import type { RunHistory } from '../bindings/RunHistory';
 import type { WorkflowFile } from '../bindings/WorkflowFile';
 import type { AuditReport } from '../bindings/AuditReport';
@@ -73,6 +76,9 @@ const operations: Record<string, (transport: Transport, args: Args) => Promise<u
     ),
   get_run_history: (t, a) => t.runHistory({ repoId: a['repoId']!, runId: a['runId']! }),
   get_branch_graph: (t, a) => t.branchGraph(a['repoId']!),
+  get_commit: (t, a) => t.commit(a['repoId']!, a['sha']!),
+  list_pull_requests: (t) => t.pulls(),
+  get_repo_overview: (t, a) => t.repoOverview(a['repoId']!),
   check_update: (t, a) => t.checkUpdate(Boolean(a['force'])),
   postpone_items: (t, a) => {
     const { keys, how } = a as unknown as { keys: string[]; how: Postpone };
@@ -142,6 +148,9 @@ describe('fake transport', () => {
     workflowFile: answered<WorkflowFile>('get_workflow_file'),
     runHistory: answered<RunHistory>('get_run_history'),
     branchGraph: answered<BranchGraph>('get_branch_graph'),
+    commitDetail: answered<CommitDetail>('get_commit'),
+    pullList: answered<PullsReport>('list_pull_requests'),
+    repoOverview: answered<RepoOverview>('get_repo_overview'),
     updateStatus: answered<UpdateStatus>('check_update'),
     syncRequest: answered<SyncRequest>('sync_now'),
     trends: answered<Trends>('get_trends'),

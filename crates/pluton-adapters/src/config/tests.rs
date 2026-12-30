@@ -702,3 +702,29 @@ fn a_theme_is_a_file_name_and_the_computer_stays_off_unless_asked() {
         .collect();
     assert_eq!(keys, ["custom_theme", "my_pc"]);
 }
+
+#[test]
+fn a_menu_saved_before_the_new_sections_is_still_good() {
+    let folder = Folder::new();
+    folder.write(
+        "config.toml",
+        "module_order = [\"ci\", \"today\", \"settings\"]\n",
+    );
+    let loaded = folder.config().load_preferences();
+    assert_eq!(loaded.problems.len(), 0);
+    assert_eq!(
+        loaded.preferences.interface.module_order,
+        [Module::Ci, Module::Today, Module::Settings]
+    );
+
+    folder.write(
+        "config.toml",
+        "module_order = [\"pulls\", \"guide\"]\nhidden_modules = [\"pulls\", \"guide\"]\nstart_screen = \"guide\"\n",
+    );
+    let loaded = folder.config().load_preferences();
+    assert_eq!(loaded.problems.len(), 0);
+    assert_eq!(
+        loaded.preferences.interface.hidden_modules,
+        [Module::Pulls, Module::Guide]
+    );
+}

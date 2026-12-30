@@ -1,0 +1,135 @@
+.pulls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  container-type: inline-size;
+}
+
+.intro,
+.hint,
+.total,
+.undated {
+  color: var(--color-text-muted);
+}
+
+.hint,
+.undated {
+  font-size: var(--font-size-small);
+  font-weight: 400;
+}
+
+.incomplete {
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-warning);
+  border-radius: var(--radius);
+  background: var(--color-warning-soft);
+}
+
+.filters,
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.filters {
+  justify-content: space-between;
+}
+
+.fields {
+  flex: 1 1 var(--dialog-width);
+  justify-content: flex-end;
+}
+
+.fields > * {
+  flex: 1 1 var(--field-width);
+  min-width: 0;
+  max-width: var(--dialog-width);
+}
+
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+/* En estrecho se apila; con sitio, repositorio, CI y antigüedad caen en columnas. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'title title'
+    'where where'
+    'ci when';
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+}
+
+.row > button {
+  grid-area: title;
+}
+
+.title {
+  color: var(--color-text-strong);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.where {
+  grid-area: where;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+
+.repo {
+  color: var(--color-text);
+}
+
+.ci {
+  grid-area: ci;
+}
+
+.when {
+  grid-area: when;
+  justify-self: end;
+}
+
+@container (min-width: 40rem) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) var(--col-short) var(--col-date);
+    grid-template-areas:
+      'title ci when'
+      'where ci when';
+  }
+}
+
+.inside {
+  padding-inline-start: var(--space-6);
+  border-top: var(--border-width) solid var(--color-border);
+  list-style: none;
+}
+
+.inside li {
+  position: relative;
+}
+
+.inside li + li {
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+/* El total como contador, igual que en CI/CD. */
+.groupTotal {
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-round);
+  color: var(--color-text-strong);
+  font-size: var(--font-size-body);
+  font-variant-numeric: tabular-nums;
+}

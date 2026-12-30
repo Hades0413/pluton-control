@@ -1,16 +1,15 @@
-/** El dibujo de las filas que se ven. Es decorativo: lo mismo lo dice la lista de al lado. */
+/** El dibujo de una fila. Es decorativo: lo mismo lo dice su texto. */
 import styles from './Graph.module.css';
-import type { LaneRow, Line } from './lanes';
+import type { LaneRow } from './lanes';
 
-/** Las mismas medidas que el CSS, en unidades del dibujo (rem × 16). */
-const ROW = 64;
+/** Ancho de un carril en unidades del dibujo; el alto va de 0 a 100 y se estira con la fila. */
 const LANE = 20;
-const MIDDLE = ROW / 2;
-/** El hueco del nombre del mes. */
-const GAP = 28;
+export const LANE_COLORS = 6;
+/** Más carriles que estos se juntan en el mismo ancho. */
+export const shownLanes = (width: number) => Math.min(width, 8);
 
 const x = (lane: number) => lane * LANE + LANE / 2;
-const color = (lane: number) => styles[`lane${lane % 6}`];
+export const laneClass = (lane: number) => styles[`lane${lane % LANE_COLORS}`]!;
 
 /** Desde `y` del carril `from` hasta `end` del carril `to`, en curva si cambia de carril. */
 function link(from: number, y: number, to: number, end: number): string {
@@ -21,80 +20,38 @@ function link(from: number, y: number, to: number, end: number): string {
   return `M${x(from)} ${y}C${x(from)} ${half} ${x(to)} ${half} ${x(to)} ${end}`;
 }
 
-/** Un trazo que se va apagando: el padre queda fuera de lo leído. */
-function Fading({ lane, to }: { lane: number; to: Line }) {
+export function GraphDrawing({ row, width }: { row: LaneRow; width: number }) {
+  const merge = row.out.length > 1;
   return (
-    <g className={color(to.lane)}>
-      <path d={link(lane, MIDDLE, to.lane, MIDDLE + 14)} />
-      <path d={`M${x(to.lane)} ${MIDDLE + 18}v5`} opacity="0.55" />
-      <path d={`M${x(to.lane)} ${MIDDLE + 26}v4`} opacity="0.25" />
-    </g>
-  );
-}
-
-export function GraphDrawing({
-  rows,
-  width,
-  dimmed,
-  gaps,
-}: {
-  rows: readonly LaneRow[];
-  width: number;
-  /** Las filas que no son de la rama resaltada. */
-  dimmed: (row: LaneRow) => boolean;
-  /** Qué filas llevan encima el nombre de un mes. */
-  gaps: readonly boolean[];
-}) {
-  const tops = rows.map(
-    (_, index) => index * ROW + gaps.slice(0, index + 1).filter(Boolean).length * GAP,
-  );
-  const height = (tops.at(-1) ?? -ROW) + ROW;
-  return (
-    <svg
-      className={styles['drawing']}
-      width={`${(width * LANE) / 16}rem`}
-      height={`${height / 16}rem`}
-      viewBox={`0 0 ${width * LANE} ${height}`}
-      aria-hidden="true"
-      focusable="false"
-    >
-      {rows.map((row, index) => (
-        <g
-          key={row.sha}
-          transform={`translate(0 ${tops[index]})`}
-          className={dimmed(row) ? styles['faint'] : undefined}
-        >
-          {/* Lo que viene de arriba cruza el hueco sin cortarse. */}
-          {gaps[index] &&
-            [...row.through, ...row.into.map(({ lane }) => lane)].map((lane) => (
-              <path key={`g${lane}`} className={color(lane)} d={link(lane, -GAP, lane, 0)} />
-            ))}
-          {row.through.map((lane) => (
-            <path key={`t${lane}`} className={color(lane)} d={link(lane, 0, lane, ROW)} />
-          ))}
-          {row.into.map(({ lane }) => (
-            <path key={`i${lane}`} className={color(lane)} d={link(lane, 0, row.lane, MIDDLE)} />
-          ))}
-          {row.out.map((line) =>
-            line.faded ? (
-              <Fading key={`f${line.lane}`} lane={row.lane} to={line} />
-            ) : (
-              <path
-                key={`o${line.lane}`}
-                className={color(line.lane)}
-                d={link(row.lane, MIDDLE, line.lane, ROW)}
-              />
-            ),
-          )}
-          <circle
-            className={`${styles['node']} ${color(row.lane)}`}
-            data-merge={row.out.length > 1 || undefined}
-            cx={x(row.lane)}
-            cy={MIDDLE}
-            r="5"
+    <span className={styles['drawing']} data-lanes={shownLanes(width)}>
+      <svg
+        viewBox={`0 0 ${width * LANE} 100`}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        focusable="false"
+      >
+        {row.through.map((lane) => (
+          <path key={`t${lane}`} className={laneClass(lane)} d={link(lane, 0, lane, 100)} />
+        ))}
+        {row.into.map(({ lane }) => (
+          <path key={`i${lane}`} className={laneClass(lane)} d={link(lane, 0, row.lane, 50)} />
+        ))}
+        {row.out.map((line) => (
+          <path
+            key={`o${line.lane}`}
+            className={laneClass(line.lane)}
+            // Con el padre fuera de lo leído, el trazo se corta antes de llegar abajo.
+            d={link(row.lane, 50, line.lane, line.faded ? 80 : 100)}
+            strokeDasharray={line.faded ? '3 3' : undefined}
           />
-        </g>
-      ))}
-    </svg>
+        ))}
+        {/* Trazos sin longitud: el punto sigue redondo aunque el dibujo se estire. */}
+        <path
+          className={`${styles['node']} ${laneClass(row.lane)}`}
+          d={`M${x(row.lane)} 50h0.001`}
+        />
+        {merge && <path className={styles['hole']} d={`M${x(row.lane)} 50h0.001`} />}
+      </svg>
+    </span>
   );
 }

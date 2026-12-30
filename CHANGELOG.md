@@ -3,7 +3,7 @@
 Lo que cambia en cada versión para quien usa Plutón Control. Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/);
 versiones según [SemVer](https://semver.org/lang/es/).
 
-## [0.3.0] - 2026-12-29
+## [0.3.0] - 2026-12-30
 
 ### Qué puedes hacer
 
@@ -29,8 +29,16 @@ versiones según [SemVer](https://semver.org/lang/es/).
   aviso previo en «Hoy» y en el escritorio, y exportarlas a `.ics`. No guarda claves: rechaza lo que parece una.
 - Revisar en **Repos → Limpieza** qué repositorios quizá convenga archivar y por qué. Solo es una sugerencia, con
   enlace a GitHub; puedes decir «Conservar».
-- Ver en **CI/CD → Ramas** el grafo de un repositorio: los cambios recientes de cada rama, dónde se separó y se unió, y
-  en cuál falló su CI. Una frase dice cuánto va cada rama por delante o por detrás de la principal, si se puede saber.
+- Ver en **CI/CD → Ramas** el grafo de un repositorio: ramas y versiones con su color, los cambios recientes, dónde se
+  separó y se unió cada una, cuánto va por delante o por detrás de la principal y en qué cambio empezó el fallo. Se
+  puede buscar por mensaje, autor o código.
+- Abrir un cambio o un PR y ver sus archivos y las líneas añadidas y quitadas, con las claves tapadas. Los archivos que
+  suelen guardar claves no se enseñan.
+- **Pull requests**: todos los abiertos de todos tus repositorios, agrupados por lo que toca hacer (listos, con la CI
+  rota, en marcha, borradores). Los automáticos del mismo paquete van juntos.
+- **Guía**: cómo se usa cada pantalla, cómo funciona, privacidad, atajos, vocabulario y qué hacer si algo falla.
+- La ficha de un repositorio enseña su descripción, lenguajes, licencia, última versión, últimos cambios y quién
+  contribuye. Se pide solo al abrirla.
 - Abrir una ejecución y ver el commit, el PR, los avisos de GitHub, de qué trabajos depende cada uno, el archivo del
   flujo con las claves tapadas y desde qué ejecución falla. Si el flujo no llegó a empezar, dice en qué línea está mal
   escrito, cuando se ve en el archivo.
@@ -59,8 +67,15 @@ versiones según [SemVer](https://semver.org/lang/es/).
 - La auditoría lee los archivos y la rama principal de cada repositorio una vez al día, poco a poco. Usa los permisos
   de lectura que ya se pedían (Contents y Metadata): no hay que cambiar el token.
 
+- Cuando falta un dato, la barra dice cuál, de quién, desde cuándo es lo que ves y cuándo se reintenta, con un botón
+  «Reintentar». Solo alarma si tienes que hacer algo.
+- Los campos de búsqueda tienen botón para borrarlos y los textos largos ya no se salen de su botón.
+
 ### Arreglos
 
+- Una conexión cortada, por ejemplo al volver de la suspensión, se reintenta en el acto en vez de dar el dato por
+  perdido durante minutos.
+- Los nombres de rama de Dependabot para npm ya no salen tapados como si fueran una clave.
 - Al volver de la bandeja ya no sale «Datos antiguos» solo porque muchos repositorios tocaban a la vez.
 - Las duraciones imposibles («2160 h») de ejecuciones antiguas ya no salen.
 - El consejo para las claves de Firebase ya no pide revocarlas sin más: explica cuándo son públicas por diseño.

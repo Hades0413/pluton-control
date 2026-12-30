@@ -16,7 +16,10 @@
   column-gap: var(--space-3);
 }
 
+/* El icono acompaña a la primera línea, no al centro de un aviso de varias. */
 .row > svg {
+  align-self: start;
+  margin-block-start: calc((var(--control-height) - var(--glyph-size)) / 2);
   grid-area: glyph;
   color: var(--color-text-muted);
 }
@@ -62,23 +65,55 @@
   font-size: var(--font-size-body);
 }
 
-.stale .line strong,
-.partial .line strong,
-.problem .line strong,
-.offline .line strong {
+/* El color solo cuando hay algo que hacer o la cosa dura; el icono y el texto lo dicen siempre. */
+.warning .line strong,
+.warning .row > svg {
   color: var(--color-warning);
 }
 
-.stale .row > svg,
-.partial .row > svg,
-.problem .row > svg,
-.offline .row > svg {
-  color: var(--color-warning);
-}
-
-.urgent .line strong,
-.urgent .row > svg {
+.danger .line strong,
+.danger .row > svg {
   color: var(--color-danger);
+}
+
+/* El botón va junto al mensaje, no en la otra punta. */
+.problem .row,
+.offline .row {
+  grid-template-columns: auto fit-content(100%) auto;
+  justify-content: start;
+}
+
+/* Un aviso de fallo es un texto corrido: así ocupa las menos líneas posibles. */
+.problem .line,
+.offline .line {
+  display: block;
+  align-content: center;
+}
+
+.problem .line > *,
+.offline .line > * {
+  margin-inline-end: var(--space-2);
+}
+
+.missing {
+  color: var(--color-text);
+}
+
+.list {
+  flex-basis: 100%;
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+
+.fold {
+  display: inline-block;
+}
+
+.toggle button,
+.fold button {
+  display: inline-flex;
+  width: auto;
+  padding-block: 0;
 }
 
 .ok .row > svg {
@@ -108,24 +143,14 @@
   display: none;
 }
 
-.failures {
-  display: grid;
-  gap: var(--space-1);
-  color: var(--color-warning);
-  overflow-wrap: anywhere;
-}
-
-.failures[data-urgent] {
-  color: var(--color-danger);
-}
-
 /* Estrecho: una línea, el motivo bajo demanda y el botón solo con su icono (el nombre sigue ahí). */
 @container (max-width: 36rem) {
   .toggle {
     display: inline;
   }
 
-  .why:not([data-open]) {
+  .why:not([data-open]),
+  .notice:not([data-open]) .detail:not([data-keep]) {
     display: none;
   }
 

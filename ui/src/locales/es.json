@@ -16,7 +16,9 @@
     "assistant": "Asistente",
     "trends": "Tendencias",
     "pc": "Mi PC",
-    "calendar": "Caducidades"
+    "calendar": "Caducidades",
+    "pulls": "Pull requests",
+    "guide": "Guía"
   },
   "state": {
     "loading": "Cargando…",
@@ -42,7 +44,7 @@
       "requested": "Actualizando",
       "offline": "Sin conexión",
       "updating": "Actualizando",
-      "problem": "No se ha podido leer todo",
+      "problem": "Falta algo por leer",
       "never": "Todavía sin leer",
       "stale": "Datos antiguos",
       "ok": "Al día",
@@ -50,7 +52,7 @@
     },
     "why": {
       "requested": "Pedido a GitHub. Los datos llegan por tandas en unos minutos.",
-      "offline": "Lo que ves es lo último que se leyó. Se reintenta solo en unos minutos.",
+      "offline": "Se reintenta solo en unos 5 minutos.",
       "never": "La primera lectura tarda unos minutos.",
       "staleSource": "Lo más atrasado: {{resource}} de {{owner}}.",
       "stale": "La aplicación solo lee mientras está abierta o en la bandeja.",
@@ -68,6 +70,23 @@
       "pullRequests": "los pull requests",
       "runs": "las ejecuciones",
       "deployments": "los despliegues"
+    },
+    "readAt": "Lo que ves de eso se leyó",
+    "neverRead": "Todavía no se han podido leer.",
+    "rest": "Lo demás que se puede leer está al día.",
+    "readAllAt": "Lo que ves se leyó",
+    "lastRead": "Ves lo último que se leyó.",
+    "which": "Ver cuáles",
+    "missingMany_one": "Falta {{count}} grupo de datos.",
+    "missingMany_other": "Faltan {{count}} grupos de datos.",
+    "gaps": "Falta por leer: {{list}}.",
+    "gap": {
+      "noPermission_one": "{{what}} de {{count}} repositorio (al token le falta permiso)",
+      "noPermission_other": "{{what}} de {{count}} repositorios (al token le falta permiso)",
+      "notSynced_one": "{{what}} de {{count}} repositorio (aún se está leyendo)",
+      "notSynced_other": "{{what}} de {{count}} repositorios (aún se está leyendo)",
+      "unavailable_one": "{{what}} de {{count}} repositorio (no disponible en GitHub)",
+      "unavailable_other": "{{what}} de {{count}} repositorios (no disponible en GitHub)"
     }
   },
   "availability": {
@@ -420,18 +439,11 @@
       "failing": "Con fallos",
       "empty": "Este repositorio no tiene cambios que enseñar.",
       "noPermission": "Para ver las ramas, el token necesita el permiso «Contents» de solo lectura.",
-      "summary": "En resumen",
       "list": "Cambios guardados, del más reciente al más antiguo",
       "branch": "Rama",
       "joins": "une la rama {{from}} con {{into}}",
       "joinsUnknown": "junta dos ramas",
-      "ahead_one": "{{branch}} va {{count}} cambio por delante de {{main}}",
-      "ahead_other": "{{branch}} va {{count}} cambios por delante de {{main}}",
-      "behind_one": "y le falta {{count}} de ella.",
-      "behind_other": "y le faltan {{count}} de ella.",
       "failedSince": "El fallo empezó en el cambio «{{commit}}», de la rama {{branch}}.",
-      "highlight": "Resaltar una rama",
-      "allBranches": "Todas",
       "moreBranches": "Hay más ramas de las que se ven.",
       "author": "Autor",
       "when": "Cuándo",
@@ -447,18 +459,46 @@
         "inconclusive": "CI sin resultado",
         "noRuns": "Sin comprobaciones"
       },
-      "legend": {
-        "label": "Cómo se lee",
-        "dot": "Punto: un cambio guardado",
-        "line": "Línea: de dónde viene",
-        "join": "Unión: ramas juntadas"
-      },
       "pr": "PR #{{number}}",
       "loading": "Leyendo ramas y cambios en GitHub. Son varias peticiones: puede tardar un poco.",
       "truncated": "Se ven los cambios más recientes.",
-      "onlyBehind_one": "A {{branch}} le falta {{count}} cambio de {{main}}.",
-      "onlyBehind_other": "A {{branch}} le faltan {{count}} cambios de {{main}}.",
-      "broke": "Aquí empezó el fallo"
+      "broke": "Aquí empezó el fallo",
+      "ahead_one": "{{count}} cambio por delante de {{main}}",
+      "ahead_other": "{{count}} cambios por delante de {{main}}",
+      "behind_one": "Le falta {{count}} cambio de {{main}}",
+      "behind_other": "Le faltan {{count}} cambios de {{main}}",
+      "refs": "Ramas",
+      "refsAndTags": "Ramas y versiones",
+      "group": {
+        "main": "Principal",
+        "pull": "Con PR abierto",
+        "dependabot": "De Dependabot",
+        "other": "Otras ramas"
+      },
+      "tags": "Versiones",
+      "tag": "Versión",
+      "allTags_one": "Ver la versión",
+      "allTags_other": "Ver las {{count}} versiones",
+      "column": {
+        "refs": "Rama o versión",
+        "message": "Cambio",
+        "ci": "CI",
+        "author": "Autor",
+        "sha": "Código",
+        "date": "Fecha"
+      },
+      "by": "Autor: {{author}}",
+      "search": "Buscar un cambio",
+      "searchHint": "Mensaje o autor (tecla /)",
+      "noMatch": "Ningún cambio coincide",
+      "match": "{{at}} de {{total}}",
+      "previousMatch": "Resultado anterior",
+      "nextMatch": "Resultado siguiente",
+      "message": "Explicación del cambio",
+      "verified": "Firma verificada",
+      "unverified": "Sin firma verificada",
+      "parents_one": "Cambio anterior",
+      "parents_other": "Cambios que junta"
     },
     "stage": "Etapa {{number}}",
     "noMatch": "Ninguna ejecución coincide.",
@@ -551,14 +591,14 @@
     "tooSoon_other": "Ya se pidió hace un momento. Podrás repetirlo en {{count}} segundos."
   },
   "syncAdvice": {
-    "network": "La conexión ha fallado; se reintenta solo.",
+    "network": "La conexión ha fallado; se reintenta solo en unos 5 minutos.",
     "rateLimited": "GitHub pide esperar; se reintenta solo en unos minutos.",
     "unauthorized": "GitHub rechaza el token: crea uno nuevo y vuelve a conectar la cuenta en Ajustes.",
     "forbidden": "Al token le falta un permiso: añade el de solo lectura en GitHub.",
-    "server": "GitHub ha fallado; se reintenta solo.",
+    "server": "GitHub ha fallado; se reintenta solo en unos 5 minutos.",
     "invalidResponse": "GitHub ha respondido algo que no se entiende; se reintenta solo. Si sigue igual, avisa en el repositorio de Plutón Control.",
-    "keyring": "El llavero está cerrado: desbloquéalo y pulsa «Actualizar ahora».",
-    "slow": "GitHub ha tardado demasiado; se reintenta solo."
+    "keyring": "El llavero está cerrado: desbloquéalo y pulsa «Reintentar».",
+    "slow": "GitHub ha tardado demasiado; se reintenta solo en unos 5 minutos."
   },
   "priority": {
     "leakedSecret_one": "Secreto filtrado",
@@ -1080,9 +1120,10 @@
     "quietHelp": "Al acabar llega, como mucho, un resumen."
   },
   "help": {
+    "guide": "Más en la guía",
     "mark": "?",
     "show": "Mostrar explicaciones",
-    "showNote": "Frases que dicen por qué importa cada cosa y botones de ayuda. Vale hasta cerrar la aplicación.",
+    "showNote": "Frases que dicen por qué importa cada cosa y botones de ayuda.",
     "pr": {
       "ask": "¿Qué es un PR?",
       "text": "Un PR (pull request) es una propuesta de cambio que espera a que alguien la revise y la una al código."
@@ -1946,5 +1987,104 @@
     "all_one": "Ver {{count}}",
     "all_other": "Ver los {{count}}",
     "noMatch": "Ningún nombre coincide."
+  },
+  "search": {
+    "clear": "Borrar la búsqueda de «{{label}}»"
+  },
+  "repoCard": {
+    "about": "Sobre este repositorio",
+    "noDescription": "Sin descripción.",
+    "topics": "Temas",
+    "languages": "Lenguajes",
+    "noLanguages": "Sin lenguajes detectados.",
+    "others": "Otros",
+    "license": "Licencia",
+    "noLicense": "Sin licencia",
+    "release": "Última versión",
+    "noRelease": "Sin versiones publicadas",
+    "size": "Tamaño",
+    "stars": "Estrellas",
+    "forks": "Copias (forks)",
+    "watchers": "Lo siguen",
+    "created": "Creado",
+    "pushed": "Último envío",
+    "commits": "Últimos cambios",
+    "noCommits": "No hay cambios que enseñar.",
+    "contributors": "Quién contribuye",
+    "noContributors": "GitHub no da datos de quién contribuye.",
+    "contributions_one": "{{count}} cambio",
+    "contributions_other": "{{count}} cambios",
+    "unknown": "No consta",
+    "partial": "No se ha podido leer toda la ficha: lo que falta sale como «No consta», no como cero.",
+    "pulls": "Pull requests abiertos",
+    "noPulls": "No hay ninguno abierto.",
+    "allPulls": "Ver todos los pull requests",
+    "draft": "Borrador",
+    "ci": "Rama principal y CI",
+    "noRuns": "No consta ninguna ejecución en la rama principal."
+  },
+  "diff": {
+    "added": "añadida",
+    "removed": "quitada",
+    "old": "Antes",
+    "new": "Ahora",
+    "kind": "Qué pasó",
+    "text": "Línea",
+    "region": "Diferencias de {{path}}",
+    "hidden": "No se enseña.",
+    "hiddenShort": "no se enseña",
+    "truncated": "El archivo sigue: el resto se ve en GitHub.",
+    "withheld": {
+      "secretsFile": "Es un archivo que suele guardar claves.",
+      "binary": "No es un archivo de texto.",
+      "tooLarge": "Es demasiado grande para enseñarlo aquí.",
+      "notSent": "GitHub no envía sus diferencias."
+    }
+  },
+  "pulls": {
+    "intro": "Los pull requests abiertos, ordenados por lo que toca hacer con cada uno.",
+    "group": {
+      "ready": "Listos para revisar y fusionar",
+      "failing": "Con la CI rota",
+      "running": "En marcha",
+      "draft": "Borradores",
+      "noCi": "Sin CI o sin resultado"
+    },
+    "hint": {
+      "ready": "CI en verde y no son borradores. GitHub aún puede pedir una revisión.",
+      "failing": "Alguna comprobación ha fallado: hay que arreglarla.",
+      "running": "Las comprobaciones no han terminado.",
+      "draft": "Quien los abrió todavía los está preparando.",
+      "noCi": "No consta ninguna comprobación con resultado."
+    },
+    "author": "Quién los abre",
+    "all": "Todos",
+    "people": "Personas",
+    "bots": "Automáticos",
+    "repo": "Repositorio",
+    "allRepos": "Todos los repositorios",
+    "search": "Buscar",
+    "searchHint": "Título, número, autor o repositorio",
+    "list": "Pull requests: {{group}}",
+    "automatic": "automático",
+    "noDate": "Sin fecha",
+    "opened": "Abierto",
+    "empty": "No hay pull requests abiertos.",
+    "noMatch": "Ningún pull request coincide con los filtros.",
+    "clear": "Quitar los filtros",
+    "incomplete": "No se ha podido leer todo: puede faltar algún pull request.",
+    "total_one": "{{count}} pull request abierto",
+    "total_other": "{{count}} pull requests abiertos",
+    "package_one": "{{name}}: {{count}} pull request",
+    "package_other": "{{name}}: {{count}} pull requests",
+    "inRepos_one": "en {{count}} repositorio",
+    "inRepos_other": "en {{count}} repositorios",
+    "ci": {
+      "passing": "CI correcta",
+      "failing": "CI falla",
+      "running": "CI en marcha",
+      "inconclusive": "CI sin resultado",
+      "noRuns": "Sin comprobaciones"
+    }
   }
 }

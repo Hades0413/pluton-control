@@ -10,6 +10,24 @@
   container-type: inline-size;
 }
 
+/* Sin columnas, el nivel y el recuento bajan y empiezan donde el nombre de la regla. */
+@container (max-width: 48rem) {
+  .ruleHead {
+    --indent: calc(var(--space-3) + var(--icon-size) + var(--space-2));
+
+    padding-inline-start: var(--indent);
+  }
+
+  .ruleHead > button {
+    flex-basis: calc(100% + var(--indent));
+    margin-inline-start: calc(-1 * var(--indent));
+  }
+
+  .ruleHead > span:empty {
+    display: none;
+  }
+}
+
 /* Cada dato de una regla en su columna: nivel y recuento no bailan con el largo del nombre. */
 @container (min-width: 48rem) {
   .ruleHead {

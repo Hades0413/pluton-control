@@ -8,16 +8,17 @@ use pluton_application::{GetAppInfo, Refresh, SecretString, StepRef};
 use pluton_contract::{
     AccountsReportDto, AiModelDto, AiPreviewDto, AiSubjectDto, AiUpdateDto, AppInfoDto,
     AppStatusDto, AssistantDto, AuditReportDto, AuditRuleDto, BranchGraphDto, CalendarDto,
-    CalendarExportDto, CiReportDto, CommandErrorDto, ConnectedAccountDto, DataStatusDto,
-    DependencyAlertDetailDto, DeviceCodeDto, DownloadProgressDto, ErrorCodeDto, ExpirationDraftDto,
-    FeatureCodeDto, FeatureErrorDto, FontsDto, GitHubAppDto, GitHubInstallationDto, InventoryDto,
-    LabelDto, NoteSettingsDto, PostponeDto, PreferenceChangeDto, PullRequestDetailDto,
-    RemovedAccountDto, RepoSharingDto, ReposReportDto, RuleLevelDto, RunHistoryDto, RunUpdateDto,
-    ScopeDto, SecretAlertDetailDto, SecretCodeDto, SettingsDto, StepLogDto, SyncActivityDto,
-    SyncRequestDto, TodayReportDto, UpdateInstallDto, UpdateStatusDto, WorkflowFileDto,
-    WrittenNoteDto,
+    CalendarExportDto, CiReportDto, CommandErrorDto, CommitDetailDto, ConnectedAccountDto,
+    DataStatusDto, DependencyAlertDetailDto, DeviceCodeDto, DownloadProgressDto, ErrorCodeDto,
+    ExpirationDraftDto, FeatureCodeDto, FeatureErrorDto, FontsDto, GitHubAppDto,
+    GitHubInstallationDto, InventoryDto, LabelDto, NoteSettingsDto, PostponeDto,
+    PreferenceChangeDto, PullRequestDetailDto, PullsReportDto, RemovedAccountDto, RepoOverviewDto,
+    RepoSharingDto, ReposReportDto, RuleLevelDto, RunHistoryDto, RunUpdateDto, ScopeDto,
+    SecretAlertDetailDto, SecretCodeDto, SettingsDto, StepLogDto, SyncActivityDto, SyncRequestDto,
+    TodayReportDto, UpdateInstallDto, UpdateStatusDto, WorkflowFileDto, WrittenNoteDto,
 };
 use pluton_domain::account::is_owner_name;
+use pluton_domain::commit::is_commit_sha;
 use pluton_domain::id::{JobId, RepoId, RunId};
 use pluton_domain::labels::Scope;
 use pluton_domain::link::GitHubUrl;
@@ -70,6 +71,9 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         get_workflow_file,
         get_run_history,
         get_branch_graph,
+        get_commit,
+        list_pull_requests,
+        get_repo_overview,
         check_update,
         get_update_install,
         download_update,
@@ -223,6 +227,28 @@ pub async fn get_branch_graph(session: App<'_>, repo_id: String) -> Answer<Branc
     let repo = RepoId(parse_id(&repo_id)?);
     let backend = Arc::clone(&session.running().await?.backend);
     Ok(backend.branch_graph(repo).await?)
+}
+
+#[tauri::command]
+pub async fn get_commit(session: App<'_>, repo_id: String, sha: String) -> Answer<CommitDetailDto> {
+    let repo = RepoId(parse_id(&repo_id)?);
+    if !is_commit_sha(&sha) {
+        return Err(ErrorCodeDto::InvalidId.into());
+    }
+    let backend = Arc::clone(&session.running().await?.backend);
+    Ok(backend.commit(repo, sha).await?)
+}
+
+#[tauri::command]
+pub async fn list_pull_requests(session: App<'_>) -> Answer<PullsReportDto> {
+    Ok(session.running().await?.backend.pull_requests().await?)
+}
+
+#[tauri::command]
+pub async fn get_repo_overview(session: App<'_>, repo_id: String) -> Answer<RepoOverviewDto> {
+    let repo = RepoId(parse_id(&repo_id)?);
+    let backend = Arc::clone(&session.running().await?.backend);
+    Ok(backend.repo_overview(repo).await?)
 }
 
 #[tauri::command]

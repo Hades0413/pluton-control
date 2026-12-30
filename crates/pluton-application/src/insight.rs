@@ -2,6 +2,7 @@
 //! Los repositorios se comprueban antes de pedir y otra vez antes de entregar: lo ocultado entretanto no sale.
 
 use pluton_domain::ci::{Job, Run, RunStatus};
+use pluton_domain::commit::{CommitDetail, is_commit_sha};
 use pluton_domain::detail::CodeLine;
 use pluton_domain::graph::{
     BRANCH_COMMITS, BranchGraph, BranchHead, Cached, Commit, build, pull_request_number,
@@ -12,6 +13,7 @@ use pluton_domain::insight::{
     Diagnosis, MAX_ANNOTATED_JOBS, RunHistory, RunInfo, RunInsight, WorkflowFile, WorkflowRead,
     called_workflows, job_needs, prune_annotations,
 };
+use pluton_domain::profile::RepoProfile;
 use pluton_domain::repo::Repo;
 use secrecy::SecretString;
 
@@ -94,6 +96,15 @@ use_case!(
 use_case!(
     /// Las ramas de un repositorio y sus commits recientes.
     GetBranchGraph
+);
+
+use_case!(
+    /// Un commit con sus archivos y diferencias.
+    GetCommit
+);
+use_case!(
+    /// La ficha de un repositorio.
+    GetRepoOverview
 );
 
 fn broken(status: RunStatus) -> bool {
@@ -336,7 +347,7 @@ where
     D: DataRepository,
     C: ConfigRepository,
 {
-    /// Como mucho una petición de ramas y una de commits por rama elegida.
+    /// Como mucho una petición de ramas, una de etiquetas y una de commits por rama elegida.
     ///
     /// # Errors
     ///
@@ -355,7 +366,24 @@ where
             runs: &runs,
             pull_requests: &pull_requests,
         };
-        let list = self.github.branches(&visible, &token).await.map_err(gone)?;
+        // Las etiquetas son un añadido: sin ellas el grafo sale igual.
+        let (graph, tags) = tokio::join!(
+            self.graph(&visible, cached, &token),
+            self.github.tags(&visible, &token),
+        );
+        let mut graph = graph?;
+        graph.tag(&tags.unwrap_or_default());
+        access.still_visible(ctx, repo).await?;
+        Ok((visible, graph))
+    }
+
+    async fn graph(
+        &self,
+        visible: &Repo,
+        cached: Cached<'_>,
+        token: &SecretString,
+    ) -> Result<BranchGraph, AppError> {
+        let list = self.github.branches(visible, token).await.map_err(gone)?;
         let default = visible.default_branch.clone();
         let mut heads: Vec<BranchHead> = select_branches(&list.branches, &default, cached)
             .into_iter()
@@ -372,12 +400,10 @@ where
                 },
             );
         }
-        let (heads, lists) = self.history(&visible, heads, &token).await?;
+        let (heads, lists) = self.history(visible, heads, token).await?;
         let left_out = |branch: &BranchHead| heads.iter().all(|head| head.name != branch.name);
         let more = list.more || list.branches.iter().any(left_out);
-        let graph = build(&heads, &default, lists, cached, more);
-        access.still_visible(ctx, repo).await?;
-        Ok((visible, graph))
+        Ok(build(&heads, &default, lists, cached, more))
     }
 
     /// Los commits de cada rama. La que ya no existe (o un repositorio vacío) se queda fuera.
@@ -411,5 +437,64 @@ where
             lists.push(commits);
         }
         Ok((kept, lists))
+    }
+}
+
+impl<G, S, D, C> GetCommit<'_, G, S, D, C>
+where
+    G: InsightSource,
+    S: SecretStore,
+    D: DataRepository,
+    C: ConfigRepository,
+{
+    /// # Errors
+    ///
+    /// Si el repositorio no es visible, `sha` no es un identificador de commit o ya no existe, no hay token o falla la
+    /// petición.
+    pub async fn execute(
+        &self,
+        ctx: &Context,
+        repo: RepoId,
+        sha: &str,
+    ) -> Result<(Repo, CommitDetail), AppError> {
+        if !is_commit_sha(sha) {
+            return Err(AppError::NotFound);
+        }
+        let access = self.access();
+        let (visible, token) = access.open(ctx, repo).await?;
+        let detail = self
+            .github
+            .commit_detail(&visible, sha, &token)
+            .await
+            .map_err(gone)?;
+        access.still_visible(ctx, repo).await?;
+        Ok((visible, detail))
+    }
+}
+
+impl<G, S, D, C> GetRepoOverview<'_, G, S, D, C>
+where
+    G: InsightSource,
+    S: SecretStore,
+    D: DataRepository,
+    C: ConfigRepository,
+{
+    /// # Errors
+    ///
+    /// Si el repositorio no es visible o ya no existe, no hay token o no se puede leer el repositorio.
+    pub async fn execute(
+        &self,
+        ctx: &Context,
+        repo: RepoId,
+    ) -> Result<(Repo, RepoProfile), AppError> {
+        let access = self.access();
+        let (visible, token) = access.open(ctx, repo).await?;
+        let profile = self
+            .github
+            .repo_profile(&visible, &token)
+            .await
+            .map_err(gone)?;
+        access.still_visible(ctx, repo).await?;
+        Ok((visible, profile))
     }
 }

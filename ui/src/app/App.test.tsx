@@ -83,6 +83,8 @@ describe('pages', () => {
       'Aún no hay nada apuntado. Empieza por el dominio o el certificado que antes venza.',
     ],
     ['settings', 'Con acceso'],
+    ['pulls', 'Pull requests'],
+    ['guide', 'Primeros pasos'],
   ])('%s has no accessibility violations', async (route, text) => {
     renderApp(undefined, `#/${route}`);
     await screen.findAllByText(text);
@@ -95,10 +97,12 @@ describe('pages', () => {
       'today',
       'repos',
       'ci',
+      'pulls',
       'calendar',
       'trends',
       'assistant',
       'pc',
+      'guide',
       'settings',
     ]);
   });

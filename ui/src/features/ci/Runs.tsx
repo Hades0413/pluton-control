@@ -109,7 +109,22 @@ export function Runs({
           </Button>
         )}
       </div>
-      {nothing && <Empty>{t('ci.noMatch')}</Empty>}
+      {nothing && (
+        <Empty
+          action={
+            <Button
+              onClick={() => {
+                setSearch('');
+                setFilter('all');
+              }}
+            >
+              {t('filters.clear')}
+            </Button>
+          }
+        >
+          {t('ci.noMatch')}
+        </Empty>
+      )}
       {shows(filter, 'running') &&
         !nothing &&
         (pending.length === 0 ? (

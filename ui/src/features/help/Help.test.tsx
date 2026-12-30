@@ -20,6 +20,19 @@ describe('explanations', () => {
     expect(screen.getByText(/El runner es el equipo/)).toBeDefined();
   });
 
+  it('lead to the words of the guide, whatever was searched there', async () => {
+    renderApp(undefined, '#/guide');
+    fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'discos' } });
+    expect(screen.queryByRole('heading', { name: 'Palabras' })).toBeNull();
+    window.location.hash = '#/ci';
+    fireEvent.click(await screen.findByRole('button', { name: /¿Qué es un runner\?/ }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Más en la guía' }));
+
+    expect(window.location.hash).toBe('#/guide');
+    expect(await screen.findByRole('heading', { name: 'Palabras' })).toBeDefined();
+  });
+
   it('can be hidden from Settings', async () => {
     renderApp(undefined, '#/settings');
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Mostrar explicaciones' }));

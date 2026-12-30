@@ -96,7 +96,10 @@
   gap: var(--space-1) var(--space-4);
 }
 
+/* Columna flexible y no rejilla: en WebKit un botón en rejilla se queda con el alto de antes de estrecharse. */
 .facts {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 var(--dialog-width);
   min-width: 0;
   overflow-wrap: anywhere;
@@ -262,7 +265,8 @@ div.actions {
   }
 }
 
-@container (min-width: 56rem) {
+/* Con el detalle abierto no caben sin apretar flujo y repositorio. */
+@container (min-width: 68rem) {
   .summary {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -289,6 +293,13 @@ div.actions {
     grid-column: 3;
     grid-row: 1;
     text-align: end;
+  }
+}
+
+/* Cuando rama, duración y fecha bajan a otra línea, empiezan donde el flujo. */
+@container (min-width: 34rem) and (max-width: 50rem) {
+  .meta {
+    padding-inline-start: calc(var(--col-short) + var(--space-3));
   }
 }
 

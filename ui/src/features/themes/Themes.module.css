@@ -18,29 +18,44 @@
 }
 
 .import {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
+  position: relative;
+  display: flex;
   min-width: 0;
 }
 
 .import input {
-  min-width: 0;
-  max-width: 100%;
-  min-height: var(--target-size);
-  color: var(--color-text);
+  position: absolute;
+  width: var(--border-width);
+  height: var(--border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
-.import input::file-selector-button {
-  min-height: var(--target-size);
-  margin-inline-end: var(--space-2);
-  padding-inline: var(--space-3);
+.import label {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-3);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius);
   background: var(--color-surface-raised);
-  color: var(--color-text-strong);
-  font: inherit;
+  overflow-wrap: break-word;
   cursor: pointer;
+}
+
+.import label:hover {
+  border-color: var(--color-accent);
+  background: var(--color-hover);
+}
+
+.import input:focus-visible + label {
+  outline: var(--focus-width) solid var(--color-accent);
+  outline-offset: var(--focus-width);
+}
+
+.import input:disabled + label {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .broken {

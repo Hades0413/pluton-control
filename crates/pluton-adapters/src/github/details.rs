@@ -13,7 +13,9 @@ use pluton_domain::detail::{
     LocationKind, MAX_DESCRIPTION, MAX_TITLE, MergeState, Mergeable, NoCode, PullRequestDetail,
     PullState, Relationship, Resolution, SecretAlertDetail, SecretCode, SecretLocation, Validity,
 };
+use pluton_domain::diff::{Diff, DiffLine, cap_response};
 use pluton_domain::link::GitHubUrl;
+use pluton_domain::mask;
 use pluton_domain::release::{
     MAX_NOTES, Package as ReleasePackage, Release, SUMS_NAME, sha256_hex, tag_version,
 };
@@ -24,6 +26,7 @@ use secrecy::SecretString;
 use serde::Deserialize;
 
 use super::GitHubClient;
+use super::diff;
 use super::dto::Retained;
 use super::redact::{self, Source, Span};
 use super::sources::{alert_state, link, login, optional_timestamp, severity, timestamp};
@@ -204,7 +207,7 @@ struct Base {
 }
 
 #[derive(Deserialize)]
-struct File {
+struct RawFile {
     filename: String,
     previous_filename: Option<String>,
     status: Option<String>,
@@ -212,6 +215,70 @@ struct File {
     additions: u32,
     #[serde(default)]
     deletions: u32,
+    patch: Option<String>,
+}
+
+/// Un archivo cambiado, tapado nada más leerlo: la caché en memoria no llega a tener el `patch` original.
+#[derive(Deserialize)]
+#[serde(from = "RawFile")]
+pub(super) struct File(ChangedFile);
+
+impl From<RawFile> for File {
+    fn from(raw: RawFile) -> Self {
+        let diff = diff::diff(&diff::Changed {
+            path: &raw.filename,
+            previous_path: raw.previous_filename.as_deref(),
+            changes: raw.additions.saturating_add(raw.deletions),
+            patch: raw.patch.as_deref(),
+        });
+        let path = |path: &str| line(&mask::path(path));
+        Self(ChangedFile {
+            path: path(&raw.filename),
+            previous_path: raw
+                .previous_filename
+                .as_deref()
+                .map(path)
+                .filter(|path| !path.is_empty()),
+            status: match raw.status.as_deref() {
+                Some("added") => FileStatus::Added,
+                Some("removed") => FileStatus::Removed,
+                Some("renamed") => FileStatus::Renamed,
+                Some("copied") => FileStatus::Copied,
+                Some("changed") => FileStatus::Changed,
+                Some("unchanged") => FileStatus::Unchanged,
+                _ => FileStatus::Modified,
+            },
+            additions: raw.additions,
+            deletions: raw.deletions,
+            diff,
+        })
+    }
+}
+
+impl Retained for File {
+    fn heap(&self) -> usize {
+        let file = &self.0;
+        let diff = match &file.diff {
+            Diff::Lines { hunks, .. } => hunks
+                .iter()
+                .map(|hunk| {
+                    let lines = hunk.lines.iter().map(|line| line.text.capacity());
+                    hunk.header.capacity()
+                        + hunk.lines.capacity() * size_of::<DiffLine>()
+                        + lines.sum::<usize>()
+                })
+                .sum(),
+            Diff::Withheld(_) => 0,
+        };
+        file.path.capacity() + file.previous_path.as_ref().map_or(0, String::capacity) + diff
+    }
+}
+
+/// Los archivos de una respuesta, con el tope de líneas de la respuesta entera.
+pub(super) fn changed_files(files: &[File]) -> Vec<ChangedFile> {
+    let mut files: Vec<ChangedFile> = files.iter().map(|file| file.0.clone()).collect();
+    cap_response(files.iter_mut().map(|file| &mut file.diff));
+    files
 }
 
 #[derive(Deserialize)]
@@ -270,7 +337,6 @@ retained! {
         mergeable_state, created_at, updated_at, html_url
     }
     Base { branch }
-    File { filename, previous_filename, status, additions, deletions }
     LatestRelease { tag_name, draft, prerelease, published_at, body, html_url }
 }
 
@@ -457,24 +523,6 @@ fn secret_detail(
     })
 }
 
-fn changed_file(raw: &File) -> ChangedFile {
-    ChangedFile {
-        path: line(&raw.filename),
-        previous_path: optional(raw.previous_filename.as_deref()),
-        status: match raw.status.as_deref() {
-            Some("added") => FileStatus::Added,
-            Some("removed") => FileStatus::Removed,
-            Some("renamed") => FileStatus::Renamed,
-            Some("copied") => FileStatus::Copied,
-            Some("changed") => FileStatus::Changed,
-            Some("unchanged") => FileStatus::Unchanged,
-            _ => FileStatus::Modified,
-        },
-        additions: raw.additions,
-        deletions: raw.deletions,
-    }
-}
-
 /// Mientras GitHub no sabe si se puede fusionar, se vuelve a preguntar.
 fn computing(pull: &Pull) -> bool {
     pull.mergeable.is_none() && pull.state.as_deref() == Some("open")
@@ -505,7 +553,7 @@ fn pull_detail(
         additions: raw.additions,
         deletions: raw.deletions,
         changed_files: raw.changed_files,
-        files: files.iter().map(changed_file).collect(),
+        files: changed_files(files),
         more_files,
         mergeable: match raw.mergeable {
             Some(true) => Mergeable::Yes,

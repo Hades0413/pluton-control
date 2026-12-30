@@ -41,7 +41,15 @@ describe('what is remembered', () => {
   it('orders and hides the menu, never «Hoy» nor «Ajustes»', async () => {
     renderApp(remembering({ moduleOrder: ['ci'], hiddenModules: ['repos', 'today', 'settings'] }));
     await screen.findByRole('heading', { level: 1, name: 'Hoy' });
-    expect(links()).toEqual(['CI/CD', 'Hoy', 'Caducidades', 'Tendencias', 'Ajustes']);
+    expect(links()).toEqual([
+      'CI/CD',
+      'Hoy',
+      'Pull requests',
+      'Caducidades',
+      'Tendencias',
+      'Guía',
+      'Ajustes',
+    ]);
   });
 
   it('restores the chosen owner and saves a new one', async () => {

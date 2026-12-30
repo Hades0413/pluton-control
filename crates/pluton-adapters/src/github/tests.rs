@@ -561,6 +561,40 @@ async fn a_server_that_accepts_and_says_nothing_is_slow_and_no_server_is_network
     assert_eq!(result.unwrap_err(), NETWORK);
 }
 
+/// Al volver de la suspensión la primera conexión suele estar muerta: no es motivo para decir que no hay red.
+#[tokio::test]
+async fn a_dropped_connection_is_retried_once() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    for (drops, expected) in [(1, Ok(0)), (2, Err(NETWORK))] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let uri = format!("http://{}", listener.local_addr().unwrap());
+        let served = tokio::spawn(async move {
+            for _ in 0..drops {
+                let (mut dropped, _) = listener.accept().await.unwrap();
+                let _ = dropped.read(&mut [0; 4096]).await.unwrap();
+            }
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let _ = stream.read(&mut [0; 4096]).await.unwrap();
+            let answer =
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\n\r\n[]";
+            stream.write_all(answer.as_bytes()).await.unwrap();
+        });
+        let client = GitHubClient::with(Config {
+            base: Box::leak(uri.into_boxed_str()),
+            insecure: true,
+            retry_wait: Duration::from_millis(10),
+            ..Config::default()
+        })
+        .unwrap();
+
+        let result = client.open_pull_requests(&repo(), &token()).await;
+
+        assert_eq!(result.map(|pulls| pulls.len()), expected);
+        served.abort();
+    }
+}
+
 #[tokio::test]
 async fn a_link_outside_github_is_rejected() {
     let server = MockServer::start().await;
@@ -604,6 +638,11 @@ async fn translates_every_refusal() {
         (410, "Gone", denied),
         (451, "Repository access blocked", denied),
         (422, "Validation Failed", INVALID),
+        (
+            422,
+            "No commit found for SHA: 0000000",
+            FetchError::Unavailable,
+        ),
         (301, "Moved Permanently", INVALID),
         (500, "Server Error", SERVER),
         (502, "", SERVER),

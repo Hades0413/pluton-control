@@ -1,9 +1,10 @@
 /** El filtro de la lista de «Hoy». Ctrl+F lo enfoca; Escape lo vacía (lo hace el propio campo). */
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DataStatus } from '../../bindings/DataStatus';
 import type { PriorityCount } from '../../bindings/PriorityCount';
 import { Button } from '../../components/Button';
+import { SearchField } from '../../components/SearchField';
 import { Select } from '../../components/Select';
 import { SavedViews } from '../views/SavedViews';
 import { changed, MAX_SEARCH, restore } from '../views/views';
@@ -73,7 +74,6 @@ function SearchBar({
   onChange: (filters: TodayFilters) => void;
 }) {
   const { t } = useTranslation();
-  const id = useId();
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -95,17 +95,13 @@ function SearchBar({
     <div className={styles['find']} role="search">
       <div className={styles['fields']}>
         <div className={styles['search']}>
-          <label htmlFor={id}>{t('today.search')}</label>
-          <input
+          <SearchField
             ref={input}
-            id={id}
-            type="search"
+            label={t('today.search')}
             value={filters.search}
             maxLength={MAX_SEARCH}
-            autoComplete="off"
-            spellCheck={false}
             aria-keyshortcuts="Control+F"
-            onChange={(event) => onChange({ ...filters, search: event.target.value })}
+            onChange={(search) => onChange({ ...filters, search })}
           />
         </div>
         <Select

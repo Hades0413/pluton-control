@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use pluton_application::ports::{FetchError, InsightSource};
 use pluton_domain::ci::{RunStatus, duration_between};
-use pluton_domain::detail::{MAX_TITLE, NoCode};
+use pluton_domain::commit::{CommitDetail, is_commit_sha};
+use pluton_domain::detail::{MAX_DESCRIPTION, MAX_TITLE, NoCode};
 use pluton_domain::graph::{BRANCH_COMMITS, BranchHead, BranchList, Commit};
 use pluton_domain::id::{JobId, RunId};
 use pluton_domain::insight::{
@@ -13,19 +14,21 @@ use pluton_domain::insight::{
     WorkflowRead, WorkflowSource, workflow_path,
 };
 use pluton_domain::mask;
+use pluton_domain::profile::RepoProfile;
 use pluton_domain::repo::Repo;
 use pluton_domain::text::plain;
 use secrecy::SecretString;
 use serde::Deserialize;
 
 use super::GitHubClient;
+use super::details::{File, changed_files};
 use super::dto::{Login, Retained};
 use super::sources::{optional_timestamp, status};
 use super::transport::{PER_PAGE, Payload, RAW, Target};
 use super::{redact, workflow};
 
 /// Cuánto vale lo pedido sin volver a preguntar.
-const MAX_AGE: Duration = Duration::from_secs(60);
+pub(super) const MAX_AGE: Duration = Duration::from_secs(60);
 /// Un flujo más grande no se lee.
 const MAX_WORKFLOW: usize = 256 * 1024;
 
@@ -119,13 +122,81 @@ struct Sha {
 }
 
 #[derive(Deserialize)]
-struct ListedCommit {
+pub(super) struct ListedCommit {
     sha: String,
     #[serde(default)]
     parents: Vec<Sha>,
     commit: CommitData,
     /// La cuenta de GitHub; `null` si ya no existe.
     author: Option<Login>,
+}
+
+#[derive(Deserialize)]
+struct Tag {
+    name: String,
+    commit: Sha,
+}
+
+/// Cuánto de un mensaje se mira.
+const MAX_MESSAGE: usize = 64 * 1024;
+
+/// El mensaje, tapado nada más leerlo: la caché en memoria no llega a tener el original.
+#[derive(Default, Deserialize)]
+#[serde(from = "Option<String>")]
+struct Message {
+    title: String,
+    body: String,
+    truncated: bool,
+}
+
+impl From<Option<String>> for Message {
+    fn from(raw: Option<String>) -> Self {
+        let mut raw = raw.unwrap_or_default();
+        let cut = raw.floor_char_boundary(MAX_MESSAGE);
+        let long = cut < raw.len();
+        raw.truncate(cut);
+        let (first, rest) = raw.split_once('\n').unwrap_or((&raw, ""));
+        let (body, truncated) = plain(&mask::free_text(rest.trim()), MAX_DESCRIPTION);
+        Self {
+            title: first_line(Some(first)).unwrap_or_default(),
+            body,
+            truncated: truncated || long,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct Verification {
+    verified: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct FullCommit {
+    #[serde(default)]
+    message: Message,
+    author: Option<Signature>,
+    committer: Option<Signature>,
+    verification: Option<Verification>,
+}
+
+#[derive(Deserialize)]
+struct Stats {
+    #[serde(default)]
+    additions: u32,
+    #[serde(default)]
+    deletions: u32,
+}
+
+#[derive(Deserialize)]
+struct SingleCommit {
+    sha: String,
+    #[serde(default)]
+    parents: Vec<Sha>,
+    commit: FullCommit,
+    author: Option<Login>,
+    stats: Option<Stats>,
+    #[serde(default)]
+    files: Vec<File>,
 }
 
 #[derive(Deserialize)]
@@ -151,8 +222,15 @@ retained! {
     Sha { sha }
     ListedCommit { sha, parents, commit, author }
     CommitData { message, author, committer }
+    Tag { name, commit }
+    Message { title, body, truncated }
+    Verification { verified }
+    FullCommit { message, author, committer, verification }
+    Stats { additions, deletions }
+    SingleCommit { sha, parents, commit, author, stats, files }
 }
 
+impl Payload for SingleCommit {}
 impl Payload for Run {}
 impl Payload for Flow {}
 
@@ -228,24 +306,19 @@ fn annotation(job: JobId, raw: &CheckAnnotation) -> Annotation {
     }
 }
 
-/// Un identificador de commit de Git.
-fn is_object_id(sha: &str) -> bool {
-    matches!(sha.len(), 40 | 64) && sha.bytes().all(|byte| byte.is_ascii_hexdigit())
-}
-
-fn commit(raw: &ListedCommit) -> Option<Commit> {
+pub(super) fn commit(raw: &ListedCommit) -> Option<Commit> {
     let data = &raw.commit;
     let author = raw
         .author
         .as_ref()
         .map(|user| user.login.as_str())
         .or_else(|| data.author.as_ref()?.name.as_deref());
-    is_object_id(&raw.sha).then(|| Commit {
+    is_commit_sha(&raw.sha).then(|| Commit {
         sha: raw.sha.clone(),
         parents: raw
             .parents
             .iter()
-            .filter(|parent| is_object_id(&parent.sha))
+            .filter(|parent| is_commit_sha(&parent.sha))
             .map(|parent| parent.sha.clone())
             .collect(),
         message: first_line(data.message.as_deref()).unwrap_or_default(),
@@ -256,6 +329,39 @@ fn commit(raw: &ListedCommit) -> Option<Commit> {
                 .and_then(|signature| signature.date.as_deref()),
         ),
     })
+}
+
+fn commit_detail(raw: &SingleCommit, more_files: bool) -> CommitDetail {
+    let data = &raw.commit;
+    let author = raw
+        .author
+        .as_ref()
+        .map(|user| user.login.as_str())
+        .or_else(|| data.author.as_ref()?.name.as_deref());
+    let stats = raw.stats.as_ref();
+    CommitDetail {
+        sha: raw.sha.clone(),
+        title: data.message.title.clone(),
+        body: data.message.body.clone(),
+        body_truncated: data.message.truncated,
+        author: first_line(author),
+        committed_at: optional_timestamp(
+            data.committer
+                .as_ref()
+                .and_then(|signature| signature.date.as_deref()),
+        ),
+        additions: stats.map_or(0, |stats| stats.additions),
+        deletions: stats.map_or(0, |stats| stats.deletions),
+        files: changed_files(&raw.files),
+        more_files,
+        verified: data.verification.as_ref().and_then(|found| found.verified),
+        parents: raw
+            .parents
+            .iter()
+            .filter(|parent| is_commit_sha(&parent.sha))
+            .map(|parent| parent.sha.clone())
+            .collect(),
+    }
 }
 
 fn withheld(reason: NoCode) -> WorkflowSource {
@@ -364,7 +470,7 @@ impl InsightSource for GitHubClient {
             branches: page
                 .data
                 .iter()
-                .filter(|branch| is_object_id(&branch.commit.sha))
+                .filter(|branch| is_commit_sha(&branch.commit.sha))
                 .map(|branch| BranchHead {
                     name: branch.name.clone(),
                     sha: branch.commit.sha.clone(),
@@ -389,5 +495,48 @@ impl InsightSource for GitHubClient {
             .fetch_single::<Vec<ListedCommit>>(url, Target::Lookup, MAX_AGE, |_| false)
             .await?;
         Ok(page.data.iter().filter_map(commit).collect())
+    }
+
+    async fn tags(
+        &self,
+        repo: &Repo,
+        token: &SecretString,
+    ) -> Result<Vec<(String, String)>, FetchError> {
+        let limit = PER_PAGE.to_string();
+        let url = self.repo_url(repo, &["tags"], &[("per_page", &limit)])?;
+        let session = self.transport.session(token)?;
+        let page = session
+            .fetch_single::<Vec<Tag>>(url, Target::Query, MAX_AGE, |_| false)
+            .await?;
+        let tags = page.data.iter();
+        Ok(tags
+            .map(|tag| (tag.name.clone(), tag.commit.sha.clone()))
+            .collect())
+    }
+
+    async fn commit_detail(
+        &self,
+        repo: &Repo,
+        sha: &str,
+        token: &SecretString,
+    ) -> Result<CommitDetail, FetchError> {
+        // El identificador va a la ruta: nada que no lo sea.
+        if !is_commit_sha(sha) {
+            return Err(FetchError::Unavailable);
+        }
+        let url = self.repo_url(repo, &["commits", sha], &[])?;
+        let session = self.transport.session(token)?;
+        let page = session
+            .fetch_single::<SingleCommit>(url, Target::Lookup, MAX_AGE, |_| false)
+            .await?;
+        Ok(commit_detail(&page.data, page.next.is_some()))
+    }
+
+    async fn repo_profile(
+        &self,
+        repo: &Repo,
+        token: &SecretString,
+    ) -> Result<RepoProfile, FetchError> {
+        self.profile(repo, token).await
     }
 }

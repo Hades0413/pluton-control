@@ -1,0 +1,129 @@
+.entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.entry strong {
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.more {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  min-height: var(--target-size);
+}
+
+.partial {
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-warning);
+  border-radius: var(--radius);
+}
+
+.topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  list-style: none;
+}
+
+.topics li {
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-round);
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+
+.release {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+}
+
+.bar {
+  width: 100%;
+  height: var(--space-2);
+  border-radius: var(--radius-round);
+}
+
+/* El mismo color rellena el trozo de la barra y su muestra en la lista. */
+.tint0 {
+  background: var(--color-accent);
+  fill: var(--color-accent);
+}
+
+.tint1 {
+  background: var(--color-info);
+  fill: var(--color-info);
+}
+
+.tint2 {
+  background: var(--color-success);
+  fill: var(--color-success);
+}
+
+.tint3 {
+  background: var(--color-orbit);
+  fill: var(--color-orbit);
+}
+
+.tint4 {
+  background: var(--color-warning);
+  fill: var(--color-warning);
+}
+
+.tint5 {
+  background: var(--color-text-muted);
+  fill: var(--color-text-muted);
+}
+
+.tint6 {
+  background: var(--color-border-strong);
+  fill: var(--color-border-strong);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.swatch {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  border-radius: var(--radius);
+}
+
+.figure {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.person {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  overflow-wrap: anywhere;
+}

@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use pluton_application::ports::{FetchError, InsightSource};
 use pluton_domain::detail::NoCode;
+use pluton_domain::diff::{Diff, NoDiff};
 use pluton_domain::id::AccountId;
 use pluton_domain::id::{JobId, RepoId, RunId};
 use pluton_domain::insight::WorkflowRead;
@@ -267,4 +268,118 @@ async fn branches_and_commits_keep_every_parent_and_survive_a_deleted_author() {
     for request in server.received_requests().await.unwrap() {
         assert_eq!(request.method.as_str(), "GET");
     }
+}
+
+#[tokio::test]
+async fn a_commit_comes_with_its_text_masked_and_its_secret_files_closed() {
+    let server = MockServer::start().await;
+    let token_like = format!("ghp_{}", "a1B2".repeat(8));
+    let commit = sha('c');
+    let body = json!({
+        "sha": commit,
+        "parents": [{ "sha": sha('b') }, { "sha": "not-a-sha" }],
+        "author": null,
+        "commit": {
+            "message": format!("Change {token_like}\n\nWrite to person@example.test\n{token_like}"),
+            "author": { "name": "Example Person", "email": "person@example.test" },
+            "committer": { "name": "x", "date": "2026-01-02T03:04:05Z" },
+            "verification": { "verified": true }
+        },
+        "stats": { "additions": 2, "deletions": 1 },
+        "files": [
+            { "filename": "src/a.rs", "status": "modified", "additions": 1, "deletions": 1,
+              "patch": format!("@@ -1 +1 @@\n-old\n+let t = \"{token_like}\";") },
+            { "filename": ".env", "status": "added", "additions": 1, "deletions": 0,
+              "patch": "@@ -0,0 +1 @@\n+A=visiblevalue" }
+        ]
+    });
+    serve(&server, &format!("/commits/{commit}"), ok(&body)).await;
+    let github = client(&server);
+
+    let found = github
+        .commit_detail(&repo(), &commit, &token())
+        .await
+        .unwrap();
+
+    assert_eq!(found.parents, [sha('b')]);
+    assert_eq!(found.author.as_deref(), Some("Example Person"));
+    assert_eq!((found.additions, found.verified), (2, Some(true)));
+    assert_eq!(found.files[1].diff, Diff::Withheld(NoDiff::SecretsFile));
+    let Diff::Lines { hunks, .. } = &found.files[0].diff else {
+        panic!("no lines");
+    };
+    let shown = format!(
+        "{} {} {}",
+        found.title,
+        found.body,
+        hunks[0]
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<String>()
+    );
+    for hidden in [token_like.as_str(), "person@example", "visiblevalue"] {
+        assert!(!shown.contains(hidden), "{hidden}: {shown}");
+    }
+    assert!(shown.contains(MASK));
+
+    // Lo que no es un identificador no llega a pedirse.
+    for bad in ["main", "../../user", "abc"] {
+        let refused = github.commit_detail(&repo(), bad, &token()).await;
+        assert_eq!(refused.unwrap_err(), FetchError::Unavailable);
+    }
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].method.as_str(), "GET");
+}
+
+#[tokio::test]
+async fn tags_point_at_their_commits() {
+    let server = MockServer::start().await;
+    let body = json!([{ "name": "v1.0.0", "commit": { "sha": sha('a') } }]);
+    serve(&server, "/tags", ok(&body)).await;
+
+    let found = client(&server).tags(&repo(), &token()).await.unwrap();
+
+    assert_eq!(found, [("v1.0.0".to_owned(), sha('a'))]);
+}
+
+#[tokio::test]
+async fn the_overview_keeps_what_it_could_read_and_says_when_something_failed() {
+    let server = MockServer::start().await;
+    let summary = json!({
+        "description": "Write to person@example.test",
+        "topics": ["example"],
+        "license": { "spdx_id": "NOASSERTION", "name": "Other" },
+        "stargazers_count": 4, "watchers_count": 4, "subscribers_count": 2, "forks_count": 1,
+        "size": 12, "created_at": "2026-01-02T03:04:05Z"
+    });
+    serve(&server, "", ok(&summary)).await;
+    serve(&server, "/languages", ok(&json!({ "Rust": 75, "CSS": 25 }))).await;
+    serve(&server, "/releases/latest", ResponseTemplate::new(404)).await;
+    serve(&server, "/contributors", ResponseTemplate::new(202)).await;
+    serve(&server, "/commits", ok(&json!([]))).await;
+    let github = client(&server);
+
+    let found = github.repo_profile(&repo(), &token()).await.unwrap();
+
+    assert!(!found.partial);
+    assert_eq!((found.stars, found.watchers, found.forks), (4, 2, 1));
+    assert_eq!(found.license.as_deref(), Some("Other"));
+    assert!(!found.description.unwrap().contains("person@"));
+    assert_eq!(found.languages[0].tenths, 750);
+    assert_eq!(found.latest_release, None);
+    assert_eq!(found.contributors, []);
+
+    server.reset().await;
+    serve(&server, "", ok(&summary)).await;
+    let github = client(&server);
+
+    let found = github.repo_profile(&repo(), &token()).await.unwrap();
+
+    assert!(found.partial && found.languages.is_empty());
+
+    server.reset().await;
+    let gone = client(&server).repo_profile(&repo(), &token()).await;
+    assert_eq!(gone.unwrap_err(), FetchError::Unavailable);
 }

@@ -8,8 +8,10 @@ mod audit;
 mod cache;
 mod details;
 mod device;
+mod diff;
 mod dto;
 mod insight;
+mod profile;
 mod redact;
 mod sources;
 mod time;
@@ -47,6 +49,8 @@ struct Config {
     /// Falso salvo en las pruebas, que usan un servidor local.
     insecure: bool,
     connect_timeout: Duration,
+    /// Lo que se espera antes de repetir una petición que se quedó sin conexión.
+    retry_wait: Duration,
     timeout: Duration,
     max_response: usize,
     /// Cuánto se conserva de un registro (su final).
@@ -77,6 +81,7 @@ impl Default for Config {
             ],
             insecure: false,
             connect_timeout: Duration::from_secs(10),
+            retry_wait: Duration::from_secs(1),
             timeout: Duration::from_secs(30),
             max_response: 10 * 1024 * 1024,
             max_log: 1024 * 1024,

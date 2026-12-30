@@ -30,6 +30,7 @@ use pluton_domain::account::{Account, OwnerType};
 use pluton_domain::alert::{Alert, AlertKind, AlertState, Severity};
 use pluton_domain::audit::{AuditFacts, Contents, Protection};
 use pluton_domain::ci::{Conclusion, Job, Run, RunStatus, RunnerOrigin};
+use pluton_domain::commit::CommitDetail;
 use pluton_domain::deployment::Deployment;
 use pluton_domain::detail::{
     DependencyAlertDetail, MergeState, Mergeable, NoCode, PullRequestDetail, PullState,
@@ -43,6 +44,7 @@ use pluton_domain::labels::LabelRules;
 use pluton_domain::link::GitHubUrl;
 use pluton_domain::notice::NoticeMemory;
 use pluton_domain::preferences::Preferences;
+use pluton_domain::profile::RepoProfile;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::release::Package;
 use pluton_domain::release::{Release, UpdateRecord};
@@ -205,6 +207,11 @@ pub struct Remote {
     pub branches: BranchList,
     /// Por punto de partida (sha o rama).
     pub commits: HashMap<String, Vec<Commit>>,
+    pub tags: Vec<(String, String)>,
+    pub tags_error: Option<FetchError>,
+    /// Sin dato, «ya no existe».
+    pub commit_detail: Option<CommitDetail>,
+    pub profile: Option<RepoProfile>,
 }
 
 #[derive(Default)]
@@ -499,6 +506,36 @@ impl InsightSource for FakeGitHub {
     ) -> Result<Vec<HistoryRun>, FetchError> {
         let call = format!("flow_runs:{}#{workflow}@{branch}", repo.name);
         Ok(self.asked(call, token).history.clone())
+    }
+
+    async fn tags(
+        &self,
+        repo: &Repo,
+        token: &SecretString,
+    ) -> Result<Vec<(String, String)>, FetchError> {
+        let remote = self.asked(format!("tags:{}", repo.name), token);
+        remote
+            .tags_error
+            .map_or_else(|| Ok(remote.tags.clone()), Err)
+    }
+
+    async fn commit_detail(
+        &self,
+        repo: &Repo,
+        sha: &str,
+        token: &SecretString,
+    ) -> Result<CommitDetail, FetchError> {
+        let remote = self.asked(format!("commit:{}@{sha}", repo.name), token);
+        remote.commit_detail.clone().ok_or(FetchError::Unavailable)
+    }
+
+    async fn repo_profile(
+        &self,
+        repo: &Repo,
+        token: &SecretString,
+    ) -> Result<RepoProfile, FetchError> {
+        let remote = self.asked(format!("profile:{}", repo.name), token);
+        remote.profile.clone().ok_or(FetchError::Unavailable)
     }
 
     async fn branches(&self, repo: &Repo, token: &SecretString) -> Result<BranchList, FetchError> {
