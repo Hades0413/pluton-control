@@ -1,9 +1,11 @@
 //! Mirar un repositorio.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
+use std::sync::PoisonError;
 use std::thread;
 use std::time::UNIX_EPOCH;
 
@@ -12,13 +14,14 @@ use pluton_domain::diff::{Diff, NoDiff, cap_response};
 use pluton_domain::git::parse::{self, Status};
 use pluton_domain::git::{
     Area, Blame, BlameLine, FileDiff, FileState, GitFile, GitProblem, GitResult, History,
-    LocalBranch, LocalCommit, LocalCommitDetail, MAX_FILES, RepoProblem, RepoState, RepoSummary,
+    LocalCommit, LocalCommitDetail, MAX_FILES, RepoProblem, RepoState, RepoSummary,
 };
 use pluton_domain::link::GitHubUrl;
 use pluton_domain::log::sanitize;
 use pluton_domain::mask;
 use sha2::{Digest, Sha256};
 
+use super::run::Output;
 use super::{Call, GitCli, MAX_OUTPUT, RepoConfig};
 use crate::github::{Changed, masked_file, masked_patch, secret_file};
 
@@ -59,6 +62,20 @@ fn status_args() -> [&'static str; 8] {
         "--ignore-submodules=dirty",
         "--renames",
     ]
+}
+
+/// Repositorios de los que se recuerda [`Tip`].
+const MAX_TIPS: usize = 8;
+
+/// Lo que dice la historia de la rama actual.
+#[derive(Clone)]
+pub(super) struct Tip {
+    /// De qué `HEAD` y de qué referencias es.
+    key: u64,
+    /// Las ramas que ya están en la actual: `<sha> refs/heads/<nombre>`.
+    merged: BTreeSet<String>,
+    message: Option<String>,
+    pushed: bool,
 }
 
 impl GitCli {
@@ -132,16 +149,24 @@ impl GitCli {
             (joined(status), joined(refs), joined(stashes), author)
         });
         let (status, _) = status?;
-        let mut refs = parse::refs(&refs?.stdout, MAX_REFS);
+        let listed = refs?;
+        let mut refs = parse::refs(&listed.stdout, MAX_REFS);
         let stashes = parse::stashes(&stashes?.stdout);
         let author = author?;
 
-        let history = if status.head.is_some() {
-            self.tip(repo, &mut refs.branches)?
-        } else {
-            (None, false)
+        let (last_message, last_pushed) = match &status.head {
+            Some(head) => {
+                let tip = self.tip(repo, head, &listed)?;
+                for branch in &mut refs.branches {
+                    branch.merged = !branch.current
+                        && tip
+                            .merged
+                            .contains(&format!("{} refs/heads/{}", branch.sha, branch.name));
+                }
+                (tip.message, tip.pushed)
+            }
+            None => (None, false),
         };
-        let (last_message, last_pushed) = history;
         refs.branches.sort_by_key(|branch| !branch.current);
 
         let dir = Self::git_dir(repo);
@@ -191,34 +216,72 @@ impl GitCli {
         })
     }
 
-    /// Lo que depende de que haya commits: qué ramas están ya en la actual, el último mensaje y si está subido.
-    fn tip(&self, repo: &Path, branches: &mut [LocalBranch]) -> GitResult<(Option<String>, bool)> {
+    /// Lo que depende de que haya commits. Recorre la historia, y solo cambia si lo hacen `HEAD` o las referencias:
+    /// mientras sigan igual vale lo de la última vez.
+    fn tip(&self, repo: &Path, head: &str, refs: &Output) -> GitResult<Tip> {
+        let mut hasher = DefaultHasher::new();
+        head.hash(&mut hasher);
+        refs.stdout.hash(&mut hasher);
+        // Traer la historia que le falta a un clon parcial la cambia sin mover ninguna referencia.
+        Self::common_dir(repo)
+            .and_then(|dir| fs::metadata(dir.join("shallow")).ok())
+            .and_then(|found| found.modified().ok())
+            .hash(&mut hasher);
+        let key = hasher.finish();
+        let known = self
+            .tips
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(repo)
+            .filter(|tip| tip.key == key)
+            .cloned();
+        if let Some(tip) = known {
+            return Ok(tip);
+        }
+        let tip = self.read_tip(repo, head, key)?;
+        // Cortada, la lista no dice si lo de más allá ha cambiado.
+        if !refs.truncated {
+            let mut tips = self.tips.lock().unwrap_or_else(PoisonError::into_inner);
+            if tips.len() >= MAX_TIPS {
+                tips.clear();
+            }
+            tips.insert(repo.to_owned(), tip.clone());
+        }
+        Ok(tip)
+    }
+
+    /// Pregunta por el commit y no por `HEAD`, que puede moverse entre una orden y otra.
+    fn read_tip(&self, repo: &Path, head: &str, key: u64) -> GitResult<Tip> {
+        let merged_into = format!("--merged={head}");
         let (merged, last, pushed) = thread::scope(|scope| {
             let merged = scope.spawn(|| {
                 self.read(Call::new(
                     repo,
                     [
                         "for-each-ref",
-                        "--merged=HEAD",
-                        "--format=%(refname)",
+                        &merged_into,
+                        "--format=%(objectname) %(refname)",
                         "refs/heads",
                     ],
                 ))
             });
             let last = scope
-                .spawn(|| self.read(Call::new(repo, ["log", "-1", "--format=%B", "HEAD", "--"])));
-            let pushed = self.pushed(repo, "HEAD");
+                .spawn(|| self.read(Call::new(repo, ["log", "-1", "--format=%B", head, "--"])));
+            let pushed = self.pushed(repo, head);
             (joined(merged), joined(last), pushed)
         });
-        let merged = String::from_utf8_lossy(&merged?.stdout).into_owned();
-        for branch in branches {
-            let full = format!("refs/heads/{}", branch.name);
-            branch.merged = !branch.current && merged.lines().any(|line| line == full);
-        }
-        // Solo sirve para corregirlo: si habría que tapar algo, no se ofrece, para no escribir la marca en el commit.
-        let message = Some(sanitize(&last?.line()))
-            .filter(|message| !message.lines().any(mask::known_credential));
-        Ok((message, pushed?))
+        Ok(Tip {
+            key,
+            merged: String::from_utf8_lossy(&merged?.stdout)
+                .lines()
+                .map(str::to_owned)
+                .collect(),
+            // Solo sirve para corregirlo: si habría que tapar algo, no se ofrece, para no escribir la marca en el
+            // commit.
+            message: Some(sanitize(&last?.line()))
+                .filter(|message| !message.lines().any(mask::known_credential)),
+            pushed: pushed?,
+        })
     }
 
     /// Si el commit está ya en alguna rama del remoto.

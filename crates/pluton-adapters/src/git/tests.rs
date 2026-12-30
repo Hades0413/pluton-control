@@ -1390,6 +1390,7 @@ mod history_tools;
 mod interrupted;
 mod journal;
 mod line_tools;
+mod polling;
 mod rebasing;
 mod regressions;
 mod second_look;

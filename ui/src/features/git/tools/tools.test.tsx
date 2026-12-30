@@ -54,6 +54,18 @@ function drag(source: string, target: string) {
   fireEvent.pointerUp(at(target), { clientX: 60, clientY: 60 });
 }
 
+describe('graph labels', () => {
+  it('keeps the current branch in sight when a commit has many', async () => {
+    await open(({ repos }) => {
+      const { repo, history: commits } = repos[0]!;
+      const at = commits.find(({ branches }) => branches.includes(repo.branch!))!;
+      at.branches = ['aaa', 'bbb', 'ccc', ...at.branches];
+    });
+    const label = history().querySelector('[data-current]')!;
+    expect(label.parentElement!.firstElementChild).toBe(label);
+  });
+});
+
 describe('history views', () => {
   const state = () => {
     const sample = gitSample().repos[0]!;

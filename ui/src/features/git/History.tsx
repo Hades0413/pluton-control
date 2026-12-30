@@ -54,8 +54,13 @@ function Refs({
 }) {
   const { t } = useTranslation();
   const { state } = useGit();
+  // La rama en la que se está, siempre a la vista aunque no quepan todas.
+  const isCurrent = (name: string) => name === state.repo.branch;
   const refs = [
-    ...commit.branches.map((name) => ({ name, kind: 'branch' as const })),
+    ...[
+      ...commit.branches.filter(isCurrent),
+      ...commit.branches.filter((name) => !isCurrent(name)),
+    ].map((name) => ({ name, kind: 'branch' as const })),
     ...commit.remoteBranches.map((name) => ({ name, kind: 'remote' as const })),
     ...commit.tags.map((name) => ({ name, kind: 'tag' as const })),
   ].filter(({ name, kind }) => kind === 'tag' || !hidden.has(name));
