@@ -219,9 +219,9 @@ export default function guide(t: TFunction): GuideSection[] {
         { heading: 'Revisión de seguridad' },
         {
           list: [
-            `«${t('git.bar.review')}» busca, en este equipo y sin red, claves y archivos delicados en lo que vas a subir, y flujos de GitHub Actions de riesgo. Si al subir git ve una clave, la subida se para y se abre la revisión.`,
+            `«${t('git.bar.review')}» busca, en este equipo y sin red, claves y archivos delicados en lo que vas a subir, y flujos de GitHub Actions de riesgo. Al subir una rama o una etiqueta se mira lo mismo: si hay una clave, o algo que no se ha podido mirar, la subida se para antes de enviar nada y tú decides.`,
             `Las dependencias solo se comprueban si lo pides (o marcas «${t('git.review.dependencies.always')}»): se envían a GitHub los nombres y versiones de tus paquetes públicos, sin tu cuenta.`,
-            `Qué no mira: no analiza la lógica de tu código, no sustituye a Dependabot ni a una auditoría. Que no salga nada no garantiza que no haya nada.`,
+            `Qué no mira: los mensajes de los commits ni los submódulos. En Python y .NET puede faltar algún aviso, porque GitHub guarda un mismo paquete con varios nombres. No analiza la lógica de tu código, no sustituye a Dependabot ni a una auditoría. Que no salga nada no garantiza que no haya nada.`,
           ],
         },
         { go: 'git' },

@@ -2694,7 +2694,7 @@
       "discard": "Descartar cambios…",
       "discardAll": "Descartar todo…",
       "moreUnstaged": "Más acciones con lo no preparado",
-      "truncated": "Hay más archivos de los que caben aquí.",
+      "truncated": "Hay más archivos de los que caben aquí. «Preparar todo» y «Quitar todo» sí cuentan con todos.",
       "sensitive": "puede llevar claves",
       "status": {
         "added": "Nuevo",
@@ -2704,7 +2704,10 @@
         "untracked": "Nuevo",
         "typeChanged": "Cambiado de tipo",
         "conflicted": "En conflicto"
-      }
+      },
+      "showMore_one": "Ver más (queda {{count}} archivo)",
+      "showMore_other": "Ver más (quedan {{count}} archivos)",
+      "noneSeen": "Ninguno entre los que caben aquí."
     },
     "commit": {
       "title": "Guardar (commit)",
@@ -2726,7 +2729,8 @@
       "shortcut": "Ctrl+Intro para guardar",
       "duringOperation": "Para guardar, resuelve los conflictos y pulsa «Continuar».",
       "thisBranch": "la rama actual",
-      "stagedOnly": "Todo preparado. Revisa el título del commit y guárdalo."
+      "stagedOnly": "Todo preparado. Revisa el título del commit y guárdalo.",
+      "saveAll": "Guardar todo lo preparado en {{branch}}"
     },
     "palette": {
       "open": "Git local: {{name}}",

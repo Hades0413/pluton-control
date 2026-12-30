@@ -2694,7 +2694,7 @@
       "discard": "Discard changes…",
       "discardAll": "Discard all…",
       "moreUnstaged": "More actions for unstaged files",
-      "truncated": "There are more files than fit here.",
+      "truncated": "There are more files than fit here. “Stage all” and “Unstage all” do include them all.",
       "sensitive": "may contain keys",
       "status": {
         "added": "Added",
@@ -2704,7 +2704,10 @@
         "untracked": "New",
         "typeChanged": "Type changed",
         "conflicted": "Conflicted"
-      }
+      },
+      "showMore_one": "Show more ({{count}} file left)",
+      "showMore_other": "Show more ({{count}} files left)",
+      "noneSeen": "None among the ones that fit here."
     },
     "commit": {
       "title": "Save (commit)",
@@ -2726,7 +2729,8 @@
       "shortcut": "Ctrl+Enter to commit",
       "duringOperation": "To save, resolve the conflicts and press “Continue”.",
       "thisBranch": "the current branch",
-      "stagedOnly": "Everything staged. Check the commit title and save it."
+      "stagedOnly": "Everything staged. Check the commit title and save it.",
+      "saveAll": "Commit everything staged to {{branch}}"
     },
     "palette": {
       "open": "Local Git: {{name}}",

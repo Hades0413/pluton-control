@@ -351,6 +351,32 @@ describe('local git', () => {
     await waitFor(() => expect(actions.at(-1)).toMatchObject({ amend: true, message: '' }));
   });
 
+  it('draws thousands of changes in batches and never calls a cut list complete', async () => {
+    const { user, transport } = await open();
+    const read = transport.gitState.bind(transport);
+    const staged = Array.from({ length: 450 }, (_, at) => ({
+      path: `m/f${at}.txt`,
+      previousPath: null,
+      status: 'modified' as const,
+      sensitive: false,
+    }));
+    transport.gitState = async (id) => {
+      const outcome = await read(id);
+      return outcome.state
+        ? { ...outcome, state: { ...outcome.state, staged, unstaged: [], truncated: true } }
+        : outcome;
+    };
+    window.dispatchEvent(new Event('focus'));
+    const rows = () => screen.getAllByRole('button', { name: /^Quitar de lo preparado/ });
+    await screen.findByText('450+');
+    expect(rows()).toHaveLength(200);
+    expect(screen.queryByText('Todo está preparado.')).toBeNull();
+    expect(button(/Guardar todo lo preparado en main/)).toBeTruthy();
+
+    await user.click(button('Ver más (quedan 250 archivos)'));
+    expect(rows()).toHaveLength(400);
+  });
+
   it('cancels a clone by the GitHub repository id', async () => {
     const { user, transport } = await open('empty', null);
     const cancelled: string[] = [];
