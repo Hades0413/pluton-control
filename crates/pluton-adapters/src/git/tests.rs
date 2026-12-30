@@ -1056,6 +1056,7 @@ fn ssh_world(agent_exit: u8) -> (World, PathBuf) {
 #[test]
 fn an_empty_agent_never_connects() {
     let (world, marker) = ssh_world(1);
+    world.run(&["tag", "v1"]);
     let any_key = false;
     for action in [
         GitAction::Fetch { any_key },
