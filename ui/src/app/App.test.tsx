@@ -72,6 +72,31 @@ describe('pages', () => {
     expect(screen.getByRole('main')).toBeDefined();
   });
 
+  it('goes to a screen of the menu with Ctrl and its position', async () => {
+    renderApp();
+    const nav = await screen.findByRole('navigation', { name: 'Secciones' });
+    const current = () => nav.querySelector('[aria-current]')?.textContent;
+
+    fireEvent.keyDown(window, { key: '2', ctrlKey: true });
+    await waitFor(() => expect(current()).toBe('Repos'));
+    // Sin Ctrl es un número que se escribe.
+    fireEvent.keyDown(window, { key: '1' });
+    expect(current()).toBe('Repos');
+  });
+
+  it('names a menu link on hover only when its text is hidden', async () => {
+    renderApp();
+    const nav = await screen.findByRole('navigation', { name: 'Secciones' });
+    const link = within(nav).getByRole('link', { name: 'Repos' });
+    const width = vi.spyOn(link.lastElementChild!, 'clientWidth', 'get').mockReturnValue(60);
+
+    fireEvent.pointerEnter(link);
+    expect(link.title).toBe('');
+    width.mockReturnValue(1);
+    fireEvent.pointerEnter(link);
+    expect(link.title).toBe('Repos');
+  });
+
   it.each([
     ['today', 'Actualizado'],
     ['repos', 'example-org/beta'],

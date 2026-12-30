@@ -1,9 +1,9 @@
 /** Las órdenes de «Git local». Las validaciones van en su propio trozo. */
 import type { InvokeArgs } from '@tauri-apps/api/core';
-import { z } from 'zod';
+import { z } from 'zod/mini';
 import type { GitTransport } from './git';
 
-type Call = <T>(command: string, schema: z.ZodType<T>, args?: InvokeArgs) => Promise<T>;
+type Call = <T>(command: string, schema: z.ZodMiniType<T>, args?: InvokeArgs) => Promise<T>;
 
 export function gitTransport(call: Call): GitTransport {
   const run = async (command: string, args?: InvokeArgs) => {

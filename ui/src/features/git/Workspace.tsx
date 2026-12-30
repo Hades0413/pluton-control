@@ -13,6 +13,7 @@ import {
   type RefObject,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ready } from '../../app/ready';
 import { useSessionState } from '../../app/session';
 import type { GitState } from '../../bindings/GitState';
 import { Button } from '../../components/Button';
@@ -38,9 +39,10 @@ import styles from './Workspace.module.css';
 const BranchDrag = lazy(async () => ({
   default: (await import('./tools/BranchDrag')).BranchDrag,
 }));
-const CommitPanel = lazy(async () => ({ default: (await import('./CommitPanel')).CommitPanel }));
-const Dialogs = lazy(async () => ({ default: (await import('./Dialogs')).Dialogs }));
-const FileView = lazy(async () => ({ default: (await import('./FileView')).FileView }));
+// Lo que se abre con un clic: se trae ya pintado el repositorio, y al pulsar no hay que esperar.
+const CommitPanel = ready(async () => (await import('./CommitPanel')).CommitPanel);
+const Dialogs = ready(async () => (await import('./Dialogs')).Dialogs);
+const FileView = ready(async () => (await import('./FileView')).FileView);
 const Operation = lazy(async () => ({ default: (await import('./Operation')).Operation }));
 const CompareView = lazy(async () => ({
   default: (await import('./tools/CompareView')).CompareView,
@@ -48,9 +50,7 @@ const CompareView = lazy(async () => ({
 const RebaseView = lazy(async () => ({
   default: (await import('./rebase/RebaseView')).RebaseView,
 }));
-const ReviewView = lazy(async () => ({
-  default: (await import('./review/ReviewView')).ReviewView,
-}));
+const ReviewView = ready(async () => (await import('./review/ReviewView')).ReviewView);
 const ConflictView = lazy(async () => ({
   default: (await import('./conflict/ConflictView')).ConflictView,
 }));
@@ -139,6 +139,11 @@ function Open({
     },
     [setTab],
   );
+  useEffect(() => {
+    for (const piece of [CommitPanel, FileView, Dialogs]) {
+      void piece.preload();
+    }
+  }, []);
   const openRebase = useCallback((base: string) => open({ kind: 'rebase', base }), [open]);
   const openConflict = useCallback((path: string) => open({ kind: 'conflict', path }), [open]);
   const openReview = useCallback(() => open({ kind: 'review' }), [open]);

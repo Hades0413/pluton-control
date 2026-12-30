@@ -1,5 +1,6 @@
 //! Lo que depende del escritorio: si la ventana se ve y abrir enlaces.
 
+use std::env;
 use std::io;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -67,10 +68,12 @@ pub fn follow_visibility<R: Runtime>(app: AppHandle<R>, session: Arc<Session>) {
 
 /// Con el navegador del sistema. La dirección llega ya validada y va como un solo argumento, sin intérprete.
 pub fn open_in_browser(url: &str) -> io::Result<()> {
-    let mut child = Command::new("xdg-open")
+    let mut command = Command::new("xdg-open");
+    for (name, _) in env::vars_os().filter(|(name, _)| crate::lean::is_ours(name)) {
+        command.env_remove(name);
+    }
+    let mut child = command
         .arg(url)
-        // Es solo para esta ventana: un navegador con el mismo motor sí quiere la gráfica.
-        .env_remove(crate::lean::NO_GPU)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

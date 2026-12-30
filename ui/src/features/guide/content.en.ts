@@ -467,6 +467,7 @@ export default function guide(t: TFunction): GuideSection[] {
               ['Ctrl', 'K'],
               'Open the palette: go to a screen or a repository, refresh, change owner or theme.',
             ],
+            [['Ctrl', '1…9'], 'Go to a screen of the menu, by its position.'],
             [['Ctrl', 'F'], `On ${t('nav.today')}, jump to the notice filter.`],
             [
               ['↑', '↓'],

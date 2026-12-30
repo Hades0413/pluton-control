@@ -244,6 +244,7 @@
     },
     "howToFix": "Cómo arreglarlo",
     "ofGroup": "De {{name}}",
+    "grouping": "Agrupar por",
     "groupBy": "Agrupar {{section}} por",
     "byPackage": "Librería",
     "byRepo": "Repositorio"

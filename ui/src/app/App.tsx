@@ -14,55 +14,37 @@ import { UpdateBanner } from '../features/update/UpdateBanner';
 import { errorCode, useTransport } from '../transport/transport';
 import styles from './App.module.css';
 import { ErrorBoundary } from './ErrorBoundary';
+import { DataNotice } from './pieces';
 import { useAppStatus, useAssistant, useDataSync, useSettings } from './queries';
 import { canHide, orderedModules, useInterface } from './remember';
+import { ready } from './ready';
 import { openToday, restoredSession, takeScreen, useRelease } from './release';
 import { href, useRoute, type Route } from './router';
 import { SessionContext, useSession } from './session';
 
-// «Hoy» es la primera pantalla; las demás se cargan al visitarlas. Tampoco hacen falta para pintarla la barra de estado
-// ni el aviso de configuración rota.
-const DataNotice = lazy(async () => ({ default: (await import('./DataNotice')).DataNotice }));
+// «Hoy» es la primera pantalla; las demás, en su propio archivo, que se pide al acercarse a su enlace. Tampoco hacen
+// falta para pintarla la barra de estado ni el aviso de configuración rota.
 const ConfigBlocked = lazy(async () => ({
   default: (await import('./ConfigBlocked')).ConfigBlocked,
 }));
-const ReposHub = lazy(async () => ({
-  default: (await import('../features/audit/ReposHub')).ReposHub,
-}));
-const GitPage = lazy(async () => ({ default: (await import('../features/git/GitPage')).GitPage }));
-const CalendarPage = lazy(async () => ({
-  default: (await import('../features/calendar/CalendarPage')).CalendarPage,
-}));
-const CiPage = lazy(async () => ({ default: (await import('../features/ci/CiPage')).CiPage }));
-const PullsPage = lazy(async () => ({
-  default: (await import('../features/pulls/PullsPage')).PullsPage,
-}));
-const GuidePage = lazy(async () => ({
-  default: (await import('../features/guide/GuidePage')).GuidePage,
-}));
-const AssistantPage = lazy(async () => ({
-  default: (await import('../features/assistant/AssistantPage')).AssistantPage,
-}));
-const TrendsPage = lazy(async () => ({
-  default: (await import('../features/trends/TrendsPage')).TrendsPage,
-}));
-const PcPage = lazy(async () => ({ default: (await import('../features/pc/PcPage')).PcPage }));
-const SettingsPage = lazy(async () => ({
-  default: (await import('../features/settings/SettingsPage')).SettingsPage,
-}));
+const PAGES = {
+  today: TodayPage,
+  repos: ready(async () => (await import('../features/audit/ReposHub')).ReposHub),
+  git: ready(async () => (await import('../features/git/GitPage')).GitPage),
+  calendar: ready(async () => (await import('../features/calendar/CalendarPage')).CalendarPage),
+  ci: ready(async () => (await import('../features/ci/CiPage')).CiPage),
+  pulls: ready(async () => (await import('../features/pulls/PullsPage')).PullsPage),
+  trends: ready(async () => (await import('../features/trends/TrendsPage')).TrendsPage),
+  pc: ready(async () => (await import('../features/pc/PcPage')).PcPage),
+  assistant: ready(async () => (await import('../features/assistant/AssistantPage')).AssistantPage),
+  guide: ready(async () => (await import('../features/guide/GuidePage')).GuidePage),
+  settings: ready(async () => (await import('../features/settings/SettingsPage')).SettingsPage),
+};
 
-const PAGES: Record<Route, () => React.ReactNode> = {
-  today: () => <TodayPage />,
-  repos: () => <ReposHub />,
-  git: () => <GitPage />,
-  calendar: () => <CalendarPage />,
-  ci: () => <CiPage />,
-  pulls: () => <PullsPage />,
-  trends: () => <TrendsPage />,
-  pc: () => <PcPage />,
-  assistant: () => <AssistantPage />,
-  guide: () => <GuidePage />,
-  settings: () => <SettingsPage />,
+const preload = (route: Route) => {
+  if (route !== 'today') {
+    void PAGES[route].preload();
+  }
 };
 
 const NAV_GLYPHS = {
@@ -84,6 +66,26 @@ function useOpenFromNotice(): void {
   const transport = useTransport();
   const session = useSession();
   useEffect(() => transport.onOpenToday((key) => openToday(session, key)), [transport, session]);
+}
+
+/** Ctrl+1…9: las pantallas del menú, en el orden en que se ven. */
+function useNumberKeys(routes: readonly Route[]): void {
+  const order = routes.join();
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) {
+        return;
+      }
+      const route = /^[1-9]$/.test(event.key) && order.split(',')[Number(event.key) - 1];
+      // Con un diálogo abierto se termina antes lo que se estaba haciendo.
+      if (route && !document.querySelector('dialog[open]')) {
+        event.preventDefault();
+        window.location.hash = href(route as Route);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [order]);
 }
 
 function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
@@ -112,11 +114,13 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
   const scoped = !['settings', 'assistant', 'calendar', 'trends', 'pc', 'guide', 'git'].includes(
     route,
   );
+  useNumberKeys(routes);
   useOpenFromNotice();
   useRelease();
   useKeepFocus();
   const previous = useRef(route);
   const title = t(`nav.${route}`);
+  const Page = PAGES[route];
 
   useEffect(() => {
     document.title = `${title} · ${t('app.title')}`;
@@ -162,7 +166,13 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
                     className={styles['link']}
                     href={href(each)}
                     aria-current={each === route ? 'page' : undefined}
-                    title={t(`nav.${each}`)}
+                    // El globo solo hace falta con el nombre oculto: si no, tapa el enlace de debajo.
+                    onPointerEnter={({ currentTarget }) => {
+                      const hidden = (currentTarget.lastElementChild?.clientWidth ?? 0) <= 1;
+                      currentTarget.title = hidden ? t(`nav.${each}`) : '';
+                      preload(each);
+                    }}
+                    onFocus={() => preload(each)}
                   >
                     <Glyph name={NAV_GLYPHS[each]} />
                     <span>{t(`nav.${each}`)}</span>
@@ -203,7 +213,7 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
                     {blocked ? (
                       <ConfigBlocked problem={blocked} dir={settings?.configDir ?? null} />
                     ) : (
-                      PAGES[route]()
+                      <Page />
                     )}
                   </Suspense>
                 </ErrorBoundary>

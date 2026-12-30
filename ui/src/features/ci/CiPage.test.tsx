@@ -262,6 +262,17 @@ describe('tabs and filters', () => {
     expect(await screen.findByText('Ninguna ejecución coincide.')).toBeDefined();
   });
 
+  it('opens on what works when nothing fails or runs', async () => {
+    const data = synthetic({ ...REAL_SIZE, now: Math.floor(Date.now() / 1000) });
+    data.ci.runs = data.ci.runs.filter(
+      ({ run }) => run.status.state === 'completed' && run.status.conclusion === 'success',
+    );
+    renderApp(createFakeTransport(data), '#/ci');
+
+    expect(await screen.findByText('Ningún flujo propio falla.')).toBeDefined();
+    expect(screen.getByRole('list', { name: 'Sin fallos' })).toBeDefined();
+  });
+
   it('says nothing is running in one line, and never that something lasted 0 s', async () => {
     const data = synthetic({ ...REAL_SIZE, now: Math.floor(Date.now() / 1000) });
     data.ci.runs = data.ci.runs.filter(({ run }) => run.status.state === 'completed');

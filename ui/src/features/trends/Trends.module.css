@@ -232,13 +232,6 @@
   stroke-width: var(--space-1);
 }
 
-.summary {
-  display: list-item;
-  min-height: var(--target-size);
-  padding-block: var(--space-1);
-  cursor: pointer;
-}
-
 .scroll {
   overflow-x: auto;
 }

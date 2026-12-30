@@ -29,7 +29,9 @@ versiones según [SemVer](https://semver.org/lang/es/).
     las arregla (npm, Rust, Python, Go, PHP, Ruby y .NET).
   - Descartar deja una copia en lo guardado aparte, y antes de un commit se avisa si parece llevar una clave.
 - Menos memoria: la ventana se dibuja sin la tarjeta gráfica, que aquí no aportaba nada (de 344 a 190 MB en las
-  pruebas). Con `PLUTON_GPU=1` se usa como antes.
+  pruebas), y con NVIDIA ya no se cargan sus bibliotecas (unos 40 MB menos). Con `PLUTON_GPU=1` se usa como antes.
+- Cambiar de pantalla es bastante más rápido: se prepara al acercar el ratón a su enlace y ya no pasa por «Cargando…».
+  «Hoy» aparece entera de una vez, sin que la lista se mueva. Con Ctrl+1…9 se va a cada pantalla por su orden.
 - Buscar en «Hoy» por repositorio, texto o paquete (Ctrl+F) y acotar a lo crítico o a una etiqueta.
 - Guardar los filtros de «Hoy» y «Repos» como vistas, renombrarlas y borrarlas; vienen hechas «Solo críticos»,
   «Clientes» y «Sin vigilar».

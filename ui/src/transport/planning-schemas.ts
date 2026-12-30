@@ -2,7 +2,7 @@
  * La validación de las respuestas de `planning.ts`. Va en su propio trozo: solo se carga al usar esas pantallas. Como en
  * `schemas.ts`, cada esquema coincide en los dos sentidos con el tipo generado desde Rust.
  */
-import { z } from 'zod';
+import { z } from 'zod/mini';
 import type { AuditReport } from '../bindings/AuditReport';
 import type { Calendar } from '../bindings/Calendar';
 import type { CalendarExport } from '../bindings/CalendarExport';
@@ -10,7 +10,7 @@ import type { Inventory } from '../bindings/Inventory';
 import { contract } from './schemas';
 
 const count = z.number();
-const time = z.number().nullable();
+const time = z.nullable(z.number());
 const repoRef = z.object({ id: z.string(), owner: z.string(), name: z.string() });
 
 const rule = z.enum([
@@ -63,7 +63,7 @@ export const auditSchema = contract<AuditReport>()(
         url: z.string(),
         checkedAt: time,
         checks: z.array(z.object({ rule, level, outcome, detail: z.array(z.string()) })),
-        dependabotYml: z.string().nullable(),
+        dependabotYml: z.nullable(z.string()),
       }),
     ),
     rules: z.array(
@@ -79,8 +79,8 @@ export const auditSchema = contract<AuditReport>()(
     pending: count,
     checkedAt: time,
     running: z.boolean(),
-    error: z
-      .enum([
+    error: z.nullable(
+      z.enum([
         'network',
         'slow',
         'rateLimited',
@@ -89,8 +89,8 @@ export const auditSchema = contract<AuditReport>()(
         'server',
         'invalidResponse',
         'keyring',
-      ])
-      .nullable(),
+      ]),
+    ),
   }),
 );
 
@@ -98,8 +98,8 @@ export const calendarSchema = contract<Calendar>()(
   z.object({
     entries: z.array(
       z.object({
-        id: z.number().nullable(),
-        accountId: z.string().nullable(),
+        id: z.nullable(z.number()),
+        accountId: z.nullable(z.string()),
         name: z.string(),
         date: z.string(),
         purpose: z.string(),

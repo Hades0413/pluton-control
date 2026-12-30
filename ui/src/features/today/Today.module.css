@@ -289,3 +289,11 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
+
+.grouping {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+}

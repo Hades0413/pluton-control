@@ -1,6 +1,6 @@
 /** El auditor, el calendario de caducidades y la limpieza: sus órdenes. */
 import type { InvokeArgs } from '@tauri-apps/api/core';
-import { z } from 'zod';
+import { z } from 'zod/mini';
 import type { AuditReport } from '../bindings/AuditReport';
 import type { AuditRule } from '../bindings/AuditRule';
 import type { Calendar } from '../bindings/Calendar';
@@ -23,7 +23,7 @@ export interface PlanningTransport {
   setInventoryMonths(months: number): Promise<void>;
 }
 
-type Call = <T>(command: string, schema: z.ZodType<T>, args?: InvokeArgs) => Promise<T>;
+type Call = <T>(command: string, schema: z.ZodMiniType<T>, args?: InvokeArgs) => Promise<T>;
 
 export function planningTransport(call: Call): PlanningTransport {
   const run = async (command: string, args?: InvokeArgs) => {

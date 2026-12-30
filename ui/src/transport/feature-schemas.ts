@@ -2,7 +2,7 @@
  * Lo mismo que `schemas.ts`, para el asistente, la nota semanal y «Conectar con GitHub». Sus códigos de error van aparte
  * de `errorCodeSchema`.
  */
-import { z } from 'zod';
+import { z } from 'zod/mini';
 import type { AiModel } from '../bindings/AiModel';
 import type { AiPreview } from '../bindings/AiPreview';
 import type { AiUpdate } from '../bindings/AiUpdate';
@@ -51,7 +51,7 @@ export const featureErrorSchema = contract<FeatureError>()(
 
 const provider = z.enum(['anthropic', 'openai']);
 const count = z.number();
-const optional = z.number().nullable();
+const optional = z.nullable(z.number());
 
 export const assistantSchema = contract<Assistant>()(
   z.object({
@@ -59,8 +59,8 @@ export const assistantSchema = contract<Assistant>()(
     provider,
     baseUrl: z.string(),
     model: z.string(),
-    host: z.string().nullable(),
-    origin: z.string().nullable(),
+    host: z.nullable(z.string()),
+    origin: z.nullable(z.string()),
     local: z.boolean(),
     hasKey: z.boolean(),
     maxOutputTokens: count,
@@ -135,7 +135,7 @@ export const githubAppSchema = contract<GitHubApp>()(
   z.object({
     configured: z.boolean(),
     session: z.enum(['none', 'active', 'expired']),
-    installUrl: z.string().nullable(),
+    installUrl: z.nullable(z.string()),
   }),
 );
 
