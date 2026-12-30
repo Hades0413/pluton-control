@@ -31,6 +31,20 @@ async function accessibilityProblems() {
 }
 
 describe('pages', () => {
+  it('forgets the search and filters of today when opening from a notice', async () => {
+    const { transport } = renderApp();
+    const box = await screen.findByRole('searchbox');
+    fireEvent.change(box, { target: { value: 'zzz-nada' } });
+    await screen.findByText('Nada de lo abierto coincide con la búsqueda.');
+
+    act(() => transport.emitOpenToday(transport.data.today.items[0]!.key));
+
+    await waitFor(() =>
+      expect(screen.queryByText('Nada de lo abierto coincide con la búsqueda.')).toBeNull(),
+    );
+    expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('');
+  });
+
   it('lists what needs attention, with its link to GitHub in the detail', async () => {
     const { transport } = renderApp();
 
@@ -62,6 +76,12 @@ describe('pages', () => {
     ['today', 'Actualizado'],
     ['repos', 'example-org/beta'],
     ['ci', 'production: correcto'],
+    ['trends', /^Una foto al día/],
+    ['pc', /«Mi PC» está apagado/],
+    [
+      'calendar',
+      'Aún no hay nada apuntado. Empieza por el dominio o el certificado que antes venza.',
+    ],
     ['settings', 'Con acceso'],
   ])('%s has no accessibility violations', async (route, text) => {
     renderApp(undefined, `#/${route}`);
@@ -71,7 +91,16 @@ describe('pages', () => {
   });
 
   it('covers every route with axe', () => {
-    expect(ROUTES).toEqual(['today', 'repos', 'ci', 'assistant', 'settings']);
+    expect(ROUTES).toEqual([
+      'today',
+      'repos',
+      'ci',
+      'calendar',
+      'trends',
+      'assistant',
+      'pc',
+      'settings',
+    ]);
   });
 
   it('dialogs have no accessibility violations and give the focus back', async () => {

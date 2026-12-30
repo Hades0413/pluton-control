@@ -6,6 +6,7 @@ use crate::account::{Account, TokenIssue};
 use crate::alert::{Alert, AlertKind, AlertState, Severity};
 use crate::ci::{Run, RunStatus, broken_since, latest_default_branch_runs};
 use crate::deployment::{Deployment, failed_deployments};
+use crate::expiry::{Date, Expiration, ExpiryStatus};
 use crate::id::{AccountId, DeploymentId, RepoId, RunId};
 use crate::labels::LabelRules;
 use crate::link::GitHubUrl;
@@ -60,6 +61,7 @@ pub enum InboxItem {
         number: u32,
         severity: Severity,
         summary: String,
+        package: String,
         url: GitHubUrl,
         created_at: Timestamp,
     },
@@ -97,6 +99,15 @@ pub enum InboxItem {
         issue: TokenIssue,
         url: GitHubUrl,
     },
+    /// Algo apuntado por la persona que caduca pronto o ya caducó. Va con los avisos de token.
+    Expiration {
+        id: u32,
+        name: String,
+        renew_at: String,
+        date: Date,
+        /// Negativo si ya pasó.
+        days_left: i64,
+    },
 }
 
 impl InboxItem {
@@ -112,7 +123,7 @@ impl InboxItem {
             Self::BrokenDefaultBranch { .. } => Priority::BrokenDefaultBranch,
             Self::FailedDeployment { .. } => Priority::FailedDeployment,
             Self::GreenPullRequest { .. } => Priority::GreenPullRequest,
-            Self::Token { .. } => Priority::Token,
+            Self::Token { .. } | Self::Expiration { .. } => Priority::Token,
         }
     }
 
@@ -125,7 +136,7 @@ impl InboxItem {
             | Self::BrokenDefaultBranch { repo, .. }
             | Self::FailedDeployment { repo, .. }
             | Self::GreenPullRequest { repo, .. } => Some(repo),
-            Self::Token { .. } => None,
+            Self::Token { .. } | Self::Expiration { .. } => None,
         }
     }
 
@@ -144,6 +155,9 @@ impl InboxItem {
             Self::Token {
                 owner, account_id, ..
             } => return (self.priority(), owner, "", account_id.0),
+            Self::Expiration { name, id, .. } => {
+                return (self.priority(), "", name, u64::from(*id));
+            }
         };
         (self.priority(), &repo.owner, &repo.name, number)
     }
@@ -161,6 +175,31 @@ pub struct InboxSources<'a> {
 }
 
 type Repos<'a> = HashMap<RepoId, &'a Repo>;
+
+/// Lo apuntado que toca avisar el día `today`.
+#[must_use]
+pub fn expiration_items(entries: &[Expiration], today: Date) -> Vec<InboxItem> {
+    entries
+        .iter()
+        .filter_map(|entry| {
+            let days_left = entry.date.days_from(today);
+            (ExpiryStatus::of(days_left, entry.notice_days) != ExpiryStatus::Later).then(|| {
+                InboxItem::Expiration {
+                    id: entry.id,
+                    name: entry.name.clone(),
+                    renew_at: entry.renew_at.clone(),
+                    date: entry.date,
+                    days_left,
+                }
+            })
+        })
+        .collect()
+}
+
+/// Deja la bandeja en su orden fijo.
+pub fn sort(items: &mut [InboxItem]) {
+    items.sort_by(|a, b| a.sort_key().cmp(&b.sort_key()));
+}
 
 /// Construye la bandeja en su orden fijo. Lo excluido y lo de repositorios desconocidos no sale.
 #[must_use]
@@ -206,16 +245,19 @@ fn alert_items<'a>(
                     url: alert.url.clone(),
                     created_at: alert.created_at,
                 }),
-                AlertKind::Dependabot { severity, summary } if *severity >= Severity::High => {
-                    Some(InboxItem::DependencyAlert {
-                        repo: repo_ref(repo),
-                        number: alert.number,
-                        severity: *severity,
-                        summary: summary.clone(),
-                        url: alert.url.clone(),
-                        created_at: alert.created_at,
-                    })
-                }
+                AlertKind::Dependabot {
+                    severity,
+                    summary,
+                    package,
+                } if *severity >= Severity::High => Some(InboxItem::DependencyAlert {
+                    repo: repo_ref(repo),
+                    number: alert.number,
+                    severity: *severity,
+                    summary: summary.clone(),
+                    package: package.clone(),
+                    url: alert.url.clone(),
+                    created_at: alert.created_at,
+                }),
                 AlertKind::Dependabot { .. } => None,
             }
         })

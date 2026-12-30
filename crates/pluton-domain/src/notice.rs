@@ -146,7 +146,9 @@ fn happened(item: &InboxItem) -> Option<Timestamp> {
             last_failed_at,
             ..
         } => broken_since.or(*last_failed_at),
-        InboxItem::GreenPullRequest { .. } | InboxItem::Token { .. } => None,
+        InboxItem::GreenPullRequest { .. }
+        | InboxItem::Token { .. }
+        | InboxItem::Expiration { .. } => None,
     }
 }
 

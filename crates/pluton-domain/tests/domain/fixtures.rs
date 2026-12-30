@@ -36,6 +36,7 @@ pub fn repo(id: u64, name: &str) -> Repo {
         visibility: Visibility::Private,
         default_branch: "main".to_owned(),
         archived: false,
+        fork: false,
         last_activity: None,
     }
 }
@@ -63,6 +64,7 @@ pub fn dependency_alert(number: u32, repo_id: u64, severity: Severity) -> Alert 
         kind: AlertKind::Dependabot {
             severity,
             summary: "sample advisory".to_owned(),
+            package: "example".to_owned(),
         },
         state: AlertState::Open,
         url: url(),

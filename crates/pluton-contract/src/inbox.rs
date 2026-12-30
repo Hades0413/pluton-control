@@ -79,6 +79,8 @@ pub enum InboxItemDto {
         number: u32,
         severity: SeverityDto,
         summary: String,
+        /// El paquete afectado; vacío si aún no se sabe.
+        package: String,
         url: String,
         #[ts(type = "number")]
         created_at: i64,
@@ -123,6 +125,17 @@ pub enum InboxItemDto {
         issue: TokenIssueDto,
         url: String,
     },
+    /// Algo apuntado en el calendario que vence pronto o ya venció. Sin enlace: se renueva donde diga `renewAt`.
+    Expiration {
+        key: String,
+        id: u32,
+        name: String,
+        renew_at: String,
+        /// `AAAA-MM-DD`.
+        date: String,
+        #[ts(type = "number")]
+        days_left: i64,
+    },
 }
 
 impl From<InboxItem> for InboxItemDto {
@@ -130,6 +143,7 @@ impl From<InboxItem> for InboxItemDto {
         // Con esta clave se pospone y la interfaz reconoce el elemento.
         let key = item.key();
         match item {
+            item @ InboxItem::Expiration { .. } => expiration(key, item),
             InboxItem::LeakedSecret {
                 repo,
                 number,
@@ -149,6 +163,7 @@ impl From<InboxItem> for InboxItemDto {
                 number,
                 severity,
                 summary,
+                package,
                 url,
                 created_at,
             } => Self::DependencyAlert {
@@ -157,6 +172,7 @@ impl From<InboxItem> for InboxItemDto {
                 number,
                 severity: severity.into(),
                 summary,
+                package,
                 url: url.into_string(),
                 created_at: created_at.0,
             },
@@ -301,5 +317,27 @@ impl From<PostponeDto> for Postpone {
             PostponeDto::Month => Self::Month,
             PostponeDto::UntilChange => Self::UntilChange,
         }
+    }
+}
+
+/// Solo se llama con una caducidad.
+fn expiration(key: String, item: InboxItem) -> InboxItemDto {
+    let InboxItem::Expiration {
+        id,
+        name,
+        renew_at,
+        date,
+        days_left,
+    } = item
+    else {
+        return item.into();
+    };
+    InboxItemDto::Expiration {
+        key,
+        id,
+        name,
+        renew_at,
+        date: date.to_string(),
+        days_left,
     }
 }

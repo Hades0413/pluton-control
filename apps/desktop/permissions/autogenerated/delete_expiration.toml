@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-delete-expiration"
+description = "Enables the delete_expiration command without any pre-configured scope."
+commands.allow = ["delete_expiration"]
+
+[[permission]]
+identifier = "deny-delete-expiration"
+description = "Denies the delete_expiration command without any pre-configured scope."
+commands.deny = ["delete_expiration"]

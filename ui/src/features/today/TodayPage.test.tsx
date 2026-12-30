@@ -45,7 +45,7 @@ describe('today with an account of real size', () => {
       '1Despliegue fallido',
       '87Alertas altas',
       '25PR en verde',
-      '1Token',
+      '1Caducidad o token',
     ]);
     expect(headings().map((each) => each?.trim().replace(/\s+/g, ' '))).toEqual([
       'Secretos filtrados 5',
@@ -54,7 +54,7 @@ describe('today with an account of real size', () => {
       'Despliegue fallido 1',
       'Alertas altas 87',
       'PR en verde 25',
-      'Token 1',
+      'Caducidad o token 1',
     ]);
     expect(screen.getByText('136 avisos abiertos en total')).toBeDefined();
   });

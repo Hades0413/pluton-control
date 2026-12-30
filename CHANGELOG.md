@@ -3,6 +3,49 @@
 Lo que cambia en cada versión para quien usa Plutón Control. Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/);
 versiones según [SemVer](https://semver.org/lang/es/).
 
+## [0.3.0] - 2026-12-29
+
+### Qué puedes hacer
+
+- Buscar en «Hoy» por repositorio, texto o paquete (Ctrl+F) y acotar a lo crítico o a una etiqueta.
+- Guardar los filtros de «Hoy» y «Repos» como vistas, renombrarlas y borrarlas; vienen hechas «Solo críticos»,
+  «Clientes» y «Sin vigilar».
+- Se recuerdan el propietario elegido, el tamaño de página, «Mostrar explicaciones», la pantalla de inicio y qué
+  secciones se ven y en qué orden.
+- Si instalaste el `.deb`: descargar la versión nueva desde la aplicación, comprobada con su SHA-256, y abrirla con el
+  instalador del sistema. Nada se descarga solo.
+- Paleta de comandos (Ctrl+K): ir a una pantalla o a un repositorio, aplicar una vista, actualizar y cambiar de
+  propietario o de tema.
+- «Tendencias»: la evolución diaria de alertas, PR abiertos y ramas principales en rojo, con tabla equivalente. Se
+  guarda solo en tu equipo y solo números.
+- Temas propios en `themes/`, con comprobación de contraste; exportar el actual e importar uno.
+- «Mi PC» (apagado por defecto): discos, memoria, tiempo encendido, reinicio y actualizaciones pendientes, solo para
+  mirar.
+- Ver en **Repos → Buenas prácticas** qué cumple cada repositorio y qué no, con el porqué y cómo arreglarlo: búsqueda
+  de secretos, alertas y archivo de Dependabot, rama principal protegida, flujos con acciones fijadas y permisos
+  mínimos, CI, licencia, README, SECURITY y más. Lo que no se puede saber o no aplica se dice aparte y no cuenta. Cada
+  regla se puede cambiar de nivel o apagar, y se ofrece el `dependabot.yml` que falta para copiarlo.
+- Llevar en **Caducidades** las fechas de tus tokens conectados y las que apuntes (dominios, certificados, claves), con
+  aviso previo en «Hoy» y en el escritorio, y exportarlas a `.ics`. No guarda claves: rechaza lo que parece una.
+- Revisar en **Repos → Limpieza** qué repositorios quizá convenga archivar y por qué. Solo es una sugerencia, con
+  enlace a GitHub; puedes decir «Conservar».
+- `pluton audit` y `pluton expirations` (`--ics RUTA`), con `--json` y `--offline`.
+
+### Cambios
+
+- La auditoría lee los archivos y la rama principal de cada repositorio una vez al día, poco a poco. Usa los permisos
+  de lectura que ya se pedían (Contents y Metadata): no hay que cambiar el token.
+
+### Arreglos
+
+- Conectar de nuevo un propietario que cambió de nombre ya no deja el token antiguo en el llavero. Si otra cuenta se
+  queda con ese nombre, al conectarla se quita la que lo tenía: vuelve al conectarla con el suyo.
+- Interrumpir el alta de una cuenta ya no puede dejar un token sin cuenta.
+- La lista de cuentas no enseña propietarios excluidos y sus enlaces no se abren.
+- El foco no se pierde si una ejecución termina con su detalle abierto.
+- El icono de la bandeja aparece aunque el bus de la sesión tarde en responder.
+- La aplicación sabe de verdad si está sincronizando y avisa cuando «Actualizar ahora» se ignora por repetido.
+
 ## [0.2.0] - 2026-12-29
 
 ### Qué puedes hacer

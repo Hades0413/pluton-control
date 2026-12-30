@@ -109,6 +109,7 @@ export function synthetic(shape: Shape): FakeData {
       number: index + 1,
       severity: priority === 'criticalAlert' ? 'critical' : 'high',
       summary: `example-package: ${priority === 'criticalAlert' ? 'remote code execution' : 'denial of service'} through crafted input (${index + 1})`,
+      package: 'example-package',
       url: url(`${repo.owner}/${repo.name}/security/dependabot/${index + 1}`),
       createdAt: now - ((index % 200) + 1) * DAY,
     });

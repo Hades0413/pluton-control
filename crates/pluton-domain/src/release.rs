@@ -1,4 +1,4 @@
-//! La última versión publicada de la aplicación. Solo se mira: nada se descarga ni se instala.
+//! La última versión publicada de la aplicación y su paquete. Nada se descarga sin que la persona lo pida.
 
 use std::time::Duration;
 
@@ -22,6 +22,15 @@ pub struct Release {
     pub url: GitHubUrl,
 }
 
+/// Si `version` es posterior a `current`; lo que no sea `SemVer` no lo es.
+#[must_use]
+pub fn is_newer(version: &str, current: &str) -> bool {
+    match (Version::parse(version), Version::parse(current)) {
+        (Ok(found), Ok(current)) => found.cmp_precedence(&current).is_gt(),
+        _ => false,
+    }
+}
+
 /// La versión de una etiqueta `vX.Y.Z` o `X.Y.Z`; `None` si no lo es.
 #[must_use]
 pub fn tag_version(tag: &str) -> Option<String> {
@@ -33,11 +42,59 @@ impl Release {
     /// Si es posterior a `current`. Los metadatos de compilación no cuentan.
     #[must_use]
     pub fn is_newer_than(&self, current: &str) -> bool {
-        match (Version::parse(&self.version), Version::parse(current)) {
-            (Ok(found), Ok(current)) => found.cmp_precedence(&current).is_gt(),
-            _ => false,
-        }
+        is_newer(&self.version, current)
     }
+}
+
+/// Tope del paquete que se descarga: el real no llega a la décima parte.
+pub const MAX_PACKAGE: u64 = 200 * 1024 * 1024;
+/// El archivo de sumas de cada publicación.
+pub const SUMS_NAME: &str = "SHA256SUMS";
+
+/// El nombre exacto del paquete de una versión para una arquitectura de Debian.
+#[must_use]
+pub fn package_name(version: &str, arch: &str) -> String {
+    format!("pluton-control_{version}_{arch}.deb")
+}
+
+/// Un SHA-256 escrito en hexadecimal, en minúsculas; `None` si no lo es.
+#[must_use]
+pub fn sha256_hex(text: &str) -> Option<String> {
+    (text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then(|| text.to_ascii_lowercase())
+}
+
+/// La suma de `name` en un archivo con el formato de `sha256sum`. `None` si falta, está mal escrita o aparece con dos
+/// valores distintos.
+#[must_use]
+pub fn listed_sha256(sums: &str, name: &str) -> Option<String> {
+    let mut found: Option<String> = None;
+    for line in sums.lines() {
+        let Some((hash, file)) = line.split_once([' ', '\t']) else {
+            continue;
+        };
+        // El `*` marca el modo binario.
+        let file = file.trim_start();
+        if file.strip_prefix('*').unwrap_or(file) != name {
+            continue;
+        }
+        let hash = sha256_hex(hash)?;
+        if found.as_ref().is_some_and(|known| *known != hash) {
+            return None;
+        }
+        found = Some(hash);
+    }
+    found
+}
+
+/// El paquete `.deb` publicado para una versión.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Package {
+    pub version: String,
+    pub name: String,
+    pub size: u64,
+    /// Lo que la API dice del archivo (`digest`), si lo dice.
+    pub digest: Option<String>,
 }
 
 /// La última respuesta correcta: `latest` es `None` si no hay ninguna versión publicada.
@@ -91,6 +148,27 @@ mod tests {
         assert!(!release("1.0.0+2").is_newer_than("1.0.0+1"));
         assert!(!release("0.1.0").is_newer_than("0.2.0"));
         assert!(!release("broken").is_newer_than("0.1.0"));
+    }
+
+    #[test]
+    fn a_sum_must_be_the_one_of_that_exact_file() {
+        let (one, two) = ("a".repeat(64), "b".repeat(64));
+        let name = super::package_name("1.2.3", "amd64");
+        assert_eq!(name, "pluton-control_1.2.3_amd64.deb");
+        let sums = format!("{two}  other-{name}\n{}  {name}\n", one.to_uppercase());
+        assert_eq!(super::listed_sha256(&sums, &name), Some(one.clone()));
+        assert_eq!(
+            super::listed_sha256(&format!("{one} *{name}"), &name),
+            Some(one.clone())
+        );
+        for bad in [
+            String::new(),
+            format!("{two}  other-{name}"),
+            format!("abc  {name}"),
+            format!("{one}  {name}\n{two}  {name}"),
+        ] {
+            assert_eq!(super::listed_sha256(&bad, &name), None, "{bad}");
+        }
     }
 
     #[test]

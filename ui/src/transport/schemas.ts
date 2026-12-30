@@ -3,6 +3,10 @@
  * DTO cambia, `tsc` falla aquí.
  */
 import { z } from 'zod';
+import type { DownloadProgress } from '../bindings/DownloadProgress';
+import type { SyncActivity } from '../bindings/SyncActivity';
+import type { SyncRequest } from '../bindings/SyncRequest';
+import type { UpdateInstall } from '../bindings/UpdateInstall';
 import type { AccountsReport } from '../bindings/AccountsReport';
 import type { AppInfo } from '../bindings/AppInfo';
 import type { AppStatus } from '../bindings/AppStatus';
@@ -56,12 +60,23 @@ export const errorCodeSchema = z.enum([
   'invalidToken',
   'invalidId',
   'invalidLink',
+  'linkExcluded',
   'openLinkFailed',
   'configNotSaved',
   'autostartFailed',
   'coveredByOwner',
   'secretNeedsDate',
   'stateNotSaved',
+  'updateUnsupported',
+  'updateUnavailable',
+  'updateUnverified',
+  'updateNotSaved',
+  'cancelled',
+  'entryInvalid',
+  'entryCredential',
+  'entryFull',
+  'exportPath',
+  'exportFailed',
   'internal',
 ]);
 
@@ -195,6 +210,7 @@ const inboxItem = z.discriminatedUnion('kind', [
     number: z.number(),
     severity,
     summary: z.string(),
+    package: z.string(),
     url: z.string(),
     createdAt: z.number(),
   }),
@@ -234,6 +250,15 @@ const inboxItem = z.discriminatedUnion('kind', [
     owner: z.string(),
     issue: tokenIssue,
     url: z.string(),
+  }),
+  z.object({
+    kind: z.literal('expiration'),
+    key: z.string(),
+    id: z.number(),
+    name: z.string(),
+    renewAt: z.string(),
+    date: z.string(),
+    daysLeft: z.number(),
   }),
 ]);
 
@@ -423,6 +448,17 @@ const noticeClass = z.enum([
 
 const scope = z.object({ owner: z.string(), repo: z.string().nullable() });
 
+const moduleId = z.enum([
+  'today',
+  'repos',
+  'ci',
+  'calendar',
+  'trends',
+  'assistant',
+  'pc',
+  'settings',
+]);
+
 export const settingsSchema = contract<Settings>()(
   z.object({
     preferences: z.object({
@@ -433,12 +469,29 @@ export const settingsSchema = contract<Settings>()(
       fontUi: z.string().nullable(),
       fontMono: z.string().nullable(),
       hiddenOwners: z.array(z.string()),
+      customTheme: z.string().nullable(),
+      myPc: z.boolean(),
       checkUpdates: z.boolean(),
       notices: z.object({
         enabled: z.boolean(),
         muted: z.array(noticeClass),
         repoNames: z.boolean(),
         quiet: z.object({ from: z.number(), to: z.number() }).nullable(),
+      }),
+      interface: z.object({
+        selectedOwner: z.string(),
+        pageSize: z.number(),
+        showHelp: z.boolean(),
+        startScreen: moduleId,
+        moduleOrder: z.array(moduleId),
+        hiddenModules: z.array(moduleId),
+        views: z.array(
+          z.object({
+            name: z.string(),
+            screen: z.enum(['today', 'repos']),
+            filters: z.record(z.string(), z.string()),
+          }),
+        ),
       }),
     }),
     systemScheme: z.enum(['light', 'dark']).nullable(),
@@ -638,4 +691,24 @@ export const secretCodeSchema = contract<SecretCode>()(
       reason: z.enum(['notACommit', 'binary', 'tooLarge', 'noPermission', 'gone', 'mismatch']),
     }),
   ]),
+);
+
+export const syncActivitySchema = contract<SyncActivity>()(
+  z.object({ syncing: z.boolean(), refreshing: z.boolean() }),
+);
+
+export const syncRequestSchema = contract<SyncRequest>()(
+  z.object({ accepted: z.boolean(), retryAfterSecs: z.number() }),
+);
+
+export const updateInstallSchema = contract<UpdateInstall>()(
+  z.object({
+    supported: z.boolean(),
+    downloading: z.boolean(),
+    ready: z.object({ version: z.string(), path: z.string(), sha256: z.string() }).nullable(),
+  }),
+);
+
+export const downloadProgressSchema = contract<DownloadProgress>()(
+  z.object({ received: z.number(), total: z.number() }),
 );

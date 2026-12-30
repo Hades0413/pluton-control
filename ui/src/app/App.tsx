@@ -2,12 +2,14 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppearance } from './appearance';
 import { useInputMode } from './inputMode';
+import { useKeepFocus } from './keepFocus';
 import { DataNotice } from './DataNotice';
 import { Glyph, Planet } from '../components/Icon';
 import { ErrorState, Loading } from '../components/States';
 import { DetailSlotContext } from '../features/detail/slot';
 import { OwnerNotice, OwnerSelect } from '../features/owner/OwnerSelect';
 import { OWNER_KEY, OwnerContext, useOwnerState } from '../features/owner/scope';
+import { PaletteHost } from '../features/palette/PaletteHost';
 import { TodayPage } from '../features/today/TodayPage';
 import { UpdateBanner } from '../features/update/UpdateBanner';
 import { errorCode, useTransport } from '../transport/transport';
@@ -15,25 +17,36 @@ import styles from './App.module.css';
 import { ErrorBoundary } from './ErrorBoundary';
 import { ConfigBlocked } from './ConfigBlocked';
 import { useAppStatus, useAssistant, useDataSync, useSettings } from './queries';
-import { href, ROUTES, useRoute, type Route } from './router';
+import { canHide, orderedModules, useInterface } from './remember';
+import { href, useRoute, type Route } from './router';
 import { SessionContext, SessionStore, useSession } from './session';
 
 // «Hoy» es la primera pantalla; las demás se cargan al visitarlas.
-const ReposPage = lazy(async () => ({
-  default: (await import('../features/repos/ReposPage')).ReposPage,
+const ReposHub = lazy(async () => ({
+  default: (await import('../features/audit/ReposHub')).ReposHub,
+}));
+const CalendarPage = lazy(async () => ({
+  default: (await import('../features/calendar/CalendarPage')).CalendarPage,
 }));
 const CiPage = lazy(async () => ({ default: (await import('../features/ci/CiPage')).CiPage }));
 const AssistantPage = lazy(async () => ({
   default: (await import('../features/assistant/AssistantPage')).AssistantPage,
 }));
+const TrendsPage = lazy(async () => ({
+  default: (await import('../features/trends/TrendsPage')).TrendsPage,
+}));
+const PcPage = lazy(async () => ({ default: (await import('../features/pc/PcPage')).PcPage }));
 const SettingsPage = lazy(async () => ({
   default: (await import('../features/settings/SettingsPage')).SettingsPage,
 }));
 
 const PAGES: Record<Route, () => React.ReactNode> = {
   today: () => <TodayPage />,
-  repos: () => <ReposPage />,
+  repos: () => <ReposHub />,
+  calendar: () => <CalendarPage />,
   ci: () => <CiPage />,
+  trends: () => <TrendsPage />,
+  pc: () => <PcPage />,
   assistant: () => <AssistantPage />,
   settings: () => <SettingsPage />,
 };
@@ -42,6 +55,9 @@ const NAV_GLYPHS = {
   today: 'today',
   repos: 'repos',
   ci: 'ci',
+  trends: 'trends',
+  pc: 'pc',
+  calendar: 'calendar',
   assistant: 'assistant',
   settings: 'settings',
 } as const;
@@ -57,6 +73,8 @@ function useOpenFromNotice(): void {
         session.forget('page.');
         // Con otro propietario elegido el elemento no se vería.
         session.set(OWNER_KEY, '');
+        // Ni con una búsqueda o un filtro puestos en «Hoy».
+        session.forget('today.filters');
         session.set('detail.today', key);
         window.location.hash = href('today');
       }),
@@ -75,12 +93,21 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const session = useSession();
   const owner = useOwnerState();
-  // Apagado, el asistente no está en el menú.
+  // Apagado, el asistente no está en el menú; lo oculto, tampoco (la dirección sigue sirviendo).
   const assistant = useAssistant().data?.enabled === true;
-  const routes = ROUTES.filter((each) => each !== 'assistant' || assistant);
-  // La pantalla del asistente no depende del propietario elegido.
-  const scoped = route !== 'settings' && route !== 'assistant';
+  const pc = settings?.preferences.myPc === true;
+  const { moduleOrder, hiddenModules } = useInterface();
+  const routes = orderedModules(moduleOrder).filter(
+    (each) =>
+      !(canHide(each) && hiddenModules.includes(each)) &&
+      (each !== 'assistant' || assistant) &&
+      // Apagado, «Mi PC» tampoco está: se activa en Ajustes o desde la paleta.
+      (each !== 'pc' || pc),
+  );
+  // Estas pantallas no dependen del propietario elegido.
+  const scoped = !['settings', 'assistant', 'calendar', 'trends', 'pc'].includes(route);
   useOpenFromNotice();
+  useKeepFocus();
   const previous = useRef(route);
   const title = t(`nav.${route}`);
 
@@ -140,6 +167,7 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
         <section className={styles['top']} aria-label={t('data.barLabel')}>
           {!blocked && <DataNotice />}
           {scoped && !blocked && <OwnerSelect />}
+          <PaletteHost />
         </section>
         <div className={styles['frame']}>
           <div className={styles['body']}>
@@ -180,11 +208,25 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
   );
 }
 
+/** Sin una dirección ya puesta, se abre por la pantalla elegida (salvo que esté oculta). */
+function Start({ cacheRecreated }: { cacheRecreated: boolean }) {
+  const { startScreen, hiddenModules } = useInterface();
+  // Una sola vez y antes de que nadie lea la dirección: no se ve «Hoy» de paso.
+  useState(() => {
+    if (!window.location.hash && !hiddenModules.includes(startScreen)) {
+      window.history.replaceState(null, '', href(startScreen));
+    }
+  });
+  return <Shell cacheRecreated={cacheRecreated} />;
+}
+
 export function App() {
   useDataSync();
   useInputMode();
   useAppearance();
   const status = useAppStatus();
+  // Lo recordado tiene que estar antes de pintar la primera lista.
+  const remembering = useSettings().isPending;
   const [session] = useState(() => new SessionStore());
   const { t } = useTranslation();
   const failure = status.isError ? errorCode(status.error) : status.data?.startupError;
@@ -198,7 +240,7 @@ export function App() {
       </main>
     );
   }
-  if (!status.data) {
+  if (!status.data || remembering) {
     return (
       <main className={styles['main']}>
         <Loading />
@@ -207,7 +249,7 @@ export function App() {
   }
   return (
     <SessionContext value={session}>
-      <Shell cacheRecreated={status.data.cacheRecreated} />
+      <Start cacheRecreated={status.data.cacheRecreated} />
     </SessionContext>
   );
 }

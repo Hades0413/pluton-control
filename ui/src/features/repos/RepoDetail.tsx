@@ -38,9 +38,7 @@ function Content({ report }: { report: RepoReport }) {
   const { repo, health } = report;
   const today = useToday().data;
   // Lo suyo de «Hoy», que se puede abrir aquí mismo.
-  const items = (today?.items ?? []).filter(
-    (item) => item.kind !== 'token' && item.repo.id === repo.id,
-  );
+  const items = (today?.items ?? []).filter((item) => 'repo' in item && item.repo.id === repo.id);
   const [open, setOpen] = useState<string | null>(null);
   const item = items.find((each) => itemKey(each) === open);
 

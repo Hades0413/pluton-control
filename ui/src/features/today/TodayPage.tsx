@@ -1,8 +1,10 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useDeferredValue, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useToday } from '../../app/queries';
-import { useSession } from '../../app/session';
+import { useRepos, useToday } from '../../app/queries';
+import { useSession, useSessionState } from '../../app/session';
+import type { InboxItem } from '../../bindings/InboxItem';
 import type { TodayReport } from '../../bindings/TodayReport';
+import { useInterface } from '../../app/remember';
 import { showIndex } from '../../components/pages';
 import { QueryView } from '../../components/QueryView';
 import { Loading } from '../../components/States';
@@ -13,15 +15,28 @@ import { Planet } from '../../components/Icon';
 import { Actions } from './Actions';
 import { PrioritySection } from './PrioritySection';
 import { LazyPostponed, LazyUndo } from './lazy';
-import { itemKey, itemOwner, scopeItems, sections } from './sections';
+import { isFiltering, matches, NO_TODAY_FILTERS } from './filters';
+import {
+  itemKey,
+  itemOwner,
+  itemPlace,
+  itemRepo,
+  itemText,
+  keepItems,
+  scopeItems,
+  sections,
+} from './sections';
 import { Ledger } from './Ledger';
-import { TodayDetail } from './TodayDetail';
 import styles from './Today.module.css';
 
 // Solo hacen falta en el primer uso: no van en la carga inicial.
 const Onboarding = lazy(async () => ({
   default: (await import('../accounts/Onboarding')).Onboarding,
 }));
+// Ni la búsqueda ni el detalle hacen falta para la primera pintura.
+const SearchBar = lazy(async () => ({ default: (await import('./SearchBar')).SearchBar }));
+const loadDetail = () => import('./TodayDetail');
+const TodayDetail = lazy(async () => ({ default: (await loadDetail()).TodayDetail }));
 const ConnectDialog = lazy(async () => ({
   default: (await import('../accounts/ConnectDialog')).ConnectDialog,
 }));
@@ -29,13 +44,37 @@ const ConnectDialog = lazy(async () => ({
 function Inbox({ report }: { report: TodayReport }) {
   const { t } = useTranslation();
   const session = useSession();
+  const { pageSize } = useInterface();
   const owner = useOwner();
+  // Se trae ya pintada la bandeja: al abrir un elemento no hay que esperar.
+  useEffect(() => {
+    void loadDetail();
+  }, []);
   const { data, allGood } = report;
-  const { items, priorities } = scopeItems(report.items, report.priorities, owner.shows);
+  const { t: translate } = useTranslation();
+  const [filters, setFilters] = useSessionState('today.filters', NO_TODAY_FILTERS);
+  // Escribir va primero; la bandeja se rehace después.
+  const applied = useDeferredValue(filters);
+  const labels = new Map(useRepos().data?.repos.map(({ repo }) => [repo.id, repo.labels]));
+  const passes = (item: InboxItem) => {
+    const repo = itemRepo(item);
+    const named = item.kind === 'dependencyAlert' ? item.package : '';
+    return matches(
+      item,
+      applied,
+      `${itemPlace(item)} ${named} ${itemText(item, translate)}`,
+      repo ? (labels.get(repo.id) ?? []) : [],
+    );
+  };
+  const scoped = scopeItems(report.items, report.priorities, owner.shows);
+  const { items, priorities } = keepItems(scoped.items, scoped.priorities, passes);
   const found = sections(items, priorities);
-  const others = report.items.length - items.length;
-  const postponed = report.postponed.filter(({ item }) => owner.shows(itemOwner(item)));
+  const others = report.items.length - scoped.items.length;
+  const postponed = report.postponed.filter(
+    ({ item }) => owner.shows(itemOwner(item)) && passes(item),
+  );
   const filtering = owner.selected !== '';
+  const searching = isFiltering(applied);
 
   const all = found.flatMap(({ priority, groups }) =>
     groups.flatMap((group, groupIndex) =>
@@ -58,10 +97,10 @@ function Inbox({ report }: { report: TodayReport }) {
         return;
       }
       const { priority, group, groupIndex, index } = target;
-      showIndex(session, `today.${priority}`, groupIndex);
+      showIndex(session, `today.${priority}`, groupIndex, pageSize);
       if (group.items.length > 1) {
         session.set(`today.open.${priority}.${group.key}`, true);
-        showIndex(session, `today.${priority}.${group.key}`, index);
+        showIndex(session, `today.${priority}.${group.key}`, index, pageSize);
       }
     },
   );
@@ -75,7 +114,10 @@ function Inbox({ report }: { report: TodayReport }) {
 
   // Filtrando por propietario nunca se dice «todo bien»: solo que ahí no hay nada.
   let verdict: string;
-  if (items.length > 0) {
+  if (searching && items.length === 0) {
+    // Buscando tampoco: lo que no coincide sigue ahí.
+    verdict = t('today.noMatch');
+  } else if (items.length > 0) {
     verdict = t('today.pending', { count: items.length });
   } else if (!data.complete) {
     verdict = t('today.unknown');
@@ -94,13 +136,29 @@ function Inbox({ report }: { report: TodayReport }) {
   return (
     <>
       <div className={styles['today']}>
-        {items.length > 0 && <Actions items={items} onOpen={openFirst} />}
+        {report.items.length + report.postponed.length > 0 && (
+          <Suspense>
+            <SearchBar
+              filters={filters}
+              shown={items.length}
+              total={scoped.items.length}
+              onChange={(next) => {
+                // Otra lista: a la primera página y sin detalle abierto.
+                session.forget('page.today');
+                session.forget('detail.today');
+                setFilters(next);
+              }}
+            />
+          </Suspense>
+        )}
+        {/* Buscando no se recomienda por dónde empezar: sería solo de una parte. */}
+        {items.length > 0 && !searching && <Actions items={items} onOpen={openFirst} />}
         <div className={styles['verdict']}>
-          {items.length === 0 && <Planet />}
+          {items.length === 0 && !searching && <Planet />}
           <p className={styles[items.length > 0 ? 'count' : 'headline']} role="status">
             {verdict}
           </p>
-          {others > 0 && <p>{t('today.elsewhere', { count: others })}</p>}
+          {others > 0 && !searching && <p>{t('today.elsewhere', { count: others })}</p>}
           {items.length > 0 && postponed.length > 0 && (
             <p>{t('today.postponed', { count: postponed.length })}</p>
           )}
@@ -115,10 +173,14 @@ function Inbox({ report }: { report: TodayReport }) {
           {postponed.length > 0 && <LazyPostponed entries={postponed} />}
         </div>
       </div>
-      <TodayDetail
-        found={all.find((each) => each.key === selection.selected)}
-        selection={selection}
-      />
+      {selection.selected !== null && (
+        <Suspense>
+          <TodayDetail
+            found={all.find((each) => each.key === selection.selected)}
+            selection={selection}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

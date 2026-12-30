@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use pluton_application::ports::{
     AlertSource, CiSource, DeploymentSource, DetailSource, FetchError, IdentityProvider,
-    PullRequestSource, ReleaseSource, RepoSource,
+    PackageSource, PullRequestSource, ReleaseSource, RepoSource,
 };
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType};
@@ -40,8 +40,11 @@ fn token() -> SecretString {
 }
 
 fn config(server: &MockServer) -> Config {
+    let base: &'static str = Box::leak(server.uri().into_boxed_str());
     Config {
-        base: Box::leak(server.uri().into_boxed_str()),
+        base,
+        web: base,
+        download_hosts: &["127.0.0.1"],
         insecure: true,
         ..Config::default()
     }
@@ -60,6 +63,7 @@ fn repo() -> Repo {
         visibility: Visibility::Private,
         default_branch: "main".to_owned(),
         archived: false,
+        fork: false,
         last_activity: None,
     }
 }
@@ -2414,4 +2418,156 @@ async fn without_releases_or_with_a_draft_there_is_nothing_to_offer() {
 
         assert_eq!(client(&server).latest_release().await, Ok(None));
     }
+}
+
+/// Lo que se descarga de la publicación `v9.0.0`.
+const ASSET: &str = "/Hades0413/pluton-control/releases/download/v9.0.0/example.deb";
+
+async fn redirects(server: &MockServer, from: &str, to: String) {
+    Mock::given(method("GET"))
+        .and(path(from))
+        .respond_with(ResponseTemplate::new(302).insert_header("location", to.as_str()))
+        .mount(server)
+        .await;
+}
+
+async fn download(server: &MockServer, max: u64) -> (Result<(), FetchError>, Vec<u8>) {
+    let mut received = Vec::new();
+    let result = client(server)
+        .download("9.0.0", "example.deb", max, |chunk| {
+            received.extend_from_slice(chunk);
+            true
+        })
+        .await;
+    (result, received)
+}
+
+#[tokio::test]
+async fn a_package_is_downloaded_from_the_release_through_allowed_hosts_and_without_a_token() {
+    let server = MockServer::start().await;
+    redirects(&server, ASSET, format!("{}/storage", server.uri())).await;
+    Mock::given(method("GET"))
+        .and(path("/storage"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"package".to_vec()))
+        .mount(&server)
+        .await;
+
+    let (result, received) = download(&server, 7).await;
+
+    assert_eq!(
+        (result, received.as_slice()),
+        (Ok(()), b"package".as_slice())
+    );
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 2);
+    assert!(
+        requests
+            .iter()
+            .all(|request| !request.headers.contains_key("authorization"))
+    );
+}
+
+#[tokio::test]
+async fn a_redirect_elsewhere_or_without_end_is_not_followed() {
+    let server = MockServer::start().await;
+    // El mismo servidor con otro nombre no está en la lista.
+    let elsewhere = server.uri().replace("127.0.0.1", "localhost");
+    redirects(&server, ASSET, format!("{elsewhere}/storage")).await;
+    assert_eq!(download(&server, 100).await.0, Err(INVALID));
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+
+    let looping = MockServer::start().await;
+    redirects(&looping, ASSET, format!("{}{ASSET}", looping.uri())).await;
+    assert_eq!(download(&looping, 100).await.0, Err(INVALID));
+    assert_eq!(looping.received_requests().await.unwrap().len(), 4);
+}
+
+#[tokio::test]
+async fn a_package_bigger_than_expected_is_cut() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(ASSET))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"package".to_vec()))
+        .mount(&server)
+        .await;
+
+    let (result, received) = download(&server, 6).await;
+
+    assert_eq!((result, received.len()), (Err(INVALID), 0));
+}
+
+#[tokio::test]
+async fn the_package_of_a_release_needs_its_name_and_the_sums() {
+    let server = MockServer::start().await;
+    let digest = "A".repeat(64);
+    let release = |assets: Value| json!({ "draft": false, "prerelease": false, "assets": assets });
+    let deb = json!({ "name": "example.deb", "size": 7, "state": "uploaded",
+                      "digest": format!("sha256:{digest}") });
+    let sums = json!({ "name": "SHA256SUMS", "size": 90, "state": "uploaded", "digest": null });
+    let route = "/repos/Hades0413/pluton-control/releases/tags/";
+    for (tag, body) in [
+        ("v1.0.0", release(json!([deb, sums]))),
+        ("v2.0.0", release(json!([deb]))),
+        (
+            "v3.0.0",
+            release(
+                json!([{ "name": "example.deb", "size": 7, "state": "uploaded",
+                             "digest": "md5:abc" }, sums]),
+            ),
+        ),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("{route}{tag}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&server)
+            .await;
+    }
+    let client = client(&server);
+
+    let found = client
+        .package("1.0.0", "example.deb")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((found.size, found.digest), (7, Some(digest.to_lowercase())));
+    assert_eq!(client.package("1.0.0", "other.deb").await, Ok(None));
+    assert_eq!(client.package("2.0.0", "example.deb").await, Ok(None));
+    // Un resumen que no se entiende no se ignora.
+    assert_eq!(client.package("3.0.0", "example.deb").await, Err(INVALID));
+    assert_eq!(client.package("4.0.0", "example.deb").await, Ok(None));
+}
+
+#[tokio::test]
+async fn a_package_of_unknown_length_stops_at_the_limit() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let serving = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut request = [0_u8; 4096];
+        assert!(std::io::Read::read(&mut stream, &mut request).unwrap() > 0);
+        stream
+            .write_all(
+                b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\n\
+                  7\r\npackage\r\n0\r\n\r\n",
+            )
+            .unwrap();
+    });
+    let base: &'static str = Box::leak(format!("http://{address}").into_boxed_str());
+    let client = GitHubClient::with(Config {
+        web: base,
+        insecure: true,
+        ..Config::default()
+    })
+    .unwrap();
+
+    let mut received = 0;
+    let result = client
+        .download("9.0.0", "example.deb", 6, |chunk| {
+            received += chunk.len();
+            true
+        })
+        .await;
+
+    assert_eq!((result, received), (Err(INVALID), 0));
+    serving.join().unwrap();
 }

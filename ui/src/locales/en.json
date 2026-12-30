@@ -13,7 +13,10 @@
     "repos": "Repos",
     "ci": "CI/CD",
     "settings": "Settings",
-    "assistant": "Assistant"
+    "assistant": "Assistant",
+    "trends": "Trends",
+    "pc": "This PC",
+    "calendar": "Expiries"
   },
   "state": {
     "loading": "Loading…",
@@ -115,7 +118,18 @@
     "githubAppRejected": "GitHub rejects the session or the application. Sign in again; if it keeps happening, use a token.",
     "githubAppExpired": "The code has expired. Get another one and type it before the time runs out.",
     "githubAppDenied": "The authorization was declined on GitHub. If that was a mistake, get another code.",
-    "githubAppCancelled": "Sign-in cancelled: you can get another code."
+    "githubAppCancelled": "Sign-in cancelled: you can get another code.",
+    "linkExcluded": "That link belongs to an owner or repository you have excluded, so it is not opened.",
+    "updateUnsupported": "This installation cannot be updated from the app: download the package from the release.",
+    "updateUnavailable": "There is no newer package to download. Check for versions again.",
+    "updateUnverified": "The downloaded file did not match its SHA-256 sum and was discarded. Download it again.",
+    "updateNotSaved": "The package could not be saved to the cache: check free space and permissions.",
+    "cancelled": "Download cancelled.",
+    "entryInvalid": "Not saved: the name or date is missing, or a text is too long.",
+    "entryCredential": "Not saved: something looks like a key or token. Remove it and just say what it is for.",
+    "entryFull": "No room for more expiries. Delete one you no longer use.",
+    "exportPath": "That path cannot be used. Start with / or ~/, end in .ics and use an existing folder.",
+    "exportFailed": "The file could not be written. Check permissions and free space."
   },
   "syncError": {
     "network": "No network",
@@ -178,7 +192,13 @@
     "only_postponed_one": "Nothing else in view: {{count}} is postponed.",
     "only_postponed_other": "Nothing else in view: {{count}} are postponed.",
     "postponed_one": "{{count}} postponed or hidden, not counted.",
-    "postponed_other": "{{count}} postponed or hidden, not counted."
+    "postponed_other": "{{count}} postponed or hidden, not counted.",
+    "search": "Search Today",
+    "only": "Severity",
+    "onlyCritical": "Critical only",
+    "noMatch": "Nothing open matches the search.",
+    "matches_one": "{{shown}} of {{count}} item",
+    "matches_other": "{{shown}} of {{count}} items"
   },
   "repos": {
     "empty": "No repositories yet.",
@@ -364,7 +384,9 @@
     "lastOk": "Last successful read",
     "state": "State",
     "fine": "Fine",
-    "noSources": "With no accounts there is nothing to read."
+    "noSources": "With no accounts there is nothing to read.",
+    "tooSoon_one": "It was requested a moment ago. You can repeat it in {{count}} second.",
+    "tooSoon_other": "It was requested a moment ago. You can repeat it in {{count}} seconds."
   },
   "syncAdvice": {
     "network": "Check the connection; it retries by itself.",
@@ -388,8 +410,8 @@
     "highAlert_other": "High alerts",
     "greenPullRequest_one": "Green pull request",
     "greenPullRequest_other": "Green pull requests",
-    "token_one": "Token",
-    "token_other": "Tokens"
+    "token_one": "Expiry or token",
+    "token_other": "Expiries and tokens"
   },
   "filters": {
     "search": "Search",
@@ -754,7 +776,7 @@
     "open": "Open the release",
     "dismiss": "Dismiss",
     "daily": "Check once a day for a new version",
-    "about": "GitHub is asked without a token (it sees your IP address). Nothing is downloaded or installed.",
+    "about": "GitHub is asked without a token (GitHub sees your IP address). Nothing is downloaded or installed unless you ask.",
     "check": "Check for updates",
     "checking": "Checking…",
     "checkedAt": "Checked",
@@ -762,6 +784,20 @@
       "notChecked": "Not checked yet.",
       "noReleases": "No version has been published yet.",
       "upToDate": "You have the latest version."
+    },
+    "install": {
+      "unsupported": "This copy was not installed from the .deb package, so it cannot be updated from here: download it from the release.",
+      "download": "Download {{version}}",
+      "cancel": "Cancel download",
+      "open": "Open with the installer",
+      "downloading": "Downloading {{version}}…",
+      "label": "Download progress",
+      "percent": "{{percent}}%",
+      "about": "The official .deb is downloaded from GitHub and checked. The system installer asks for the password, not Plutón Control.",
+      "ready": "Downloaded and checked: {{path}}",
+      "opened": "The system was asked to open it. If no installer appears, open it from the file manager. When it finishes, quit Plutón Control and open it again.",
+      "integrity": "The SHA-256 matches the one in the release: the file arrived complete. It does not prove who built it; to check its origin, run:",
+      "sum": "SHA-256:"
     }
   },
   "notice": {
@@ -776,8 +812,8 @@
     "ci_other": "{{count}} broken default branches",
     "deployments_one": "{{count}} failed deployment",
     "deployments_other": "{{count}} failed deployments",
-    "tokens_one": "{{count}} token expiring or rejected",
-    "tokens_other": "{{count}} tokens expiring or rejected"
+    "tokens_one": "{{count}} expiry or token to check",
+    "tokens_other": "{{count}} expiries or tokens to check"
   },
   "postpone": {
     "title": "Postpone",
@@ -802,7 +838,7 @@
   },
   "rules": {
     "title": "Labels and exclusions",
-    "help": "Stored in labels.toml. Excluding deletes what was stored and stops asking GitHub for it.",
+    "help": "Stored in labels.toml. Excluding deletes what was stored and stops asking GitHub for it. The account of an excluded owner is not listed under Accounts: include it again to disconnect it.",
     "ownersLabel": "Owners",
     "labelsOf": "Labels of {{name}}",
     "fromOwner": "Set for the whole owner.",
@@ -879,7 +915,7 @@
     "failedDeployment": "The latest version was never published: users still have the previous one, or nothing.",
     "highAlert": "Known and serious flaws. Not the first thing, but they pile up.",
     "greenPullRequest": "They already pass the checks: they are waiting for your review and fall behind if left.",
-    "token": "Without a valid token, data stops updating without it being obvious.",
+    "token": "What expires stops working without warning: with an invalid token, data stops updating.",
     "ciFailing": "A failing workflow stops warning about new errors.",
     "ciUpdates": "Dependabot could not prepare the update, or proposed it and its checks fail. The library is unchanged.",
     "runQueued": "It will not start until a runner able to run it is free.",
@@ -958,6 +994,13 @@
       "why": "They already pass the checks and only wait for someone.",
       "button_one": "See the PR",
       "button_other": "See the first one"
+    },
+    "expiry": {
+      "title_one": "Renew {{count}} expiring item",
+      "title_other": "Renew {{count}} expiring items",
+      "why": "Once it expires, whatever depends on it stops working.",
+      "button_one": "See which",
+      "button_other": "See the first"
     }
   },
   "verdict": {
@@ -1268,5 +1311,406 @@
       "signedOut": "Signed out on this computer. The authorization remains on GitHub until you remove it there.",
       "manage": "Remove the authorization on GitHub"
     }
+  },
+  "views": {
+    "label": "Views",
+    "saveCurrent": "Save view",
+    "saveTitle": "Save view",
+    "name": "Name",
+    "save": "Save",
+    "manage": "Manage views",
+    "manageTitle": "Saved views",
+    "nameOf": "Name of view {{name}}",
+    "rename": "Rename",
+    "renameOf": "Rename {{name}}",
+    "delete": "Delete",
+    "deleteOf": "Delete {{name}}",
+    "full_one": "{{count}} view is saved, the maximum. Delete one to save another.",
+    "full_other": "{{count}} views are saved, the maximum. Delete one to save another.",
+    "problem": {
+      "empty": "Type a name.",
+      "taken": "There is already a view with that name."
+    },
+    "factory": {
+      "critical": "Critical only",
+      "clients": "Clients",
+      "unwatched": "Not watched"
+    },
+    "apply": "View {{name}}"
+  },
+  "menu": {
+    "title": "Menu",
+    "about": "Choose which sections show, in what order and where you start. “Today” and “Settings” always show.",
+    "always": "{{name}} (always shown)",
+    "up": "Move {{name}} up",
+    "down": "Move {{name}} down",
+    "moved": "{{name}}: position {{position}} of {{total}}.",
+    "start": "Start screen"
+  },
+  "palette": {
+    "open": "Search",
+    "shortcut": "Ctrl K",
+    "title": "Go to or do",
+    "search": "Search a screen, a repository or an action",
+    "placeholder": "Type to search…",
+    "goTo": "Go to {{name}}",
+    "view": "View {{name}} in {{screen}}",
+    "owner": "Show only {{name}}",
+    "allOwners": "Show all owners",
+    "theme": "Theme: {{name}}",
+    "none": "Nothing matches. Try fewer letters.",
+    "count_one": "{{count}} result",
+    "count_other": "{{count}} results",
+    "more_one": "{{count}} more repository: type its name.",
+    "more_other": "{{count}} more repositories: type the name.",
+    "group": {
+      "go": "Screens",
+      "actions": "Actions",
+      "views": "Saved views",
+      "repos": "Repositories",
+      "owners": "Owner",
+      "themes": "Theme"
+    }
+  },
+  "trends": {
+    "about_one": "One snapshot a day of every visible owner, postponed items included. Kept only on this computer, numbers only, for {{count}} day.",
+    "about_other": "One snapshot a day of every visible owner, postponed items included. Kept only on this computer, numbers only, for {{count}} days.",
+    "empty": "No snapshot yet. The first one is taken after the next read from GitHub.",
+    "noneInRange": "No snapshots in this period. Choose a longer one.",
+    "oneDay": "With two days or more you can see how it changes.",
+    "gaps_one": "{{count}} day is missing: it shows as a shaded band, not as zero. It happens when the app was closed or could not read GitHub.",
+    "gaps_other": "{{count}} days are missing: they show as shaded bands, not as zero. It happens when the app was closed or could not read GitHub.",
+    "changed": "On {{day}} what is counted changed (exclusions, hidden owners or accounts). Earlier days are not recalculated: do not compare across that line.",
+    "changedCell": "(what is counted changed)",
+    "range": "Period",
+    "days_one": "Last {{count}} day",
+    "days_other": "Last {{count}} days",
+    "on": "on {{day}}",
+    "noData": "No data",
+    "same": "Same as on {{day}}",
+    "up_one": "{{count}} more than on {{day}}",
+    "up_other": "{{count}} more than on {{day}}",
+    "down_one": "{{count}} fewer than on {{day}}",
+    "down_other": "{{count}} fewer than on {{day}}",
+    "partial": "Partial count: {{counted}} of {{total}} repositories.",
+    "partialCell": "{{value}} (partial: {{counted}} of {{total}})",
+    "summary": "{{title}}: {{value}} on {{day}}. Each day’s numbers are in the table.",
+    "summaryNone": "{{title}}: no data in this period.",
+    "readout": "{{day}}: {{value}}",
+    "readoutGap": "{{day}}: no data",
+    "table": "See the numbers in a table",
+    "day": "Day",
+    "metric": {
+      "critical": {
+        "title": "Critical alerts",
+        "short": "Critical",
+        "meaning": "Up means more severe dependency flaws are left unfixed. Down means they are being closed."
+      },
+      "high": {
+        "title": "High alerts",
+        "short": "High",
+        "meaning": "Up means important flaws are piling up. Down means they are being closed."
+      },
+      "medium": {
+        "title": "Medium alerts",
+        "short": "Medium",
+        "meaning": "Up means there is more to plan. Down means it is being cleaned up."
+      },
+      "low": {
+        "title": "Low alerts",
+        "short": "Low",
+        "meaning": "Up means more minor notices. Down means they are being closed or dismissed."
+      },
+      "pullRequests": {
+        "title": "Open pull requests",
+        "short": "PRs",
+        "meaning": "Up means more are opened than closed. Down means review is keeping up."
+      },
+      "broken": {
+        "title": "Repos with a red default branch",
+        "short": "Broken CI",
+        "meaning": "Up means more repositories cannot be released with confidence. Down means they are being fixed."
+      }
+    }
+  },
+  "themes": {
+    "title": "Your themes",
+    "own": "Own: {{name}}",
+    "about": "A theme is a text file with the colours. Export the current one, change it in an editor and choose it above. Only colours are allowed, and readability is checked.",
+    "export": "Export the current theme",
+    "exportName": "My theme",
+    "import": "Import a theme (.toml)",
+    "imported": "Imported as “{{id}}”. Choose it under “Theme”.",
+    "exported": "Saved as “{{id}}.toml” in the themes folder. Changes show when you come back to the window.",
+    "refused": "Not imported. Fix this and choose the file again:",
+    "folder": "Folder: {{dir}}",
+    "broken": "Themes that cannot be used",
+    "notValid": "“{{id}}” cannot be used:",
+    "notInUse": "“{{id}}” is no longer valid, so the built-in theme is used:",
+    "missing": "The chosen theme, “{{id}}”, is no longer in the folder. The built-in one is used.",
+    "problem": {
+      "unreadable": "The file cannot be read.",
+      "tooLarge": "The file is larger than 16 KB.",
+      "fileName": "The file name only allows lowercase letters, digits, hyphen and underscore (up to 40).",
+      "syntax": "It is not a TOML file.",
+      "syntaxLine": "Invalid TOML on line {{line}}.",
+      "unknownKey": "“{{key}}” is not part of a theme.",
+      "missingColor": "The colour “{{key}}” is missing.",
+      "badColor": "“{{key}}” must be a colour such as \"#1a2b3c\".",
+      "badName": "“name” is missing or longer than 40 characters.",
+      "badBase": "“base” must be \"dark\" or \"light\".",
+      "contrast": "“{{foreground}}” on “{{background}}” has a contrast of {{ratio}}:1; {{required}}:1 is needed."
+    }
+  },
+  "pc": {
+    "title": "This PC",
+    "on": "“This PC” is on. While you look at the screen it reads:",
+    "off": "“This PC” is off. If you turn it on, while you look at the screen it will read:",
+    "reads": {
+      "disks": "The space of the mounted local disks.",
+      "memory": "Total and available memory.",
+      "uptime": "How long it has been on.",
+      "reboot": "Whether an update asks for a restart (/var/run/reboot-required).",
+      "updates": "Ubuntu’s updates notice (/var/lib/update-notifier/updates-available)."
+    },
+    "privacy": "No administrator password and no programs run. It shows neither your user, the computer name nor addresses, and it never goes to the assistant or the weekly note.",
+    "enable": "Turn on This PC",
+    "disable": "Turn off This PC",
+    "disks": "Disks",
+    "memory": "Memory",
+    "ram": "RAM",
+    "reboot": "Restart",
+    "updates": "Updates",
+    "free": "{{free}} free of {{total}}",
+    "used": "Used space on {{name}}",
+    "low": "Running low",
+    "unknown": "It cannot be known on this computer.",
+    "rebootYes": "A restart is needed",
+    "rebootNo": "No restart needed",
+    "uptime": "On for {{time}}",
+    "updatesSays": "What the system says:",
+    "writtenAt": "Written",
+    "updatesUnknown": "There is no system notice to read. There may still be pending updates: check “Software Updater”."
+  },
+  "audit": {
+    "views": {
+      "label": "Repos views",
+      "health": "Health",
+      "audit": "Best practices",
+      "cleanup": "Cleanup"
+    },
+    "intro": "What each repository meets and what it does not. Read only: nothing changes on GitHub.",
+    "checked": "Checked",
+    "never": "Not checked yet. The first run takes a few minutes.",
+    "running_one": "Reading GitHub… {{count}} repository left.",
+    "running_other": "Reading GitHub… {{count}} repositories left.",
+    "pending_one": "{{count}} left to check.",
+    "pending_other": "{{count}} left to check.",
+    "run": "Check now",
+    "failed": "The read could not finish: {{reason}}. Showing what was last read.",
+    "empty": "No repositories to check. Connect an account in Settings.",
+    "missing": "What is missing most",
+    "nothingMissing": "Nothing is missing among what could be checked.",
+    "missingIn_one": "missing in {{failing}} of {{count}}",
+    "missingIn_other": "missing in {{failing}} of {{count}}",
+    "unknownIn_one": "unknown in {{count}}",
+    "unknownIn_other": "unknown in {{count}}",
+    "howTo": "How to fix it:",
+    "where": "Repositories missing it",
+    "byRepo": "By repository",
+    "choose": "Choose what is checked",
+    "level": {
+      "important": "Important",
+      "recommended": "Recommended",
+      "off": "Do not check"
+    },
+    "state": {
+      "unread": "Not checked",
+      "fine": "Meets everything",
+      "nothingMissing": "Nothing known missing",
+      "important_one": "{{count}} important missing",
+      "important_other": "{{count}} important missing",
+      "recommended_one": "{{count}} recommended missing",
+      "recommended_other": "{{count}} recommended missing",
+      "unknown_one": "{{count}} unknown",
+      "unknown_other": "{{count}} unknown"
+    },
+    "outcome": {
+      "fail": "Missing",
+      "unknown": "Cannot be told",
+      "pass": "Met",
+      "notApplicable": "Does not apply"
+    },
+    "unknown": {
+      "notChecked": "not checked yet",
+      "noPermission": "your token may not read it",
+      "plan": "your GitHub plan does not offer it for this repository",
+      "incomplete": "it could not be read in full"
+    },
+    "na": {
+      "archived": "Archived",
+      "fork": "Fork",
+      "empty": "Empty repository",
+      "noCode": "No code",
+      "notPublic": "Not public",
+      "noWorkflows": "No workflows",
+      "noDependencies": "No recognised dependencies"
+    },
+    "detail": "Where",
+    "openSetting": "Open the setting on GitHub",
+    "file": "Text for “{{title}}”",
+    "copy": "Copy text",
+    "rule": {
+      "secretScanning": {
+        "title": "Secret scanning turned on",
+        "why": "GitHub warns when a key is pushed and can block it before it lands.",
+        "fix": "In the repository settings, “Code security”: turn on “Secret scanning” and “Push protection”."
+      },
+      "noEnvFiles": {
+        "title": "No .env files committed",
+        "why": "A .env file usually holds keys, and anyone who can see the code can read them.",
+        "fix": "Remove it from the repository, add it to .gitignore and rotate the keys it held: they stay in the history."
+      },
+      "dependabotAlerts": {
+        "title": "Dependabot alerts turned on",
+        "why": "Without them you never hear about known flaws in the libraries you use.",
+        "fix": "In the repository settings, “Code security”: turn on “Dependabot alerts”."
+      },
+      "branchProtection": {
+        "title": "Default branch protected",
+        "why": "Without protection, a direct push or a deletion reaches the good version with no review or tests.",
+        "fix": "In the repository settings, “Rules”: add a rule for the default branch that requires a PR with passing checks."
+      },
+      "safePullRequestTarget": {
+        "title": "Outside PRs never run with your secrets",
+        "why": "A “pull_request_target” workflow that checks out the PR code lets a stranger run it with access to your secrets.",
+        "fix": "Use “pull_request” instead, or do not check out the PR code in that workflow."
+      },
+      "pinnedActions": {
+        "title": "Actions pinned to a commit",
+        "why": "A tag such as “v4” can be moved: whoever controls the action changes what you run.",
+        "fix": "Replace the tag with the full commit SHA and keep the version in a comment."
+      },
+      "workflowPermissions": {
+        "title": "Workflows with least privilege",
+        "why": "Without declaring them, or with “write” for the whole workflow, its jobs may get write access they do not need.",
+        "fix": "Declare read-only “permissions” at the top of each workflow and ask for “write” only in the job that needs it."
+      },
+      "ciPresent": {
+        "title": "Automated checks on every change",
+        "why": "Without them, a change that breaks something is found late.",
+        "fix": "Add a workflow in .github/workflows that tests every push and PR."
+      },
+      "secretScanInCi": {
+        "title": "Checks look for secrets",
+        "why": "It stops a key before it is merged, also where GitHub does not look for you.",
+        "fix": "Add a gitleaks step to your checks workflow."
+      },
+      "dependabotConfig": {
+        "title": "Dependencies update on their own",
+        "why": "Without a configuration, libraries fall behind until an alert shows up.",
+        "fix": "Add .github/dependabot.yml; below is one for what this repository uses."
+      },
+      "lockfile": {
+        "title": "Dependency versions locked",
+        "why": "Without the lockfile, two installs can pull different versions, one of them malicious.",
+        "fix": "Commit the lockfile your package manager generates."
+      },
+      "gitignore": {
+        "title": "Has a .gitignore",
+        "why": "It keeps keys, .env files and build output from being committed by mistake.",
+        "fix": "Add a .gitignore at the root."
+      },
+      "securityPolicy": {
+        "title": "Says how to report a security flaw",
+        "why": "Whoever finds a flaw knows how to tell you privately instead of publishing it.",
+        "fix": "Add a SECURITY.md here, or one in your public .github repository for all of them."
+      },
+      "license": {
+        "title": "Has a license",
+        "why": "Without a license, nobody can legally use what you publish.",
+        "fix": "Add a LICENSE file."
+      },
+      "jobTimeouts": {
+        "title": "Jobs have a time limit",
+        "why": "A hung job can burn hours of runner time before it is cut off.",
+        "fix": "Add “timeout-minutes” to each job."
+      },
+      "readme": {
+        "title": "Has a README",
+        "why": "It says what this is and how to use it, also for you a year from now.",
+        "fix": "Add a README.md at the root."
+      }
+    },
+    "snippet": {
+      "workflowPermissions": "permissions:\n  contents: read\n",
+      "jobTimeouts": "jobs:\n  test:\n    timeout-minutes: 20\n",
+      "securityPolicy": "# Security\n\nIf you find a security flaw, please do not open a public issue.\nUse “Report a vulnerability” on the Security tab of this repository.\n\nWe will answer as soon as we can.\n"
+    }
+  },
+  "cleanup": {
+    "intro": "Repositories you may want to archive. These are suggestions: archiving happens on GitHub and nothing changes here.",
+    "months": "No activity for",
+    "monthsOption_one": "{{count}} month",
+    "monthsOption_other": "{{count}} months",
+    "count_one": "{{count}} suggestion",
+    "count_other": "{{count}} suggestions",
+    "empty": "None has been idle that long. Try a shorter period.",
+    "suggested": "Suggested for archiving",
+    "kept": "The ones you keep",
+    "keep": "Keep",
+    "suggestAgain": "Suggest again",
+    "reason": {
+      "inactive_one": "Idle for {{count}} month",
+      "inactive_other": "Idle for {{count}} months",
+      "noPullRequests": "No open PRs",
+      "noCi": "No CI runs",
+      "openAlerts_one": "{{count}} open alert",
+      "openAlerts_other": "{{count}} open alerts"
+    }
+  },
+  "calendar": {
+    "intro": "Connected tokens and what you note down: domains, certificates, keys. The date goes here, never the key.",
+    "add": "Add expiry",
+    "edit": "Edit expiry",
+    "editShort": "Edit",
+    "remove": "Delete",
+    "removeTitle": "Delete “{{name}}”?",
+    "removeNote": "It is removed only from this app and stops reminding you.",
+    "removeConfirm": "Delete expiry",
+    "keep": "Keep it",
+    "empty": "Nothing noted yet. Start with the domain or certificate that expires first.",
+    "noSecrets": "Do not type the key or token here. Anything that looks like one is not saved.",
+    "name": "Name",
+    "nameHint": "For example: website domain.",
+    "date": "Expires on",
+    "notice": "Remind me this many days before",
+    "purpose": "What it is for",
+    "renewAt": "Where to renew it",
+    "renewAtHint": "The service name or its page address.",
+    "renewsAt": "Renew at: {{where}}",
+    "save": "Save",
+    "cancel": "Cancel",
+    "tokenOf": "GitHub token for {{owner}}",
+    "renewToken": "Renew in Settings",
+    "advice": "Renew it where it belongs and update the date in the calendar.",
+    "open": "Open Expiries",
+    "defaultPath": "~/expiries.ics",
+    "export": {
+      "title": "Take it to your calendar",
+      "note": "It is a copy: export again after changes.",
+      "path": "Save to",
+      "hint": "Full path of an .ics file. An existing one is replaced.",
+      "button": "Export .ics",
+      "done_one": "{{count}} date saved to {{path}}",
+      "done_other": "{{count}} dates saved to {{path}}"
+    }
+  },
+  "expiry": {
+    "today": "Expires today",
+    "in_one": "Expires in {{count}} day",
+    "in_other": "Expires in {{count}} days",
+    "ago_one": "Expired {{count}} day ago",
+    "ago_other": "Expired {{count}} days ago"
   }
 }

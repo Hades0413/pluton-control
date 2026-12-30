@@ -7,11 +7,14 @@ export function Dialog({
   onClose,
   wide = false,
   children,
+  'data-palette': palette = false,
 }: {
   title: string;
   onClose: () => void;
   /** Para leer texto largo. */
   wide?: boolean;
+  /** Ctrl+K la cierra; los demás diálogos no dejan abrirla encima. */
+  'data-palette'?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -38,6 +41,7 @@ export function Dialog({
       ref={ref}
       className={`${styles['dialog']} ${wide ? styles['wide'] : ''}`}
       aria-labelledby={titleId}
+      data-palette={palette ? '' : undefined}
       // Un `close` atrasado de un diálogo que se ha vuelto a abrir no cuenta.
       onClose={(event) => {
         if (!event.currentTarget.open) {

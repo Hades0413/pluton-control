@@ -1,10 +1,19 @@
 /**
- * Rutas en el fragmento de la URL (`#/ci`). Son cinco y sin parámetros: no compensa una librería, y siguen siendo
+ * Rutas en el fragmento de la URL (`#/ci`). Son pocas y sin parámetros: no compensa una librería, y siguen siendo
  * direcciones reales para una futura web (ADR-0001).
  */
 import { useSyncExternalStore } from 'react';
 
-export const ROUTES = ['today', 'repos', 'ci', 'assistant', 'settings'] as const;
+export const ROUTES = [
+  'today',
+  'repos',
+  'ci',
+  'calendar',
+  'trends',
+  'assistant',
+  'pc',
+  'settings',
+] as const;
 export type Route = (typeof ROUTES)[number];
 
 export const href = (route: Route) => `#/${route}`;

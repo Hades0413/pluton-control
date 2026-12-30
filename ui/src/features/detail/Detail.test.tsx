@@ -46,7 +46,7 @@ describe('the detail panel', () => {
 
     fireEvent.click(first!);
 
-    expect(document.activeElement).toBe(panel());
+    await waitFor(() => expect(document.activeElement).toBe(panel()));
     expect(first!.getAttribute('aria-current')).toBe('true');
     expect(panel().textContent).toContain('1 de ');
     // Los pasos para un secreto, nunca su valor.
@@ -66,6 +66,7 @@ describe('the detail panel', () => {
     await ready();
     const rows = rowButtons(region(/^Secretos filtrados/));
     fireEvent.click(rows[0]!);
+    await waitFor(() => expect(document.activeElement).toBe(panel()));
 
     press('ArrowDown');
     expect(rows[1]!.getAttribute('aria-current')).toBe('true');

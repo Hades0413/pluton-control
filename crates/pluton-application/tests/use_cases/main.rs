@@ -3,11 +3,14 @@
 mod accounts;
 mod ci;
 mod details;
+mod extras;
 mod fakes;
 mod inbox;
+mod install;
 mod live;
 mod notices;
 mod owners;
+mod planning;
 mod schedule;
 mod sync;
 mod updates;

@@ -4,6 +4,7 @@ import { useRepos } from '../../app/queries';
 import { useSession, useSessionState } from '../../app/session';
 import type { RepoReport } from '../../bindings/RepoReport';
 import { List } from '../../components/List';
+import { useInterface } from '../../app/remember';
 import { showIndex } from '../../components/pages';
 import { QueryView } from '../../components/QueryView';
 import { Empty } from '../../components/States';
@@ -12,7 +13,9 @@ import { AllHidden } from '../owner/OwnerSelect';
 import { useOwner } from '../owner/scope';
 import { RepoDetail } from './RepoDetail';
 import { FilterBar } from './FilterBar';
-import { filterRepos, NO_FILTERS } from './filters';
+import { SavedViews } from '../views/SavedViews';
+import { changed, restore } from '../views/views';
+import { filterRepos, NO_FILTERS, REPO_RULES, REPO_VIEWS, type Filters } from './filters';
 import { Button } from '../../components/Button';
 import { Explain, Why } from '../help/Help';
 import { RepoRow } from './RepoRow';
@@ -21,9 +24,12 @@ import styles from './Repos.module.css';
 
 const itemKey = ({ repo }: RepoReport) => repo.id;
 
+const BASE: Filters = NO_FILTERS;
+
 function Repos({ repos }: { repos: readonly RepoReport[] }) {
   const { t } = useTranslation();
   const session = useSession();
+  const { pageSize } = useInterface();
   const [filters, setFilters] = useSessionState('repos.filters', NO_FILTERS);
   // Escribir va primero; la lista se rehace después.
   const shown = filterRepos(repos, useDeferredValue(filters));
@@ -32,6 +38,7 @@ function Repos({ repos }: { repos: readonly RepoReport[] }) {
       session,
       'repos',
       shown.findIndex((report) => itemKey(report) === key),
+      pageSize,
     ),
   );
   const counts = Object.fromEntries(
@@ -57,6 +64,15 @@ function Repos({ repos }: { repos: readonly RepoReport[] }) {
           <Explain term="dependabot" />
         </div>
       )}
+      <SavedViews
+        screen="repos"
+        factory={REPO_VIEWS}
+        current={changed(filters, BASE)}
+        onApply={(values) => {
+          session.set('page.repos', 0);
+          setFilters(restore(values, BASE, REPO_RULES));
+        }}
+      />
       <FilterBar
         filters={filters}
         counts={counts}

@@ -142,3 +142,7 @@
     display: none;
   }
 }
+
+.ignored:empty {
+  position: absolute;
+}

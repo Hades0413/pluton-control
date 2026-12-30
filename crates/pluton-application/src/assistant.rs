@@ -1123,6 +1123,8 @@ fn item_line(item: &InboxItem, clean: &Cleaner, now: pluton_domain::time::Timest
             format!("PR en verde #{number}: {}", clean.line(title))
         }
         InboxItem::Token { .. } => "aviso de token".to_owned(),
+        // Nunca llega aquí (no es de un repositorio): lo apuntado no se envía.
+        InboxItem::Expiration { .. } => String::new(),
     };
     format!("{repo}: {what}")
 }

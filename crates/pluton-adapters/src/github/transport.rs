@@ -44,11 +44,15 @@ const SECONDARY_WAIT: Duration = Duration::from_mins(1);
 const MIN_LIMIT_WAIT: Duration = Duration::from_secs(5);
 /// Textos con los que GitHub dice que la función no está en el repositorio. Cualquier otro rechazo conserva los datos:
 /// «your account has been disabled» no es una función desactivada.
-const FEATURE_OFF: [&str; 3] = [
+const FEATURE_OFF: [&str; 4] = [
     "disabled for this repository",
     "disabled on this repository",
     "not available for",
+    // Los rulesets y la protección de ramas en un privado sin plan de pago.
+    "make this repository public to enable this feature",
 ];
+/// Con esto contesta un árbol de un repositorio sin commits.
+const NO_COMMITS: &str = "repository is empty";
 /// Ninguna cabecera puede bloquear el cliente más de esto.
 const MAX_BLOCK: Duration = Duration::from_hours(1);
 const MAX_ERROR_BODY: usize = 64 * 1024;
@@ -105,6 +109,8 @@ pub(super) struct Transport {
     api: Client,
     /// Aparte, para que las descargas de registros no puedan heredar nada de la API.
     download: Client,
+    /// Los paquetes: sin plazo para la descarga entera, solo para un silencio.
+    assets: Client,
     base: Url,
     config: Config,
     cache: Mutex<Cache>,
@@ -157,11 +163,83 @@ fn client(config: &Config) -> Result<Client, ClientError> {
     builder.build().map_err(|_| ClientError)
 }
 
+/// Como [`client`], pero una descarga larga no se corta mientras sigan llegando datos.
+fn assets_client(config: &Config) -> Result<Client, ClientError> {
+    let mut builder = Client::builder()
+        .user_agent(USER_AGENT)
+        .redirect(Policy::none())
+        .referer(false)
+        .https_only(!config.insecure)
+        .connect_timeout(config.connect_timeout)
+        .read_timeout(config.timeout);
+    if config.insecure {
+        builder = builder.no_proxy();
+    }
+    builder.build().map_err(|_| ClientError)
+}
+
+/// Saltos como mucho hasta llegar al archivo.
+const ASSET_HOPS: usize = 3;
+
 impl Transport {
+    /// Un archivo público de una publicación, **sin** token. La primera dirección la compone la aplicación; las
+    /// redirecciones solo se siguen a los servidores de descargas de GitHub.
+    pub(super) async fn asset(
+        &self,
+        segments: &[&str],
+        max: u64,
+        mut sink: impl FnMut(&[u8]) -> bool + Send,
+    ) -> Result<(), FetchError> {
+        let mut url = Url::parse(self.config.web).map_err(|_| invalid())?;
+        url.path_segments_mut()
+            .map_err(|()| invalid())?
+            .pop_if_empty()
+            .extend(segments);
+        for _ in 0..=ASSET_HOPS {
+            let mut response = Transport::get(&self.assets, url)
+                .send()
+                .await
+                .map_err(network)?;
+            let status = response.status();
+            if status.is_redirection() {
+                url = header(response.headers(), LOCATION.as_str())
+                    .and_then(|target| download_target(target, self.config.insecure))
+                    .filter(|target| {
+                        target
+                            .host_str()
+                            .is_some_and(|host| self.config.download_hosts.contains(&host))
+                    })
+                    .ok_or_else(invalid)?;
+                continue;
+            }
+            match status {
+                StatusCode::OK => {}
+                StatusCode::NOT_FOUND | StatusCode::GONE => return Err(FetchError::Unavailable),
+                _ => return Err(failed(SyncError::Server)),
+            }
+            if response.content_length().is_some_and(|len| len > max) {
+                return Err(invalid());
+            }
+            let mut received = 0_u64;
+            while let Some(chunk) = response.chunk().await.map_err(network)? {
+                received = received.saturating_add(chunk.len() as u64);
+                if received > max {
+                    return Err(invalid());
+                }
+                if !sink(&chunk) {
+                    return Ok(());
+                }
+            }
+            return Ok(());
+        }
+        Err(invalid())
+    }
+
     pub(super) fn new(config: Config) -> Result<Self, ClientError> {
         Ok(Self {
             api: client(&config)?,
             download: client(&config)?,
+            assets: assets_client(&config)?,
             base: Url::parse(config.base).map_err(|_| ClientError)?,
             cache: Mutex::new(Cache::new(config.cache_entries, config.cache_bytes)),
             blocked: Mutex::default(),
@@ -398,6 +476,7 @@ impl Session<'_> {
         let feature_off = FEATURE_OFF.iter().any(|text| message.contains(text));
         match status {
             StatusCode::UNAUTHORIZED => failed(SyncError::Unauthorized),
+            StatusCode::CONFLICT if message.contains(NO_COMMITS) => FetchError::Unavailable,
             StatusCode::FORBIDDEN | StatusCode::NOT_FOUND if feature_off => FetchError::Unavailable,
             // Sin el texto no se sabe qué rechazo es.
             StatusCode::FORBIDDEN => body.err().unwrap_or(FetchError::NoPermission),

@@ -1,14 +1,12 @@
 /**
  * En qué estado están los datos, dicho una sola vez. Solo sale de lo que el núcleo cuenta: fallos por fuente,
- * repositorios sin consultar, la antigüedad del dato más viejo y si se acaba de pedir una actualización.
+ * repositorios sin consultar, la antigüedad del dato más viejo y si está atendiendo una actualización pedida.
  */
 import type { DataStatus } from '../bindings/DataStatus';
 import type { SyncError } from '../bindings/SyncError';
 
 /** La cadencia más lenta y un margen, como `STALE_SECS` del núcleo. */
 export const STALE_SECS = 65 * 60;
-/** Lo que se espera a que llegue algo nuevo tras «Actualizar ahora» antes de dejar de animar. */
-export const REQUEST_SECS = 180;
 
 export interface SourceFailure {
   error: SyncError;
@@ -39,17 +37,11 @@ export function currentFailures(sources: DataStatus['sources']): SourceFailure[]
   return [...found.values()];
 }
 
-export interface Request {
-  /** Cuándo se pidió, en segundos Unix. */
-  at: number;
-  /** El dato más viejo que había entonces: cuando cambia, ha llegado algo. */
-  updatedAt: number | null;
-}
-
 export type DataState = 'requested' | 'offline' | 'updating' | 'problem' | 'never' | 'stale' | 'ok';
 
-export function dataState(data: DataStatus, now: number, request: Request | null): DataState {
-  if (request && request.updatedAt === data.updatedAt && now - request.at < REQUEST_SECS) {
+/** `refreshing`: el núcleo está atendiendo un «Actualizar ahora». */
+export function dataState(data: DataStatus, now: number, refreshing: boolean): DataState {
+  if (refreshing) {
     return 'requested';
   }
   const failures = currentFailures(data.sources);

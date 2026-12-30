@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { defaultInterface } from '../transport/fake';
 import { afterEach, expect, it } from 'vitest';
 import type { Preferences } from '../bindings/Preferences';
 import { applyAppearance, resolveTheme } from './theme';
@@ -24,8 +25,11 @@ it('applies the preferences to the document', () => {
     fontUi: 'Example "Sans"',
     fontMono: null,
     hiddenOwners: [],
+    customTheme: null,
+    myPc: false,
     checkUpdates: true,
     notices: { enabled: true, muted: [], repoNames: false, quiet: null },
+    interface: defaultInterface(),
   };
 
   applyAppearance(preferences, null);

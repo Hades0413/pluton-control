@@ -21,7 +21,7 @@ import { useJump } from '../assistant/jump';
 import { GitHubSession } from '../github/GitHubSession';
 import { NoteSection } from '../note/NoteSection';
 import { NEW_TOKEN_URL } from '../accounts/permissions';
-import { OWNER_KEY } from '../owner/scope';
+import { OWNER_KEY, useOwner } from '../owner/scope';
 import { DisconnectDialog } from './DisconnectDialog';
 import { Notices } from './Notices';
 import { Preferences } from './Preferences';
@@ -87,6 +87,7 @@ function Hide({ account }: { account: Account }) {
   const { t } = useTranslation();
   const transport = useTransport();
   const session = useSession();
+  const chosen = useOwner().selected;
   const store = useStoreSettings();
   const settings = useSettings().data;
   const [sending, setSending] = useState(false);
@@ -108,7 +109,7 @@ function Hide({ account }: { account: Account }) {
         (next) => {
           store(next);
           // Oculto deja de estar elegido, también si después se vuelve a mostrar.
-          if (hide && session.get(OWNER_KEY) === account.owner) {
+          if (hide && chosen === account.owner) {
             session.set(OWNER_KEY, '');
           }
           session.forget('detail.');
@@ -139,6 +140,8 @@ const SECTIONS = [
   ['note', 'note.title'],
   ['assistant', 'assistant.title'],
   ['appearance', 'preferences.title'],
+  ['menu', 'menu.title'],
+  ['mypc', 'pc.title'],
   ['startup', 'startup.title'],
   ['files', 'config.title'],
   ['sync', 'sync.title'],

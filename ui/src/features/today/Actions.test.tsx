@@ -25,7 +25,7 @@ describe('the first things to do', () => {
     // Pulsarlo otra vez no cierra el detalle.
     fireEvent.click(first!);
 
-    expect(screen.getByRole('button', { name: 'Cerrar detalle' })).toBeDefined();
+    expect(await screen.findByRole('button', { name: 'Cerrar detalle' })).toBeDefined();
   });
 
   it('takes the repositories without Dependabot to Repos, already filtered', async () => {

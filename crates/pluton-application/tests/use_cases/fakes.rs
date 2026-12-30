@@ -13,11 +13,11 @@ use std::task::{Context as TaskContext, Poll, Waker};
 use std::time::Duration;
 
 use pluton_application::ports::{
-    AlertSource, CachedJobs, CiSource, Clock, ConfigError, ConfigRepository, DataError,
-    DataRepository, DeploymentSource, DetailSource, FetchError, Identity, IdentityProvider,
-    NoticeStore, PullRequestSource, ReleaseSource, RepoDataState, RepoDataStatus, RepoFailure,
-    RepoResource, RepoSource, RepoUpdate, RunActivity, SecretError, SecretStore, TriageStore,
-    UpdateStore,
+    AlertSource, AuditReading, AuditSource, AuditStore, CachedJobs, CiSource, Clock, ConfigError,
+    ConfigRepository, DataError, DataRepository, DeploymentSource, DetailSource, ExpirationStore,
+    FetchError, Identity, IdentityProvider, NoticeStore, PackageSource, Planning, PlanningStore,
+    PullRequestSource, ReleaseSource, RepoDataState, RepoDataStatus, RepoFailure, RepoResource,
+    RepoSource, RepoUpdate, RunActivity, SecretError, SecretStore, TriageStore, UpdateStore,
 };
 use pluton_application::{
     AppError, ConnectAccount, ConnectedAccount, Context, DisconnectAccount, GetRunDetail,
@@ -27,18 +27,21 @@ use pluton_application::{
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType};
 use pluton_domain::alert::{Alert, AlertKind, AlertState, Severity};
+use pluton_domain::audit::{AuditFacts, Contents, Protection};
 use pluton_domain::ci::{Conclusion, Job, Run, RunStatus, RunnerOrigin};
 use pluton_domain::deployment::Deployment;
 use pluton_domain::detail::{
     DependencyAlertDetail, MergeState, Mergeable, NoCode, PullRequestDetail, PullState,
     SecretAlertDetail, SecretCode,
 };
+use pluton_domain::expiry::Expiration;
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::labels::LabelRules;
 use pluton_domain::link::GitHubUrl;
 use pluton_domain::notice::NoticeMemory;
 use pluton_domain::preferences::Preferences;
 use pluton_domain::pull_request::PullRequest;
+use pluton_domain::release::Package;
 use pluton_domain::release::{Release, UpdateRecord};
 use pluton_domain::repo::{Repo, Visibility};
 use pluton_domain::sync::{Resource, SyncFailure, SyncState};
@@ -77,6 +80,7 @@ pub fn repo(id: u64, account: u64, owner: &str, name: &str) -> Repo {
         visibility: Visibility::Private,
         default_branch: "main".to_owned(),
         archived: false,
+        fork: false,
         last_activity: None,
     }
 }
@@ -99,6 +103,7 @@ pub fn critical(repo: u64, number: u32) -> Alert {
         AlertKind::Dependabot {
             severity: Severity::Critical,
             summary: "example".to_owned(),
+            package: "example".to_owned(),
         },
     )
 }
@@ -151,6 +156,8 @@ pub fn job(id: u64, run: u64) -> Job {
 /// Lo que «hay en GitHub».
 #[derive(Default)]
 pub struct Remote {
+    pub audited: Vec<String>,
+    pub audit_error: Option<FetchError>,
     pub identities: HashMap<String, Identity>,
     pub identity_error: Option<FetchError>,
     pub readable_error: Option<FetchError>,
@@ -175,6 +182,12 @@ pub struct Remote {
     pub calls: Vec<String>,
     /// La última versión publicada, o el fallo al preguntarla.
     pub release: Option<Result<Option<Release>, FetchError>>,
+    /// El paquete publicado, su `SHA256SUMS` y su contenido.
+    pub package: Option<Package>,
+    pub sums: String,
+    pub asset: Vec<u8>,
+    /// Bajar el paquete falla así, tras entregar la mitad.
+    pub download_error: Option<FetchError>,
     /// Con esto, pedir un detalle falla así.
     pub detail_error: Option<FetchError>,
 }
@@ -454,6 +467,39 @@ impl DetailSource for FakeGitHub {
     }
 }
 
+impl PackageSource for FakeGitHub {
+    async fn package(&self, _version: &str, name: &str) -> Result<Option<Package>, FetchError> {
+        let mut remote = lock(&self.0);
+        remote.calls.push(format!("package {name}"));
+        Ok(remote.package.clone())
+    }
+
+    async fn sums(&self, _version: &str) -> Result<String, FetchError> {
+        Ok(lock(&self.0).sums.clone())
+    }
+
+    async fn download(
+        &self,
+        _version: &str,
+        name: &str,
+        _max: u64,
+        mut sink: impl FnMut(&[u8]) -> bool + Send,
+    ) -> Result<(), FetchError> {
+        let (bytes, error) = {
+            let mut remote = lock(&self.0);
+            remote.calls.push(format!("download {name}"));
+            (remote.asset.clone(), remote.download_error)
+        };
+        let half = bytes.len() / 2;
+        sink(bytes.get(..half).unwrap_or_default());
+        if let Some(error) = error {
+            return Err(error);
+        }
+        sink(bytes.get(half..).unwrap_or_default());
+        Ok(())
+    }
+}
+
 impl ReleaseSource for FakeGitHub {
     async fn latest_release(&self) -> Result<Option<Release>, FetchError> {
         let mut remote = lock(&self.0);
@@ -565,7 +611,11 @@ impl SecretStore for FakeSecrets {
         _ctx: &Context,
         owner: &str,
     ) -> Result<Option<SecretString>, SecretError> {
-        Ok(self.open()?.tokens.get(owner).cloned())
+        Ok(self
+            .open()?
+            .tokens
+            .get(&owner.to_ascii_lowercase())
+            .cloned())
     }
 
     async fn set_token(
@@ -574,12 +624,14 @@ impl SecretStore for FakeSecrets {
         owner: &str,
         token: &SecretString,
     ) -> Result<(), SecretError> {
-        self.open()?.tokens.insert(owner.to_owned(), token.clone());
+        // Como el llavero real, sin distinguir mayúsculas.
+        let owner = owner.to_ascii_lowercase();
+        self.open()?.tokens.insert(owner, token.clone());
         Ok(())
     }
 
     async fn delete_token(&self, _ctx: &Context, owner: &str) -> Result<(), SecretError> {
-        self.open()?.tokens.remove(owner);
+        self.open()?.tokens.remove(&owner.to_ascii_lowercase());
         Ok(())
     }
 }
@@ -600,11 +652,13 @@ pub struct Db {
     pub failures: HashMap<(RepoId, RepoResource), SyncFailure>,
     pub fail_save_account: bool,
     pub update: Option<UpdateRecord>,
+    pub audits: BTreeMap<RepoId, AuditFacts>,
 }
 
 impl Db {
     fn forget(&mut self, gone: &HashSet<RepoId>) {
         self.repos.retain(|repo| !gone.contains(&repo.id));
+        self.audits.retain(|repo, _| !gone.contains(repo));
         self.alerts.retain(|a| !gone.contains(&a.repo_id));
         self.pull_requests.retain(|p| !gone.contains(&p.repo_id));
         let runs: HashSet<RunId> = self
@@ -946,6 +1000,8 @@ pub struct FakeLocal {
     pub triage: Mutex<Triage>,
     pub memory: Mutex<NoticeMemory>,
     pub broken: Mutex<bool>,
+    pub expirations: Mutex<Vec<Expiration>>,
+    pub planning: Mutex<Planning>,
 }
 
 impl FakeLocal {
@@ -970,6 +1026,77 @@ impl TriageStore for FakeLocal {
     ) -> Result<T, DataError> {
         self.check()?;
         Ok(change(&mut lock(&self.triage)))
+    }
+}
+
+impl ExpirationStore for FakeLocal {
+    async fn expirations(&self, _ctx: &Context) -> Result<Vec<Expiration>, DataError> {
+        self.check()?;
+        Ok(lock(&self.expirations).clone())
+    }
+
+    async fn update_expirations<T: Send>(
+        &self,
+        _ctx: &Context,
+        change: impl FnOnce(&mut Vec<Expiration>) -> T + Send,
+    ) -> Result<T, DataError> {
+        self.check()?;
+        Ok(change(&mut lock(&self.expirations)))
+    }
+}
+
+impl PlanningStore for FakeLocal {
+    async fn planning(&self, _ctx: &Context) -> Result<Planning, DataError> {
+        self.check()?;
+        Ok(lock(&self.planning).clone())
+    }
+
+    async fn update_planning<T: Send>(
+        &self,
+        _ctx: &Context,
+        change: impl FnOnce(&mut Planning) -> T + Send,
+    ) -> Result<T, DataError> {
+        self.check()?;
+        Ok(change(&mut lock(&self.planning)))
+    }
+}
+
+impl AuditStore for FakeData {
+    async fn audit_facts(&self, _ctx: &Context) -> Result<Vec<(RepoId, AuditFacts)>, DataError> {
+        Ok(lock(&self.0)
+            .audits
+            .iter()
+            .map(|(repo, facts)| (*repo, facts.clone()))
+            .collect())
+    }
+
+    async fn save_audit_facts(
+        &self,
+        _ctx: &Context,
+        repo: RepoId,
+        facts: &AuditFacts,
+    ) -> Result<(), DataError> {
+        lock(&self.0).audits.insert(repo, facts.clone());
+        Ok(())
+    }
+}
+
+impl AuditSource for FakeGitHub {
+    async fn audit(
+        &self,
+        repo: &Repo,
+        _known: Option<&AuditFacts>,
+        _token: &SecretString,
+    ) -> Result<AuditReading, FetchError> {
+        let mut remote = lock(&self.0);
+        remote.audited.push(repo.name.clone());
+        match remote.audit_error {
+            Some(error) => Err(error),
+            None => Ok(AuditReading {
+                contents: Contents::Empty,
+                protection: Protection::Unprotected,
+            }),
+        }
     }
 }
 

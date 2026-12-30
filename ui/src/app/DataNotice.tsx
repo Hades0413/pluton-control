@@ -1,5 +1,5 @@
 /** El único sitio donde se dice cómo están los datos, y desde donde se pueden pedir de nuevo. */
-import { useId, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DataStatus } from '../bindings/DataStatus';
 import { Age } from '../components/Age';
@@ -11,16 +11,11 @@ import { ErrorState } from '../components/States';
 import { useNow } from '../format/now';
 import { errorCode, useTransport, type TransportErrorCode } from '../transport/transport';
 import styles from './DataNotice.module.css';
-import {
-  currentFailures,
-  dataState,
-  oldestSource,
-  type DataState,
-  type Request,
-  type SourceFailure,
-} from './dataState';
-import { useAccounts, useDataStatus, useRepos } from './queries';
-import { useSessionState } from './session';
+import { currentFailures, dataState, oldestSource, type DataState } from './dataState';
+import { useAccounts, useDataStatus, useRefreshCore, useRepos, useSyncActivity } from './queries';
+
+// Solo se enseñan cuando algo falla: no van en la carga inicial.
+const Failures = lazy(async () => ({ default: (await import('./Failures')).Failures }));
 
 const GLYPHS: Partial<Record<DataState, GlyphName>> = {
   offline: 'offline',
@@ -28,32 +23,6 @@ const GLYPHS: Partial<Record<DataState, GlyphName>> = {
   stale: 'warning',
   ok: 'ok',
 };
-
-function Failures({ failures }: { failures: SourceFailure[] }) {
-  const { t } = useTranslation();
-  const accounts = useAccounts().data?.accounts ?? [];
-  return (
-    <ul className={styles['failures']}>
-      {failures.map(({ error, accountIds, resources }) => {
-        const owners = accounts
-          .filter((account) => accountIds.includes(account.id))
-          .map((account) => account.owner);
-        return (
-          <li key={error} className={styles['failure']}>
-            <Badge tone="danger">{t(`syncError.${error}`)}</Badge>
-            <span>
-              {[owners.join(', '), resources.map((each) => t(`data.resource.${each}`)).join(', ')]
-                .filter(Boolean)
-                .join(': ')}
-              {'. '}
-              {t(`syncAdvice.${error}`)}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
 
 /** Cuántos repositorios faltan, sobre el total si se conoce. */
 function Progress({ pending }: { pending: number }) {
@@ -102,16 +71,26 @@ function Explanation({ data, state }: { data: DataStatus; state: DataState }) {
 function Bar({ data }: { data: DataStatus }) {
   const { t } = useTranslation();
   const transport = useTransport();
-  const [request, setRequest] = useSessionState<Request | null>('sync.request', null);
+  const activity = useSyncActivity().data;
+  const refresh = useRefreshCore();
+  // Segundos que faltaban cuando el núcleo ignoró la última petición.
+  const [ignored, setIgnored] = useState<number | null>(null);
   const [failure, setFailure] = useState<TransportErrorCode | null>(null);
   const [reasonOpen, setReasonOpen] = useState(false);
   const reasonId = useId();
   const now = Math.floor(useNow() / 1000);
-  const state = dataState(data, now, request);
+  const state = dataState(data, now, activity?.refreshing === true);
   const failures = currentFailures(data.sources);
-  const busy = state === 'requested' || state === 'updating';
+  const busy = state === 'requested' || state === 'updating' || activity?.syncing === true;
   const glyph = GLYPHS[state];
   const reasoned = ['requested', 'offline', 'never', 'stale'].includes(state);
+  useEffect(() => {
+    if (ignored === null) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setIgnored(null), ignored * 1000);
+    return () => window.clearTimeout(timer);
+  }, [ignored]);
   return (
     <div className={`${styles['notice']} ${styles[state]}`} data-state={state}>
       <div className={styles['row']}>
@@ -147,8 +126,12 @@ function Bar({ data }: { data: DataStatus }) {
           disabled={state === 'requested'}
           onClick={() => {
             setFailure(null);
+            setIgnored(null);
             transport.syncNow().then(
-              () => setRequest({ at: Math.floor(Date.now() / 1000), updatedAt: data.updatedAt }),
+              ({ accepted, retryAfterSecs }) => {
+                setIgnored(accepted ? null : retryAfterSecs);
+                void refresh('activity');
+              },
               (error: unknown) => setFailure(errorCode(error)),
             );
           }}
@@ -157,7 +140,15 @@ function Bar({ data }: { data: DataStatus }) {
           <span className={styles['buttonText']}>{t('sync.now')}</span>
         </Button>
       </div>
-      {failures.length > 0 && <Failures failures={failures} />}
+      {/* Siempre presente: un aviso que aparece de golpe no siempre se anuncia. */}
+      <p className={styles['ignored']} role="status">
+        {ignored === null ? '' : t('sync.tooSoon', { count: ignored })}
+      </p>
+      {failures.length > 0 && (
+        <Suspense>
+          <Failures failures={failures} />
+        </Suspense>
+      )}
       {failure && <ErrorState code={failure} />}
     </div>
   );

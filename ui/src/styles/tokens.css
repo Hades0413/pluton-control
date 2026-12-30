@@ -33,7 +33,7 @@
   --glyph-large: 1.5rem;
   --meter-width: 6.5rem;
   --nav-rail: 13rem;
-  --nav-compact: 5.5rem;
+  --nav-compact: 6rem;
   --help-width: 34rem;
   /* Objetivo mínimo de puntero: 24 px (WCAG 2.2), también con la letra a 12 px. */
   --target-size: max(1.75rem, 24px);

@@ -3,20 +3,23 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use pluton_adapters::{BuildInfo, LabelsEdit};
-use pluton_application::{GetAppInfo, SecretString, StepRef};
+use pluton_adapters::{BuildInfo, LabelsEdit, LocalConfig};
+use pluton_application::{GetAppInfo, Refresh, SecretString, StepRef};
 use pluton_contract::{
     AccountsReportDto, AiModelDto, AiPreviewDto, AiSubjectDto, AiUpdateDto, AppInfoDto,
-    AppStatusDto, AssistantDto, CiReportDto, CommandErrorDto, ConnectedAccountDto, DataStatusDto,
-    DependencyAlertDetailDto, DeviceCodeDto, ErrorCodeDto, FeatureCodeDto, FeatureErrorDto,
-    FontsDto, GitHubAppDto, GitHubInstallationDto, LabelDto, NoteSettingsDto, PostponeDto,
-    PreferenceChangeDto, PullRequestDetailDto, RemovedAccountDto, RepoSharingDto, ReposReportDto,
-    RunUpdateDto, ScopeDto, SecretAlertDetailDto, SecretCodeDto, SettingsDto, StepLogDto,
-    TodayReportDto, UpdateStatusDto, WrittenNoteDto,
+    AppStatusDto, AssistantDto, AuditReportDto, AuditRuleDto, CalendarDto, CalendarExportDto,
+    CiReportDto, CommandErrorDto, ConnectedAccountDto, DataStatusDto, DependencyAlertDetailDto,
+    DeviceCodeDto, DownloadProgressDto, ErrorCodeDto, ExpirationDraftDto, FeatureCodeDto,
+    FeatureErrorDto, FontsDto, GitHubAppDto, GitHubInstallationDto, InventoryDto, LabelDto,
+    NoteSettingsDto, PostponeDto, PreferenceChangeDto, PullRequestDetailDto, RemovedAccountDto,
+    RepoSharingDto, ReposReportDto, RuleLevelDto, RunUpdateDto, ScopeDto, SecretAlertDetailDto,
+    SecretCodeDto, SettingsDto, StepLogDto, SyncActivityDto, SyncRequestDto, TodayReportDto,
+    UpdateInstallDto, UpdateStatusDto, WrittenNoteDto,
 };
 use pluton_domain::account::is_owner_name;
 use pluton_domain::id::{JobId, RepoId, RunId};
 use pluton_domain::labels::Scope;
+use pluton_domain::link::GitHubUrl;
 use serde::{Deserialize, Deserializer};
 use tauri::ipc::{Channel, Invoke};
 use tauri::{Runtime, State};
@@ -24,10 +27,12 @@ use tauri::{Runtime, State};
 use crate::backend::Backend;
 use crate::session::{Session, parse_id};
 use crate::settings::{Desktop, fonts_dto};
+use crate::update::{Updater, progress_dto};
 
 type Answer<T> = Result<T, CommandErrorDto>;
 type App<'a> = State<'a, Arc<Session>>;
 type Preferences<'a> = State<'a, Arc<Desktop>>;
+type Update<'a> = State<'a, Arc<Updater>>;
 
 /// El nombre de repositorio más largo que admite GitHub.
 const MAX_REPO_NAME: usize = 100;
@@ -50,6 +55,7 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         watch_run,
         unwatch_run,
         sync_now,
+        get_sync_activity,
         open_link,
         get_settings,
         set_preference,
@@ -61,6 +67,10 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         get_secret_code,
         get_pull_request,
         check_update,
+        get_update_install,
+        download_update,
+        cancel_update_download,
+        open_update,
         postpone_items,
         restore_items,
         set_exclusion,
@@ -84,6 +94,21 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         list_github_installations,
         connect_with_github,
         sign_out_github,
+        crate::extras::get_trends,
+        crate::extras::get_themes,
+        crate::extras::import_theme,
+        crate::extras::export_theme,
+        crate::extras::get_pc,
+        get_audit,
+        run_audit,
+        set_audit_rule,
+        get_calendar,
+        save_expiration,
+        delete_expiration,
+        export_calendar,
+        get_inventory,
+        set_repo_kept,
+        set_inventory_months,
     ]
 }
 
@@ -276,6 +301,50 @@ pub async fn check_update(session: App<'_>, force: bool) -> Answer<UpdateStatusD
 }
 
 #[tauri::command]
+pub async fn get_update_install(updater: Update<'_>) -> Answer<UpdateInstallDto> {
+    Ok(updater.state())
+}
+
+/// Solo porque la persona lo pide: nada se descarga solo.
+#[tauri::command]
+pub async fn download_update(
+    session: App<'_>,
+    updater: Update<'_>,
+    on_progress: Channel<DownloadProgressDto>,
+) -> Answer<UpdateInstallDto> {
+    let backend = Arc::clone(&session.running().await?.backend);
+    let shared = Arc::clone(updater.inner());
+    let task = tokio::spawn(async move {
+        let send = move |received, total| {
+            // Sin nadie escuchando, la descarga sigue: se puede volver a la pantalla.
+            on_progress.send(progress_dto(received, total)).ok();
+        };
+        backend
+            .download_update(shared.vault(), Box::new(send))
+            .await
+    });
+    updater.started(task.abort_handle());
+    let ready = task.await.map_err(|_| ErrorCodeDto::Cancelled)??;
+    updater.finished(ready);
+    Ok(updater.state())
+}
+
+#[tauri::command]
+pub async fn cancel_update_download(updater: Update<'_>) -> Answer<()> {
+    updater.cancel();
+    Ok(())
+}
+
+/// Con el instalador del sistema, que es quien pide la contraseña.
+#[tauri::command]
+pub async fn open_update(updater: Update<'_>) -> Answer<()> {
+    let updater = Arc::clone(updater.inner());
+    // Vuelve a leer el archivo entero.
+    let opened = tauri::async_runtime::spawn_blocking(move || updater.open()).await;
+    Ok(opened.map_err(|_| ErrorCodeDto::Internal)??)
+}
+
+#[tauri::command]
 pub async fn watch_run(
     session: App<'_>,
     repo_id: String,
@@ -293,13 +362,52 @@ pub async fn unwatch_run(session: App<'_>, watch_id: u32) -> Answer<()> {
 }
 
 #[tauri::command]
-pub async fn sync_now(session: App<'_>) -> Answer<()> {
-    Ok(session.sync_now().await?)
+pub async fn sync_now(session: App<'_>) -> Answer<SyncRequestDto> {
+    Ok(match session.sync_now().await? {
+        Refresh::Accepted => SyncRequestDto {
+            accepted: true,
+            retry_after_secs: 0,
+        },
+        Refresh::TooSoon { retry_after } => SyncRequestDto {
+            accepted: false,
+            // Hacia arriba: «0 segundos» invitaría a repetir enseguida.
+            retry_after_secs: u32::try_from(retry_after.as_millis().div_ceil(1000))
+                .unwrap_or(u32::MAX),
+        },
+    })
 }
 
 #[tauri::command]
-pub async fn open_link(session: App<'_>, url: String) -> Answer<()> {
+pub async fn get_sync_activity(session: App<'_>) -> Answer<SyncActivityDto> {
+    let activity = session.sync_activity().await?;
+    Ok(SyncActivityDto {
+        syncing: activity.syncing,
+        refreshing: activity.refreshing,
+    })
+}
+
+#[tauri::command]
+pub async fn open_link(desktop: Preferences<'_>, session: App<'_>, url: String) -> Answer<()> {
+    // Lo excluido tampoco se abre: se comprueba con las reglas de ahora.
+    check_link(&desktop.config, &url)?;
     Ok(session.open_link(&url)?)
+}
+
+/// Con `labels.toml` ilegible no se abre nada que sea de un propietario.
+fn check_link(config: &LocalConfig, url: &str) -> Result<(), ErrorCodeDto> {
+    // La forma y el tamaño los juzga `Session::open_link`.
+    let Ok(url) = GitHubUrl::parse(url) else {
+        return Ok(());
+    };
+    let Some((owner, repo)) = url.scope().map_err(|_| ErrorCodeDto::InvalidLink)? else {
+        return Ok(());
+    };
+    let rules = config.load_labels().map_err(|_| ErrorCodeDto::Config)?;
+    let excluded = match repo {
+        Some(repo) => rules.is_excluded(owner, repo),
+        None => rules.is_owner_excluded(owner),
+    };
+    (!excluded).then_some(()).ok_or(ErrorCodeDto::LinkExcluded)
 }
 
 /// El núcleo para las órdenes del asistente y la nota, cuyos errores tienen códigos propios además de los comunes.
@@ -502,4 +610,98 @@ pub async fn list_fonts(desktop: Preferences<'_>) -> Answer<FontsDto> {
         .map_err(|_| ErrorCodeDto::Internal)?
         .map_err(|_| ErrorCodeDto::Internal)?;
     Ok(fonts_dto(found))
+}
+
+#[tauri::command]
+pub async fn get_audit(session: App<'_>) -> Answer<AuditReportDto> {
+    Ok(session.running().await?.backend.audit_report().await?)
+}
+
+/// Pide una lectura ahora; el resultado llega con los avisos de datos nuevos.
+#[tauri::command]
+pub async fn run_audit(session: App<'_>) -> Answer<()> {
+    session.running().await?.backend.run_audit();
+    session.changed();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_audit_rule(
+    session: App<'_>,
+    rule: AuditRuleDto,
+    level: RuleLevelDto,
+) -> Answer<()> {
+    let backend = Arc::clone(&session.running().await?.backend);
+    backend.set_audit_rule(rule.into(), level.into()).await?;
+    session.changed();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_calendar(session: App<'_>) -> Answer<CalendarDto> {
+    Ok(session.running().await?.backend.calendar().await?)
+}
+
+#[tauri::command]
+pub async fn save_expiration(session: App<'_>, entry: ExpirationDraftDto) -> Answer<u32> {
+    let id = session
+        .running()
+        .await?
+        .backend
+        .save_expiration(entry)
+        .await?;
+    session.changed();
+    Ok(id)
+}
+
+#[tauri::command]
+pub async fn delete_expiration(session: App<'_>, id: u32) -> Answer<()> {
+    session
+        .running()
+        .await?
+        .backend
+        .delete_expiration(id)
+        .await?;
+    session.changed();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn export_calendar(session: App<'_>, path: String) -> Answer<CalendarExportDto> {
+    Ok(session
+        .running()
+        .await?
+        .backend
+        .export_calendar(path)
+        .await?)
+}
+
+#[tauri::command]
+pub async fn get_inventory(session: App<'_>) -> Answer<InventoryDto> {
+    Ok(session.running().await?.backend.inventory().await?)
+}
+
+#[tauri::command]
+pub async fn set_repo_kept(session: App<'_>, repo: String, kept: bool) -> Answer<()> {
+    let repo = RepoId(parse_id(&repo)?);
+    session
+        .running()
+        .await?
+        .backend
+        .set_repo_kept(repo, kept)
+        .await?;
+    session.changed();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_inventory_months(session: App<'_>, months: u16) -> Answer<()> {
+    session
+        .running()
+        .await?
+        .backend
+        .set_inventory_months(months)
+        .await?;
+    session.changed();
+    Ok(())
 }

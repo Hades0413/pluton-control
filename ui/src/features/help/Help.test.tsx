@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { renderApp } from '../../test/render';
 
@@ -24,6 +24,6 @@ describe('explanations', () => {
     renderApp(undefined, '#/settings');
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Mostrar explicaciones' }));
 
-    expect(screen.queryByRole('button', { name: /¿Qué es/ })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /¿Qué es/ })).toBeNull());
   });
 });

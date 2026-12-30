@@ -1,20 +1,30 @@
 //! Ajustes de la aplicación en marcha: preferencias, problemas de los archivos, arranque con el sistema y lo que se
 //! sabe del escritorio. No depende del núcleo: funciona aunque la caché no abra.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::SystemTime;
 
-use pluton_adapters::{Autostart, ConfigWriteError, FontFamilies, LabelsEdit, LocalConfig};
+use pluton_adapters::{
+    Autostart, ConfigWriteError, FontFamilies, LabelsEdit, LocalConfig, LocalSystem, LocalThemes,
+};
 use pluton_contract::{ErrorCodeDto, FontsDto, PreferenceChangeDto, SettingsDto};
 use pluton_domain::preferences::{ColorScheme, Preferences, Theme};
+use pluton_domain::theme::{CustomTheme, ThemeBase};
 
-type Stamp = [Option<(SystemTime, u64)>; 2];
+/// Los dos archivos de configuración y los de temas.
+type Stamp = (
+    [Option<(SystemTime, u64)>; 2],
+    Vec<(String, Option<SystemTime>, u64)>,
+);
 pub type FontLister = fn() -> FontFamilies;
 
 pub struct Desktop {
     pub config: LocalConfig,
+    pub themes: LocalThemes,
+    /// «Mi PC»; sin [`Desktop::with_system`] no hay equipo que leer.
+    pub system: LocalSystem,
     autostart: Autostart,
     home: Option<PathBuf>,
     fonts: FontLister,
@@ -30,9 +40,12 @@ impl Desktop {
         home: Option<PathBuf>,
         fonts: FontLister,
     ) -> Self {
-        let seen = Mutex::new(config.stamp());
+        let themes = LocalThemes::new(config.dir());
+        let seen = Mutex::new((config.stamp(), themes.stamp()));
         Self {
             config,
+            themes,
+            system: LocalSystem::new(PathBuf::from("/nonexistent"), |_| None),
             autostart,
             home,
             fonts,
@@ -40,6 +53,17 @@ impl Desktop {
             tray: AtomicBool::new(false),
             seen,
         }
+    }
+
+    /// El equipo de verdad; las pruebas no lo tocan.
+    pub fn with_system(mut self, system: LocalSystem) -> Self {
+        self.system = system;
+        self
+    }
+
+    /// El tema propio elegido, si sigue ahí y sigue valiendo.
+    pub fn custom_theme(&self, preferences: &Preferences) -> Option<CustomTheme> {
+        self.themes.load(preferences.custom_theme.as_deref()?)
     }
 
     pub fn preferences(&self) -> Preferences {
@@ -67,14 +91,16 @@ impl Desktop {
 
     /// Si alguien ha tocado los archivos desde la última vez que se preguntó.
     pub fn files_changed(&self) -> bool {
-        let now = self.config.stamp();
+        let now = (self.config.stamp(), self.themes.stamp());
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
-        std::mem::replace(&mut *seen, now) != now
+        let changed = *seen != now;
+        *seen = now;
+        changed
     }
 
-    /// La carpeta de configuración, sin la ruta de la carpeta personal.
-    fn shown_dir(&self) -> Option<String> {
-        let dir = self.config.dir()?;
+    /// Una carpeta propia, sin la ruta de la carpeta personal.
+    pub fn shown(&self, dir: Option<&Path>) -> Option<String> {
+        let dir = dir?;
         let under_home = self
             .home
             .as_deref()
@@ -108,7 +134,7 @@ impl Desktop {
             labels_problem: rules.err().map(Into::into),
             autostart: self.autostart.state().into(),
             tray_available: self.tray_ready(),
-            config_dir: self.shown_dir(),
+            config_dir: self.shown(self.config.dir()),
         }
     }
 
@@ -154,7 +180,14 @@ pub fn fonts_dto(found: FontFamilies) -> FontsDto {
 }
 
 /// Los colores de fondo de `tokens.css`, para que la ventana no nazca blanca.
-pub fn background(theme: Theme, scheme: Option<ColorScheme>) -> (u8, u8, u8) {
+pub fn background(
+    theme: Theme,
+    scheme: Option<ColorScheme>,
+    custom: Option<&CustomTheme>,
+) -> (u8, u8, u8) {
+    if let Some(color) = custom.and_then(|custom| custom.color("surface")) {
+        return (color.0, color.1, color.2);
+    }
     match theme_name(theme, scheme) {
         "light" => (0xf4, 0xf5, 0xf8),
         "dark" => (0x16, 0x17, 0x1a),
@@ -172,9 +205,25 @@ fn theme_name(theme: Theme, scheme: Option<ColorScheme>) -> &'static str {
 }
 
 /// Lo que se aplica antes de pintar nada, para que no parpadee otro tema. Solo lleva valores de listas cerradas y un
-/// número: nada de texto de la persona.
-pub fn boot_script(preferences: &Preferences, scheme: Option<ColorScheme>) -> String {
-    let theme = theme_name(preferences.theme, scheme);
+/// número: nada de texto de la persona. De un tema propio, los colores ya interpretados y vueltos a escribir.
+pub fn boot_script(
+    preferences: &Preferences,
+    scheme: Option<ColorScheme>,
+    custom: Option<&CustomTheme>,
+) -> String {
+    let theme = match custom.map(|custom| custom.base) {
+        Some(ThemeBase::Dark) => "dark",
+        Some(ThemeBase::Light) => "light",
+        None => theme_name(preferences.theme, scheme),
+    };
+    let mut colors = String::new();
+    for (token, color) in custom.into_iter().flat_map(CustomTheme::colors) {
+        colors.push_str("root.style.setProperty('--color-");
+        colors.push_str(token);
+        colors.push_str("','");
+        colors.push_str(&color.hex());
+        colors.push_str("');");
+    }
     let language = match preferences.language {
         pluton_domain::preferences::Language::Spanish => "es",
         pluton_domain::preferences::Language::English => "en",
@@ -188,7 +237,7 @@ pub fn boot_script(preferences: &Preferences, scheme: Option<ColorScheme>) -> St
     format!(
         "(()=>{{const apply=()=>{{const root=document.documentElement;if(!root)return false;\
          root.dataset.theme='{theme}';root.dataset.density='{density}';root.lang='{language}';\
-         root.style.fontSize='{scale:.4}%';return true}};\
+         root.style.fontSize='{scale:.4}%';{colors}return true}};\
          if(!apply())new MutationObserver((_,o)=>{{if(apply())o.disconnect()}}).observe(document,{{childList:true}})}})()"
     )
 }
@@ -208,7 +257,7 @@ mod tests {
             ..Preferences::default()
         };
 
-        let script = boot_script(&preferences, Some(ColorScheme::Light));
+        let script = boot_script(&preferences, Some(ColorScheme::Light), None);
 
         assert!(script.contains("dataset.theme='light'"), "{script}");
         assert!(script.contains("fontSize='114.2857%'"), "{script}");
@@ -229,7 +278,7 @@ mod tests {
                 .split(&format!(":root[data-theme='{name}'] {{"))
                 .nth(1)
                 .unwrap();
-            let (r, g, b) = background(theme, None);
+            let (r, g, b) = background(theme, None, None);
             let colour = format!("--color-surface: #{r:02x}{g:02x}{b:02x};");
             assert!(block.split('}').next().unwrap().contains(&colour), "{name}");
         }

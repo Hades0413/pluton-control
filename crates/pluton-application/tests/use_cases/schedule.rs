@@ -10,7 +10,8 @@ use std::time::Duration;
 
 use pluton_application::ports::{Clock, FetchError, RepoResource, SecretError};
 use pluton_application::{
-    GetDataStatus, PassOutcome, RefreshStep, Scheduler, SchedulerStatus, SyncData,
+    GetDataStatus, PassOutcome, Refresh, RefreshStep, Scheduler, SchedulerStatus, SyncActivity,
+    SyncData,
 };
 use pluton_domain::ci::RunStatus;
 use pluton_domain::id::{AccountId, RepoId};
@@ -708,13 +709,20 @@ async fn a_refresh_request_asks_again_without_piling_up() {
     wait(1).await;
     assert_eq!(rig.calls("Deployments:resting"), 0);
 
-    requests.request();
+    assert_eq!(requests.request(), Refresh::Accepted);
     wait(1).await;
     assert_eq!(rig.calls("Deployments:resting"), 1);
     assert_eq!(rig.calls("PullRequests:active"), 1);
+    // Ya atendida: nada en marcha.
+    assert_eq!(requests.activity(), SyncActivity::default());
 
-    // Insistir enseguida no repite nada.
-    requests.request();
+    // Insistir enseguida no repite nada, y se dice cuánto falta.
+    assert_eq!(
+        requests.request(),
+        Refresh::TooSoon {
+            retry_after: Duration::from_secs(29)
+        }
+    );
     wait(10).await;
     assert_eq!(rig.calls("Deployments:resting"), 1);
 
@@ -781,4 +789,26 @@ async fn broken_rules_are_notified_once_and_the_fix_at_once() {
     wait(20).await;
     assert_eq!(notices(&seen), start + 3);
     task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_is_being_done_is_said_while_it_lasts() {
+    let rig = Rig::new(three_levels());
+    let scheduler = rig.scheduler();
+    let requests = scheduler.refresh_requests();
+    let (_window, visible) = watch::channel(true);
+    let (status, _) = watch::channel(SchedulerStatus::default());
+    // La lista de repositorios no responde.
+    rig.world.remote().hang = true;
+    let task = tokio::spawn(scheduler.run(visible, status));
+    wait(1).await;
+    assert!(requests.activity().syncing);
+    assert!(!requests.activity().refreshing);
+
+    requests.request();
+    wait(1).await;
+    assert!(requests.activity().refreshing);
+    task.abort();
+    wait(1).await;
+    assert!(!requests.activity().syncing);
 }

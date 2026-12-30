@@ -14,6 +14,7 @@ export const ACTION_ORDER = [
   'brokenCi',
   'deployment',
   'token',
+  'expiry',
   'high',
   'dependabot',
   'greenPr',
@@ -30,7 +31,7 @@ export interface Action {
   kind: ActionKind;
   /** Cuántas cosas son: claves, alertas, flujos, repositorios sin vigilar… */
   count: number;
-  /** Dónde, con el repositorio que más acumula primero. Vacío en los avisos de token. */
+  /** Dónde, con el repositorio que más acumula primero. Vacío en los avisos de token y en las caducidades. */
   repos: ActionRepo[];
   /** El elemento de «Hoy» por el que se empieza; `null` si se resuelve en «Repos». */
   first: InboxItem | null;
@@ -38,7 +39,7 @@ export interface Action {
 }
 
 const PRIORITY_OF: Record<
-  Exclude<ActionKind, 'dependabot' | 'tokenRejected' | 'token'>,
+  Exclude<ActionKind, 'dependabot' | 'tokenRejected' | 'token' | 'expiry'>,
   Priority
 > = {
   secrets: 'leakedSecret',
@@ -63,6 +64,8 @@ function kindOf(item: InboxItem): ActionKind {
       return 'greenPr';
     case 'token':
       return item.issue.kind === 'rejected' ? 'tokenRejected' : 'token';
+    case 'expiration':
+      return 'expiry';
   }
 }
 
@@ -84,7 +87,7 @@ export function recommend(items: readonly InboxItem[], repos: readonly RepoRepor
       repos: new Map<string, ActionRepo>(),
     };
     entry.count += 1;
-    if (item.kind !== 'token') {
+    if ('repo' in item) {
       const { id, owner, name } = item.repo;
       const repo = entry.repos.get(id) ?? { owner, name, count: 0 };
       repo.count += 1;
@@ -122,7 +125,10 @@ export function recommend(items: readonly InboxItem[], repos: readonly RepoRepor
             count: entry.count,
             repos: byRepo(entry.repos),
             first: entry.first,
-            priority: kind === 'token' || kind === 'tokenRejected' ? 'token' : PRIORITY_OF[kind],
+            priority:
+              kind === 'token' || kind === 'tokenRejected' || kind === 'expiry'
+                ? 'token'
+                : PRIORITY_OF[kind],
           },
         ]
       : [];

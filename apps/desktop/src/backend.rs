@@ -6,11 +6,15 @@ use std::pin::Pin;
 use pluton_adapters::{AiHttp, BuildInfo, DeviceFlow, LocalNoteFiles, LocalState};
 
 use crate::assistant::{AssistantBackend, Chat};
+use crate::extras::TrendsBackend;
 use crate::github_app::{GitHubAppBackend, Login};
+use crate::planning::{AuditState, PlanningBackend};
+use crate::update::UpdateBackend;
 use pluton_application::ports::{
-    AlertSource, CiSource, Clock, ConfigRepository, DataRepository, DeploymentSource, DetailSource,
-    FetchError, IdentityProvider, InstallationSource, PullRequestSource, ReleaseSource, RepoSource,
-    SecretError, SecretStore, TriageStore, UpdateStore,
+    AlertSource, AuditSource, AuditStore, CiSource, Clock, ConfigRepository, DataRepository,
+    DeploymentSource, DetailSource, FetchError, IdentityProvider, InstallationSource,
+    PackageSource, PlanningStore, PullRequestSource, ReleaseSource, RepoSource, SecretError,
+    SecretStore, TriageStore, UpdateStore,
 };
 use pluton_application::{
     AnnounceNews, Announcement, AppError, CheckForUpdate, Conditions, ConnectAccount, Context,
@@ -41,9 +45,11 @@ pub trait Ports: 'static {
         + DeploymentSource
         + DetailSource
         + ReleaseSource
-        + InstallationSource;
+        + PackageSource
+        + InstallationSource
+        + AuditSource;
     type Secrets: SecretStore;
-    type Data: DataRepository + UpdateStore;
+    type Data: DataRepository + UpdateStore + AuditStore;
     type Config: ConfigRepository;
     type Clock: Clock;
 }
@@ -69,12 +75,16 @@ pub struct Core<P: Ports> {
     pub device: DeviceFlow,
     /// El inicio de sesión a medias, en memoria.
     pub login: Login,
+    /// Cómo va la lectura del auditor.
+    pub audit: AuditState,
 }
 
 pub type Reply<'a, T> = Pin<Box<dyn Future<Output = Result<T, ErrorCodeDto>> + Send + 'a>>;
 
 /// Lo que las órdenes piden al núcleo, sin saber con qué adaptadores.
-pub trait Backend: AssistantBackend + GitHubAppBackend + Send + Sync {
+pub trait Backend:
+    AssistantBackend + GitHubAppBackend + PlanningBackend + TrendsBackend + UpdateBackend + Send + Sync
+{
     fn cache_recreated(&self) -> bool;
     fn now(&self) -> Timestamp;
     fn today(&self) -> Reply<'_, TodayReportDto>;
@@ -201,6 +211,14 @@ impl<P: Ports> Core<P> {
     }
 }
 
+impl<P: Ports> Core<P> {
+    async fn repo_ids(&self) -> Result<Vec<RepoId>, ErrorCodeDto> {
+        let repos = self.data.repos(&Context::local()).await;
+        let repos = repos.map_err(|_| ErrorCodeDto::Data)?;
+        Ok(repos.into_iter().map(|repo| repo.id).collect())
+    }
+}
+
 impl<P: Ports> Backend for Core<P> {
     fn cache_recreated(&self) -> bool {
         self.cache_recreated
@@ -263,9 +281,12 @@ impl<P: Ports> Backend for Core<P> {
                 .await
                 .map_err(code)?;
             let hidden = self.hidden().await?;
+            let rules = self.config.label_rules(&Context::local()).await;
+            let rules = rules.map_err(|_| ErrorCodeDto::Config)?;
             Ok(AccountsReportDto {
                 accounts: accounts
                     .into_iter()
+                    .filter(|account| !rules.is_owner_excluded(&account.owner))
                     .map(|account| AccountDto::new(account, &hidden))
                     .collect(),
             })
@@ -416,14 +437,33 @@ impl<P: Ports> Backend for Core<P> {
 
     fn forget_excluded(&self) -> Reply<'_, ()> {
         Box::pin(async move {
+            let ctx = Context::local();
+            let before = self.repo_ids().await?;
             ForgetExcluded {
                 data: &self.data,
                 config: &self.config,
                 state: &self.state,
             }
-            .execute(&Context::local())
+            .execute(&ctx)
             .await
-            .map_err(code)
+            .map_err(code)?;
+            // De lo excluido tampoco queda que se decidió conservarlo.
+            let gone: Vec<RepoId> = {
+                let after = self.repo_ids().await?;
+                before
+                    .into_iter()
+                    .filter(|repo| !after.contains(repo))
+                    .collect()
+            };
+            if !gone.is_empty() {
+                self.state
+                    .update_planning(&ctx, |planning| {
+                        planning.kept.retain(|repo| !gone.contains(repo));
+                    })
+                    .await
+                    .map_err(|_| ErrorCodeDto::StateNotSaved)?;
+            }
+            Ok(())
         })
     }
 

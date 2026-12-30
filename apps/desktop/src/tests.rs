@@ -18,7 +18,7 @@ use fakes::{
     run, success,
 };
 use pluton_adapters::{
-    Autostart, FontFamilies, LocalConfig, LocalState, SqliteRepository, config_dir,
+    Autostart, FontFamilies, LocalConfig, LocalPackages, LocalState, SqliteRepository, config_dir,
 };
 use pluton_application::{
     Context, GetRunDetail, LiveRuns, RefreshRequests, SecretString, SyncData,
@@ -28,9 +28,10 @@ use pluton_contract::{ErrorCodeDto, RunUpdateDto};
 use pluton_domain::ci::{Conclusion, RunStatus, Step};
 use pluton_domain::deployment::{Deployment, DeploymentState};
 use pluton_domain::id::{DeploymentId, PullRequestId, RepoId, RunId};
+use pluton_domain::labels::Scope;
 use pluton_domain::link::GitHubUrl;
 use pluton_domain::pull_request::PullRequest;
-use pluton_domain::release::Release;
+use pluton_domain::release::{Package, Release};
 use pluton_domain::time::Timestamp;
 use serde_json::{Value, json};
 use tauri::async_runtime::block_on;
@@ -43,6 +44,7 @@ use crate::backend::{Core, Ports, code, run_update};
 use crate::commands;
 use crate::session::{MAX_WATCHES, Session, parse_id};
 use crate::settings::Desktop;
+use crate::update::Updater;
 
 /// Respuestas que también comprueban las pruebas de la interfaz. Se regeneran con `UPDATE_FIXTURES=1 cargo test`.
 const FIXTURES: &str = concat!(
@@ -177,6 +179,7 @@ fn seeded() -> (Core<Fakes>, Folder) {
         note_files: pluton_adapters::LocalNoteFiles::default(),
         device: pluton_adapters::DeviceFlow::default(),
         login: crate::github_app::Login::default(),
+        audit: crate::planning::AuditState::default(),
     };
     block_on(async {
         use crate::backend::Backend;
@@ -231,6 +234,14 @@ fn settings(folder: &Folder) -> Arc<Desktop> {
     ))
 }
 
+fn updater(folder: &Folder) -> Updater {
+    Updater::new(
+        LocalPackages::assume(Some(folder.0.join("updates")), true),
+        Some(folder.0.clone()),
+        record_link,
+    )
+}
+
 struct App {
     session: Arc<Session>,
     core: Arc<Core<Fakes>>,
@@ -250,6 +261,7 @@ fn app() -> App {
     let app = mock_builder()
         .manage(Arc::clone(&session))
         .manage(settings(&folder))
+        .manage(Arc::new(updater(&folder)))
         .invoke_handler(commands::handler())
         .build(mock_context(tauri::test::noop_assets()))
         .unwrap();
@@ -328,6 +340,28 @@ fn cases() -> Vec<(&'static str, Value)> {
             json!({ "enabled": false, "hidden": false }),
         ),
         ("list_fonts", json!({})),
+        ("get_trends", json!({})),
+        ("get_themes", json!({})),
+        (
+            "import_theme",
+            json!({ "fileName": "roto.toml", "text": "name = \"Roto\"\nbase = \"dark\"\ncss = 1\n[colors]\ntext = \"red\"\n" }),
+        ),
+        ("get_pc", json!({})),
+        (
+            "set_preference",
+            json!({ "change": { "key": "myPc", "value": true } }),
+        ),
+        ("get_pc", json!({})),
+    ]
+    .into_iter()
+    .chain(item_cases())
+    .chain(planning_cases())
+    .collect()
+}
+
+/// Los detalles y lo que se cambia sobre un elemento.
+fn item_cases() -> Vec<(&'static str, Value)> {
+    vec![
         (
             "get_dependency_alert",
             json!({ "repoId": "10", "number": 1 }),
@@ -371,6 +405,33 @@ fn cases() -> Vec<(&'static str, Value)> {
             "set_preference",
             json!({ "change": { "key": "fontSize", "value": 40 } }),
         ),
+    ]
+}
+
+/// El auditor, las caducidades y la limpieza. Se lee cada cosa antes de cambiarla: así el falso de la interfaz,
+/// que parte de estas respuestas, contesta igual.
+fn planning_cases() -> Vec<(&'static str, Value)> {
+    let entry = |name: &str| {
+        json!({ "entry": {
+            "id": null, "name": name, "date": "1970-05-10", "purpose": "Example website",
+            "renewAt": "https://example.test", "noticeDays": 30,
+        } })
+    };
+    vec![
+        ("get_audit", json!({})),
+        ("run_audit", json!({})),
+        (
+            "set_audit_rule",
+            json!({ "rule": "readme", "level": "off" }),
+        ),
+        ("get_calendar", json!({})),
+        ("save_expiration", entry("Example domain")),
+        ("save_expiration", entry("ghp_exampleexample1234")),
+        ("delete_expiration", json!({ "id": 1 })),
+        ("export_calendar", json!({ "path": "relative.ics" })),
+        ("get_inventory", json!({})),
+        ("set_repo_kept", json!({ "repo": "999", "kept": true })),
+        ("set_inventory_months", json!({ "months": 12 })),
     ]
 }
 
@@ -820,7 +881,11 @@ fn listed(source: &str, marker: &str) -> Vec<String> {
     let length = source[start..].find(']').unwrap();
     source[start..start + length]
         .split(',')
-        .map(|name| name.trim().trim_matches('"').to_owned())
+        // En otro módulo se registra con su ruta.
+        .map(|name| {
+            let name = name.trim().trim_matches('"');
+            name.rsplit("::").next().unwrap_or(name).to_owned()
+        })
         .filter(|name| !name.is_empty())
         .collect()
 }
@@ -918,4 +983,122 @@ fn a_stopped_answer_does_not_enter_the_new_conversation() {
             assert_eq!(prepare(true).await.unwrap().messages.len(), 1);
         }
     });
+}
+
+#[test]
+fn a_link_of_an_excluded_owner_or_repository_is_not_opened() {
+    let app = app();
+    let open = |url: &str| app.call("open_link", &json!({ "url": url }));
+    let exclude = |owner: &str, repo: Option<&str>| {
+        let args = json!({ "target": { "owner": owner, "repo": repo }, "excluded": true });
+        app.call("set_exclusion", &args).unwrap();
+    };
+    exclude("example-org", Some("beta"));
+    exclude("hidden-org", None);
+
+    for url in [
+        "https://github.com/example-org/beta/pull/1",
+        "https://github.com/Example-Org/BETA.git",
+        "https://github.com/hidden-org/anything",
+        "https://github.com/orgs/hidden-org/people",
+    ] {
+        assert_eq!(
+            app.code("open_link", &json!({ "url": url })),
+            "linkExcluded"
+        );
+        assert!(!OPENED.lock().unwrap().iter().any(|opened| opened == url));
+    }
+    open("https://github.com/example-org/other").unwrap();
+    open("https://github.com/settings/tokens").unwrap();
+
+    // Sin saber qué está excluido no se abre nada que sea de alguien.
+    fs::write(
+        app.folder.0.join(".config/pluton-control/labels.toml"),
+        "exclude = [\n",
+    )
+    .unwrap();
+    let url = "https://github.com/example-org/other";
+    assert_eq!(app.code("open_link", &json!({ "url": url })), "config");
+    open("https://github.com/settings/tokens").unwrap();
+}
+
+#[test]
+fn the_account_of_an_excluded_owner_is_not_listed_but_can_still_be_disconnected() {
+    let app = app();
+    app.core
+        .config
+        .rules
+        .lock()
+        .unwrap()
+        .excluded
+        .push(Scope::Owner("example-org".to_owned()));
+
+    let accounts = app.call("list_accounts", &json!({})).unwrap();
+
+    let owners: Vec<_> = accounts["accounts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|account| account["owner"].clone())
+        .collect();
+    assert_eq!(owners, ["example-user"]);
+    app.call("disconnect_account", &json!({ "accountId": "2" }))
+        .unwrap();
+}
+
+#[test]
+fn a_second_refresh_right_away_is_reported_as_ignored() {
+    let app = app();
+    let first = app.call("sync_now", &json!({})).unwrap();
+    let second = app.call("sync_now", &json!({})).unwrap();
+
+    assert_eq!(first, json!({ "accepted": true, "retryAfterSecs": 0 }));
+    assert_eq!(second, json!({ "accepted": false, "retryAfterSecs": 30 }));
+}
+
+#[test]
+fn an_update_is_downloaded_checked_and_opened_only_when_asked() {
+    let app = app();
+    assert_eq!(app.code("open_update", &json!({})), "updateUnavailable");
+    let name = format!(
+        "pluton-control_9.0.0_{}.deb",
+        if cfg!(target_arch = "aarch64") {
+            "arm64"
+        } else {
+            "amd64"
+        }
+    );
+    let sum = "bc4a71180870f7945155fbb02f4b0a2e3faa2a62d6d31b7039013055ed19869a";
+    {
+        let mut remote = app.core.github.0.lock().unwrap();
+        remote.package = Some(Package {
+            version: "9.0.0".to_owned(),
+            name: name.clone(),
+            size: 7,
+            digest: None,
+        });
+        remote.sums = format!("{sum}  {name}\n");
+        remote.asset = b"package".to_vec();
+    }
+    let args = json!({ "onProgress": "__CHANNEL__:7" });
+
+    let state = app.call("download_update", &args).unwrap();
+
+    let path = app.folder.0.join("updates").join(&name);
+    assert_eq!(fs::read(&path).unwrap(), b"package");
+    assert_eq!(state["ready"]["path"], format!("~/updates/{name}"));
+    assert_eq!(state["ready"]["sha256"], sum);
+    let opened = |path: &Path| {
+        let path = path.to_str().unwrap();
+        OPENED.lock().unwrap().iter().any(|each| each == path)
+    };
+    assert!(!opened(&path));
+    app.call("open_update", &json!({})).unwrap();
+    assert!(opened(&path));
+
+    // Cambiado después de comprobarlo: no se abre.
+    OPENED.lock().unwrap().clear();
+    fs::write(&path, b"another").unwrap();
+    assert_eq!(app.code("open_update", &json!({})), "updateUnverified");
+    assert!(!opened(&path));
 }

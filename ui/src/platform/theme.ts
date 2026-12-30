@@ -5,6 +5,7 @@
 import type { ColorScheme } from '../bindings/ColorScheme';
 import type { Preferences } from '../bindings/Preferences';
 import type { Theme } from '../bindings/Theme';
+import type { ThemeColors } from '../bindings/ThemeColors';
 
 export type ThemeName = Exclude<Theme, 'system'>;
 
@@ -23,9 +24,31 @@ function family(name: string, fallback: string): string {
   return `"${name.replace(/["\\]/g, '')}", ${fallback}`;
 }
 
-export function applyAppearance(preferences: Preferences, system: ColorScheme | null): void {
+/** Los colores de un tema propio sobre los de serie; `null` los quita. Ya vienen comprobados por el núcleo. */
+export function applyColors(custom: ThemeColors | null): void {
+  const { style } = document.documentElement;
+  for (const property of [...style].filter((name) => name.startsWith('--color-'))) {
+    style.removeProperty(property);
+  }
+  for (const [token, color] of Object.entries(custom?.colors ?? {})) {
+    style.setProperty(`--color-${token}`, color ?? '');
+  }
+}
+
+/**
+ * `custom`: el tema propio en uso, `null` si no hay, o `undefined` mientras se lee (se deja lo que la ventana ya traía,
+ * para que no parpadee).
+ */
+export function applyAppearance(
+  preferences: Preferences,
+  system: ColorScheme | null,
+  custom: ThemeColors | null | undefined = null,
+): void {
   const root = document.documentElement;
-  root.dataset['theme'] = resolveTheme(preferences.theme, system);
+  if (custom !== undefined) {
+    applyColors(custom);
+    root.dataset['theme'] = custom?.base ?? resolveTheme(preferences.theme, system);
+  }
   root.dataset['density'] = preferences.density;
   root.lang = preferences.language;
   // Todo está en `rem`: escalar la raíz escala el resto en proporción.

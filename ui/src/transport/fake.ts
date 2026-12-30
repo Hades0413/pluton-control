@@ -1,5 +1,9 @@
 /** El transporte de las pruebas. Rechaza las mismas entradas que el núcleo, con los mismos códigos. */
 import type { AiModel } from '../bindings/AiModel';
+import type { InterfacePreferences } from '../bindings/InterfacePreferences';
+import type { SyncActivity } from '../bindings/SyncActivity';
+import type { SyncRequest } from '../bindings/SyncRequest';
+import type { UpdateInstall } from '../bindings/UpdateInstall';
 import type { AiPreview } from '../bindings/AiPreview';
 import type { AiUpdate } from '../bindings/AiUpdate';
 import type { Assistant } from '../bindings/Assistant';
@@ -28,10 +32,14 @@ import type { StepLog } from '../bindings/StepLog';
 import type { TodayReport } from '../bindings/TodayReport';
 import type { UpdateStatus } from '../bindings/UpdateStatus';
 import { parseDestination } from './destination';
+import { createFakeExtras, type ExtrasData } from './extras-fake';
 import type { GitHubApp } from '../bindings/GitHubApp';
+import { emptyPlanning, fakePlanning, type PlanningData } from './fake-planning';
 import { TransportError, type Transport, type TransportErrorCode } from './transport';
 
-export interface FakeData {
+export interface FakeData extends ExtrasData {
+  /** Sin dato, sin auditoría, caducidades ni propuestas. */
+  planning?: PlanningData;
   appInfo: AppInfo;
   appStatus: AppStatus;
   today: TodayReport;
@@ -51,6 +59,12 @@ export interface FakeData {
   secretCode?: SecretCode;
   pullRequest?: PullRequestDetail;
   updateStatus?: UpdateStatus;
+  /** Sin dato, no hay sincronización en marcha. */
+  syncActivity?: SyncActivity;
+  /** Sin dato, «Actualizar ahora» se acepta. */
+  syncRequest?: SyncRequest;
+  /** Sin dato, instalación que no se puede actualizar desde la aplicación. */
+  updateInstall?: UpdateInstall;
   /** Sin dato, apagado. */
   assistant?: Assistant;
   aiModels?: AiModel[];
@@ -94,13 +108,26 @@ export interface FakeTransport extends Transport {
   /** Ejecuciones que se están mirando. */
   watching: number;
   emitDataChanged(): void;
+  emitSyncChanged(): void;
   /** Como al pulsar un aviso. */
   emitOpenToday(key: string | null): void;
 }
 
+/** Lo que recuerda una instalación sin tocar. */
+export const defaultInterface = (): InterfacePreferences => ({
+  selectedOwner: '',
+  pageSize: 25,
+  showHelp: true,
+  startScreen: 'today',
+  moduleOrder: [],
+  hiddenModules: [],
+  views: [],
+});
+
 export function createFakeTransport(data: FakeData): FakeTransport {
   const listeners = new Set<() => void>();
   const openers = new Set<(key: string | null) => void>();
+  const activityListeners = new Set<() => void>();
   /** De qué prioridad salió cada pospuesto. */
   const taken = new Map<string, number>();
   const labelRules = () => fake.data.settings.labelRules ?? reject('config');
@@ -110,6 +137,8 @@ export function createFakeTransport(data: FakeData): FakeTransport {
   /** El núcleo avisa tras cualquier cambio. */
   const changed = () => queueMicrotask(() => fake.emitDataChanged());
 
+  const install = () =>
+    fake.data.updateInstall ?? { supported: false, downloading: false, ready: null };
   const assistant = () => fake.data.assistant ?? assistantOff();
   /** Como el núcleo: el servidor sale de la dirección, y la clave es la de cada destino. */
   const moved = (next: Assistant): Assistant => {
@@ -199,6 +228,7 @@ export function createFakeTransport(data: FakeData): FakeTransport {
     calls: [],
     watching: 0,
     emitDataChanged: () => listeners.forEach((listener) => listener()),
+    emitSyncChanged: () => activityListeners.forEach((listener) => listener()),
     emitOpenToday: (key) => openers.forEach((listener) => listener(key)),
     onOpenToday: (listener) => {
       openers.add(listener);
@@ -284,6 +314,12 @@ export function createFakeTransport(data: FakeData): FakeTransport {
         changed();
         return fake.data.settings;
       }),
+    ...fakePlanning({
+      answer,
+      reject,
+      changed,
+      data: () => (fake.data.planning ??= emptyPlanning()),
+    }),
     appInfo: () => answer('appInfo', () => fake.data.appInfo),
     appStatus: () => answer('appStatus', () => fake.data.appStatus),
     today: () => answer('today', () => fake.data.today),
@@ -341,7 +377,35 @@ export function createFakeTransport(data: FakeData): FakeTransport {
         };
         return fake.data.updateStatus ?? none;
       }),
-    syncNow: () => answer('syncNow', () => undefined),
+    syncNow: () =>
+      answer('syncNow', () => fake.data.syncRequest ?? { accepted: true, retryAfterSecs: 0 }),
+    syncActivity: () =>
+      answer('syncActivity', () => fake.data.syncActivity ?? { syncing: false, refreshing: false }),
+    onSyncChanged: (listener) => {
+      activityListeners.add(listener);
+      return () => {
+        activityListeners.delete(listener);
+      };
+    },
+    updateInstall: () => answer('updateInstall', install),
+    downloadUpdate: (onProgress) =>
+      answer('downloadUpdate', () => {
+        const status = fake.data.updateStatus?.result;
+        if (status?.state !== 'available') {
+          return reject('updateUnavailable');
+        }
+        onProgress({ received: 1, total: 2 });
+        const { version } = status;
+        const path = `~/.cache/pluton-control/updates/pluton-control_${version}_amd64.deb`;
+        fake.data.updateInstall = {
+          ...install(),
+          ready: { version, path, sha256: 'a'.repeat(64) },
+        };
+        return fake.data.updateInstall;
+      }),
+    cancelUpdateDownload: () => answer('cancelUpdateDownload', () => undefined),
+    openUpdate: () =>
+      answer('openUpdate', () => (install().ready ? undefined : reject('updateUnavailable'))),
     openLink: (url) =>
       answer('openLink', () => {
         if (!url.startsWith('https://github.com/')) {
@@ -371,6 +435,17 @@ export function createFakeTransport(data: FakeData): FakeTransport {
           case 'noteHidePrivate':
             // Se leen con `assistant()` y `noteSettings()`, no con las preferencias.
             applyFeature(change);
+            break;
+          case 'selectedOwner':
+          case 'pageSize':
+          case 'showHelp':
+          case 'startScreen':
+          case 'moduleOrder':
+          case 'hiddenModules':
+            preferences.interface = { ...preferences.interface, [change.key]: change.value };
+            break;
+          case 'savedViews':
+            preferences.interface = { ...preferences.interface, views: change.value };
             break;
           case 'notices':
             preferences.notices = { ...notices, enabled: change.value };
@@ -409,8 +484,16 @@ export function createFakeTransport(data: FakeData): FakeTransport {
           fontMono: null,
           // Restaurar no vuelve a enseñar lo oculto ni cambia la comprobación de versiones.
           hiddenOwners: fake.data.settings.preferences.hiddenOwners,
+          customTheme: null,
+          myPc: fake.data.settings.preferences.myPc,
           checkUpdates: fake.data.settings.preferences.checkUpdates,
           notices: fake.data.settings.preferences.notices,
+          // El propietario elegido y las vistas no son apariencia.
+          interface: {
+            ...defaultInterface(),
+            selectedOwner: fake.data.settings.preferences.interface.selectedOwner,
+            views: fake.data.settings.preferences.interface.views,
+          },
         };
         return fake.data.settings;
       }),
@@ -502,6 +585,7 @@ export function createFakeTransport(data: FakeData): FakeTransport {
       answer('connectWithGithub', () =>
         /^[\w-]{1,39}$/.test(owner) ? fake.data.connected : reject('invalidOwner'),
       ),
+    ...createFakeExtras(() => fake.data, answer),
     signOutGithub: () =>
       answer('signOutGithub', () => {
         const app = fake.data.githubApp ?? reject('githubAppNotConfigured');

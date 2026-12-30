@@ -1,9 +1,12 @@
 /** El contenido del panel para cada clase de elemento de «Hoy». */
 import { useTranslation } from 'react-i18next';
+import { href } from '../../app/router';
 import type { InboxItem } from '../../bindings/InboxItem';
 import { Age } from '../../components/Age';
 import { OpenLink } from '../../components/OpenLink';
 import { AskSlot } from '../assistant/AskSlot';
+import calendarStyles from '../calendar/Calendar.module.css';
+import { formatDay } from '../calendar/dates';
 import { RunPanel } from '../ci/RunPanel';
 import { NEW_TOKEN_URL } from '../accounts/permissions';
 import { ItemDate } from '../today/ItemDate';
@@ -15,7 +18,7 @@ import { PullDetail } from './PullDetail';
 import { SecretDetail } from './SecretDetail';
 
 export function ItemBody({ item }: { item: InboxItem }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const ask = (kind: 'dependencyAlert' | 'secret' | 'pullRequest', number: number) =>
     'repo' in item && <AskSlot subject={{ kind, repoId: item.repo.id, number }} />;
   switch (item.kind) {
@@ -66,6 +69,23 @@ export function ItemBody({ item }: { item: InboxItem }) {
           />
           <Section title={t('detail.todo')}>
             <p>{t('detail.deployment.advice')}</p>
+          </Section>
+        </>
+      );
+    case 'expiration':
+      return (
+        <>
+          <Facts
+            items={[
+              [t('calendar.date'), formatDay(item.date, i18n.language)],
+              ...(item.renewAt ? [[t('calendar.renewAt'), item.renewAt] as const] : []),
+            ]}
+          />
+          <Section title={t('detail.todo')}>
+            <p>{t('calendar.advice')}</p>
+            <a className={calendarStyles['link']} href={href('calendar')}>
+              {t('calendar.open')}
+            </a>
           </Section>
         </>
       );

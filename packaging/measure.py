@@ -180,7 +180,10 @@ def synthetic_cache(cli: str, env: dict, repos: int) -> None:
     who = ("local", "default")
 
     def insert(table: str, *values) -> None:
-        db.execute(f"INSERT INTO {table} VALUES ({','.join('?' * (len(values) + 2))})", who + values)
+        # Las columnas que añaden las migraciones van al final y se quedan con su valor por defecto.
+        row = who + values
+        columns = [name for _, name, *_ in db.execute(f"PRAGMA table_info({table})")][: len(row)]
+        db.execute(f"INSERT INTO {table} ({','.join(columns)}) VALUES ({','.join('?' * len(row))})", row)
 
     accounts = ((1, "example-user", "user"), (2, "example-org", "organization"))
     for account, owner, kind in accounts:

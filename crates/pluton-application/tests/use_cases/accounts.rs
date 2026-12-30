@@ -1,12 +1,12 @@
 //! Alta, baja, llavero y centinela del token.
 
-use pluton_application::ports::{FetchError, SecretError};
-use pluton_application::{AppError, Context};
+use pluton_application::ports::{FetchError, SecretError, SecretStore};
+use pluton_application::{AppError, ConnectAccount, Context, SecretString};
 use pluton_domain::id::AccountId;
 use pluton_domain::labels::Scope;
 use pluton_domain::sync::{Resource, SyncError};
 
-use crate::fakes::{SENTINEL, World, critical, job, repo, success};
+use crate::fakes::{SENTINEL, World, block_on, critical, job, lock, repo, success};
 
 #[test]
 fn connecting_stores_the_token_and_reports_what_it_can_read() {
@@ -181,4 +181,152 @@ fn the_token_never_leaves_the_keyring() {
         world.ctx,
     );
     assert!(!everything.contains(SENTINEL));
+}
+
+#[test]
+fn a_renamed_owner_keeps_one_account_and_no_token_under_the_old_name() {
+    let world = World::new();
+    world.add_owner(1, "old-name");
+    world.connect("old-name").unwrap();
+    // El mismo identificador, con otro nombre.
+    world.add_owner(1, "new-name");
+
+    world.connect("new-name").unwrap();
+
+    assert_eq!(world.db().accounts.len(), 1);
+    assert_eq!(world.db().accounts[0].owner, "new-name");
+    let tokens: Vec<_> = world.keyring().tokens.keys().cloned().collect();
+    assert_eq!(tokens, ["new-name"]);
+}
+
+#[test]
+fn renaming_does_not_bring_back_an_owner_excluded_by_its_old_name() {
+    let world = World::new();
+    world.add_owner(1, "old-name");
+    world.connect("old-name").unwrap();
+    world.add_owner(1, "new-name");
+    world
+        .rules()
+        .excluded
+        .push(Scope::Owner("old-name".to_owned()));
+
+    assert_eq!(
+        world.connect("new-name").unwrap_err(),
+        AppError::OwnerExcluded
+    );
+    assert_eq!(world.db().accounts[0].owner, "old-name");
+}
+
+/// Un llavero que anota si, al guardar el token, la caché ya nombraba la cuenta.
+struct Watching<'a> {
+    world: &'a World,
+    named: std::sync::Mutex<Vec<bool>>,
+}
+
+impl SecretStore for Watching<'_> {
+    async fn token(&self, ctx: &Context, owner: &str) -> Result<Option<SecretString>, SecretError> {
+        self.world.secrets.token(ctx, owner).await
+    }
+
+    async fn set_token(
+        &self,
+        ctx: &Context,
+        owner: &str,
+        token: &SecretString,
+    ) -> Result<(), SecretError> {
+        let known = self.world.db().accounts.iter().any(|a| a.owner == owner);
+        lock(&self.named).push(known);
+        self.world.secrets.set_token(ctx, owner, token).await
+    }
+
+    async fn delete_token(&self, ctx: &Context, owner: &str) -> Result<(), SecretError> {
+        self.world.secrets.delete_token(ctx, owner).await
+    }
+}
+
+#[test]
+fn the_account_is_recorded_before_its_token_so_an_interruption_leaves_no_orphan() {
+    let world = World::new();
+    world.add_owner(1, "example-user");
+    let secrets = Watching {
+        world: &world,
+        named: std::sync::Mutex::default(),
+    };
+    let use_case = ConnectAccount {
+        identity: &world.github,
+        secrets: &secrets,
+        data: &world.data,
+        config: &world.config,
+    };
+
+    block_on(use_case.execute(&world.ctx, "example-user", SecretString::from(SENTINEL))).unwrap();
+
+    assert_eq!(*lock(&secrets.named), [true]);
+}
+
+#[test]
+fn a_keyring_that_fails_leaves_no_account() {
+    let world = World::new();
+    world.add_owner(1, "example-user");
+    world.keyring().failure = Some(SecretError::Locked);
+
+    assert!(world.connect("example-user").is_err());
+    assert_eq!(world.db().accounts.len(), 0);
+}
+
+#[test]
+fn reconnecting_a_renamed_account_keeps_the_token_of_who_took_its_old_name() {
+    let world = World::new();
+    world.add_owner(1, "foo");
+    assert!(world.connect("foo").is_ok());
+    // La 1 pasa a llamarse «bar» y la 2 se queda con «foo», aquí escrito con otra mayúscula.
+    world.add_owner(1, "bar");
+    world.add_owner(2, "foo");
+    world.remote().identities.get_mut("foo").unwrap().owner = "Foo".to_owned();
+    assert!(world.connect("foo").is_ok());
+
+    assert!(world.connect("bar").is_ok());
+
+    let tokens = world.keyring().tokens.len();
+    assert!(world.keyring().tokens.contains_key("bar"));
+    assert_eq!(tokens, 2);
+}
+
+/// La 1 se conecta como «foo» y se renombra sin volver a conectarla; la 2 se queda con «foo» y se conecta.
+fn after_a_name_changes_hands() -> World {
+    let world = World::new();
+    world.add_owner(1, "foo");
+    assert!(world.connect("foo").is_ok());
+    world.add_owner(2, "foo");
+    assert!(world.connect("foo").is_ok());
+    world
+}
+
+#[test]
+fn a_name_belongs_to_a_single_account() {
+    let world = after_a_name_changes_hands();
+    let ids: Vec<_> = world.db().accounts.iter().map(|each| each.id).collect();
+    assert_eq!(ids, [AccountId(2)]);
+    assert_eq!(world.keyring().tokens.len(), 1);
+}
+
+#[test]
+fn disconnecting_who_took_the_name_leaves_no_token() {
+    let world = after_a_name_changes_hands();
+
+    let two = Context::local().for_account(AccountId(2));
+    world.disconnect(&two).unwrap();
+
+    assert_eq!(world.keyring().tokens.len(), 0);
+    assert_eq!(world.db().accounts.len(), 0);
+}
+
+#[test]
+fn renaming_who_took_the_name_leaves_no_token_under_the_old_one() {
+    let world = after_a_name_changes_hands();
+    world.add_owner(2, "bar");
+    assert!(world.connect("bar").is_ok());
+
+    let names: Vec<_> = world.keyring().tokens.keys().cloned().collect();
+    assert_eq!(names, ["bar"]);
 }
