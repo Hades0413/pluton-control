@@ -7,6 +7,7 @@ import { Badge } from '../../components/Badge';
 import { DisclosureButton } from '../../components/Disclosure';
 import type { Selection } from '../detail/selection';
 import { List } from '../../components/List';
+import { useInterface } from '../../app/remember';
 import { showIndex } from '../../components/pages';
 import { RepoName } from '../../components/RepoName';
 import { RowButton } from '../../components/RowButton';
@@ -86,6 +87,7 @@ export function environmentsOf(item: RepoDeployments): Deployment[] {
 /** El orden de los despliegues en pantalla y cómo llevar la lista a uno. */
 export function useDeploymentRows(deployments: readonly RepoDeployments[]) {
   const session = useSession();
+  const { pageSize } = useInterface();
   const rows = deployedRepos(deployments).flatMap((item, index) =>
     environmentsOf(item).map((deployment) => ({
       key: deploymentKey(deployment.id),
@@ -99,7 +101,7 @@ export function useDeploymentRows(deployments: readonly RepoDeployments[]) {
     reveal: (key: string) => {
       const found = rows.find((row) => row.key === key);
       if (found) {
-        showIndex(session, 'deployments', found.index);
+        showIndex(session, 'deployments', found.index, pageSize);
       }
     },
   };

@@ -3,29 +3,38 @@
 //! Se usan con genéricos (despacho estático); los adaptadores pueden implementarlos con `async fn`. Toda E/S externa de
 //! un adaptador debe tener tiempo límite. Los errores son enumeraciones cerradas para que nunca lleven un token.
 
+use std::collections::BTreeSet;
 use std::future::Future;
 use std::time::Duration;
 
+use std::path::{Path, PathBuf};
+
+use crate::install::InstallError;
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType};
 use pluton_domain::ai::{AiModel, AiPrompt, AiState, AiStop, AiUsage, Endpoint};
 use pluton_domain::alert::Alert;
+use pluton_domain::audit::{AuditFacts, Contents, Protection, RuleSettings};
 use pluton_domain::ci::{Job, Run};
 use pluton_domain::deployment::Deployment;
 use pluton_domain::detail::{
     DependencyAlertDetail, PullRequestDetail, SecretAlertDetail, SecretCode,
 };
+use pluton_domain::expiry::Expiration;
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::labels::LabelRules;
 use pluton_domain::log::LogTail;
 use pluton_domain::note::{MarksDamaged, NoteState};
 use pluton_domain::notice::NoticeMemory;
+use pluton_domain::pc::PcStatus;
 use pluton_domain::preferences::Preferences;
 use pluton_domain::pull_request::PullRequest;
+use pluton_domain::release::Package;
 use pluton_domain::release::{Release, UpdateRecord};
 use pluton_domain::repo::Repo;
 use pluton_domain::sync::{Resource, SyncError, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
+use pluton_domain::trend::Snapshot;
 use pluton_domain::triage::Triage;
 use secrecy::SecretString;
 
@@ -223,6 +232,70 @@ pub trait DetailSource: Send + Sync {
 pub trait ReleaseSource: Send + Sync {
     /// `None` si no hay ninguna publicada. Borradores y preliminares no cuentan.
     fn latest_release(&self) -> impl Future<Output = Result<Option<Release>, FetchError>> + Send;
+}
+
+/// Los archivos de una publicación de la propia aplicación. Sin token.
+pub trait PackageSource: Send + Sync {
+    /// Lo publicado como `name` en la versión; `None` si no está.
+    fn package(
+        &self,
+        version: &str,
+        name: &str,
+    ) -> impl Future<Output = Result<Option<Package>, FetchError>> + Send;
+
+    /// El `SHA256SUMS` de la versión.
+    fn sums(&self, version: &str) -> impl Future<Output = Result<String, FetchError>> + Send;
+
+    /// Entrega el archivo por trozos, sin pasar de `max` bytes. Si `sink` devuelve `false`, se deja de pedir.
+    fn download(
+        &self,
+        version: &str,
+        name: &str,
+        max: u64,
+        sink: impl FnMut(&[u8]) -> bool + Send,
+    ) -> impl Future<Output = Result<(), FetchError>> + Send;
+}
+
+/// El paquete no se pudo escribir o leer; el adaptador ya lo ha registrado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the package could not be written or read")]
+pub struct VaultError;
+
+/// Un paquete a medio escribir. Al soltarlo sin terminar, se borra.
+pub trait PackageWriter: Send {
+    /// # Errors
+    ///
+    /// Si no se puede escribir.
+    fn write(&mut self, chunk: &[u8]) -> Result<(), VaultError>;
+
+    /// Si la suma es `expected`, lo deja con su nombre y devuelve dónde.
+    ///
+    /// # Errors
+    ///
+    /// [`InstallError::Unverified`] o [`InstallError::NotSaved`].
+    fn finish(self, expected: &str) -> Result<PathBuf, InstallError>;
+}
+
+/// Dónde se guardan los paquetes descargados y qué se sabe de esta instalación.
+pub trait PackageVault: Send + Sync {
+    type Writer: PackageWriter;
+
+    /// La arquitectura del paquete que actualizaría esta instalación; `None` si no se instaló desde el `.deb`.
+    fn arch(&self) -> Option<&'static str>;
+
+    /// Empieza `name`, borrando lo descargado antes.
+    ///
+    /// # Errors
+    ///
+    /// Si no se puede crear.
+    fn create(&self, name: &str) -> Result<Self::Writer, VaultError>;
+
+    /// La suma de un archivo ya guardado.
+    ///
+    /// # Errors
+    ///
+    /// Si no es un archivo legible.
+    fn sha256(&self, path: &Path) -> Result<String, VaultError>;
 }
 
 /// Lo que se sabe de las versiones publicadas.
@@ -494,8 +567,106 @@ pub trait ConfigRepository: Send + Sync {
     ) -> impl Future<Output = Result<Preferences, ConfigError>> + Send;
 }
 
-/// Lo que la persona ha decidido apartar. No es caché: no se puede volver a descargar.
-pub trait TriageStore: Send + Sync {
+/// Lo que el auditor lee de un repositorio.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuditReading {
+    pub contents: Contents,
+    pub protection: Protection,
+}
+
+pub trait AuditSource: Send + Sync {
+    /// Los archivos y la protección de la rama principal. Con `known`, lo que no haya cambiado no se vuelve a
+    /// descargar. La falta de permiso no es un error: queda dicho en la lectura.
+    fn audit(
+        &self,
+        repo: &Repo,
+        known: Option<&AuditFacts>,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<AuditReading, FetchError>> + Send;
+}
+
+/// Caché de lo leído por el auditor. Se borra con su repositorio.
+pub trait AuditStore: Send + Sync {
+    fn audit_facts(
+        &self,
+        ctx: &Context,
+    ) -> impl Future<Output = Result<Vec<(RepoId, AuditFacts)>, DataError>> + Send;
+
+    /// Sin el repositorio en la caché no hace nada.
+    fn save_audit_facts(
+        &self,
+        ctx: &Context,
+        repo: RepoId,
+        facts: &AuditFacts,
+    ) -> impl Future<Output = Result<(), DataError>> + Send;
+}
+
+/// Lo que la persona ha elegido sobre el auditor y la limpieza.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Planning {
+    pub rules: RuleSettings,
+    /// Repositorios que no se vuelven a proponer para archivar.
+    pub kept: BTreeSet<RepoId>,
+    /// Meses sin actividad para proponerlo.
+    pub months: u16,
+}
+
+impl Default for Planning {
+    fn default() -> Self {
+        Self {
+            rules: RuleSettings::default(),
+            kept: BTreeSet::new(),
+            months: pluton_domain::archive::DEFAULT_MONTHS,
+        }
+    }
+}
+
+pub trait PlanningStore: Send + Sync {
+    fn planning(&self, ctx: &Context) -> impl Future<Output = Result<Planning, DataError>> + Send;
+
+    fn update_planning<T: Send>(
+        &self,
+        ctx: &Context,
+        change: impl FnOnce(&mut Planning) -> T + Send,
+    ) -> impl Future<Output = Result<T, DataError>> + Send;
+}
+
+/// Las caducidades apuntadas. No son caché. Nunca llevan el valor de una clave.
+pub trait ExpirationStore: Send + Sync {
+    fn expirations(
+        &self,
+        ctx: &Context,
+    ) -> impl Future<Output = Result<Vec<Expiration>, DataError>> + Send;
+
+    fn update_expirations<T: Send>(
+        &self,
+        ctx: &Context,
+        change: impl FnOnce(&mut Vec<Expiration>) -> T + Send,
+    ) -> impl Future<Output = Result<T, DataError>> + Send;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum CalendarFileError {
+    /// La ruta no es absoluta, no acaba en `.ics`, su carpeta no existe o el destino no es un archivo corriente.
+    #[error("the path cannot be used")]
+    Path,
+    #[error("the calendar could not be written")]
+    Io,
+}
+
+/// Escribe el calendario donde la persona diga.
+pub trait CalendarFiles: Send + Sync {
+    /// Devuelve la ruta escrita.
+    fn write(
+        &self,
+        path: &str,
+        text: String,
+    ) -> impl Future<Output = Result<String, CalendarFileError>> + Send;
+}
+
+/// Lo que la persona ha decidido apartar. No es caché: no se puede volver a descargar. Con las caducidades que apunta,
+/// porque «Hoy» enseña las dos cosas.
+pub trait TriageStore: ExpirationStore {
     fn triage(&self, ctx: &Context) -> impl Future<Output = Result<Triage, DataError>> + Send;
 
     /// Lee, aplica `change` y guarda de una vez.
@@ -635,7 +806,32 @@ pub trait NoteFiles: Send + Sync {
     ) -> impl Future<Output = Result<String, NoteFileError>> + Send;
 }
 
+/// La evolución guardada. No es caché: no se puede volver a descargar.
+pub trait TrendStore: Send + Sync {
+    fn trends(
+        &self,
+        ctx: &Context,
+    ) -> impl Future<Output = Result<Vec<Snapshot>, DataError>> + Send;
+
+    /// Lee, anota y guarda de una vez.
+    fn record_trend(
+        &self,
+        ctx: &Context,
+        snapshot: Snapshot,
+    ) -> impl Future<Output = Result<(), DataError>> + Send;
+}
+
+/// Lo que se puede saber de este equipo sin privilegios y sin ejecutar nada. Nunca falla: lo ilegible queda vacío.
+pub trait SystemProbe: Send + Sync {
+    fn read(&self) -> impl Future<Output = PcStatus> + Send;
+}
+
 /// La hora actual.
 pub trait Clock: Send + Sync {
     fn now(&self) -> Timestamp;
+
+    /// Segundos que la zona local lleva de adelanto sobre UTC en ese momento.
+    fn utc_offset(&self, _at: Timestamp) -> i32 {
+        0
+    }
 }

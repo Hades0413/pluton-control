@@ -1,6 +1,7 @@
 //! [`DataRepository`] sobre SQLite. Una sola conexión en un hilo propio: el `runtime` nunca espera al disco. Cada
 //! operación es una transacción y las escrituras van enteras en la suya.
 
+mod audit;
 mod codes;
 mod open;
 mod queries;
@@ -14,11 +15,12 @@ use std::thread::{self, JoinHandle};
 
 use pluton_application::Context;
 use pluton_application::ports::{
-    CachedJobs, DataError, DataRepository, RepoDataStatus, RepoFailure, RepoResource, RepoUpdate,
-    RunActivity, UpdateStore,
+    AuditStore, CachedJobs, DataError, DataRepository, RepoDataStatus, RepoFailure, RepoResource,
+    RepoUpdate, RunActivity, UpdateStore,
 };
 use pluton_domain::account::Account;
 use pluton_domain::alert::Alert;
+use pluton_domain::audit::AuditFacts;
 use pluton_domain::ci::{Job, Run};
 use pluton_domain::deployment::Deployment;
 use pluton_domain::id::{AccountId, RepoId, RunId};
@@ -203,6 +205,25 @@ impl UpdateStore for SqliteRepository {
         let record = record.clone();
         self.write(ctx, move |db, owner| {
             queries::save_update_record(db, owner, &record)
+        })
+        .await
+    }
+}
+
+impl AuditStore for SqliteRepository {
+    async fn audit_facts(&self, ctx: &Context) -> Result<Vec<(RepoId, AuditFacts)>, DataError> {
+        self.read(ctx, queries::audit_facts).await
+    }
+
+    async fn save_audit_facts(
+        &self,
+        ctx: &Context,
+        repo: RepoId,
+        facts: &AuditFacts,
+    ) -> Result<(), DataError> {
+        let facts = facts.clone();
+        self.write(ctx, move |db, owner| {
+            queries::save_audit_facts(db, owner, repo, &facts)
         })
         .await
     }

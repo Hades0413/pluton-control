@@ -32,6 +32,13 @@ export function useDataSync(): void {
       }),
     [transport, client],
   );
+  useEffect(
+    () =>
+      transport.onSyncChanged(() => {
+        void client.invalidateQueries({ queryKey: [CORE, 'activity'] });
+      }),
+    [transport, client],
+  );
 }
 
 function useCore<T>(name: string, load: (transport: Transport) => Promise<T>) {
@@ -46,6 +53,10 @@ export const useRepos = () => useCore('repos', (transport) => transport.repos())
 export const useCi = () => useCore('ci', (transport) => transport.ci());
 export const useAccounts = () => useCore('accounts', (transport) => transport.accounts());
 export const useDataStatus = () => useCore('dataStatus', (transport) => transport.dataStatus());
+export const useSyncActivity = () => useCore('activity', (transport) => transport.syncActivity());
+export const useAudit = () => useCore('audit', (transport) => transport.audit());
+export const useCalendar = () => useCore('calendar', (transport) => transport.calendar());
+export const useInventory = () => useCore('inventory', (transport) => transport.inventory());
 export const useSettings = () => useCore('settings', (transport) => transport.settings());
 
 /** Aplica en el acto los ajustes que devuelve un cambio. */
@@ -58,6 +69,16 @@ export function useStoreSettings(): (settings: Settings) => void {
 export function useFonts() {
   const transport = useTransport();
   return useQuery({ queryKey: ['fonts'], queryFn: () => transport.fonts() });
+}
+
+/** Los temas propios. Sin `enabled` no se pide: la mayoría no usa ninguno. */
+export function useThemes(enabled = true) {
+  const transport = useTransport();
+  return useQuery({
+    queryKey: [CORE, 'themes'],
+    queryFn: () => transport.themes(),
+    enabled,
+  });
 }
 
 const UPDATE = ['update'];
@@ -84,7 +105,8 @@ export function useStoreUpdate(): (status: UpdateStatus) => void {
 /** Vuelve a pedir ya uno de los datos del núcleo, sin esperar a su aviso. */
 export function useRefreshCore() {
   const client = useQueryClient();
-  return (name: 'assistant' | 'note') => client.invalidateQueries({ queryKey: [CORE, name] });
+  return (name: 'assistant' | 'note' | 'activity') =>
+    client.invalidateQueries({ queryKey: [CORE, name] });
 }
 
 /** Cómo está el asistente. Es local: no llama a ningún proveedor. */

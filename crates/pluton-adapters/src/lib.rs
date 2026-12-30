@@ -3,6 +3,8 @@
 mod ai;
 #[cfg(unix)]
 mod autostart;
+#[cfg(unix)]
+mod calendar_files;
 mod config;
 mod fonts;
 mod github;
@@ -10,9 +12,15 @@ mod local;
 #[cfg(unix)]
 mod note_files;
 #[cfg(unix)]
+mod packages;
+#[cfg(unix)]
 mod sqlite;
 #[cfg(unix)]
 mod state;
+#[cfg(unix)]
+mod system;
+#[cfg(unix)]
+mod themes;
 
 #[cfg(unix)]
 pub use state::{LocalState, state_dir};
@@ -32,9 +40,17 @@ pub use github::{ClientError, DeviceFlow, GitHubClient};
 /// El *client ID* público con el que se compiló, si se compiló con uno. `github_app_client_id` en `config.toml` manda.
 pub const BUILT_CLIENT_ID: Option<&str> = option_env!("PLUTON_GITHUB_APP_CLIENT_ID");
 pub const BUILT_APP_SLUG: Option<&str> = option_env!("PLUTON_GITHUB_APP_SLUG");
+#[cfg(unix)]
+pub use calendar_files::LocalCalendarFiles;
 pub use local::SystemClock;
 #[cfg(unix)]
 pub use note_files::LocalNoteFiles;
+#[cfg(unix)]
+pub use packages::{LocalPackages, updates_dir};
+#[cfg(unix)]
+pub use system::LocalSystem;
+#[cfg(unix)]
+pub use themes::{LocalThemes, ThemeFile, ThemeWriteError, parse_theme};
 
 #[cfg(target_os = "linux")]
 mod keyring;

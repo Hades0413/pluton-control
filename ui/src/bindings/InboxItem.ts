@@ -6,7 +6,11 @@ import type { TokenIssue } from "./TokenIssue";
 /**
  * Elemento de «Hoy». La interfaz pone los textos; la lista ya llega ordenada.
  */
-export type InboxItem = { "kind": "leakedSecret", key: string, repo: RepoRef, number: number, secretType: string, url: string, createdAt: number, } | { "kind": "dependencyAlert", key: string, repo: RepoRef, number: number, severity: Severity, summary: string, url: string, createdAt: number, } | { "kind": "brokenDefaultBranch", key: string, repo: RepoRef, runId: string, workflow: string, branch: string, url: string, 
+export type InboxItem = { "kind": "leakedSecret", key: string, repo: RepoRef, number: number, secretType: string, url: string, createdAt: number, } | { "kind": "dependencyAlert", key: string, repo: RepoRef, number: number, severity: Severity, summary: string, 
+/**
+ * El paquete afectado; vacío si aún no se sabe.
+ */
+package: string, url: string, createdAt: number, } | { "kind": "brokenDefaultBranch", key: string, repo: RepoRef, runId: string, workflow: string, branch: string, url: string, 
 /**
  * Desde cuándo está rota: la primera ejecución fallida de la racha. `null` si no se sabe.
  */
@@ -18,4 +22,8 @@ lastFailedAt: number | null, } | { "kind": "failedDeployment", key: string, repo
 /**
  * Cuándo se abrió el PR; `null` si aún no se sabe.
  */
-createdAt: number | null, } | { "kind": "token", key: string, accountId: string, owner: string, issue: TokenIssue, url: string, };
+createdAt: number | null, } | { "kind": "token", key: string, accountId: string, owner: string, issue: TokenIssue, url: string, } | { "kind": "expiration", key: string, id: number, name: string, renewAt: string, 
+/**
+ * `AAAA-MM-DD`.
+ */
+date: string, daysLeft: number, };

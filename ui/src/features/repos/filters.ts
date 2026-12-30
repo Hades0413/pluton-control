@@ -2,7 +2,9 @@
 import type { Label } from '../../bindings/Label';
 import type { RepoReport } from '../../bindings/RepoReport';
 import type { Visibility } from '../../bindings/Visibility';
-import { matchesQuick, type Quick } from './verdict';
+import type { FactoryView } from '../views/SavedViews';
+import type { FilterRules } from '../views/views';
+import { matchesQuick, QUICK_FILTERS, type Quick } from './verdict';
 
 export const SEVERITY_FILTERS = ['any', 'critical', 'high', 'medium', 'low', 'secrets'] as const;
 export const DEPENDABOT_FILTERS = [
@@ -34,6 +36,22 @@ export const NO_FILTERS: Filters = {
   order: 'attention',
 };
 
+export const REPO_RULES: FilterRules<Filters> = {
+  quick: QUICK_FILTERS,
+  search: null,
+  label: ['', 'work', 'client'],
+  severity: SEVERITY_FILTERS,
+  dependabot: DEPENDABOT_FILTERS,
+  visibility: ['', 'public', 'private', 'internal'],
+  order: ORDERS,
+};
+
+export const REPO_VIEWS: FactoryView[] = [
+  { id: 'critical', filters: { quick: 'critical' } },
+  { id: 'clients', filters: { label: 'client' } },
+  { id: 'unwatched', filters: { quick: 'unwatched' } },
+];
+
 /** El orden no esconde nada: no cuenta como filtro. */
 export function isFiltered(filters: Filters): boolean {
   return (Object.keys(NO_FILTERS) as (keyof Filters)[]).some(
@@ -57,7 +75,7 @@ function hasSeverity({ health }: RepoReport, severity: Filters['severity']): boo
   return (severity === 'low' ? critical + high + medium + low : upTo[severity]) > 0;
 }
 
-const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+export const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 const fullName = ({ repo }: RepoReport) => `${repo.owner}/${repo.name}`;
 

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-themes"
+description = "Enables the get_themes command without any pre-configured scope."
+commands.allow = ["get_themes"]
+
+[[permission]]
+identifier = "deny-get-themes"
+description = "Denies the get_themes command without any pre-configured scope."
+commands.deny = ["get_themes"]

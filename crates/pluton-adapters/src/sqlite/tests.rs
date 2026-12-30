@@ -6,12 +6,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use pluton_application::ports::{
-    DataRepository, RepoDataState, RepoFailure, RepoResource, RepoUpdate, RunActivity, UpdateStore,
+    AuditStore, DataRepository, RepoDataState, RepoFailure, RepoResource, RepoUpdate, RunActivity,
+    UpdateStore,
 };
 use pluton_application::{Context, ProfileId, UserId};
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType};
 use pluton_domain::alert::{Alert, AlertKind, AlertState, Severity};
+use pluton_domain::audit::{AuditFacts, Contents, Protection};
 use pluton_domain::ci::{Conclusion, Job, Run, RunStatus, RunnerOrigin, Step};
 use pluton_domain::deployment::{Deployment, DeploymentState};
 use pluton_domain::id::{AccountId, DeploymentId, JobId, PullRequestId, RepoId, RunId};
@@ -83,6 +85,7 @@ fn repo(id: u64, account: AccountId) -> Repo {
         visibility: Visibility::Internal,
         default_branch: "main".to_owned(),
         archived: true,
+        fork: false,
         last_activity: Some(Timestamp(9)),
     }
 }
@@ -103,6 +106,7 @@ fn alert(repo: u64, secret: bool) -> Alert {
             AlertKind::Dependabot {
                 severity: Severity::Critical,
                 summary: "example".to_owned(),
+                package: "example".to_owned(),
             }
         },
         state: AlertState::Open,
@@ -611,7 +615,7 @@ fn the_migrations_are_valid_and_upgrade_an_empty_database() {
     let version: i64 = db
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 5);
 }
 
 #[tokio::test]
@@ -819,6 +823,16 @@ async fn a_version_1_cache_is_upgraded_without_losing_anything() {
     assert!(!store.was_recreated());
     assert_eq!(store.accounts(&ctx).await.unwrap().len(), 1);
     assert_eq!(store.repos(&ctx).await.unwrap().len(), 2);
+    // Lo ya guardado queda como propio y sin auditar.
+    assert!(
+        store
+            .repos(&ctx)
+            .await
+            .unwrap()
+            .iter()
+            .all(|repo| !repo.fork)
+    );
+    assert_eq!(store.audit_facts(&ctx).await.unwrap(), []);
     assert_eq!(store.repo_data_states(&ctx).await.unwrap().len(), 4);
     assert_eq!(store.sync_states(&ctx).await.unwrap().len(), 2);
     let failure = |error, at| SyncFailure {
@@ -945,4 +959,36 @@ async fn a_removed_repo_leaves_no_readable_name_on_disk() {
     let left = on_disk(&folder.db());
     assert!(!holds(&left, "very-private-name"));
     assert!(!holds(&left, "very-private-title"));
+}
+
+#[tokio::test]
+async fn what_the_audit_read_lives_and_dies_with_its_repository() {
+    let folder = Folder::new();
+    let ctx = Context::local();
+    let facts = AuditFacts {
+        checked_at: AT,
+        contents: Contents::Empty,
+        protection: Protection::Protected,
+    };
+    {
+        let store = SqliteRepository::open(&folder.db()).unwrap();
+        filled(&store, &ctx, ACCOUNT, &[1, 2]).await;
+        for id in [1, 2, 9] {
+            store
+                .save_audit_facts(&ctx, RepoId(id), &facts)
+                .await
+                .unwrap();
+        }
+        // Un repositorio que no está en la caché no deja nada.
+        assert_eq!(store.audit_facts(&ctx).await.unwrap().len(), 2);
+        let mut kept = repo(1, ACCOUNT);
+        kept.fork = true;
+        store
+            .replace_repos(&ctx, ACCOUNT, std::slice::from_ref(&kept))
+            .await
+            .unwrap();
+    }
+    let store = SqliteRepository::open(&folder.db()).unwrap();
+    assert!(store.repos(&ctx).await.unwrap()[0].fork);
+    assert_eq!(store.audit_facts(&ctx).await.unwrap(), [(RepoId(1), facts)]);
 }

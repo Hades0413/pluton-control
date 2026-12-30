@@ -1,15 +1,22 @@
 /**
  * El porqué de cada cosa, en el sitio. Se abre con un botón (teclado y pantalla táctil, no solo con el ratón) y todo
- * ello se puede ocultar. La preferencia vive en la sesión: nada va al almacenamiento de la ventana.
+ * ello se puede ocultar, y se recuerda.
  */
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSessionState } from '../../app/session';
+import { useInterface, useRemember } from '../../app/remember';
 import styles from './Help.module.css';
 
-export const HELP_KEY = 'help.hidden';
-
-export const useHelpHidden = () => useSessionState(HELP_KEY, false);
+export function useHelpHidden(): [boolean, (hidden: boolean) => void] {
+  const hidden = !useInterface().showHelp;
+  const remember = useRemember();
+  return [
+    hidden,
+    (next) => {
+      remember({ key: 'showHelp', value: !next }).catch(() => undefined);
+    },
+  ];
+}
 
 export const TERMS = [
   'pr',

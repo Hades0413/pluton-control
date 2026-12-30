@@ -5,6 +5,7 @@
 //! si no se puede usar entero, no hay reglas y nada se consulta ni se enseña.
 
 mod edit;
+mod interface;
 mod labels;
 mod preferences;
 

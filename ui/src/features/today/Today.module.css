@@ -155,3 +155,44 @@
 .spine > * {
   color: var(--color-text);
 }
+
+.find {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.search {
+  display: grid;
+  flex: 1 1 var(--nav-rail);
+  gap: var(--space-1);
+}
+
+.search input {
+  min-width: 0;
+  min-height: var(--target-size);
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.matches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.matches p:empty {
+  position: absolute;
+}

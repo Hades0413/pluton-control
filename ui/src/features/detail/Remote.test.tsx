@@ -48,6 +48,7 @@ function only(fake: FakeData, ...items: InboxItem[]) {
     failedDeployment: 'failedDeployment',
     greenPullRequest: 'greenPullRequest',
     token: 'token',
+    expiration: 'token',
   } as const;
   fake.today.items = items;
   fake.today.priorities = fake.today.priorities.map((each) => ({
@@ -65,6 +66,7 @@ const alert = (id: string, number: number): InboxItem => ({
   number,
   severity: 'critical',
   summary: `ALERT ${number}`,
+  package: '',
   url: 'https://github.com/example-org/project',
   createdAt: NOW - DAY,
 });

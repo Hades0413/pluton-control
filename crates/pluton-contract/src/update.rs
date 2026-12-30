@@ -65,3 +65,31 @@ impl UpdateStatusDto {
         }
     }
 }
+
+/// Qué se puede hacer con la actualización en esta instalación.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, rename = "UpdateInstall")]
+pub struct UpdateInstallDto {
+    /// Se instaló desde el `.deb`: se puede descargar y abrir el nuevo.
+    pub supported: bool,
+    pub downloading: bool,
+    pub ready: Option<ReadyUpdateDto>,
+}
+
+/// Un paquete descargado y comprobado.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, rename = "ReadyUpdate")]
+pub struct ReadyUpdateDto {
+    pub version: String,
+    /// Dónde está, con `~` por la carpeta personal.
+    pub path: String,
+    pub sha256: String,
+}
+
+/// Bytes recibidos de los que ocupa el paquete.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export, rename = "DownloadProgress")]
+pub struct DownloadProgressDto {
+    pub received: u32,
+    pub total: u32,
+}

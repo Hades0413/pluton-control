@@ -338,6 +338,7 @@ fn text_from_github_cannot_write_to_the_terminal() {
         alert.kind = pluton_domain::alert::AlertKind::Dependabot {
             severity: pluton_domain::alert::Severity::Critical,
             summary: HOSTILE.to_owned(),
+            package: "example".to_owned(),
         };
         remote.alerts = vec![alert];
         let mut broken = run(1, 20, RunStatus::Completed(Conclusion::Failure));
@@ -611,6 +612,25 @@ fn accounts_are_added_listed_and_removed() {
         pluton(&world, &["account", "remove", "example-user", "--yes"]).code,
         exit::FAILURE
     );
+}
+
+#[test]
+fn the_account_of_an_excluded_owner_is_not_listed_but_can_be_removed() {
+    let world = World::new();
+    world.add_owner(1, "example-user");
+    pluton(&world, &["account", "add", "example-user"]);
+    world
+        .rules()
+        .excluded
+        .push(pluton_domain::labels::Scope::Owner(
+            "example-user".to_owned(),
+        ));
+
+    let listed = json(&pluton(&world, &["account", "list", "--json"]));
+    assert_eq!(listed["accounts"].as_array().unwrap().len(), 0);
+    let removed = pluton(&world, &["account", "remove", "example-user", "--yes"]);
+    assert_eq!(removed.code, exit::OK, "{}", removed.err);
+    assert_eq!(world.db().accounts.len(), 0);
 }
 
 #[test]

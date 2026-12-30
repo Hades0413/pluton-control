@@ -17,6 +17,12 @@ impl Clock for SystemClock {
             .map_or(0, |elapsed| elapsed.as_secs());
         Timestamp(i64::try_from(secs).unwrap_or(i64::MAX))
     }
+
+    /// Según la zona del sistema (o `TZ`); UTC si no se sabe.
+    fn utc_offset(&self, at: Timestamp) -> i32 {
+        jiff::Timestamp::from_second(at.0)
+            .map_or(0, |at| jiff::tz::TimeZone::system().to_offset(at).seconds())
+    }
 }
 
 #[cfg(test)]

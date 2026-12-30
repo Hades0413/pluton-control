@@ -138,7 +138,7 @@ fn alerts_json(number: usize) -> Value {
                 "number": index + 1, "state": "open", "created_at": "2026-09-01T10:00:00Z",
                 "security_advisory": { "summary": "Example advisory about a dependency", "severity": "high" },
                 "html_url": format!("https://github.com/example-user/project-{number:03}/security/{index}"),
-                "dependency": filler(3_000),
+                "dependency": { "package": { "name": "example" }, "manifest_path": filler(3_000) },
             })
         })
         .collect();

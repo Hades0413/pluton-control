@@ -2,7 +2,9 @@
  * La bandeja partida para verla: el núcleo da la lista ya ordenada y cuántos hay de cada prioridad, así que aquí solo
  * se corta y se junta lo del mismo repositorio. Ninguna regla de prioridad se decide en la interfaz.
  */
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
+import { dueKey } from '../calendar/dates';
 import { describeRun } from '../ci/jargon';
 import type { InboxItem } from '../../bindings/InboxItem';
 import type { Priority } from '../../bindings/Priority';
@@ -48,17 +50,40 @@ export interface Section {
 /** La clave que da el núcleo: la misma con la que se pospone. */
 export const itemKey = (item: InboxItem): string => item.key;
 
-export const itemOwner = (item: InboxItem): string =>
-  item.kind === 'token' ? item.owner : item.repo.owner;
+/** `''` en lo apuntado en el calendario, que no es de ningún propietario. */
+export function itemOwner(item: InboxItem): string {
+  if (item.kind === 'expiration') {
+    return '';
+  }
+  return item.kind === 'token' ? item.owner : item.repo.owner;
+}
+
+/** El repositorio, o `null` en lo que no es de ninguno. */
+export const itemRepo = (item: InboxItem) => ('repo' in item ? item.repo : null);
+
+/** De qué es: su repositorio, su cuenta o el nombre apuntado. */
+export function itemPlace(item: InboxItem): string {
+  if (item.kind === 'expiration') {
+    return item.name;
+  }
+  return item.kind === 'token' ? item.owner : `${item.repo.owner}/${item.repo.name}`;
+}
 
 /** La frase que describe un elemento. */
 export function useItemText(item: InboxItem): string {
   const { t } = useTranslation();
+  return itemText(item, t);
+}
+
+export function itemText(item: InboxItem, t: TFunction): string {
   switch (item.kind) {
     case 'leakedSecret':
       return item.secretType;
     case 'dependencyAlert':
-      return item.summary;
+      // El paquete se dice cuando el resumen no lo nombra ya.
+      return item.summary.includes(item.package)
+        ? item.summary
+        : `${item.package}: ${item.summary}`;
     case 'brokenDefaultBranch':
       return t('today.broken', { workflow: describeRun(item.workflow, t), branch: item.branch });
     case 'failedDeployment':
@@ -67,6 +92,10 @@ export function useItemText(item: InboxItem): string {
       return `#${item.number} ${item.title}`;
     case 'token':
       return t(`token.${item.issue.kind}`);
+    case 'expiration': {
+      const { key, count } = dueKey(item.daysLeft);
+      return t(key, { count });
+    }
   }
 }
 
@@ -76,10 +105,18 @@ export function scopeItems(
   priorities: readonly PriorityCount[],
   shows: (owner: string) => boolean,
 ): { items: InboxItem[]; priorities: PriorityCount[] } {
+  return keepItems(items, priorities, (item) => shows(itemOwner(item)));
+}
+
+export function keepItems(
+  items: readonly InboxItem[],
+  priorities: readonly PriorityCount[],
+  keeps: (item: InboxItem) => boolean,
+): { items: InboxItem[]; priorities: PriorityCount[] } {
   let start = 0;
   const kept: InboxItem[] = [];
   const counted = priorities.map(({ priority, count }) => {
-    const slice = items.slice(start, start + count).filter((item) => shows(itemOwner(item)));
+    const slice = items.slice(start, start + count).filter(keeps);
     start += count;
     kept.push(...slice);
     return { priority, count: slice.length };
@@ -98,9 +135,12 @@ function sinceWhen(item: InboxItem): number | null {
 function group(items: readonly InboxItem[]): Group[] {
   const groups = new Map<string, Group>();
   for (const item of items) {
-    const key = item.kind === 'token' ? `account ${item.accountId}` : item.repo.id;
-    const name = item.kind === 'token' ? item.owner : `${item.repo.owner}/${item.repo.name}`;
-    const repo = item.kind === 'token' ? null : item.repo;
+    const repo = itemRepo(item);
+    let key = repo?.id ?? item.key;
+    if (item.kind === 'token') {
+      key = `account ${item.accountId}`;
+    }
+    const name = itemPlace(item);
     const found = groups.get(key) ?? { key, name, repo, items: [], oldest: null };
     found.items.push(item);
     const since = sinceWhen(item);

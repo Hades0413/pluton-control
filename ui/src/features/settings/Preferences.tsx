@@ -12,6 +12,10 @@ import { Select } from '../../components/Select';
 import { ErrorState } from '../../components/States';
 import { useHelpHidden } from '../help/Help';
 import { errorCode, useTransport, type TransportErrorCode } from '../../transport/transport';
+import { CustomThemes } from '../themes/CustomThemes';
+import { ThemeSelect } from '../themes/ThemeSelect';
+import { PcSwitch } from '../pc/PcSwitch';
+import { MenuSettings } from './MenuSettings';
 import styles from './Settings.module.css';
 
 const SIZES = ['12', '13', '14', '15', '16', '17', '18', '19', '20'] as const;
@@ -74,15 +78,7 @@ function Appearance({ settings }: { settings: Settings }) {
     <section className={styles['section']} aria-labelledby="appearance">
       <h2 id="appearance">{t('preferences.title')}</h2>
       <div className={styles['controls']}>
-        <Select
-          label={t('preferences.theme')}
-          value={preferences.theme}
-          options={(['hades', 'light', 'dark', 'system'] as const).map((theme) => [
-            theme,
-            t(`preferences.themes.${theme}`),
-          ])}
-          onChange={(value) => change({ key: 'theme', value })}
-        />
+        <ThemeSelect settings={settings} />
         <Select
           label={t('preferences.language')}
           value={preferences.language}
@@ -121,6 +117,7 @@ function Appearance({ settings }: { settings: Settings }) {
           onChange={(value) => change({ key: 'fontMono', value })}
         />
       </div>
+      <CustomThemes settings={settings} />
       <Checkbox
         label={t('help.show')}
         checked={!helpHidden}
@@ -208,11 +205,17 @@ function Files({ settings }: { settings: Settings }) {
 }
 
 export function Preferences() {
+  const { t } = useTranslation();
   return (
     <QueryView query={useSettings()}>
       {(settings) => (
         <>
           <Appearance settings={settings} />
+          <MenuSettings />
+          <section className={styles['section']} aria-labelledby="mypc">
+            <h2 id="mypc">{t('pc.title')}</h2>
+            <PcSwitch settings={settings} />
+          </section>
           <Startup settings={settings} />
           <Files settings={settings} />
         </>

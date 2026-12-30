@@ -29,6 +29,7 @@ fn alert(number: u32, severity: Severity, created: i64) -> InboxItem {
         number,
         severity,
         summary: "sample".to_owned(),
+        package: "example".to_owned(),
         url: url(),
         created_at: at(created),
     }

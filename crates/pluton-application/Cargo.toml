@@ -16,7 +16,7 @@ pluton-domain.workspace = true
 secrecy.workspace = true
 thiserror.workspace = true
 # Temporizadores, canales y `select!` del planificador; el `runtime` lo pone el binario.
-tokio = { workspace = true, features = ["macros"] }
+tokio = { workspace = true, features = ["macros", "time"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "test-util"] }

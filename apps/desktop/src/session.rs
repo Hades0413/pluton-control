@@ -8,8 +8,8 @@ use std::thread;
 use std::time::Duration;
 
 use pluton_application::{
-    Announcement, Conditions, Context, LiveRuns, RefreshRequests, Scheduler, SchedulerStatus,
-    SecretString, SyncData,
+    Announcement, Conditions, Context, LiveRuns, Refresh, RefreshRequests, Scheduler,
+    SchedulerStatus, SecretString, SyncActivity, SyncData,
 };
 use pluton_contract::{
     AppStatusDto, ConnectedAccountDto, ErrorCodeDto, FeatureCodeDto, RemovedAccountDto,
@@ -23,6 +23,7 @@ use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 
 use crate::backend::{Backend, Core, Ports, run_update};
+use crate::planning;
 
 /// Ejecuciones que se pueden mirar a la vez; al pasarse se suelta la más antigua.
 pub const MAX_WATCHES: usize = 4;
@@ -65,6 +66,7 @@ pub struct Session {
     pub window_changed: Notify,
     watches: Mutex<Watches>,
     on_change: OnceLock<Notifier>,
+    on_activity: OnceLock<Notifier>,
     opener: Opener,
     /// Conectar y desconectar van de uno en uno.
     accounts: tokio::sync::Mutex<()>,
@@ -86,6 +88,7 @@ impl Session {
             window_changed: Notify::new(),
             watches: Mutex::default(),
             on_change: OnceLock::new(),
+            on_activity: OnceLock::new(),
             opener,
             accounts: tokio::sync::Mutex::default(),
         }
@@ -102,6 +105,23 @@ impl Session {
         if let Some(notify) = self.on_change.get() {
             notify();
         }
+    }
+
+    /// A quién avisar cuando empieza o acaba una sincronización. Solo cuenta la primera vez.
+    pub fn on_activity(&self, notify: impl Fn() + Send + Sync + 'static) {
+        if self.on_activity.set(Box::new(notify)).is_err() {
+            tracing::warn!("the activity listener was already set");
+        }
+    }
+
+    fn activity_changed(&self) {
+        if let Some(notify) = self.on_activity.get() {
+            notify();
+        }
+    }
+
+    pub async fn sync_activity(&self) -> Result<SyncActivity, ErrorCodeDto> {
+        Ok(self.running().await?.refresh.activity())
     }
 
     /// Abre el núcleo en un hilo propio (bloquea: ni el hilo principal ni el `runtime`) y arranca el planificador.
@@ -249,9 +269,8 @@ impl Session {
         }
     }
 
-    pub async fn sync_now(&self) -> Result<(), ErrorCodeDto> {
-        self.running().await?.refresh.request();
-        Ok(())
+    pub async fn sync_now(&self) -> Result<Refresh, ErrorCodeDto> {
+        Ok(self.running().await?.refresh.request())
     }
 
     /// Solo `https://github.com/...`, con el navegador del sistema.
@@ -376,27 +395,50 @@ async fn schedule<P: Ports>(
     }
     let backend: Arc<dyn Backend> = Arc::<Core<P>>::clone(&core);
     let backend_for_note = Arc::clone(&backend);
+    let backend_for_audit = Arc::clone(&backend);
     session.serve(backend, scheduler.live_runs(), scheduler.refresh_requests());
     session.changed();
     let (status, mut passes) = watch::channel(SchedulerStatus::default());
+    let mut activity = scheduler.refresh_requests().subscribe();
     // La nota va en su propia tarea, una sola: una carpeta que no contesta no retrasa el sondeo ni acumula esperas.
     let due = Arc::new(Notify::new());
     let waiting = Arc::clone(&due);
     let notes = async_runtime::spawn(async move {
         loop {
             waiting.notified().await;
+            // La foto de hoy para «Tendencias», con lo que acaba de llegar.
+            if let Err(code) = backend_for_note.record_trend().await {
+                tracing::debug!(?code, "today could not be added to the trends");
+            }
             // Sin la nota automática activada solo se lee la configuración. Ya deja en el registro lo que falle.
             backend_for_note.write_note_if_due().await.ok();
         }
     });
-    tokio::join!(scheduler.run(visible, status), async {
-        // Solo se avisa: la interfaz vuelve a pedir lo que esté mostrando.
-        while passes.changed().await.is_ok() {
-            session.changed();
-            due.notify_one();
-        }
-    });
+    // El auditor va aparte y despacio: unas pocas veces al día, con la ventana a la vista o no.
+    let audits = async_runtime::spawn(planning::run_audits(
+        Arc::clone(&session),
+        backend_for_audit,
+    ));
+    let polling = async {
+        tokio::join!(scheduler.run(visible, status), async {
+            // Solo se avisa: la interfaz vuelve a pedir lo que esté mostrando.
+            while passes.changed().await.is_ok() {
+                session.changed();
+                due.notify_one();
+            }
+        });
+    };
+    tokio::select! {
+        () = polling => {}
+        // El mando vive en la sesión: este aviso no acaba solo.
+        () = async {
+            while activity.changed().await.is_ok() {
+                session.activity_changed();
+            }
+        } => {}
+    }
     notes.abort();
+    audits.abort();
 }
 
 /// Más que elementos puede tener una bandeja real.

@@ -7,14 +7,16 @@
 
 use std::time::Duration;
 
-use pluton_application::ports::{DetailSource, FetchError, ReleaseSource};
+use pluton_application::ports::{DetailSource, FetchError, PackageSource, ReleaseSource};
 use pluton_domain::detail::{
     ChangedFile, CodeSnippet, DependencyAlertDetail, DependencyScope, DismissedReason, FileStatus,
     LocationKind, MAX_DESCRIPTION, MAX_TITLE, MergeState, Mergeable, NoCode, PullRequestDetail,
     PullState, Relationship, Resolution, SecretAlertDetail, SecretCode, SecretLocation, Validity,
 };
 use pluton_domain::link::GitHubUrl;
-use pluton_domain::release::{MAX_NOTES, Release, tag_version};
+use pluton_domain::release::{
+    MAX_NOTES, Package as ReleasePackage, Release, SUMS_NAME, sha256_hex, tag_version,
+};
 use pluton_domain::repo::Repo;
 use pluton_domain::text::plain;
 use pluton_domain::time::Timestamp;
@@ -224,7 +226,27 @@ struct LatestRelease {
     html_url: String,
 }
 
+#[derive(Deserialize)]
+struct PublishedRelease {
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
+    #[serde(default)]
+    assets: Vec<PublishedAsset>,
+}
+
+#[derive(Deserialize)]
+struct PublishedAsset {
+    name: String,
+    size: u64,
+    state: String,
+    digest: Option<String>,
+}
+
 retained! {
+    PublishedRelease { draft, prerelease, assets }
+    PublishedAsset { name, size, state, digest }
     DependencyAlert {
         number, state, dependency, security_advisory, security_vulnerability, html_url, created_at, fixed_at,
         dismissed_at, dismissed_reason
@@ -256,6 +278,7 @@ impl Payload for DependencyAlert {}
 impl Payload for SecretAlert {}
 impl Payload for Pull {}
 impl Payload for LatestRelease {}
+impl Payload for PublishedRelease {}
 
 fn line(text: &str) -> String {
     plain(text, MAX_TITLE).0
@@ -666,6 +689,97 @@ impl DetailSource for GitHubClient {
             .await?;
         let more = files.next.is_some() || pull.data.changed_files as usize > files.data.len();
         pull_detail(&pull.data, &files.data, more)
+    }
+}
+
+/// Un `SHA256SUMS` son unas líneas.
+const MAX_SUMS: u64 = 64 * 1024;
+
+impl PackageSource for GitHubClient {
+    async fn package(
+        &self,
+        version: &str,
+        name: &str,
+    ) -> Result<Option<ReleasePackage>, FetchError> {
+        let tag = format!("v{version}");
+        let segments = ["repos", APP_OWNER, APP_REPO, "releases", "tags", &tag];
+        let url = self.transport.url(&segments, &[])?;
+        let answer = self
+            .transport
+            .anonymous()
+            .fetch_single::<PublishedRelease>(url, Target::Lookup, RELEASE_MAX_AGE, |_| false)
+            .await;
+        let release = match answer {
+            Ok(page) => page.data,
+            Err(FetchError::Unavailable) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        if release.draft || release.prerelease {
+            return Ok(None);
+        }
+        let published = |wanted: &str| {
+            release
+                .assets
+                .iter()
+                .find(|asset| asset.name == wanted && asset.state == "uploaded")
+        };
+        // Sin las sumas no habría con qué comprobarlo.
+        if published(SUMS_NAME).is_none() {
+            return Ok(None);
+        }
+        let Some(asset) = published(name) else {
+            return Ok(None);
+        };
+        let digest = match asset.digest.as_deref() {
+            None => None,
+            // Uno que no se entiende no se ignora.
+            Some(digest) => Some(
+                digest
+                    .strip_prefix("sha256:")
+                    .and_then(sha256_hex)
+                    .ok_or_else(invalid)?,
+            ),
+        };
+        Ok(Some(ReleasePackage {
+            version: version.to_owned(),
+            name: name.to_owned(),
+            size: asset.size,
+            digest,
+        }))
+    }
+
+    async fn sums(&self, version: &str) -> Result<String, FetchError> {
+        let mut text = Vec::new();
+        self.asset(version, SUMS_NAME, MAX_SUMS, |chunk| {
+            text.extend_from_slice(chunk);
+            true
+        })
+        .await?;
+        String::from_utf8(text).map_err(|_| invalid())
+    }
+
+    async fn download(
+        &self,
+        version: &str,
+        name: &str,
+        max: u64,
+        sink: impl FnMut(&[u8]) -> bool + Send,
+    ) -> Result<(), FetchError> {
+        self.asset(version, name, max, sink).await
+    }
+}
+
+impl GitHubClient {
+    async fn asset(
+        &self,
+        version: &str,
+        name: &str,
+        max: u64,
+        sink: impl FnMut(&[u8]) -> bool + Send,
+    ) -> Result<(), FetchError> {
+        let tag = format!("v{version}");
+        let segments = [APP_OWNER, APP_REPO, "releases", "download", &tag, name];
+        self.transport.asset(&segments, max, sink).await
     }
 }
 

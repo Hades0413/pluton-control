@@ -35,7 +35,9 @@ mod assistant;
 mod ci;
 mod deployment;
 mod detail;
+mod extras;
 mod inbox;
+mod planning;
 mod pull_request;
 mod repo;
 mod report;
@@ -45,7 +47,9 @@ mod update;
 pub mod views;
 
 pub use account::{AccessStateDto, AccountDto, OwnerTypeDto, TokenIssueDto};
-pub use app::{AppStatusDto, CommandErrorDto, ErrorCodeDto, RunUpdateDto};
+pub use app::{
+    AppStatusDto, CommandErrorDto, ErrorCodeDto, RunUpdateDto, SyncActivityDto, SyncRequestDto,
+};
 pub use assistant::{
     AiLogStepDto, AiMessageDto, AiModelDto, AiPreviewDto, AiProviderDto, AiStopDto, AiSubjectDto,
     AiUpdateDto, AssistantDto, DeviceCodeDto, FeatureCodeDto, FeatureErrorCodeDto, FeatureErrorDto,
@@ -62,9 +66,19 @@ pub use detail::{
     MergeableDto, NoCodeDto, PullRequestDetailDto, PullStateDto, RelationshipDto, ResolutionDto,
     SecretAlertDetailDto, SecretCodeDto, SecretLocationDto, ValidityDto,
 };
+pub use extras::{
+    AlertTrendDto, PcDiskDto, PcMemoryDto, PcReportDto, PcStatusDto, PcUpdatesDto, ThemeBaseDto,
+    ThemeCatalogDto, ThemeColorsDto, ThemeEntryDto, ThemeProblemDto, ThemeSavedDto, TrendCountDto,
+    TrendDayDto, TrendsDto,
+};
 pub use inbox::{
     IconColorDto, InboxItemDto, PostponeDto, PostponedItemDto, PriorityCountDto, PriorityDto,
     RepoRefDto, SeverityDto, TodayDto,
+};
+pub use planning::{
+    ArchiveReasonDto, AuditReportDto, AuditRuleDto, CalendarDto, CalendarExportDto, CandidateDto,
+    CheckDto, ExpirationDraftDto, ExpirationDto, ExpiryStatusDto, InventoryDto, NaReasonDto,
+    OutcomeDto, RepoAuditDto, RuleLevelDto, RuleSummaryDto, UnknownReasonDto,
 };
 pub use pull_request::PullRequestDto;
 pub use repo::{
@@ -77,12 +91,14 @@ pub use report::{
 };
 pub use settings::{
     AutostartDto, AutostartModeDto, ColorSchemeDto, ConfigFileDto, ConfigProblemDto, DensityDto,
-    FontsDto, LabelEntryDto, LabelRulesDto, LanguageDto, NoticeClassDto, NoticePreferencesDto,
-    PreferenceChangeDto, PreferencesDto, ProblemKindDto, QuietHoursDto, ScopeDto, SettingsDto,
-    ThemeDto,
+    FontsDto, InterfaceDto, LabelEntryDto, LabelRulesDto, LanguageDto, ModuleDto, NoticeClassDto,
+    NoticePreferencesDto, PreferenceChangeDto, PreferencesDto, ProblemKindDto, QuietHoursDto,
+    SavedViewDto, ScopeDto, SettingsDto, ThemeDto, ViewScreenDto,
 };
 pub use sync::{ResourceDto, SyncErrorDto, SyncFailureDto, SyncStateDto};
-pub use update::{UpdateResultDto, UpdateStatusDto};
+pub use update::{
+    DownloadProgressDto, ReadyUpdateDto, UpdateInstallDto, UpdateResultDto, UpdateStatusDto,
+};
 
 /// Identidad de la aplicación tal como la recibe la interfaz.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]

@@ -3,16 +3,21 @@
 
 mod accounts;
 mod assistant;
+mod audit;
+mod calendar;
 mod ci;
 mod context;
 mod deployments;
 mod details;
 mod error;
 mod github_app;
+mod install;
+mod inventory;
 mod live;
 mod note;
 mod notices;
 mod pause;
+mod pc;
 pub mod ports;
 mod repos;
 mod schedule;
@@ -20,6 +25,7 @@ mod scope;
 mod status;
 mod sync;
 mod today;
+mod trends;
 mod triage;
 mod updates;
 
@@ -27,6 +33,13 @@ pub use accounts::{ConnectAccount, ConnectedAccount, DisconnectAccount, ListAcco
 pub use assistant::{
     AiAnswer, Assistant, AssistantError, AssistantStatus, Conversation, MAX_KEY, PreparedRequest,
     RepoSharing, Subject,
+};
+pub use audit::{
+    AuditOverview, AuditRun, DAILY, GetAuditReport, RepoAudit, RuleSummary, RunAudit, SetAuditRule,
+};
+pub use calendar::{
+    CalendarEntryView, CalendarError, ExpirationDraft, ExportCalendar, GetExpirations,
+    RemoveExpiration, SaveExpiration,
 };
 pub use ci::{CiSnapshot, GetRunDetail, ReadStepLog, RunDetail, StepRef, WatchCi, WatchedRun};
 pub use context::{Context, ProfileId, UserId};
@@ -37,18 +50,23 @@ pub use github_app::{
     AppSecrets, AppTokens, AuthError, DeviceAuthorizer, DeviceCode, GitHubApp, InstallationAccess,
     LoginError, MARKER, Poll, SessionLock, SessionState,
 };
+pub use install::{DownloadUpdate, InstallError, ReadyPackage, verify_package};
+pub use inventory::{Candidate, GetInventory, Inventory, SetInventoryMonths, SetRepoKept};
 pub use live::{LiveRun, LiveRuns};
 pub use note::{NoteError, WeeklyNote, WrittenNote};
 pub use notices::{AnnounceNews, Announcement, Conditions, Digest};
+pub use pc::ReadPc;
 pub use pluton_domain::log::{LogTail, StepLog};
 pub use repos::{ListRepoHealth, RepoOverview};
 pub use schedule::{
-    Activity, PassOutcome, RefreshRequests, RefreshStep, Scheduler, SchedulerStatus, period,
+    Activity, PassOutcome, Refresh, RefreshRequests, RefreshStep, Scheduler, SchedulerStatus,
+    SyncActivity, period,
 };
 pub use secrecy::SecretString;
 pub use status::{DataStatus, GetDataStatus};
 pub use sync::{SourceFailure, SyncData, SyncReport, SyncScope};
 pub use today::{GetTodayInbox, TodayInbox};
+pub use trends::{Trends, local_day};
 pub use triage::{ForgetExcluded, PostponeItems, restore_items};
 pub use updates::{CheckForUpdate, UpdateStatus};
 

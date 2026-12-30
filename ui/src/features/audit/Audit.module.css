@@ -1,0 +1,144 @@
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.view {
+  min-height: var(--target-size);
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-bottom: var(--focus-width) solid transparent;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.view:hover {
+  color: var(--color-text-strong);
+}
+
+/* La puesta se marca con raya y peso, no solo con color. */
+.view[aria-pressed='true'] {
+  border-bottom-color: var(--color-accent);
+  color: var(--color-text-strong);
+  font-weight: 700;
+}
+
+.toolbar,
+.ruleHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+/* El botón que abre una regla deja sitio a su nivel y a su recuento en la misma línea. */
+.ruleHead > button {
+  width: auto;
+}
+
+.ruleHead h4 {
+  margin: 0;
+}
+
+.toolbar {
+  justify-content: space-between;
+}
+
+.muted {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.warning {
+  color: var(--color-warning);
+}
+
+.rules,
+.checks,
+.plain,
+.names,
+.reasons,
+.detail {
+  list-style: none;
+}
+
+.rules {
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-large);
+}
+
+.rule {
+  padding: var(--space-1) var(--space-3);
+}
+
+.rule + .rule,
+.check + .check {
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.ruleBody,
+.check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.ruleBody > p,
+.check > p {
+  max-width: var(--measure);
+}
+
+.names,
+.reasons,
+.detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+}
+
+.reasons li,
+.detail li {
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.plain {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.name {
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+
+.file {
+  max-height: var(--dialog-width);
+  overflow: auto;
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+}
+
+.settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--field-width), 100%), 1fr));
+  align-items: end;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+}
+
+.narrow {
+  max-width: var(--field-width);
+}

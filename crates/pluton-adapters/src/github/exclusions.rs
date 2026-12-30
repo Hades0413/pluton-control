@@ -10,7 +10,7 @@
     reason = "los puertos son asíncronos y los falsos responden al instante"
 )]
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -19,13 +19,14 @@ use std::time::Duration;
 
 use pluton_application::ports::{DataRepository, RepoResource, SecretError, SecretStore};
 use pluton_application::{
-    AppError, ConnectAccount, ConnectedAccount, Context, GetDataStatus, GetDetail, GetRunDetail,
-    GetTodayInbox, ListDeployments, ListRepoHealth, ReadStepLog, Scheduler, SchedulerStatus,
-    StepRef, SyncData, SyncScope, WatchCi,
+    AppError, ConnectAccount, ConnectedAccount, Context, GetAuditReport, GetDataStatus, GetDetail,
+    GetExpirations, GetInventory, GetRunDetail, GetTodayInbox, ListDeployments, ListRepoHealth,
+    ReadStepLog, RunAudit, Scheduler, SchedulerStatus, StepRef, SyncData, SyncScope, WatchCi,
 };
 use pluton_domain::detail::SecretCode;
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
 use pluton_domain::sync::Resource;
+use pluton_domain::time::Timestamp;
 use secrecy::{ExposeSecret, SecretString};
 use serde_json::{Value, json};
 use tokio::sync::watch;
@@ -137,6 +138,11 @@ fn answer(path: &str, own: Listed, broken: bool) -> ResponseTemplate {
                 "commit_sha": "2222222222222222222222222222222222222222"
             }
         }])),
+        ["repos", _, _, "git", "trees", ..] => ok(&json!({ "truncated": false, "tree": [
+            { "path": ".github/workflows/ci.yml", "type": "blob", "sha": "3333" },
+            { "path": "README.md", "type": "blob", "sha": "4444" }
+        ]})),
+        ["repos", _, _, "branches", _] => ok(&json!({ "protected": false })),
         ["repos", _, _, "git", "blobs", _] => {
             ResponseTemplate::new(200).set_body_string(format!("greet(\"{IN_FILE}\")\n"))
         }
@@ -353,6 +359,63 @@ impl App {
             .await
             .unwrap();
         self.watch_live(&every).await;
+        assert_eq!(self.audit_and_plan().await, ["visible-repo"]);
+    }
+
+    /// El auditor, el inventario y el calendario. Devuelve los repositorios que salen en la auditoría.
+    async fn audit_and_plan(&self) -> Vec<String> {
+        let (ctx, data, config) = (&self.ctx, &self.data, &self.config);
+        let state = &crate::LocalState::default();
+        let audit = RunAudit {
+            github: &self.github,
+            secrets: &self.secrets,
+            data,
+            config,
+            clock: &SystemClock,
+        };
+        // Todo como pendiente, también lo recién mirado.
+        let since = Some(Timestamp(i64::MAX));
+        let mut tried = HashSet::new();
+        audit
+            .execute(ctx, since, usize::MAX, &mut tried)
+            .await
+            .unwrap();
+        let report = GetAuditReport {
+            data,
+            config,
+            state,
+        }
+        .execute(ctx)
+        .await
+        .unwrap();
+        let inventory = GetInventory {
+            data,
+            config,
+            clock: &SystemClock,
+            state,
+        }
+        .execute(ctx)
+        .await
+        .unwrap();
+        let calendar = GetExpirations {
+            data,
+            config,
+            clock: &SystemClock,
+            state,
+        }
+        .execute(ctx)
+        .await
+        .unwrap();
+        assert!(calendar.iter().all(|entry| !entry.name.contains(HIDDEN)));
+        let mut names: Vec<String> = report.repos.into_iter().map(|a| a.repo.name).collect();
+        assert!(
+            inventory
+                .suggested
+                .iter()
+                .all(|candidate| names.contains(&candidate.repo.name))
+        );
+        names.sort();
+        names
     }
 
     /// El detalle bajo demanda: solo del visible.
@@ -537,7 +600,17 @@ async fn a_hidden_owner_is_not_requested_and_keeps_its_cache() {
     scheduler.resume().await.unwrap();
     while scheduler.refresh_step().await.is_some() {}
 
+    // Tampoco se audita, ni sale en la auditoría ni en la limpieza.
+    assert_eq!(app.audit_and_plan().await, ["hidden-repo", "visible-repo"]);
+
     let sent = paths(&server).await;
+    assert!(
+        paths(&server)
+            .await
+            .iter()
+            .any(|path| path.ends_with("/git/trees/main")),
+        "{sent:?}"
+    );
     assert!(
         sent.iter().all(|path| !path.contains("hidden-org")),
         "{sent:?}"

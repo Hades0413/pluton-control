@@ -1,0 +1,33 @@
+.open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-size);
+  padding-inline: var(--space-3);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.open:hover {
+  background: var(--color-hover);
+  color: var(--color-text-strong);
+}
+
+.open kbd {
+  padding-inline: var(--space-1);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+}
+
+/* Estrecho: queda el icono y la palabra. */
+@container (max-width: 30rem) {
+  .open kbd {
+    display: none;
+  }
+}

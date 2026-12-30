@@ -5,6 +5,7 @@ import type { CiRun } from '../../bindings/CiRun';
 import type { RepoDeployments } from '../../bindings/RepoDeployments';
 import { DisclosureButton } from '../../components/Disclosure';
 import { List } from '../../components/List';
+import { useInterface } from '../../app/remember';
 import { showIndex } from '../../components/pages';
 import { QueryView } from '../../components/QueryView';
 import { Empty } from '../../components/States';
@@ -31,6 +32,7 @@ function Ci({
 }) {
   const { t } = useTranslation();
   const session = useSession();
+  const { pageSize } = useInterface();
   const [showRest, setShowRest] = useSessionState('ci.showRest', false);
   const { pending, failing, dependabot, rest } = groupRuns(runs);
   const failures = countRuns(failing);
@@ -56,7 +58,7 @@ function Ci({
     (selected) => {
       const running = pending.findIndex((item) => runKey(item.run.id) === selected);
       if (running >= 0) {
-        showIndex(session, 'ci.running', running);
+        showIndex(session, 'ci.running', running, pageSize);
         return;
       }
       for (const [list, groups] of lists) {
@@ -66,9 +68,9 @@ function Ci({
             continue;
           }
           // Se abre lo que haga falta para que la fila esté a la vista.
-          showIndex(session, `ci.${list}`, index);
+          showIndex(session, `ci.${list}`, index, pageSize);
           session.set(openKey(list, repo.id), true);
-          showIndex(session, `ci.${list}.${repo.id}`, at);
+          showIndex(session, `ci.${list}.${repo.id}`, at, pageSize);
           if (list === 'rest') {
             session.set('ci.showRest', true);
           }

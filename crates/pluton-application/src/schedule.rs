@@ -6,13 +6,14 @@
 
 use std::collections::{HashMap, HashSet};
 use std::pin::pin;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use pluton_domain::id::{AccountId, RepoId};
 use pluton_domain::sync::{Resource, SyncError};
 use pluton_domain::time::{Timestamp, days};
 use tokio::sync::{Notify, watch};
+use tokio::time::Instant;
 
 use crate::context::Context;
 use crate::error::AppError;
@@ -42,15 +43,90 @@ const ACTIVE: Duration = days(7);
 /// Entre dos «sincronizar ahora» que se atienden: pulsar muchas veces no multiplica las peticiones.
 const MIN_FORCE: Duration = Duration::from_secs(30);
 
-/// «Sincronizar ahora». Se obtiene de [`Scheduler::refresh_requests`].
+/// Qué está haciendo el planificador.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SyncActivity {
+    /// Hay una pasada pidiendo datos.
+    pub syncing: bool,
+    /// Se está atendiendo un «actualizar ahora».
+    pub refreshing: bool,
+}
+
+/// Qué se ha hecho con un «actualizar ahora».
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refresh {
+    Accepted,
+    /// El anterior es muy reciente: no se hace nada.
+    TooSoon {
+        retry_after: Duration,
+    },
+}
+
+#[derive(Debug, Default)]
+struct Control {
+    wake: Notify,
+    accepted: Mutex<Option<Instant>>,
+    activity: watch::Sender<SyncActivity>,
+}
+
+/// El mando del planificador: «sincronizar ahora» y en qué está. Se obtiene de [`Scheduler::refresh_requests`].
 #[derive(Debug, Clone, Default)]
-pub struct RefreshRequests(Arc<Notify>);
+pub struct RefreshRequests(Arc<Control>);
 
 impl RefreshRequests {
     /// El planificador en marcha vuelve a consultarlo todo, por tandas. No levanta las pausas por límite de
-    /// peticiones y se ignora si la anterior es muy reciente.
-    pub fn request(&self) {
-        self.0.notify_one();
+    /// peticiones y no se atiende si el anterior es muy reciente.
+    pub fn request(&self) -> Refresh {
+        let mut accepted = self
+            .0
+            .accepted
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(left) = accepted.and_then(|at| MIN_FORCE.checked_sub(at.elapsed()))
+            && !left.is_zero()
+        {
+            return Refresh::TooSoon { retry_after: left };
+        }
+        *accepted = Some(Instant::now());
+        drop(accepted);
+        self.update(|activity| activity.refreshing = true);
+        self.0.wake.notify_one();
+        Refresh::Accepted
+    }
+
+    #[must_use]
+    pub fn activity(&self) -> SyncActivity {
+        *self.0.activity.borrow()
+    }
+
+    /// Avisa de cada cambio de [`Self::activity`].
+    #[must_use]
+    pub fn subscribe(&self) -> watch::Receiver<SyncActivity> {
+        self.0.activity.subscribe()
+    }
+
+    fn update(&self, change: impl FnOnce(&mut SyncActivity)) {
+        self.0.activity.send_if_modified(|activity| {
+            let before = *activity;
+            change(activity);
+            before != *activity
+        });
+    }
+}
+
+/// Marca la pasada mientras viva, también si se cancela.
+struct Syncing(RefreshRequests);
+
+impl Syncing {
+    fn start(requests: &RefreshRequests) -> Self {
+        requests.update(|activity| activity.syncing = true);
+        Self(requests.clone())
+    }
+}
+
+impl Drop for Syncing {
+    fn drop(&mut self) {
+        self.0.update(|activity| activity.syncing = false);
     }
 }
 
@@ -156,6 +232,8 @@ pub struct Scheduler<'a, I, G, S, D, C, K> {
     requests: RefreshRequests,
     /// Lo confirmado antes de este momento toca ya.
     forced: Option<Timestamp>,
+    /// Queda por atender un «actualizar ahora».
+    serving: bool,
     /// Puesta al día de una sola vez: cada dato se pide como mucho una vez.
     once: bool,
     /// Cuentas en las que no tiene sentido seguir durante la puesta al día.
@@ -182,6 +260,7 @@ where
             live: LiveRuns::default(),
             requests: RefreshRequests::default(),
             forced: None,
+            serving: false,
             once: false,
             stopped: HashSet::new(),
         }
@@ -242,7 +321,7 @@ where
             let wait = if shown { TICK } else { HIDDEN_TICK };
             tokio::select! {
                 () = tokio::time::sleep(wait) => {}
-                () = requests.0.notified() => self.force(),
+                () = requests.0.wake.notified() => self.force(),
                 changed = visible.changed() => if changed.is_err() {
                     return;
                 },
@@ -256,11 +335,9 @@ where
     }
 
     fn force(&mut self) {
-        let now = self.sync.clock.now();
-        if !is_due(self.forced, now, MIN_FORCE) {
-            return;
-        }
-        self.forced = Some(now);
+        self.forced = Some(self.sync.clock.now());
+        self.serving = true;
+        self.requests.update(|activity| activity.refreshing = true);
         self.attempts.clear();
         self.discovered.clear();
         lock(&self.pauses).release_keyring();
@@ -268,7 +345,14 @@ where
 
     /// Una pasada con lo que toca ahora; `None` si no toca nada.
     pub async fn tick(&mut self, visible: bool) -> Option<PassOutcome> {
-        self.pass(visible).await.map(|(_, outcome)| outcome)
+        let done = self.pass(visible).await;
+        // Atendido cuando no queda nada por pedir, o cuando insistir ahora no sirve.
+        let more = matches!(&done, Some((plan, PassOutcome::Done(_))) if plan.remaining > 0);
+        if self.serving && !more {
+            self.serving = false;
+            self.requests.update(|activity| activity.refreshing = false);
+        }
+        done.map(|(_, outcome)| outcome)
     }
 
     /// Da por hecha la lista de repositorios que la caché dice que se pidió bien, para que un proceso recién
@@ -319,6 +403,7 @@ where
         if plan.scope.discover.is_empty() && plan.scope.items.is_empty() {
             return None;
         }
+        let _syncing = Syncing::start(&self.requests);
         let pass = self.sync.execute_only(&self.ctx, &plan.scope);
         let outcome = match tokio::time::timeout(PASS_TIMEOUT, pass).await {
             Ok(Ok(report)) => PassOutcome::Done(report),

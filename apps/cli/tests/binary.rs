@@ -81,6 +81,7 @@ impl Home {
                 visibility: Visibility::Private,
                 default_branch: "main".to_owned(),
                 archived: false,
+                fork: false,
                 last_activity: None,
             })
             .collect();
@@ -296,4 +297,49 @@ fn ctrl_c_and_sigterm_stop_a_command_that_is_waiting() {
         // Sin esperar a los 10 s del llavero.
         assert!(sent.elapsed() < Duration::from_secs(5));
     }
+}
+
+#[test]
+fn audit_offline_says_what_is_not_checked_yet_and_never_passes_it() {
+    let home = Home::new();
+    home.seed(2);
+
+    let out = home.run(&["audit", "--offline"]);
+    // Sin leer nada queda pendiente: datos incompletos.
+    assert_eq!(out.status.code(), Some(3));
+    let shown = text(&out.stdout);
+    assert!(shown.contains("aún sin mirar"), "{shown}");
+    assert!(!shown.contains('✓'), "{shown}");
+
+    let out = home.run(&["audit", "--offline", "--json"]);
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["repos"].as_array().unwrap().len(), 2);
+    assert_eq!(json["pending"], 2);
+}
+
+#[test]
+fn expirations_offline_lists_and_exports_only_to_a_usable_path() {
+    let home = Home::new();
+    let state = home.0.join(".local/state/pluton-control");
+    fs::create_dir_all(&state).unwrap();
+    fs::write(
+        state.join("expirations.json"),
+        r#"{"version":1,"entries":[{"id":1,"name":"Example domain","date":"2030-01-02","purpose":"","renew_at":"","notice_days":14}]}"#,
+    )
+    .unwrap();
+
+    let out = home.run(&["expirations", "--offline", "--json"]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["entries"][0]["name"], "Example domain");
+
+    let ics = home.0.join("calendar.ics");
+    let out = home.run(&["expirations", "--offline", "--ics", ics.to_str().unwrap()]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(text(&out.stdout).contains("Example domain"));
+    let written = fs::read_to_string(&ics).unwrap();
+    assert!(written.contains("DTSTART;VALUE=DATE:20300102"), "{written}");
+
+    let out = home.run(&["expirations", "--offline", "--ics", "calendar.ics"]);
+    assert_eq!(out.status.code(), Some(1));
 }

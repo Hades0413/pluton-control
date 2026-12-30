@@ -5,7 +5,7 @@
       "command": "app_info",
       "response": {
         "name": "Plutón Control",
-        "version": "0.2.0"
+        "version": "0.3.0"
       }
     },
     {
@@ -122,6 +122,7 @@
             "key": "alert:10:1",
             "kind": "dependencyAlert",
             "number": 1,
+            "package": "example",
             "repo": {
               "id": "10",
               "name": "alpha",
@@ -657,7 +658,10 @@
     {
       "args": {},
       "command": "sync_now",
-      "response": null
+      "response": {
+        "accepted": false,
+        "retryAfterSecs": 30
+      }
     },
     {
       "args": {
@@ -723,12 +727,23 @@
         "labelsProblem": null,
         "preferences": {
           "checkUpdates": true,
+          "customTheme": null,
           "density": "comfortable",
           "fontMono": null,
           "fontSize": 14,
           "fontUi": null,
           "hiddenOwners": [],
+          "interface": {
+            "hiddenModules": [],
+            "moduleOrder": [],
+            "pageSize": 25,
+            "selectedOwner": "",
+            "showHelp": true,
+            "startScreen": "today",
+            "views": []
+          },
           "language": "es",
+          "myPc": false,
           "notices": {
             "enabled": true,
             "muted": [],
@@ -764,12 +779,23 @@
         "labelsProblem": null,
         "preferences": {
           "checkUpdates": true,
+          "customTheme": null,
           "density": "comfortable",
           "fontMono": null,
           "fontSize": 14,
           "fontUi": null,
           "hiddenOwners": [],
+          "interface": {
+            "hiddenModules": [],
+            "moduleOrder": [],
+            "pageSize": 25,
+            "selectedOwner": "",
+            "showHelp": true,
+            "startScreen": "today",
+            "views": []
+          },
           "language": "es",
+          "myPc": false,
           "notices": {
             "enabled": true,
             "muted": [],
@@ -800,12 +826,23 @@
         "labelsProblem": null,
         "preferences": {
           "checkUpdates": true,
+          "customTheme": null,
           "density": "comfortable",
           "fontMono": null,
           "fontSize": 14,
           "fontUi": null,
           "hiddenOwners": [],
+          "interface": {
+            "hiddenModules": [],
+            "moduleOrder": [],
+            "pageSize": 25,
+            "selectedOwner": "",
+            "showHelp": true,
+            "startScreen": "today",
+            "views": []
+          },
           "language": "es",
+          "myPc": false,
           "notices": {
             "enabled": true,
             "muted": [],
@@ -839,12 +876,23 @@
         "labelsProblem": null,
         "preferences": {
           "checkUpdates": true,
+          "customTheme": null,
           "density": "comfortable",
           "fontMono": null,
           "fontSize": 14,
           "fontUi": null,
           "hiddenOwners": [],
+          "interface": {
+            "hiddenModules": [],
+            "moduleOrder": [],
+            "pageSize": 25,
+            "selectedOwner": "",
+            "showHelp": true,
+            "startScreen": "today",
+            "views": []
+          },
           "language": "es",
+          "myPc": false,
           "notices": {
             "enabled": true,
             "muted": [],
@@ -878,12 +926,23 @@
         "labelsProblem": null,
         "preferences": {
           "checkUpdates": true,
+          "customTheme": null,
           "density": "comfortable",
           "fontMono": null,
           "fontSize": 14,
           "fontUi": null,
           "hiddenOwners": [],
+          "interface": {
+            "hiddenModules": [],
+            "moduleOrder": [],
+            "pageSize": 25,
+            "selectedOwner": "",
+            "showHelp": true,
+            "startScreen": "today",
+            "views": []
+          },
           "language": "es",
+          "myPc": false,
           "notices": {
             "enabled": true,
             "muted": [],
@@ -908,6 +967,224 @@
         "monospace": [
           "Example Mono"
         ]
+      }
+    },
+    {
+      "args": {},
+      "command": "get_trends",
+      "response": {
+        "days": [
+          {
+            "alerts": {
+              "counted": 2,
+              "critical": 1,
+              "high": 0,
+              "low": 0,
+              "medium": 0,
+              "total": 2
+            },
+            "broken": {
+              "counted": 2,
+              "total": 2,
+              "value": 0
+            },
+            "day": 115,
+            "pullRequests": {
+              "counted": 2,
+              "total": 2,
+              "value": 1
+            },
+            "scopeChanged": false
+          }
+        ],
+        "retentionDays": 400,
+        "today": 115
+      }
+    },
+    {
+      "args": {},
+      "command": "get_themes",
+      "response": {
+        "folder": "~/.config/pluton-control/themes",
+        "themes": []
+      }
+    },
+    {
+      "args": {
+        "fileName": "roto.toml",
+        "text": "name = \"Roto\"\nbase = \"dark\"\ncss = 1\n[colors]\ntext = \"red\"\n"
+      },
+      "command": "import_theme",
+      "response": {
+        "id": null,
+        "problems": [
+          {
+            "key": "css",
+            "kind": "unknownKey"
+          },
+          {
+            "key": "text",
+            "kind": "badColor"
+          },
+          {
+            "key": "surface",
+            "kind": "missingColor"
+          },
+          {
+            "key": "surface-raised",
+            "kind": "missingColor"
+          },
+          {
+            "key": "hover",
+            "kind": "missingColor"
+          },
+          {
+            "key": "selected",
+            "kind": "missingColor"
+          },
+          {
+            "key": "border",
+            "kind": "missingColor"
+          },
+          {
+            "key": "border-strong",
+            "kind": "missingColor"
+          },
+          {
+            "key": "text-strong",
+            "kind": "missingColor"
+          },
+          {
+            "key": "text-muted",
+            "kind": "missingColor"
+          },
+          {
+            "key": "accent",
+            "kind": "missingColor"
+          },
+          {
+            "key": "on-accent",
+            "kind": "missingColor"
+          },
+          {
+            "key": "danger",
+            "kind": "missingColor"
+          },
+          {
+            "key": "warning",
+            "kind": "missingColor"
+          },
+          {
+            "key": "success",
+            "kind": "missingColor"
+          },
+          {
+            "key": "info",
+            "kind": "missingColor"
+          },
+          {
+            "key": "nav",
+            "kind": "missingColor"
+          },
+          {
+            "key": "orbit",
+            "kind": "missingColor"
+          },
+          {
+            "key": "danger-soft",
+            "kind": "missingColor"
+          },
+          {
+            "key": "warning-soft",
+            "kind": "missingColor"
+          },
+          {
+            "key": "success-soft",
+            "kind": "missingColor"
+          },
+          {
+            "key": "info-soft",
+            "kind": "missingColor"
+          },
+          {
+            "key": "accent-soft",
+            "kind": "missingColor"
+          }
+        ]
+      }
+    },
+    {
+      "args": {},
+      "command": "get_pc",
+      "response": {
+        "enabled": false,
+        "status": null
+      }
+    },
+    {
+      "args": {
+        "change": {
+          "key": "myPc",
+          "value": true
+        }
+      },
+      "command": "set_preference",
+      "response": {
+        "autostart": {
+          "available": true,
+          "mode": "off",
+          "otherExecutable": false
+        },
+        "configDir": "~/.config/pluton-control",
+        "labelRules": {
+          "excluded": [],
+          "labels": []
+        },
+        "labelsProblem": null,
+        "preferences": {
+          "checkUpdates": true,
+          "customTheme": null,
+          "density": "comfortable",
+          "fontMono": null,
+          "fontSize": 14,
+          "fontUi": null,
+          "hiddenOwners": [],
+          "interface": {
+            "hiddenModules": [],
+            "moduleOrder": [],
+            "pageSize": 25,
+            "selectedOwner": "",
+            "showHelp": true,
+            "startScreen": "today",
+            "views": []
+          },
+          "language": "es",
+          "myPc": true,
+          "notices": {
+            "enabled": true,
+            "muted": [],
+            "quiet": null,
+            "repoNames": false
+          },
+          "theme": "hades"
+        },
+        "systemScheme": null,
+        "trayAvailable": false,
+        "warnings": []
+      }
+    },
+    {
+      "args": {},
+      "command": "get_pc",
+      "response": {
+        "enabled": true,
+        "status": {
+          "disks": [],
+          "memory": null,
+          "rebootRequired": null,
+          "updates": null,
+          "uptimeSecs": null
+        }
       }
     },
     {
@@ -1043,7 +1320,7 @@
       "response": {
         "automatic": true,
         "checkedAt": 10000000,
-        "currentVersion": "0.2.0",
+        "currentVersion": "0.3.0",
         "result": {
           "notes": "Example notes",
           "notesTruncated": false,
@@ -1173,6 +1450,7 @@
               "key": "alert:10:1",
               "kind": "dependencyAlert",
               "number": 1,
+              "package": "example",
               "repo": {
                 "id": "10",
                 "name": "alpha",
@@ -1273,12 +1551,23 @@
         "labelsProblem": null,
         "preferences": {
           "checkUpdates": true,
+          "customTheme": null,
           "density": "comfortable",
           "fontMono": null,
           "fontSize": 14,
           "fontUi": null,
           "hiddenOwners": [],
+          "interface": {
+            "hiddenModules": [],
+            "moduleOrder": [],
+            "pageSize": 25,
+            "selectedOwner": "",
+            "showHelp": true,
+            "startScreen": "today",
+            "views": []
+          },
           "language": "es",
+          "myPc": true,
           "notices": {
             "enabled": true,
             "muted": [],
@@ -1328,12 +1617,23 @@
         "labelsProblem": null,
         "preferences": {
           "checkUpdates": true,
+          "customTheme": null,
           "density": "comfortable",
           "fontMono": null,
           "fontSize": 14,
           "fontUi": null,
           "hiddenOwners": [],
+          "interface": {
+            "hiddenModules": [],
+            "moduleOrder": [],
+            "pageSize": 25,
+            "selectedOwner": "",
+            "showHelp": true,
+            "startScreen": "today",
+            "views": []
+          },
           "language": "es",
+          "myPc": true,
           "notices": {
             "enabled": true,
             "muted": [],
@@ -1377,12 +1677,23 @@
         "labelsProblem": null,
         "preferences": {
           "checkUpdates": true,
+          "customTheme": null,
           "density": "comfortable",
           "fontMono": null,
           "fontSize": 14,
           "fontUi": null,
           "hiddenOwners": [],
+          "interface": {
+            "hiddenModules": [],
+            "moduleOrder": [],
+            "pageSize": 25,
+            "selectedOwner": "",
+            "showHelp": true,
+            "startScreen": "today",
+            "views": []
+          },
           "language": "es",
+          "myPc": true,
           "notices": {
             "enabled": true,
             "muted": [],
@@ -1427,12 +1738,23 @@
         "labelsProblem": null,
         "preferences": {
           "checkUpdates": true,
+          "customTheme": null,
           "density": "comfortable",
           "fontMono": null,
           "fontSize": 14,
           "fontUi": null,
           "hiddenOwners": [],
+          "interface": {
+            "hiddenModules": [],
+            "moduleOrder": [],
+            "pageSize": 25,
+            "selectedOwner": "",
+            "showHelp": true,
+            "startScreen": "today",
+            "views": []
+          },
           "language": "es",
+          "myPc": true,
           "notices": {
             "enabled": true,
             "muted": [],
@@ -1470,6 +1792,556 @@
       "error": {
         "code": "configNotSaved"
       }
+    },
+    {
+      "args": {},
+      "command": "get_audit",
+      "response": {
+        "checkedAt": null,
+        "error": null,
+        "pending": 2,
+        "repos": [
+          {
+            "checkedAt": null,
+            "checks": [
+              {
+                "detail": [],
+                "level": "important",
+                "outcome": {
+                  "state": "pass"
+                },
+                "rule": "secretScanning"
+              },
+              {
+                "detail": [],
+                "level": "important",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "noEnvFiles"
+              },
+              {
+                "detail": [],
+                "level": "important",
+                "outcome": {
+                  "state": "pass"
+                },
+                "rule": "dependabotAlerts"
+              },
+              {
+                "detail": [],
+                "level": "important",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "branchProtection"
+              },
+              {
+                "detail": [],
+                "level": "important",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "safePullRequestTarget"
+              },
+              {
+                "detail": [],
+                "level": "important",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "pinnedActions"
+              },
+              {
+                "detail": [],
+                "level": "important",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "workflowPermissions"
+              },
+              {
+                "detail": [],
+                "level": "important",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "ciPresent"
+              },
+              {
+                "detail": [],
+                "level": "recommended",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "secretScanInCi"
+              },
+              {
+                "detail": [],
+                "level": "recommended",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "dependabotConfig"
+              },
+              {
+                "detail": [],
+                "level": "recommended",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "lockfile"
+              },
+              {
+                "detail": [],
+                "level": "recommended",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "gitignore"
+              },
+              {
+                "detail": [],
+                "level": "recommended",
+                "outcome": {
+                  "reason": "notPublic",
+                  "state": "notApplicable"
+                },
+                "rule": "securityPolicy"
+              },
+              {
+                "detail": [],
+                "level": "recommended",
+                "outcome": {
+                  "reason": "notPublic",
+                  "state": "notApplicable"
+                },
+                "rule": "license"
+              },
+              {
+                "detail": [],
+                "level": "recommended",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "jobTimeouts"
+              },
+              {
+                "detail": [],
+                "level": "recommended",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "readme"
+              }
+            ],
+            "dependabotYml": null,
+            "repo": {
+              "id": "20",
+              "name": "beta",
+              "owner": "example-org"
+            },
+            "url": "https://github.com/example-org/beta",
+            "visibility": "private"
+          },
+          {
+            "checkedAt": null,
+            "checks": [
+              {
+                "detail": [],
+                "level": "important",
+                "outcome": {
+                  "state": "pass"
+                },
+                "rule": "secretScanning"
+              },
+              {
+                "detail": [],
+                "level": "important",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "noEnvFiles"
+              },
+              {
+                "detail": [],
+                "level": "important",
+                "outcome": {
+                  "state": "pass"
+                },
+                "rule": "dependabotAlerts"
+              },
+              {
+                "detail": [],
+                "level": "important",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "branchProtection"
+              },
+              {
+                "detail": [],
+                "level": "important",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "safePullRequestTarget"
+              },
+              {
+                "detail": [],
+                "level": "important",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "pinnedActions"
+              },
+              {
+                "detail": [],
+                "level": "important",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "workflowPermissions"
+              },
+              {
+                "detail": [],
+                "level": "important",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "ciPresent"
+              },
+              {
+                "detail": [],
+                "level": "recommended",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "secretScanInCi"
+              },
+              {
+                "detail": [],
+                "level": "recommended",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "dependabotConfig"
+              },
+              {
+                "detail": [],
+                "level": "recommended",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "lockfile"
+              },
+              {
+                "detail": [],
+                "level": "recommended",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "gitignore"
+              },
+              {
+                "detail": [],
+                "level": "recommended",
+                "outcome": {
+                  "reason": "notPublic",
+                  "state": "notApplicable"
+                },
+                "rule": "securityPolicy"
+              },
+              {
+                "detail": [],
+                "level": "recommended",
+                "outcome": {
+                  "reason": "notPublic",
+                  "state": "notApplicable"
+                },
+                "rule": "license"
+              },
+              {
+                "detail": [],
+                "level": "recommended",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "jobTimeouts"
+              },
+              {
+                "detail": [],
+                "level": "recommended",
+                "outcome": {
+                  "reason": "notChecked",
+                  "state": "unknown"
+                },
+                "rule": "readme"
+              }
+            ],
+            "dependabotYml": null,
+            "repo": {
+              "id": "10",
+              "name": "alpha",
+              "owner": "example-user"
+            },
+            "url": "https://github.com/example-user/alpha",
+            "visibility": "private"
+          }
+        ],
+        "rules": [
+          {
+            "failing": 0,
+            "level": "important",
+            "notApplicable": 0,
+            "passing": 2,
+            "rule": "secretScanning",
+            "unknown": 0
+          },
+          {
+            "failing": 0,
+            "level": "important",
+            "notApplicable": 0,
+            "passing": 0,
+            "rule": "noEnvFiles",
+            "unknown": 2
+          },
+          {
+            "failing": 0,
+            "level": "important",
+            "notApplicable": 0,
+            "passing": 2,
+            "rule": "dependabotAlerts",
+            "unknown": 0
+          },
+          {
+            "failing": 0,
+            "level": "important",
+            "notApplicable": 0,
+            "passing": 0,
+            "rule": "branchProtection",
+            "unknown": 2
+          },
+          {
+            "failing": 0,
+            "level": "important",
+            "notApplicable": 0,
+            "passing": 0,
+            "rule": "safePullRequestTarget",
+            "unknown": 2
+          },
+          {
+            "failing": 0,
+            "level": "important",
+            "notApplicable": 0,
+            "passing": 0,
+            "rule": "pinnedActions",
+            "unknown": 2
+          },
+          {
+            "failing": 0,
+            "level": "important",
+            "notApplicable": 0,
+            "passing": 0,
+            "rule": "workflowPermissions",
+            "unknown": 2
+          },
+          {
+            "failing": 0,
+            "level": "important",
+            "notApplicable": 0,
+            "passing": 0,
+            "rule": "ciPresent",
+            "unknown": 2
+          },
+          {
+            "failing": 0,
+            "level": "recommended",
+            "notApplicable": 0,
+            "passing": 0,
+            "rule": "secretScanInCi",
+            "unknown": 2
+          },
+          {
+            "failing": 0,
+            "level": "recommended",
+            "notApplicable": 0,
+            "passing": 0,
+            "rule": "dependabotConfig",
+            "unknown": 2
+          },
+          {
+            "failing": 0,
+            "level": "recommended",
+            "notApplicable": 0,
+            "passing": 0,
+            "rule": "lockfile",
+            "unknown": 2
+          },
+          {
+            "failing": 0,
+            "level": "recommended",
+            "notApplicable": 0,
+            "passing": 0,
+            "rule": "gitignore",
+            "unknown": 2
+          },
+          {
+            "failing": 0,
+            "level": "recommended",
+            "notApplicable": 2,
+            "passing": 0,
+            "rule": "securityPolicy",
+            "unknown": 0
+          },
+          {
+            "failing": 0,
+            "level": "recommended",
+            "notApplicable": 2,
+            "passing": 0,
+            "rule": "license",
+            "unknown": 0
+          },
+          {
+            "failing": 0,
+            "level": "recommended",
+            "notApplicable": 0,
+            "passing": 0,
+            "rule": "jobTimeouts",
+            "unknown": 2
+          },
+          {
+            "failing": 0,
+            "level": "recommended",
+            "notApplicable": 0,
+            "passing": 0,
+            "rule": "readme",
+            "unknown": 2
+          }
+        ],
+        "running": false
+      }
+    },
+    {
+      "args": {},
+      "command": "run_audit",
+      "response": null
+    },
+    {
+      "args": {
+        "level": "off",
+        "rule": "readme"
+      },
+      "command": "set_audit_rule",
+      "response": null
+    },
+    {
+      "args": {},
+      "command": "get_calendar",
+      "response": {
+        "entries": []
+      }
+    },
+    {
+      "args": {
+        "entry": {
+          "date": "1970-05-10",
+          "id": null,
+          "name": "Example domain",
+          "noticeDays": 30,
+          "purpose": "Example website",
+          "renewAt": "https://example.test"
+        }
+      },
+      "command": "save_expiration",
+      "response": 1
+    },
+    {
+      "args": {
+        "entry": {
+          "date": "1970-05-10",
+          "id": null,
+          "name": "ghp_exampleexample1234",
+          "noticeDays": 30,
+          "purpose": "Example website",
+          "renewAt": "https://example.test"
+        }
+      },
+      "command": "save_expiration",
+      "error": {
+        "code": "entryCredential"
+      }
+    },
+    {
+      "args": {
+        "id": 1
+      },
+      "command": "delete_expiration",
+      "response": null
+    },
+    {
+      "args": {
+        "path": "relative.ics"
+      },
+      "command": "export_calendar",
+      "error": {
+        "code": "exportPath"
+      }
+    },
+    {
+      "args": {},
+      "command": "get_inventory",
+      "response": {
+        "choices": [
+          3,
+          6,
+          12,
+          24
+        ],
+        "kept": [],
+        "months": 6,
+        "suggested": []
+      }
+    },
+    {
+      "args": {
+        "kept": true,
+        "repo": "999"
+      },
+      "command": "set_repo_kept",
+      "error": {
+        "code": "notFound"
+      }
+    },
+    {
+      "args": {
+        "months": 12
+      },
+      "command": "set_inventory_months",
+      "response": null
     }
   ],
   "runUpdates": [

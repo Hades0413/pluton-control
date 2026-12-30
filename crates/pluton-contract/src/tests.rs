@@ -93,6 +93,7 @@ fn converts_every_kind_of_inbox_item() {
             number: 2,
             severity: pluton_domain::alert::Severity::Critical,
             summary: "sample".to_owned(),
+            package: "example".to_owned(),
             url: url(),
             created_at: Timestamp(1),
         },
@@ -205,6 +206,7 @@ fn a_repo_shows_its_labels_and_what_they_imply() {
         visibility: Visibility::Internal,
         default_branch: "main".to_owned(),
         archived: false,
+        fork: false,
         last_activity: Some(Timestamp(3)),
     };
 

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-inventory-months"
+description = "Enables the set_inventory_months command without any pre-configured scope."
+commands.allow = ["set_inventory_months"]
+
+[[permission]]
+identifier = "deny-set-inventory-months"
+description = "Denies the set_inventory_months command without any pre-configured scope."
+commands.deny = ["set_inventory_months"]

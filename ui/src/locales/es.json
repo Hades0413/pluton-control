@@ -13,7 +13,10 @@
     "repos": "Repos",
     "ci": "CI/CD",
     "settings": "Ajustes",
-    "assistant": "Asistente"
+    "assistant": "Asistente",
+    "trends": "Tendencias",
+    "pc": "Mi PC",
+    "calendar": "Caducidades"
   },
   "state": {
     "loading": "Cargando…",
@@ -115,7 +118,18 @@
     "githubAppRejected": "GitHub rechaza la sesión o la aplicación. Vuelve a entrar; si se repite, usa un token.",
     "githubAppExpired": "El código ha caducado. Pide otro y escríbelo antes de que acabe el tiempo.",
     "githubAppDenied": "En GitHub se ha rechazado la autorización. Si fue sin querer, pide otro código.",
-    "githubAppCancelled": "Inicio de sesión cancelado: puedes pedir otro código."
+    "githubAppCancelled": "Inicio de sesión cancelado: puedes pedir otro código.",
+    "linkExcluded": "Ese enlace es de un propietario o repositorio que tienes excluido: no se abre.",
+    "updateUnsupported": "Esta instalación no se actualiza desde la aplicación: descarga el paquete desde la publicación.",
+    "updateUnavailable": "No hay un paquete más nuevo que descargar. Vuelve a buscar versiones.",
+    "updateUnverified": "El archivo descargado no coincide con su suma SHA-256 y se ha descartado. Vuelve a descargarlo.",
+    "updateNotSaved": "No se pudo guardar el paquete en la caché: revisa el espacio libre y los permisos.",
+    "cancelled": "Descarga cancelada.",
+    "entryInvalid": "No se ha guardado: faltan el nombre o la fecha, o algún texto es demasiado largo.",
+    "entryCredential": "No se ha guardado: algo parece una clave o un token. Bórralo y describe solo para qué sirve.",
+    "entryFull": "No caben más caducidades. Borra alguna que ya no uses.",
+    "exportPath": "Esa ruta no vale. Debe empezar por / o ~/, acabar en .ics y estar en una carpeta que exista.",
+    "exportFailed": "No se pudo escribir el archivo. Revisa los permisos y el espacio libre."
   },
   "syncError": {
     "network": "Sin red",
@@ -178,7 +192,13 @@
     "only_postponed_one": "Nada más a la vista: hay {{count}} pospuesto.",
     "only_postponed_other": "Nada más a la vista: hay {{count}} pospuestos.",
     "postponed_one": "{{count}} pospuesto u oculto, sin contar.",
-    "postponed_other": "{{count}} pospuestos u ocultos, sin contar."
+    "postponed_other": "{{count}} pospuestos u ocultos, sin contar.",
+    "search": "Buscar en Hoy",
+    "only": "Gravedad",
+    "onlyCritical": "Solo críticos",
+    "noMatch": "Nada de lo abierto coincide con la búsqueda.",
+    "matches_one": "{{shown}} de {{count}} aviso",
+    "matches_other": "{{shown}} de {{count}} avisos"
   },
   "repos": {
     "empty": "No hay repositorios todavía.",
@@ -364,7 +384,9 @@
     "lastOk": "Última lectura correcta",
     "state": "Estado",
     "fine": "Correcta",
-    "noSources": "Sin cuentas no hay nada que leer."
+    "noSources": "Sin cuentas no hay nada que leer.",
+    "tooSoon_one": "Ya se pidió hace un momento. Podrás repetirlo en {{count}} segundo.",
+    "tooSoon_other": "Ya se pidió hace un momento. Podrás repetirlo en {{count}} segundos."
   },
   "syncAdvice": {
     "network": "Comprueba la conexión; se reintenta solo.",
@@ -388,8 +410,8 @@
     "highAlert_other": "Alertas altas",
     "greenPullRequest_one": "PR en verde",
     "greenPullRequest_other": "PR en verde",
-    "token_one": "Token",
-    "token_other": "Tokens"
+    "token_one": "Caducidad o token",
+    "token_other": "Caducidades y tokens"
   },
   "filters": {
     "search": "Buscar",
@@ -754,7 +776,7 @@
     "open": "Ver la publicación",
     "dismiss": "Descartar",
     "daily": "Comprobar una vez al día si hay una versión nueva",
-    "about": "Se pregunta a GitHub sin token (GitHub ve tu dirección IP). No se descarga ni se instala nada.",
+    "about": "Se pregunta a GitHub sin token (GitHub ve tu dirección IP). Nada se descarga ni se instala sin que lo pidas.",
     "check": "Buscar actualizaciones",
     "checking": "Comprobando…",
     "checkedAt": "Comprobado",
@@ -762,6 +784,20 @@
       "notChecked": "Todavía no se ha comprobado.",
       "noReleases": "Todavía no hay ninguna versión publicada.",
       "upToDate": "Tienes la última versión."
+    },
+    "install": {
+      "unsupported": "Esta copia no se instaló desde el paquete .deb, así que no se actualiza desde aquí: descárgalo desde la publicación.",
+      "download": "Descargar {{version}}",
+      "cancel": "Cancelar descarga",
+      "open": "Abrir con el instalador",
+      "downloading": "Descargando {{version}}…",
+      "label": "Progreso de la descarga",
+      "percent": "{{percent}} %",
+      "about": "Se descarga el .deb oficial de GitHub y se comprueba. La contraseña la pide el instalador del sistema, no Plutón Control.",
+      "ready": "Descargado y comprobado: {{path}}",
+      "opened": "Se ha pedido al sistema que lo abra. Si no aparece un instalador, ábrelo desde el gestor de archivos. Al terminar, cierra Plutón Control y vuelve a abrirlo.",
+      "integrity": "El SHA-256 coincide con el de la publicación: el archivo llegó entero. No demuestra quién lo compiló; para comprobar su origen, ejecuta:",
+      "sum": "SHA-256:"
     }
   },
   "notice": {
@@ -776,8 +812,8 @@
     "ci_other": "{{count}} CI rotas en la rama principal",
     "deployments_one": "{{count}} despliegue fallido",
     "deployments_other": "{{count}} despliegues fallidos",
-    "tokens_one": "{{count}} token por caducar o rechazado",
-    "tokens_other": "{{count}} tokens por caducar o rechazados"
+    "tokens_one": "{{count}} caducidad o token por revisar",
+    "tokens_other": "{{count}} caducidades o tokens por revisar"
   },
   "postpone": {
     "title": "Posponer",
@@ -802,7 +838,7 @@
   },
   "rules": {
     "title": "Etiquetas y exclusiones",
-    "help": "Se guardan en labels.toml. Excluir borra lo guardado y deja de pedirlo a GitHub.",
+    "help": "Se guardan en labels.toml. Excluir borra lo guardado y deja de pedirlo a GitHub. La cuenta de un propietario excluido no sale en Cuentas: para desconectarla, vuelve a incluirlo.",
     "ownersLabel": "Propietarios",
     "labelsOf": "Etiquetas de {{name}}",
     "fromOwner": "Puesta en todo el propietario.",
@@ -879,7 +915,7 @@
     "failedDeployment": "La última versión no llegó a publicarse: quien la usa sigue con la anterior o con nada.",
     "highAlert": "Fallos conocidos y serios. No son lo primero, pero se acumulan.",
     "greenPullRequest": "Ya pasan las comprobaciones: esperan tu revisión y, si se dejan, se quedan atrasados.",
-    "token": "Sin un token válido, los datos dejan de actualizarse sin que se note a primera vista.",
+    "token": "Lo que caduca deja de funcionar sin avisar: con un token sin validez, los datos dejan de actualizarse.",
     "ciFailing": "Un flujo que falla deja de avisar de los errores nuevos.",
     "ciUpdates": "Dependabot no pudo preparar la actualización, o la propuso y sus comprobaciones fallan. La librería sigue como estaba.",
     "runQueued": "No empezará hasta que haya un runner libre que pueda ejecutarlo.",
@@ -958,6 +994,13 @@
       "why": "Ya pasan las comprobaciones y solo esperan a alguien.",
       "button_one": "Ver el PR",
       "button_other": "Ver el primero"
+    },
+    "expiry": {
+      "title_one": "Renueva {{count}} cosa que caduca",
+      "title_other": "Renueva {{count}} cosas que caducan",
+      "why": "Si vence, lo que dependa de ello deja de funcionar.",
+      "button_one": "Ver cuál",
+      "button_other": "Ver la primera"
     }
   },
   "verdict": {
@@ -1268,5 +1311,406 @@
       "signedOut": "Sesión cerrada en este equipo. La autorización sigue en GitHub hasta que la quites allí.",
       "manage": "Quitar la autorización en GitHub"
     }
+  },
+  "views": {
+    "label": "Vistas",
+    "saveCurrent": "Guardar vista",
+    "saveTitle": "Guardar vista",
+    "name": "Nombre",
+    "save": "Guardar",
+    "manage": "Gestionar vistas",
+    "manageTitle": "Vistas guardadas",
+    "nameOf": "Nombre de la vista {{name}}",
+    "rename": "Renombrar",
+    "renameOf": "Renombrar {{name}}",
+    "delete": "Borrar",
+    "deleteOf": "Borrar {{name}}",
+    "full_one": "Ya hay {{count}} vista guardada, el máximo. Borra una para guardar otra.",
+    "full_other": "Ya hay {{count}} vistas guardadas, el máximo. Borra una para guardar otra.",
+    "problem": {
+      "empty": "Escribe un nombre.",
+      "taken": "Ya hay una vista con ese nombre."
+    },
+    "factory": {
+      "critical": "Solo críticos",
+      "clients": "Clientes",
+      "unwatched": "Sin vigilar"
+    },
+    "apply": "Vista {{name}}"
+  },
+  "menu": {
+    "title": "Menú",
+    "about": "Elige qué secciones se ven, en qué orden y por cuál se empieza. «Hoy» y «Ajustes» siempre se ven.",
+    "always": "{{name}} (siempre visible)",
+    "up": "Subir {{name}}",
+    "down": "Bajar {{name}}",
+    "moved": "{{name}}: posición {{position}} de {{total}}.",
+    "start": "Pantalla de inicio"
+  },
+  "palette": {
+    "open": "Buscar",
+    "shortcut": "Ctrl K",
+    "title": "Ir a o hacer",
+    "search": "Buscar una pantalla, un repositorio o una acción",
+    "placeholder": "Escribe para buscar…",
+    "goTo": "Ir a {{name}}",
+    "view": "Vista {{name}} en {{screen}}",
+    "owner": "Ver solo {{name}}",
+    "allOwners": "Ver todos los propietarios",
+    "theme": "Tema: {{name}}",
+    "none": "Nada coincide. Prueba con menos letras.",
+    "count_one": "{{count}} resultado",
+    "count_other": "{{count}} resultados",
+    "more_one": "Hay {{count}} repositorio más: escribe su nombre.",
+    "more_other": "Hay {{count}} repositorios más: escribe su nombre.",
+    "group": {
+      "go": "Pantallas",
+      "actions": "Acciones",
+      "views": "Vistas guardadas",
+      "repos": "Repositorios",
+      "owners": "Propietario",
+      "themes": "Tema"
+    }
+  },
+  "trends": {
+    "about_one": "Una foto al día de todos los propietarios visibles, incluido lo pospuesto. Se guarda solo en este equipo, solo números, {{count}} día.",
+    "about_other": "Una foto al día de todos los propietarios visibles, incluido lo pospuesto. Se guarda solo en este equipo, solo números, durante {{count}} días.",
+    "empty": "Todavía no hay ninguna foto. La primera se toma tras la próxima lectura de GitHub.",
+    "noneInRange": "No hay fotos en este periodo. Elige uno más largo.",
+    "oneDay": "Con dos días o más se ve cómo cambia.",
+    "gaps_one": "Falta {{count}} día: se ve como una franja sombreada, no como cero. Pasa cuando la aplicación no estaba abierta o no pudo leer GitHub.",
+    "gaps_other": "Faltan {{count}} días: se ven como franjas sombreadas, no como cero. Pasa cuando la aplicación no estaba abierta o no pudo leer GitHub.",
+    "changed": "El {{day}} cambió lo que se cuenta (exclusiones, propietarios ocultos o cuentas). Lo anterior no se recalcula: no compares a través de esa raya.",
+    "changedCell": "(cambió lo que se cuenta)",
+    "range": "Periodo",
+    "days_one": "Último {{count}} día",
+    "days_other": "Últimos {{count}} días",
+    "on": "el {{day}}",
+    "noData": "Sin datos",
+    "same": "Igual que el {{day}}",
+    "up_one": "{{count}} más que el {{day}}",
+    "up_other": "{{count}} más que el {{day}}",
+    "down_one": "{{count}} menos que el {{day}}",
+    "down_other": "{{count}} menos que el {{day}}",
+    "partial": "Cuenta parcial: {{counted}} de {{total}} repositorios.",
+    "partialCell": "{{value}} (parcial: {{counted}} de {{total}})",
+    "summary": "{{title}}: {{value}} el {{day}}. Los números de cada día están en la tabla.",
+    "summaryNone": "{{title}}: sin datos en el periodo.",
+    "readout": "{{day}}: {{value}}",
+    "readoutGap": "{{day}}: sin datos",
+    "table": "Ver los números en una tabla",
+    "day": "Día",
+    "metric": {
+      "critical": {
+        "title": "Alertas críticas",
+        "short": "Críticas",
+        "meaning": "Si sube, hay más fallos graves en dependencias sin arreglar. Si baja, se están cerrando."
+      },
+      "high": {
+        "title": "Alertas altas",
+        "short": "Altas",
+        "meaning": "Si sube, se acumulan fallos importantes. Si baja, se están cerrando."
+      },
+      "medium": {
+        "title": "Alertas medias",
+        "short": "Medias",
+        "meaning": "Si sube, crece lo que conviene planificar. Si baja, se está limpiando."
+      },
+      "low": {
+        "title": "Alertas bajas",
+        "short": "Bajas",
+        "meaning": "Si sube, hay más avisos menores. Si baja, se están cerrando o descartando."
+      },
+      "pullRequests": {
+        "title": "PR abiertos",
+        "short": "PR",
+        "meaning": "Si sube, se abren más de los que se cierran. Si baja, la revisión va al día."
+      },
+      "broken": {
+        "title": "Repos con la rama principal en rojo",
+        "short": "CI rota",
+        "meaning": "Si sube, hay más repositorios que no se pueden publicar con confianza. Si baja, se están arreglando."
+      }
+    }
+  },
+  "themes": {
+    "title": "Temas propios",
+    "own": "Propio: {{name}}",
+    "about": "Un tema es un archivo de texto con los colores. Exporta el actual, cámbialo con un editor y elígelo arriba. Solo admite colores y se comprueba que todo se lea.",
+    "export": "Exportar el tema actual",
+    "exportName": "Mi tema",
+    "import": "Importar un tema (.toml)",
+    "imported": "Importado como «{{id}}». Elígelo en «Tema».",
+    "exported": "Guardado como «{{id}}.toml» en la carpeta de temas. Los cambios se ven al volver a la ventana.",
+    "refused": "No se ha importado. Corrige esto y vuelve a elegir el archivo:",
+    "folder": "Carpeta: {{dir}}",
+    "broken": "Temas que no valen",
+    "notValid": "«{{id}}» no se puede usar:",
+    "notInUse": "«{{id}}» ya no vale y se usa el tema de serie:",
+    "missing": "El tema elegido, «{{id}}», ya no está en la carpeta. Se usa el de serie.",
+    "problem": {
+      "unreadable": "No se puede leer el archivo.",
+      "tooLarge": "El archivo pesa más de 16 KB.",
+      "fileName": "El nombre del archivo solo admite minúsculas, cifras, guion y guion bajo (hasta 40).",
+      "syntax": "No es un archivo TOML.",
+      "syntaxLine": "No es TOML válido en la línea {{line}}.",
+      "unknownKey": "«{{key}}» no forma parte de un tema.",
+      "missingColor": "Falta el color «{{key}}».",
+      "badColor": "«{{key}}» tiene que ser un color como \"#1a2b3c\".",
+      "badName": "Falta «name», o tiene más de 40 caracteres.",
+      "badBase": "«base» tiene que ser \"dark\" o \"light\".",
+      "contrast": "«{{foreground}}» sobre «{{background}}» tiene un contraste de {{ratio}}:1; hace falta {{required}}:1."
+    }
+  },
+  "pc": {
+    "title": "Mi PC",
+    "on": "«Mi PC» está activado. Mientras ves la pantalla lee:",
+    "off": "«Mi PC» está apagado. Si lo activas, mientras ves la pantalla leerá:",
+    "reads": {
+      "disks": "El espacio de los discos locales montados.",
+      "memory": "La memoria total y disponible.",
+      "uptime": "El tiempo que lleva encendido.",
+      "reboot": "Si una actualización pide reiniciar (/var/run/reboot-required).",
+      "updates": "El aviso de actualizaciones de Ubuntu (/var/lib/update-notifier/updates-available)."
+    },
+    "privacy": "Sin contraseña de administrador y sin ejecutar programas. No muestra tu usuario, el nombre del equipo ni direcciones, y no va al asistente ni a la nota semanal.",
+    "enable": "Activar Mi PC",
+    "disable": "Desactivar Mi PC",
+    "disks": "Discos",
+    "memory": "Memoria",
+    "ram": "RAM",
+    "reboot": "Reinicio",
+    "updates": "Actualizaciones",
+    "free": "{{free}} libres de {{total}}",
+    "used": "Ocupado en {{name}}",
+    "low": "Queda poco",
+    "unknown": "No se puede saber en este equipo.",
+    "rebootYes": "Hace falta reiniciar",
+    "rebootNo": "No hace falta reiniciar",
+    "uptime": "Encendido desde hace {{time}}",
+    "updatesSays": "Lo que dice el sistema:",
+    "writtenAt": "Escrito",
+    "updatesUnknown": "No hay un aviso del sistema que leer. Puede haber actualizaciones pendientes: míralo en «Actualización de software»."
+  },
+  "audit": {
+    "views": {
+      "label": "Vistas de Repos",
+      "health": "Estado",
+      "audit": "Buenas prácticas",
+      "cleanup": "Limpieza"
+    },
+    "intro": "Qué cumple cada repositorio y qué no. Solo lee: no cambia nada en GitHub.",
+    "checked": "Mirado",
+    "never": "Aún sin mirar. La primera vez tarda unos minutos.",
+    "running_one": "Leyendo GitHub… Queda {{count}} repositorio.",
+    "running_other": "Leyendo GitHub… Quedan {{count}} repositorios.",
+    "pending_one": "Queda {{count}} por mirar.",
+    "pending_other": "Quedan {{count}} por mirar.",
+    "run": "Revisar ahora",
+    "failed": "No se pudo terminar la lectura: {{reason}}. Se enseña lo último que se leyó.",
+    "empty": "No hay repositorios que revisar. Conecta una cuenta en Ajustes.",
+    "missing": "Qué falta en más repositorios",
+    "nothingMissing": "No falta nada de lo que se ha podido comprobar.",
+    "missingIn_one": "falta en {{failing}} de {{count}}",
+    "missingIn_other": "falta en {{failing}} de {{count}}",
+    "unknownIn_one": "no se sabe en {{count}}",
+    "unknownIn_other": "no se sabe en {{count}}",
+    "howTo": "Cómo arreglarlo:",
+    "where": "Repositorios donde falta",
+    "byRepo": "Por repositorio",
+    "choose": "Elegir qué se comprueba",
+    "level": {
+      "important": "Importante",
+      "recommended": "Recomendable",
+      "off": "No comprobar"
+    },
+    "state": {
+      "unread": "Sin mirar",
+      "fine": "Cumple todo",
+      "nothingMissing": "No falta nada conocido",
+      "important_one": "Falta {{count}} importante",
+      "important_other": "Faltan {{count}} importantes",
+      "recommended_one": "Falta {{count}} recomendable",
+      "recommended_other": "Faltan {{count}} recomendables",
+      "unknown_one": "{{count}} sin saber",
+      "unknown_other": "{{count}} sin saber"
+    },
+    "outcome": {
+      "fail": "Falta",
+      "unknown": "No se puede saber",
+      "pass": "Cumple",
+      "notApplicable": "No aplica"
+    },
+    "unknown": {
+      "notChecked": "aún sin mirar",
+      "noPermission": "tu token no tiene permiso para verlo",
+      "plan": "tu plan de GitHub no lo ofrece en este repositorio",
+      "incomplete": "no se ha podido leer entero"
+    },
+    "na": {
+      "archived": "Archivado",
+      "fork": "Copia de otro",
+      "empty": "Repositorio vacío",
+      "noCode": "No tiene código",
+      "notPublic": "No es público",
+      "noWorkflows": "No tiene flujos",
+      "noDependencies": "No usa dependencias reconocidas"
+    },
+    "detail": "Dónde",
+    "openSetting": "Abrir el ajuste en GitHub",
+    "file": "Texto para «{{title}}»",
+    "copy": "Copiar texto",
+    "rule": {
+      "secretScanning": {
+        "title": "Búsqueda de claves subidas, activada",
+        "why": "GitHub avisa si se sube una clave y puede frenar el envío antes de que llegue.",
+        "fix": "En Ajustes del repositorio, «Code security»: activa «Secret scanning» y «Push protection»."
+      },
+      "noEnvFiles": {
+        "title": "Sin archivos .env subidos",
+        "why": "Un archivo .env suele llevar claves, y cualquiera que vea el código las lee.",
+        "fix": "Quítalo del repositorio, añádelo a .gitignore y cambia las claves que tuviera: siguen en el historial."
+      },
+      "dependabotAlerts": {
+        "title": "Alertas de Dependabot activadas",
+        "why": "Sin ellas no te enteras de los fallos conocidos de las librerías que usas.",
+        "fix": "En Ajustes del repositorio, «Code security»: activa «Dependabot alerts»."
+      },
+      "branchProtection": {
+        "title": "Rama principal protegida",
+        "why": "Sin protección, un envío directo o un borrado llega a la versión buena sin revisión ni pruebas.",
+        "fix": "En Ajustes del repositorio, «Rules»: crea una regla para la rama principal que exija un PR con las comprobaciones en verde."
+      },
+      "safePullRequestTarget": {
+        "title": "Los PR ajenos no se ejecutan con tus claves",
+        "why": "Un flujo «pull_request_target» que descarga el código del PR deja que un desconocido lo ejecute con acceso a tus secretos.",
+        "fix": "Usa «pull_request» en su lugar, o no descargues el código del PR en ese flujo."
+      },
+      "pinnedActions": {
+        "title": "Acciones fijadas a un commit",
+        "why": "Una etiqueta como «v4» se puede mover: quien controle la acción cambia lo que ejecutas.",
+        "fix": "Sustituye la etiqueta por el SHA completo del commit y deja la versión en un comentario."
+      },
+      "workflowPermissions": {
+        "title": "Flujos con los permisos justos",
+        "why": "Sin declararlos, o con «write» para todo el flujo, sus trabajos pueden recibir permisos de escritura que no necesitan.",
+        "fix": "Declara «permissions» al principio de cada flujo solo con lectura y pide «write» únicamente en el trabajo que lo necesite."
+      },
+      "ciPresent": {
+        "title": "Comprobaciones automáticas en cada cambio",
+        "why": "Sin ellas, un cambio que rompe algo se descubre tarde.",
+        "fix": "Añade en .github/workflows un flujo que pruebe cada envío y cada PR."
+      },
+      "secretScanInCi": {
+        "title": "Las comprobaciones buscan claves",
+        "why": "Frena una clave antes de unirla, también donde GitHub no la busca por ti.",
+        "fix": "Añade un paso de gitleaks al flujo de comprobaciones."
+      },
+      "dependabotConfig": {
+        "title": "Dependencias que se actualizan solas",
+        "why": "Sin configuración, las librerías se quedan atrás hasta que hay una alerta.",
+        "fix": "Añade el archivo .github/dependabot.yml; abajo tienes uno para lo que usa este repositorio."
+      },
+      "lockfile": {
+        "title": "Versiones de dependencias anotadas",
+        "why": "Sin el archivo de bloqueo, dos instalaciones pueden traer versiones distintas, una de ellas maliciosa.",
+        "fix": "Sube el archivo de bloqueo que genera tu gestor de paquetes."
+      },
+      "gitignore": {
+        "title": "Tiene .gitignore",
+        "why": "Evita subir sin querer claves, archivos .env o lo que se genera al compilar.",
+        "fix": "Añade un .gitignore en la raíz."
+      },
+      "securityPolicy": {
+        "title": "Dice cómo avisar de un fallo de seguridad",
+        "why": "Quien encuentre un fallo sabrá avisarte en privado en vez de publicarlo.",
+        "fix": "Añade un SECURITY.md aquí, o uno en tu repositorio público .github para todos."
+      },
+      "license": {
+        "title": "Tiene licencia",
+        "why": "Sin licencia, nadie puede usar legalmente lo que publicas.",
+        "fix": "Añade un archivo LICENSE."
+      },
+      "jobTimeouts": {
+        "title": "Los trabajos tienen tiempo límite",
+        "why": "Un trabajo colgado puede gastar horas de ejecución antes de cortarse solo.",
+        "fix": "Añade «timeout-minutes» a cada trabajo."
+      },
+      "readme": {
+        "title": "Tiene README",
+        "why": "Dice qué es y cómo se usa, también para ti dentro de un año.",
+        "fix": "Añade un README.md en la raíz."
+      }
+    },
+    "snippet": {
+      "workflowPermissions": "permissions:\n  contents: read\n",
+      "jobTimeouts": "jobs:\n  test:\n    timeout-minutes: 20\n",
+      "securityPolicy": "# Seguridad\n\nSi encuentras un fallo de seguridad, no abras una incidencia pública.\nUsa «Report a vulnerability» en la pestaña Security de este repositorio.\n\nResponderemos en cuanto podamos.\n"
+    }
+  },
+  "cleanup": {
+    "intro": "Repositorios que quizá convenga archivar. Son sugerencias: archivar se hace en GitHub y aquí no se cambia nada.",
+    "months": "Sin actividad desde hace",
+    "monthsOption_one": "{{count}} mes",
+    "monthsOption_other": "{{count}} meses",
+    "count_one": "{{count}} propuesta",
+    "count_other": "{{count}} propuestas",
+    "empty": "Ninguno lleva tanto tiempo parado. Prueba con un plazo más corto.",
+    "suggested": "Propuestos para archivar",
+    "kept": "Los que quieres conservar",
+    "keep": "Conservar",
+    "suggestAgain": "Volver a proponer",
+    "reason": {
+      "inactive_one": "Sin actividad hace {{count}} mes",
+      "inactive_other": "Sin actividad hace {{count}} meses",
+      "noPullRequests": "Sin PR abiertos",
+      "noCi": "Sin comprobaciones",
+      "openAlerts_one": "{{count}} alerta abierta",
+      "openAlerts_other": "{{count}} alertas abiertas"
+    }
+  },
+  "calendar": {
+    "intro": "Los tokens conectados y lo que apuntes: dominios, certificados, claves. Aquí va la fecha, nunca la clave.",
+    "add": "Apuntar caducidad",
+    "edit": "Editar caducidad",
+    "editShort": "Editar",
+    "remove": "Borrar",
+    "removeTitle": "¿Borrar «{{name}}»?",
+    "removeNote": "Se borra solo de esta aplicación y deja de avisar.",
+    "removeConfirm": "Borrar caducidad",
+    "keep": "Conservar",
+    "empty": "Aún no hay nada apuntado. Empieza por el dominio o el certificado que antes venza.",
+    "noSecrets": "No escribas aquí la clave ni el token. Si algo lo parece, no se guarda.",
+    "name": "Nombre",
+    "nameHint": "Por ejemplo: dominio de la web.",
+    "date": "Caduca el",
+    "notice": "Avisar con estos días de antelación",
+    "purpose": "Para qué sirve",
+    "renewAt": "Dónde se renueva",
+    "renewAtHint": "El nombre del servicio o la dirección de su página.",
+    "renewsAt": "Se renueva en: {{where}}",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "tokenOf": "Token de GitHub de {{owner}}",
+    "renewToken": "Renovar en Ajustes",
+    "advice": "Renuévalo donde corresponda y actualiza la fecha en el calendario.",
+    "open": "Abrir Caducidades",
+    "defaultPath": "~/caducidades.ics",
+    "export": {
+      "title": "Llevar a tu calendario",
+      "note": "Es una copia: si cambias algo, vuelve a exportarlo.",
+      "path": "Guardar en",
+      "hint": "Ruta completa de un archivo .ics. Si existe, se sustituye.",
+      "button": "Exportar .ics",
+      "done_one": "{{count}} fecha guardada en {{path}}",
+      "done_other": "{{count}} fechas guardadas en {{path}}"
+    }
+  },
+  "expiry": {
+    "today": "Vence hoy",
+    "in_one": "Vence en {{count}} día",
+    "in_other": "Vence en {{count}} días",
+    "ago_one": "Venció hace {{count}} día",
+    "ago_other": "Venció hace {{count}} días"
   }
 }

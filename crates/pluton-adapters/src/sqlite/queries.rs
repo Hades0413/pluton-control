@@ -7,6 +7,7 @@ use pluton_application::ports::{
 use pluton_domain::access::AccessState;
 use pluton_domain::account::{Account, OwnerType};
 use pluton_domain::alert::{Alert, AlertKind, AlertState, Severity};
+use pluton_domain::audit::AuditFacts;
 use pluton_domain::ci::{Job, Run, RunStatus, RunnerOrigin, Step};
 use pluton_domain::deployment::{Deployment, DeploymentState};
 use pluton_domain::id::{AccountId, DeploymentId, JobId, PullRequestId, RepoId, RunId};
@@ -18,6 +19,7 @@ use pluton_domain::sync::{Resource, SyncError, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
 use rusqlite::{Connection, Params, Row, params};
 
+use super::audit;
 use super::codes::{Code, corrupt};
 
 /// A quién pertenecen las filas.
@@ -54,14 +56,18 @@ queries! {
         WHERE user = ?1 AND profile = ?2 AND id = ?3";
     DELETE_ACCOUNT = "DELETE FROM account WHERE user = ?1 AND profile = ?2 AND id = ?3";
     ACCOUNT_EXISTS = "SELECT EXISTS (SELECT 1 FROM account WHERE user = ?1 AND profile = ?2 AND id = ?3)";
-    REPOS = "SELECT id, account_id, owner, name, visibility, default_branch, archived, last_activity FROM repo
+    REPOS = "SELECT id, account_id, owner, name, visibility, default_branch, archived, last_activity, fork FROM repo
         WHERE user = ?1 AND profile = ?2 ORDER BY id";
     DROP_GONE_REPOS = "DELETE FROM repo WHERE user = ?1 AND profile = ?2 AND account_id = ?3
         AND id NOT IN (SELECT value FROM json_each(?4))";
-    SAVE_REPO = "INSERT INTO repo VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+    SAVE_REPO = "INSERT INTO repo VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
         ON CONFLICT DO UPDATE SET account_id = excluded.account_id, owner = excluded.owner, name = excluded.name,
         visibility = excluded.visibility, default_branch = excluded.default_branch, archived = excluded.archived,
-        last_activity = excluded.last_activity";
+        last_activity = excluded.last_activity, fork = excluded.fork";
+    AUDITS = "SELECT repo_id, checked_at, facts FROM repo_audit WHERE user = ?1 AND profile = ?2
+        ORDER BY repo_id";
+    SAVE_AUDIT = "INSERT INTO repo_audit VALUES (?1, ?2, ?3, ?4, ?5)
+        ON CONFLICT DO UPDATE SET checked_at = excluded.checked_at, facts = excluded.facts";
     REPO_EXISTS = "SELECT EXISTS (SELECT 1 FROM repo WHERE user = ?1 AND profile = ?2 AND id = ?3)";
     SAVE_REPO_DATA = "INSERT INTO repo_data VALUES (?1, ?2, ?3, ?4, ?5, ?6)
         ON CONFLICT DO UPDATE SET state = excluded.state,
@@ -74,8 +80,8 @@ queries! {
     REPO_FAILURES = "SELECT repo_id, resource, error, error_at FROM repo_failure
         WHERE user = ?1 AND profile = ?2 ORDER BY repo_id, resource";
     DROP_ALERTS = "DELETE FROM alert WHERE user = ?1 AND profile = ?2 AND repo_id = ?3 AND kind = ?4";
-    SAVE_ALERT = "INSERT OR REPLACE INTO alert VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)";
-    ALERTS = "SELECT repo_id, kind, number, severity, state, summary, url, created_at FROM alert
+    SAVE_ALERT = "INSERT OR REPLACE INTO alert VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)";
+    ALERTS = "SELECT repo_id, kind, number, severity, state, summary, url, created_at, package FROM alert
         WHERE user = ?1 AND profile = ?2 ORDER BY repo_id, kind, number";
     DROP_PULLS = "DELETE FROM pull_request WHERE user = ?1 AND profile = ?2 AND repo_id = ?3";
     SAVE_PULL = "INSERT OR REPLACE INTO pull_request VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)";
@@ -247,6 +253,7 @@ pub(super) fn repos(db: &rusqlite::Transaction<'_>, owner: &Owner) -> rusqlite::
             default_branch: row.get(5)?,
             archived: row.get(6)?,
             last_activity: time(row, 7)?,
+            fork: row.get(8)?,
         })
     })
 }
@@ -282,6 +289,7 @@ pub(super) fn replace_repos(
                 repo.default_branch,
                 repo.archived,
                 secs(repo.last_activity),
+                repo.fork,
             ],
         )?;
     }
@@ -301,9 +309,13 @@ fn save_alerts(
         params![owner.user, owner.profile, id(repo.0), kind],
     )?;
     for alert in alerts {
-        let (severity, summary) = match &alert.kind {
-            AlertKind::Dependabot { severity, summary } => (Some(severity.code()), summary),
-            AlertKind::SecretScanning { secret_type } => (None, secret_type),
+        let (severity, summary, package) = match &alert.kind {
+            AlertKind::Dependabot {
+                severity,
+                summary,
+                package,
+            } => (Some(severity.code()), summary, package.as_str()),
+            AlertKind::SecretScanning { secret_type } => (None, secret_type, ""),
         };
         execute(
             db,
@@ -319,6 +331,7 @@ fn save_alerts(
                 summary,
                 alert.url.as_str(),
                 alert.created_at.0,
+                package,
             ],
         )?;
     }
@@ -492,6 +505,47 @@ pub(super) fn repo_data_states(
     })
 }
 
+pub(super) fn audit_facts(
+    db: &rusqlite::Transaction<'_>,
+    owner: &Owner,
+) -> rusqlite::Result<Vec<(RepoId, AuditFacts)>> {
+    let found = rows(db, AUDITS, params![owner.user, owner.profile], |row| {
+        let repo = RepoId(read_id(row, 0)?);
+        let checked_at = Timestamp(row.get(1)?);
+        Ok((repo, audit::decode(row.get_ref(2)?.as_str()?, checked_at)))
+    })?;
+    // Lo que no se entienda se vuelve a mirar.
+    Ok(found
+        .into_iter()
+        .filter_map(|(repo, facts)| Some((repo, facts?)))
+        .collect())
+}
+
+pub(super) fn save_audit_facts(
+    db: &rusqlite::Transaction<'_>,
+    owner: &Owner,
+    repo: RepoId,
+    facts: &AuditFacts,
+) -> rusqlite::Result<()> {
+    let exists: bool = db
+        .prepare_cached(REPO_EXISTS)?
+        .query_row(params![owner.user, owner.profile, id(repo.0)], |row| {
+            row.get(0)
+        })?;
+    if !exists {
+        return Ok(());
+    }
+    let text = audit::encode(facts);
+    db.prepare_cached(SAVE_AUDIT)?.execute(params![
+        owner.user,
+        owner.profile,
+        id(repo.0),
+        facts.checked_at.0,
+        text
+    ])?;
+    Ok(())
+}
+
 pub(super) fn repo_failures(
     db: &rusqlite::Transaction<'_>,
     owner: &Owner,
@@ -566,6 +620,7 @@ pub(super) fn alerts(
             DEPENDABOT => AlertKind::Dependabot {
                 severity: Severity::read(row, 3)?,
                 summary: row.get(5)?,
+                package: row.get(8)?,
             },
             SECRET => AlertKind::SecretScanning {
                 secret_type: row.get(5)?,

@@ -4,6 +4,7 @@
  */
 import { createContext, use } from 'react';
 import { useAccounts } from '../../app/queries';
+import { useInterface, useRemember } from '../../app/remember';
 import { useSession, useSessionState } from '../../app/session';
 
 export const OWNER_KEY = 'owner';
@@ -22,7 +23,11 @@ export interface OwnerScope {
 export function useOwnerState(): OwnerScope {
   const accounts = useAccounts().data?.accounts ?? [];
   const session = useSession();
-  const [chosen, setChosen] = useSessionState(OWNER_KEY, '');
+  const remembered = useInterface().selectedOwner;
+  const remember = useRemember();
+  // Lo que manda en esta ventana (p. ej. abrir un aviso enseña todos) sin cambiar lo guardado.
+  const [override, setChosen] = useSessionState<string | null>(OWNER_KEY, null);
+  const chosen = override ?? remembered;
 
   const owners = [
     ...new Set(accounts.filter((account) => !account.hidden).map(({ owner }) => owner)),
@@ -36,6 +41,8 @@ export function useOwnerState(): OwnerScope {
     hidden: accounts.filter((account) => account.hidden).length,
     select: (owner) => {
       setChosen(owner);
+      // Si no se puede guardar, la elección vale mientras la ventana siga abierta.
+      remember({ key: 'selectedOwner', value: owner }).catch(() => undefined);
       // Lo que se veía ya no es la misma lista: a la primera página y sin detalle abierto.
       session.forget('page.');
       session.forget('detail.');

@@ -14,8 +14,8 @@ use zbus::{OwnedVariant, Variant};
 
 use super::{
     NOTIFICATIONS, NOTIFICATIONS_PATH, Notifications, PORTAL, PORTAL_PATH, Patience, SETTINGS,
-    WATCHER, WATCHER_PATH, color_scheme, follow, follow_color_scheme, follow_tray_host, retrying,
-    screen_locked, tray_host_available,
+    WATCHER, WATCHER_PATH, color_scheme, follow, follow_color_scheme, follow_tray_host,
+    follow_tray_with, retrying, screen_locked, tray_host_available,
 };
 
 /// Un bus sin servicios que arranquen solos: con la configuración del sistema, preguntar por el portal activaría el
@@ -221,6 +221,50 @@ async fn without_portal_or_tray_the_answer_is_no() {
 
     assert_eq!(color_scheme(&client).await, None);
     assert!(!tray_host_available(&client).await);
+}
+
+#[tokio::test]
+async fn the_tray_is_followed_although_the_bus_answers_late() {
+    let bus = Bus::start();
+    let service = bus.connect().await;
+    let registered = Arc::new(AtomicBool::new(true));
+    service
+        .object_server()
+        .at(WATCHER_PATH, Watcher(registered))
+        .await
+        .unwrap();
+    service.request_name(WATCHER).await.unwrap();
+    // El primer intento no encuentra el bus.
+    let mut answers = vec![Some(bus.connect().await), None];
+    let (found, search) = tokio::sync::watch::channel(None);
+    let (send, mut seen) = mpsc::channel(8);
+    let following = tokio::spawn(async move {
+        follow_tray_with(
+            move || std::future::ready(answers.pop().flatten()),
+            &[Duration::from_millis(1)],
+            found,
+            |available| send.try_send(available).unwrap(),
+        )
+        .await;
+    });
+
+    assert!(received(&mut seen).await);
+    assert!(search.borrow().as_ref().is_some_and(Option::is_some));
+    following.abort();
+}
+
+#[tokio::test]
+async fn a_bus_that_never_answers_is_given_up() {
+    let (found, search) = tokio::sync::watch::channel(None);
+    follow_tray_with(
+        || std::future::ready(None),
+        &[Duration::from_millis(1)],
+        found,
+        |_| panic!("there is nothing to follow"),
+    )
+    .await;
+
+    assert!(search.borrow().as_ref().is_some_and(Option::is_none));
 }
 
 #[tokio::test]

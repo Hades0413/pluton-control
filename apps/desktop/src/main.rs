@@ -5,13 +5,16 @@ mod assistant;
 mod backend;
 mod commands;
 mod desktop;
+mod extras;
 mod github_app;
 mod notices;
+mod planning;
 mod session;
 mod settings;
 #[cfg(test)]
 mod tests;
 mod tray;
+mod update;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -31,6 +34,8 @@ const FIRST_SCHEME: Duration = Duration::from_millis(250);
 
 /// Aviso sin carga: la interfaz vuelve a pedir lo que esté mostrando.
 const DATA_CHANGED: &str = "data-changed";
+/// Aviso sin carga: ha empezado o acabado una sincronización.
+const SYNC_CHANGED: &str = "sync-changed";
 
 fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt().init();
@@ -51,6 +56,7 @@ fn main() -> anyhow::Result<()> {
         }))
         .manage(Arc::clone(&session))
         .manage(Arc::clone(&settings))
+        .manage(Arc::new(adapters::updater()))
         .setup(move |app| {
             let session = Arc::clone(app.state::<Arc<Session>>().inner());
             let tray = Arc::new(Notify::new());
@@ -63,6 +69,12 @@ fn main() -> anyhow::Result<()> {
                 look.notify_one();
                 if let Err(error) = handle.emit(DATA_CHANGED, ()) {
                     tracing::warn!(%error, "the window could not be told about new data");
+                }
+            });
+            let handle = app.handle().clone();
+            session.on_activity(move || {
+                if let Err(error) = handle.emit(SYNC_CHANGED, ()) {
+                    tracing::warn!(%error, "the window could not be told about the synchronisation");
                 }
             });
             create_window(app.handle(), &settings, start_hidden)?;
@@ -114,9 +126,15 @@ fn create_window(app: &AppHandle, settings: &Desktop, hidden: bool) -> anyhow::R
         .windows
         .first()
         .context("falta la ventana en la configuración")?;
-    let (red, green, blue) = settings::background(preferences.theme, settings.scheme());
+    let custom = settings.custom_theme(&preferences);
+    let (red, green, blue) =
+        settings::background(preferences.theme, settings.scheme(), custom.as_ref());
     WebviewWindowBuilder::from_config(app, config)?
-        .initialization_script(settings::boot_script(&preferences, settings.scheme()))
+        .initialization_script(settings::boot_script(
+            &preferences,
+            settings.scheme(),
+            custom.as_ref(),
+        ))
         .background_color(Color(red, green, blue, 0xff))
         .visible(!hidden)
         .build()?;

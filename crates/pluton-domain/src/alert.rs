@@ -25,11 +25,11 @@ pub enum AlertKind {
     Dependabot {
         severity: Severity,
         summary: String,
+        /// El paquete afectado; vacío si no se sabe.
+        package: String,
     },
     /// `secret_type` es el nombre del tipo de secreto, nunca su valor.
-    SecretScanning {
-        secret_type: String,
-    },
+    SecretScanning { secret_type: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,6 +88,7 @@ mod tests {
         AlertKind::Dependabot {
             severity,
             summary: "example".to_owned(),
+            package: "example".to_owned(),
         }
     }
 

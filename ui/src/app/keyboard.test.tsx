@@ -24,7 +24,10 @@ const READY = {
   today: 'Actualizado',
   repos: 'Lo urgente primero',
   ci: 'production: correcto',
+  calendar: /Aún no hay nada apuntado/,
   assistant: 'Se envía a api.anthropic.com',
+  trends: 'Una foto al día',
+  pc: '«Mi PC» está apagado',
 };
 
 async function tour(user: ReturnType<typeof userEvent.setup>) {
@@ -53,6 +56,10 @@ describe('keyboard', () => {
         exact: false,
       });
       await screen.findByRole('main');
+      // La búsqueda de «Hoy» llega en su propio trozo.
+      if (route === 'today') {
+        await screen.findByRole('searchbox');
+      }
 
       const reached = await tour(user);
 

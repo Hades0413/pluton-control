@@ -34,3 +34,9 @@
   border-color: var(--color-danger);
   color: var(--color-danger);
 }
+
+/* En el borde de una lista no se desactiva del todo, para no perder el foco. */
+.button[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.6;
+}

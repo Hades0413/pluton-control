@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use pluton_adapters::{
     AiHttp, Autostart, CacheError, DeviceFlow, GitHubClient, LocalConfig, LocalNoteFiles,
-    LocalState, SecretServiceStore, SqliteRepository, SystemClock, cache_path, config_dir,
-    installed_fonts, state_dir,
+    LocalPackages, LocalState, LocalSystem, SecretServiceStore, SqliteRepository, SystemClock,
+    cache_path, config_dir, installed_fonts, state_dir, updates_dir,
 };
 use pluton_application::AppSecrets;
 use pluton_contract::ErrorCodeDto;
@@ -14,7 +14,9 @@ use pluton_contract::ErrorCodeDto;
 use crate::assistant::Chat;
 use crate::backend::{Core, Ports};
 use crate::github_app::Login;
+use crate::planning::AuditState;
 use crate::settings::Desktop;
+use crate::update::Updater;
 
 pub struct System;
 
@@ -66,6 +68,7 @@ pub fn open(config: LocalConfig) -> Result<Core<System>, ErrorCodeDto> {
         note_files: LocalNoteFiles::default(),
         device: DeviceFlow::default(),
         login: Login::default(),
+        audit: AuditState::default(),
     })
 }
 
@@ -80,5 +83,18 @@ pub fn desktop() -> Desktop {
         Autostart::new(config_home.as_deref(), home.as_deref(), executable),
         home,
         installed_fonts,
+    )
+    .with_system(LocalSystem::default())
+}
+
+/// Las descargas de la propia aplicación, en la caché del usuario.
+pub fn updater() -> Updater {
+    let home = directory("HOME");
+    let dir = updates_dir(directory("XDG_CACHE_HOME").as_deref(), home.as_deref());
+    let executable = env::current_exe().ok();
+    Updater::new(
+        LocalPackages::new(dir, executable.as_deref()),
+        home,
+        crate::desktop::open_in_browser,
     )
 }

@@ -58,8 +58,14 @@ retained! {
     Installations { installations }
     Installation { id, account, repository_selection, suspended_at }
     InstallationRepos { repositories }
-    Repo { id, name, owner, private, visibility, default_branch, archived, pushed_at }
-    DependabotAlert { number, state, security_advisory, security_vulnerability, html_url, created_at }
+    Repo { id, name, owner, private, visibility, default_branch, archived, fork, pushed_at }
+    Tree { tree, truncated }
+    TreeEntry { path, kind, sha }
+    Branch { protected }
+    BranchRule { kind }
+    DependabotAlert { number, state, security_advisory, security_vulnerability, dependency, html_url, created_at }
+    AlertedDependency { package }
+    AlertedPackage { name }
     Advisory { summary, severity }
     Vulnerability { severity }
     SecretAlert { number, state, secret_type, secret_type_display_name, html_url, created_at }
@@ -108,6 +114,8 @@ pub(super) struct Repo {
     pub(super) default_branch: Option<String>,
     #[serde(default)]
     pub(super) archived: bool,
+    #[serde(default)]
+    pub(super) fork: bool,
     pub(super) pushed_at: Option<String>,
 }
 
@@ -148,6 +156,7 @@ pub(super) struct DependabotAlert {
     pub(super) state: Option<String>,
     pub(super) security_advisory: Option<Advisory>,
     pub(super) security_vulnerability: Option<Vulnerability>,
+    pub(super) dependency: Option<AlertedDependency>,
     pub(super) html_url: String,
     pub(super) created_at: String,
 }
@@ -156,6 +165,16 @@ pub(super) struct DependabotAlert {
 pub(super) struct Advisory {
     pub(super) summary: Option<String>,
     pub(super) severity: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct AlertedDependency {
+    pub(super) package: Option<AlertedPackage>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct AlertedPackage {
+    pub(super) name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -278,4 +297,39 @@ pub(super) struct Deployment {
 #[derive(Deserialize)]
 pub(super) struct DeploymentStatus {
     pub(super) state: String,
+}
+
+/// Un árbol de Git: los nombres de los archivos y la huella de cada uno.
+#[derive(Deserialize)]
+pub(super) struct Tree {
+    pub(super) tree: Vec<TreeEntry>,
+    /// No están todos.
+    #[serde(default)]
+    pub(super) truncated: bool,
+}
+
+impl Payload for Tree {}
+
+#[derive(Deserialize, Clone)]
+pub(super) struct TreeEntry {
+    pub(super) path: String,
+    /// `blob`, `tree` o `commit`.
+    #[serde(rename = "type")]
+    pub(super) kind: String,
+    pub(super) sha: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Branch {
+    #[serde(default)]
+    pub(super) protected: bool,
+}
+
+impl Payload for Branch {}
+
+/// Una regla de un ruleset que se aplica a una rama.
+#[derive(Deserialize)]
+pub(super) struct BranchRule {
+    #[serde(rename = "type")]
+    pub(super) kind: String,
 }

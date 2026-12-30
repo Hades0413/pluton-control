@@ -22,7 +22,7 @@ describe('the detail panel', () => {
     button!.focus();
 
     fireEvent.click(button!);
-    fireEvent.click(screen.getByRole('button', { name: 'Cerrar detalle' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cerrar detalle' }));
 
     expect(screen.queryByRole('complementary')).toBeNull();
     expect(document.activeElement).toBe(button);

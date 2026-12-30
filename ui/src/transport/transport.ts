@@ -1,4 +1,9 @@
 import { createContext, use } from 'react';
+import type { ExtrasTransport } from './extras';
+import type { DownloadProgress } from '../bindings/DownloadProgress';
+import type { SyncActivity } from '../bindings/SyncActivity';
+import type { SyncRequest } from '../bindings/SyncRequest';
+import type { UpdateInstall } from '../bindings/UpdateInstall';
 import type { AiModel } from '../bindings/AiModel';
 import type { AiPreview } from '../bindings/AiPreview';
 import type { AiSubject } from '../bindings/AiSubject';
@@ -34,6 +39,7 @@ import type { StepLog } from '../bindings/StepLog';
 import type { TodayReport } from '../bindings/TodayReport';
 import type { UpdateStatus } from '../bindings/UpdateStatus';
 import type { GitHubApp } from '../bindings/GitHubApp';
+import type { PlanningTransport } from './planning';
 
 export interface RunRef {
   repoId: string;
@@ -46,7 +52,7 @@ export interface StepRef extends RunRef {
 }
 
 /** Única puerta de la interfaz hacia el núcleo (ADR-0001). Todo rechazo es un `TransportError`. */
-export interface Transport {
+export interface Transport extends ExtrasTransport, PlanningTransport {
   appInfo(): Promise<AppInfo>;
   appStatus(): Promise<AppStatus>;
   today(): Promise<TodayReport>;
@@ -72,7 +78,17 @@ export interface Transport {
   pullRequest(repoId: string, number: number): Promise<PullRequestDetail>;
   /** Sin `force` pregunta como mucho una vez al día; no descarga ni instala nada. */
   checkUpdate(force: boolean): Promise<UpdateStatus>;
-  syncNow(): Promise<void>;
+  /** Si llega demasiado seguido, el núcleo lo ignora y lo dice. */
+  syncNow(): Promise<SyncRequest>;
+  syncActivity(): Promise<SyncActivity>;
+  /** Ha empezado o acabado una sincronización. Devuelve con qué darse de baja. */
+  onSyncChanged(listener: () => void): () => void;
+  updateInstall(): Promise<UpdateInstall>;
+  /** Solo a petición de la persona: baja el paquete oficial y lo comprueba. */
+  downloadUpdate(onProgress: (progress: DownloadProgress) => void): Promise<UpdateInstall>;
+  cancelUpdateDownload(): Promise<void>;
+  /** Lo abre con el instalador del sistema, que es quien pide la contraseña. */
+  openUpdate(): Promise<void>;
   openLink(url: string): Promise<void>;
   settings(): Promise<Settings>;
   /** Cambia una sola preferencia; devuelve cómo quedan los ajustes. */

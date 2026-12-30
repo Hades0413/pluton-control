@@ -77,6 +77,13 @@ fn broken_for(since: Option<i64>, last: Option<i64>, now: i64) -> String {
 
 fn item_lines(out: &mut String, item: &InboxItemDto, now: i64) {
     let (kind, what, url) = match item {
+        InboxItemDto::Expiration {
+            name,
+            renew_at,
+            date,
+            days_left,
+            ..
+        } => return crate::planning::item_lines(out, name, renew_at, date, *days_left),
         InboxItemDto::LeakedSecret {
             repo,
             number,

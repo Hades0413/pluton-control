@@ -4,6 +4,7 @@
 //!
 //! El `runtime` de Tokio debe tener activados el reloj y la E/S.
 
+mod audit;
 mod cache;
 mod details;
 mod device;
@@ -12,7 +13,10 @@ mod redact;
 mod sources;
 mod time;
 mod transport;
+mod workflow;
 
+#[cfg(test)]
+mod audit_tests;
 #[cfg(all(test, unix))]
 mod exclusions;
 #[cfg(all(test, unix))]
@@ -33,6 +37,10 @@ const API: &str = "https://api.github.com";
 #[derive(Debug, Clone)]
 struct Config {
     base: &'static str,
+    /// De donde se bajan los archivos de una publicación.
+    web: &'static str,
+    /// Los únicos servidores a los que puede redirigir una descarga.
+    download_hosts: &'static [&'static str],
     /// Falso salvo en las pruebas, que usan un servidor local.
     insecure: bool,
     connect_timeout: Duration,
@@ -56,6 +64,14 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             base: API,
+            web: "https://github.com",
+            // Los que GitHub publica para las descargas de sus publicaciones (`/meta`, `domains`).
+            download_hosts: &[
+                "release-assets.githubusercontent.com",
+                "objects.githubusercontent.com",
+                "objects-origin.githubusercontent.com",
+                "github-releases.githubusercontent.com",
+            ],
             insecure: false,
             connect_timeout: Duration::from_secs(10),
             timeout: Duration::from_secs(30),
