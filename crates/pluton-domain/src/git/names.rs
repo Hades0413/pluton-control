@@ -43,6 +43,34 @@ pub fn is_repo_path(path: &str) -> bool {
 pub const MAX_MESSAGE: usize = 64 * 1024;
 /// Archivos en una sola acción.
 pub const MAX_PATHS: usize = 2000;
+/// Commits que se ordenan a mano o se copian de una vez.
+pub const MAX_STEPS: usize = 200;
+/// Un archivo arreglado desde la ventana.
+pub const MAX_CONFLICT: usize = 2 * 1024 * 1024;
+
+/// Los ids y las marcas que pone la aplicación.
+fn is_token(text: &str) -> bool {
+    !text.is_empty() && text.len() <= 64 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn is_plan(steps: &[super::RebaseStep], message: impl Fn(&String) -> bool) -> bool {
+    use super::RebaseChoice as Choice;
+    let mut seen = std::collections::HashSet::new();
+    // Unir necesita uno antes con el que hacerlo.
+    let first = steps.iter().find(|step| step.choice != Choice::Drop);
+    !steps.is_empty()
+        && steps.len() <= MAX_STEPS
+        && first.is_some_and(|step| !matches!(step.choice, Choice::Squash | Choice::Fixup))
+        && steps.iter().all(|step| {
+            crate::commit::is_commit_sha(&step.sha)
+                && seen.insert(&step.sha)
+                && match (step.choice, &step.message) {
+                    (Choice::Reword | Choice::Squash, Some(text)) => message(text),
+                    (Choice::Reword, None) => false,
+                    (_, text) => text.is_none(),
+                }
+        })
+}
 
 impl super::GitAction {
     /// Si todo lo que lleva se puede pasar a git sin que signifique otra cosa.
@@ -70,12 +98,30 @@ impl super::GitAction {
             Action::Stage { paths: list }
             | Action::Unstage { paths: list }
             | Action::Discard { paths: list } => paths(list),
-            Action::StageHunk { path, hunk } | Action::UnstageHunk { path, hunk } => {
+            Action::StageHunk { path, hunk }
+            | Action::UnstageHunk { path, hunk }
+            | Action::DiscardHunk { path, hunk } => is_repo_path(path) && is_token(hunk),
+            Action::StageLines { path, hunk, lines }
+            | Action::UnstageLines { path, hunk, lines } => {
                 is_repo_path(path)
-                    && !hunk.is_empty()
-                    && hunk.len() <= 64
-                    && hunk.bytes().all(|byte| byte.is_ascii_hexdigit())
+                    && is_token(hunk)
+                    && !lines.is_empty()
+                    && lines.is_sorted_by(|one, next| one < next)
             }
+            Action::RebaseInteractive { base, steps } => sha(base) && is_plan(steps, written),
+            Action::CherryPickMany { shas } => {
+                !shas.is_empty() && shas.len() <= MAX_STEPS && shas.iter().all(sha)
+            }
+            Action::SaveConflict {
+                path,
+                version,
+                text,
+            } => is_repo_path(path) && is_token(version) && text.len() <= MAX_CONFLICT,
+            Action::RestoreFile { sha: id, path } => sha(id) && is_repo_path(path),
+            Action::Ignore { path, .. } => is_repo_path(path) && !path.contains(['\n', '\r']),
+            Action::RemoveWorktree { worktree: token }
+            | Action::Undo { token }
+            | Action::Redo { token } => is_token(token),
             // Al corregir, un mensaje vacío conserva el que había.
             Action::Commit {
                 message: text,
@@ -91,6 +137,8 @@ impl super::GitAction {
                 remote_branch: branch,
             }
             | Action::Merge { branch }
+            | Action::SquashMerge { branch }
+            | Action::DeleteRemoteBranch { name: branch, .. }
             | Action::Rebase { onto: branch }
             | Action::DeleteTag { name: branch }
             | Action::PushTag { name: branch, .. } => name(branch),

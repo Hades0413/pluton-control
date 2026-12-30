@@ -1,16 +1,19 @@
 /** Los cambios sin guardar: lo que no irá en el commit, lo que sí, y la caja para guardarlo. */
-import { useId, type KeyboardEvent } from 'react';
+import { useId, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSessionState } from '../../app/session';
 import type { GitFile } from '../../bindings/GitFile';
+import type { IgnoreScope } from '../../bindings/IgnoreScope';
+import { Button } from '../../components/Button';
 import { Checkbox } from '../../components/Checkbox';
+import { Dialog, DialogActions } from '../../components/Dialog';
 import { Explain } from '../help/Help';
 import field from '../../components/Field.module.css';
 import { ActionButton } from './Action';
 import styles from './Changes.module.css';
 import { useGit, type FileChoice } from './context';
-import { FileRow, gitLetter } from './FileRows';
-import { Menu } from './Menu';
+import { FileRow, gitLetter, ignoreTargets, splitPath } from './FileRows';
+import { Menu, type MenuItem } from './Menu';
 
 const TITLE = 72;
 
@@ -38,6 +41,72 @@ function useDiscard() {
     });
 }
 
+interface Ignoring {
+  path: string;
+  scope: IgnoreScope;
+}
+
+/** Git ya lo sigue: ignorarlo solo no basta, se ofrece además dejar de seguirlo. */
+function IgnoreTracked({ path, scope, onClose }: Ignoring & { onClose: () => void }) {
+  const { t } = useTranslation();
+  const { act } = useGit();
+  const [untrack, setUntrack] = useState(true);
+  return (
+    <Dialog title={t(`git.ignoring.title.${scope}`, ignoreTargets(path))} onClose={onClose}>
+      <p>{t('git.ignoring.tracked', { path })}</p>
+      <Checkbox label={t('git.ignoring.untrack')} checked={untrack} onChange={setUntrack} />
+      <DialogActions>
+        <Button onClick={onClose}>{t('git.confirm.cancel')}</Button>
+        <Button
+          variant="primary"
+          onClick={() => {
+            onClose();
+            void act({ kind: 'ignore', path, scope, untrack });
+          }}
+        >
+          {t('git.ignoring.go')}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function useFileMenu(ignore: (ignoring: Ignoring) => void) {
+  const { t } = useTranslation();
+  const { running, act, say } = useGit();
+  return ({ path, status }: GitFile): MenuItem[] => {
+    const names = ignoreTargets(path);
+    const tracked = status !== 'untracked';
+    const scopes: IgnoreScope[] = ['file'];
+    if (names.extension !== '') {
+      scopes.push('extension');
+    }
+    if (splitPath(path)[0] !== '') {
+      scopes.push('folder');
+    }
+    return [
+      ...scopes.map((scope) => ({
+        label: `${t(`git.ignoring.item.${scope}`, names)}${tracked ? '…' : ''}`,
+        disabled: running !== null,
+        run: () =>
+          tracked
+            ? ignore({ path, scope })
+            : void act({ kind: 'ignore', path, scope, untrack: false }),
+      })),
+      {
+        label: t('git.ignoring.copy'),
+        run: () =>
+          void Promise.resolve()
+            .then(() => navigator.clipboard.writeText(path))
+            .then(
+              () => say(t('copy.copied')),
+              () => say(t('copy.copyFailed')),
+            ),
+      },
+    ];
+  };
+}
+
 function Files({
   area,
   files,
@@ -50,50 +119,58 @@ function Files({
   const { t } = useTranslation();
   const { running, act, openFile } = useGit();
   const discard = useDiscard();
+  const [ignoring, setIgnoring] = useState<Ignoring | null>(null);
+  const fileMenu = useFileMenu(setIgnoring);
   const staged = area === 'staged';
   const blocked = running !== null;
   return (
-    <ul>
-      {files.map((file) => {
-        const { path, status, sensitive } = file;
-        const choice = { path, source: area };
-        return (
-          <FileRow
-            key={path}
-            path={path}
-            status={status}
-            letter={gitLetter(status)}
-            word={t(`git.changes.status.${status}`)}
-            sensitive={sensitive}
-            selected={selected?.path === path && selected.source === area}
-            onOpen={() => openFile(choice)}
-            items={[
-              { label: t('git.changes.open'), run: () => openFile(choice) },
-              { label: t('git.changes.fileHistory'), run: () => openFile(choice, 'history') },
-              { label: t('git.changes.blame'), run: () => openFile(choice, 'blame') },
-              ...(staged || !discardable(file)
-                ? []
-                : [
-                    {
-                      label: t('git.changes.discard'),
-                      danger: true,
-                      disabled: blocked,
-                      run: () => discard([path]),
-                    },
-                  ]),
-            ]}
-          >
-            <ActionButton
-              aria-label={t(staged ? 'git.changes.unstageFile' : 'git.changes.stageFile', { path })}
-              blocked={blocked}
-              onClick={() => void act({ kind: staged ? 'unstage' : 'stage', paths: [path] })}
+    <>
+      <ul>
+        {files.map((file) => {
+          const { path, status, sensitive } = file;
+          const choice = { path, source: area };
+          return (
+            <FileRow
+              key={path}
+              path={path}
+              status={status}
+              letter={gitLetter(status)}
+              word={t(`git.changes.status.${status}`)}
+              sensitive={sensitive}
+              selected={selected?.path === path && selected.source === area}
+              onOpen={() => openFile(choice)}
+              items={[
+                { label: t('git.changes.open'), run: () => openFile(choice) },
+                { label: t('git.changes.fileHistory'), run: () => openFile(choice, 'history') },
+                { label: t('git.changes.blame'), run: () => openFile(choice, 'blame') },
+                ...fileMenu(file),
+                ...(staged || !discardable(file)
+                  ? []
+                  : [
+                      {
+                        label: t('git.changes.discard'),
+                        danger: true,
+                        disabled: blocked,
+                        run: () => discard([path]),
+                      },
+                    ]),
+              ]}
             >
-              {t(staged ? 'git.changes.unstage' : 'git.changes.stage')}
-            </ActionButton>
-          </FileRow>
-        );
-      })}
-    </ul>
+              <ActionButton
+                aria-label={t(staged ? 'git.changes.unstageFile' : 'git.changes.stageFile', {
+                  path,
+                })}
+                blocked={blocked}
+                onClick={() => void act({ kind: staged ? 'unstage' : 'stage', paths: [path] })}
+              >
+                {t(staged ? 'git.changes.unstage' : 'git.changes.stage')}
+              </ActionButton>
+            </FileRow>
+          );
+        })}
+      </ul>
+      {ignoring && <IgnoreTracked {...ignoring} onClose={() => setIgnoring(null)} />}
+    </>
   );
 }
 
@@ -216,7 +293,7 @@ function CommitBox() {
               ? t('git.commit.saveNone', { branch })
               : t('git.commit.save', { count: staged.length, branch })}
       </ActionButton>
-      <p id={hintId} className={styles['hint']}>
+      <p id={hintId} className={`${styles['hint']} ${styles['steady']}`}>
         {missing ? t(`git.commit.${missing}`) : t('git.commit.shortcut')}
         {author !== null && ` ${t(signs ? 'git.commit.signs' : 'git.commit.as', { author })}`}
       </p>
@@ -227,7 +304,7 @@ function CommitBox() {
 
 export function Changes({ selected }: { selected: FileChoice | null }) {
   const { t } = useTranslation();
-  const { state, running, act, openFile } = useGit();
+  const { state, running, act, openConflict, openFile } = useGit();
   const discard = useDiscard();
   const { staged, unstaged, conflicts, truncated } = state;
   const blocked = running !== null;
@@ -256,7 +333,14 @@ export function Changes({ selected }: { selected: FileChoice | null }) {
                   letter={gitLetter(status)}
                   word={t('git.changes.status.conflicted')}
                   selected={selected?.path === path}
-                  onOpen={() => openFile({ path, source: 'unstaged' })}
+                  onOpen={() => openConflict(path)}
+                  items={[
+                    { label: t('git.conflictView.open'), run: () => openConflict(path) },
+                    {
+                      label: t('git.changes.open'),
+                      run: () => openFile({ path, source: 'unstaged' }),
+                    },
+                  ]}
                 />
               ))}
             </ul>

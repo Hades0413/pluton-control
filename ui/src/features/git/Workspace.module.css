@@ -129,3 +129,27 @@
     grid-column: 3;
   }
 }
+
+/* Sobra sitio: los nombres de rama largos se leen enteros. */
+@container (min-width: 90rem) {
+  .panes {
+    grid-template-columns: calc(var(--git-refs) * 1.4) minmax(0, 1fr) var(--git-side);
+  }
+}
+
+/* Un editor abierto necesita el sitio: los cambios no pintan nada hasta acabar. */
+@container (min-width: 44rem) {
+  .panes[data-editing] > .side {
+    display: none;
+  }
+
+  .panes[data-editing] > .center {
+    grid-column-end: -1;
+  }
+}
+
+/* Mientras se arrastra una rama no se selecciona texto. */
+.panes[data-pressing] {
+  user-select: none;
+  -webkit-user-select: none;
+}

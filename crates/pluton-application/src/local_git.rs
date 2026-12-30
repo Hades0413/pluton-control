@@ -16,14 +16,15 @@ use std::thread;
 use pluton_domain::commit::is_commit_sha;
 use pluton_domain::git::names::{is_ref_name, is_repo_path};
 use pluton_domain::git::{
-    Area, Blame, CloneOutcome, FileDiff, FoundRepo, FoundRepos, GitAction, GitFailure, GitProblem,
-    History, LocalCommitDetail, LocalRepo, LocalRepos, MAX_HISTORY, Outcome, State, StoredRepo,
-    folder_name, shown_folder,
+    Area, Blame, CloneOutcome, Compare, ConflictFile, FileDiff, FoundRepo, FoundRepos, GitAction,
+    GitFailure, GitProblem, History, LocalCommitDetail, LocalRepo, LocalRepos, LostCommits,
+    MAX_HISTORY, MergePreview, Outcome, RebasePlan, State, StoredRepo, folder_name, shown_folder,
 };
 use pluton_domain::id::RepoId;
 
 use crate::context::Context;
 use crate::error::AppError;
+use crate::git_journal::Journal;
 use crate::ports::{ConfigRepository, DataRepository, GitWorkspace, LocalRepoStore};
 use crate::scope;
 
@@ -77,6 +78,8 @@ pub struct LocalGit<W, S> {
     store: S,
     home: Option<PathBuf>,
     memory: Mutex<Memory>,
+    /// Lo que se puede deshacer en cada repositorio; solo mientras la aplicación está abierta.
+    journal: Mutex<Journal>,
     /// Las acciones en marcha y cómo cortarlas.
     running: Mutex<HashMap<String, Arc<AtomicBool>>>,
 }
@@ -101,6 +104,7 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
             store,
             home,
             memory: Mutex::default(),
+            journal: Mutex::default(),
             running: Mutex::default(),
         }
     }
@@ -230,13 +234,23 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
             name: folder_name(&repo.path),
             folder: shown_folder(&repo.path, self.home.as_deref()),
             repo: state,
+            undo: None,
+            redo: None,
         })
+    }
+
+    /// Con lo que ahora mismo se puede deshacer y rehacer.
+    fn offered(&self, mut state: State) -> Box<State> {
+        let (undo, redo) = lock(&self.journal).offer(&state.id, &state.repo);
+        state.undo = undo;
+        state.redo = redo;
+        Box::new(state)
     }
 
     pub fn state(&self, id: &str) -> Result<Outcome, LocalGitError> {
         let repo = self.repo(id)?;
         Ok(match self.read_state(&repo) {
-            Ok(state) => Outcome::Done(Box::new(state)),
+            Ok(state) => Outcome::Done(self.offered(state)),
             Err(failure) => Outcome::Failed {
                 problem: failure.problem,
                 output: failure.output,
@@ -302,7 +316,7 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
         let failed = |failure: GitFailure, state: Option<State>| Outcome::Failed {
             problem: failure.problem,
             output: failure.output,
-            state: state.map(Box::new),
+            state: state.map(|state| self.offered(state)),
         };
         if !action.is_valid()
             || matches!(action, GitAction::TrackBranch { remote_branch } if !tracked_name(remote_branch))
@@ -315,13 +329,139 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
         let Some(turn) = self.turn(id) else {
             return Ok(failed(GitProblem::Locked.into(), None));
         };
-        let done = self.workspace.act(&repo.path, action, &turn.cancel);
+        // Cómo estaba antes, solo si hace falta para poder deshacerlo.
+        let before = lock(&self.journal)
+            .watches(id, action)
+            .then(|| self.read_state(&repo))
+            .and_then(Result::ok);
+        let done = match action {
+            GitAction::Undo { token } => self.rewind(&repo, token, false, before.as_ref(), &turn),
+            GitAction::Redo { token } => self.rewind(&repo, token, true, before.as_ref(), &turn),
+            _ => self.workspace.act(&repo.path, action, &turn.cancel),
+        };
         let state = self.read_state(&repo);
+        if let (Some(before), Ok(after)) = (&before, &state) {
+            lock(&self.journal).record(id, action, &before.repo, &after.repo, done.is_ok());
+        }
         Ok(match (done, state) {
-            (Ok(()), Ok(state)) => Outcome::Done(Box::new(state)),
+            (Ok(()), Ok(state)) => Outcome::Done(self.offered(state)),
             (Ok(()), Err(failure)) => failed(failure, None),
             (Err(failure), state) => failed(failure, state.ok()),
         })
+    }
+
+    fn rewind(
+        &self,
+        repo: &StoredRepo,
+        token: &str,
+        forward: bool,
+        now: Option<&State>,
+        turn: &Turn<'_>,
+    ) -> Result<(), GitFailure> {
+        let now = now.ok_or(GitProblem::Changed)?;
+        let plan = lock(&self.journal)
+            .plan(&repo.id, token, forward, &now.repo)
+            .ok_or(GitProblem::Changed)?;
+        self.workspace.rewind(&repo.path, &plan, &turn.cancel)?;
+        lock(&self.journal).moved(&repo.id, forward);
+        Ok(())
+    }
+
+    pub fn rebase_plan(&self, id: &str, base: &str) -> Result<RebasePlan, LocalGitError> {
+        let repo = self.repo(id)?;
+        if !is_commit_sha(base) {
+            return Err(LocalGitError::Git(GitProblem::Invalid));
+        }
+        Ok(self.workspace.rebase_plan(&repo.path, base)?)
+    }
+
+    pub fn conflict(&self, id: &str, path: &str) -> Result<ConflictFile, LocalGitError> {
+        let repo = self.repo(id)?;
+        if !is_repo_path(path) {
+            return Err(LocalGitError::Git(GitProblem::Invalid));
+        }
+        Ok(self.workspace.conflict(&repo.path, path)?)
+    }
+
+    pub fn preview_merge(&self, id: &str, branch: &str) -> Result<MergePreview, LocalGitError> {
+        let repo = self.repo(id)?;
+        if !is_ref_name(branch) {
+            return Err(LocalGitError::Git(GitProblem::Invalid));
+        }
+        Ok(self.workspace.preview_merge(&repo.path, branch)?)
+    }
+
+    pub fn compare(
+        &self,
+        id: &str,
+        from: &str,
+        to: Option<&str>,
+    ) -> Result<Compare, LocalGitError> {
+        let repo = self.repo(id)?;
+        if !is_commit_sha(from) || to.is_some_and(|to| !is_commit_sha(to)) {
+            return Err(LocalGitError::Git(GitProblem::Invalid));
+        }
+        Ok(self.workspace.compare(&repo.path, from, to)?)
+    }
+
+    pub fn lost_commits(&self, id: &str) -> Result<LostCommits, LocalGitError> {
+        let repo = self.repo(id)?;
+        Ok(self.workspace.lost_commits(&repo.path)?)
+    }
+
+    /// `parent` en `None`: se cerró el selector.
+    pub fn add_worktree(
+        &self,
+        id: &str,
+        branch: &str,
+        parent: Option<&Path>,
+    ) -> Result<Outcome, LocalGitError> {
+        let repo = self.repo(id)?;
+        let outcome = |done: Result<(), GitFailure>| {
+            let state = self.read_state(&repo).ok().map(|state| self.offered(state));
+            match (done, state) {
+                (Ok(()), Some(state)) => Outcome::Done(state),
+                (Ok(()), None) => Outcome::Failed {
+                    problem: GitProblem::Failed,
+                    output: None,
+                    state: None,
+                },
+                (Err(failure), state) => Outcome::Failed {
+                    problem: failure.problem,
+                    output: failure.output,
+                    state,
+                },
+            }
+        };
+        if !is_ref_name(branch) {
+            return Ok(outcome(Err(GitProblem::Invalid.into())));
+        }
+        let Some(parent) = parent else {
+            return Ok(outcome(Err(GitProblem::Cancelled.into())));
+        };
+        let Some(turn) = self.turn(id) else {
+            return Ok(outcome(Err(GitProblem::Locked.into())));
+        };
+        Ok(outcome(self.workspace.add_worktree(
+            &repo.path,
+            branch,
+            parent,
+            &turn.cancel,
+        )))
+    }
+
+    /// La añade a la lista (si no estaba) para trabajar en ella.
+    pub fn open_worktree(&self, id: &str, worktree: &str) -> Result<LocalRepo, LocalGitError> {
+        let repo = self.repo(id)?;
+        let folder = self.workspace.worktree_folder(&repo.path, worktree)?;
+        self.store
+            .add_local_repos(std::slice::from_ref(&folder))
+            .map_err(|_| LocalGitError::Store)?;
+        self.stored()?
+            .into_iter()
+            .find(|repo| repo.path == folder)
+            .map(|repo| self.summarise(&repo))
+            .ok_or(LocalGitError::Store)
     }
 
     pub fn cancel(&self, key: &str) {

@@ -1,0 +1,137 @@
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: 100%;
+  min-height: 0;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.scroll {
+  flex: 1 1 0;
+  min-height: calc(var(--control-height) * 5);
+  overflow: auto;
+  position: relative;
+}
+
+.table td {
+  vertical-align: top;
+}
+
+/* Con filas altas para poder pulsarlas, número, casilla y texto van centrados. */
+.table[data-pickable] td {
+  vertical-align: middle;
+}
+
+.table[data-wrap] td:last-child,
+.table[data-split] td {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.table[data-wrap] {
+  width: 100%;
+}
+
+.table[data-split] {
+  table-layout: fixed;
+}
+
+.colNumber {
+  width: var(--col-delta);
+}
+
+.colSign {
+  width: var(--git-line);
+}
+
+/* Cada línea cambiada tiene que poder pulsarse: el alto mínimo del objetivo. */
+.table[data-pickable] tbody tr:not(:first-child) {
+  height: var(--git-line);
+}
+
+.table[data-pickable] [data-pick] {
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+}
+
+.table .pickCell {
+  width: var(--git-line);
+  padding: 0;
+}
+
+.pick {
+  display: grid;
+  place-content: center;
+  width: var(--git-line);
+  height: var(--git-line);
+  padding: 0;
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text-strong);
+  font: inherit;
+  font-weight: 700;
+}
+
+.pick:focus-visible {
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+.pick[aria-checked='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+/* Elegida: barra al margen además del color. */
+.table tr[data-picked] > td:first-child,
+.table td[data-picked] {
+  box-shadow: inset var(--spine-width) 0 0 var(--color-accent);
+}
+
+.added {
+  background: var(--color-success-soft);
+}
+
+.removed {
+  background: var(--color-danger-soft);
+}
+
+.blank {
+  background: var(--color-surface-raised);
+}
+
+.mark {
+  border-bottom: var(--focus-width) solid var(--color-text-strong);
+  background: var(--color-selected);
+  color: inherit;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: var(--border-width) solid var(--color-accent);
+  border-radius: var(--radius);
+  background: var(--color-accent-soft);
+}
+
+.more {
+  padding: var(--space-2);
+}

@@ -35,26 +35,48 @@ fn unescape(line: &str) -> String {
     out
 }
 
+/// Cómo quedó en el disco cada ruta al descartarla.
+#[derive(Clone, PartialEq, Eq)]
+enum Left {
+    /// Como en el índice.
+    Index,
+    /// Como en el índice, y la copia la borra: ya estaba borrada.
+    Gone,
+    /// Con este contenido (un bloque descartado, o un archivo devuelto a otro commit).
+    Blob(String),
+}
+
 /// El mensaje del commit de una copia de cambios, con la lista de lo descartado: `-` lo borrado del disco (la copia
-/// de git no siempre lo recoge) y `+` lo demás.
-fn message(title: &str, paths: &[&str], gone: &[bool]) -> String {
+/// de git no siempre lo recoge), `~blob ` lo que quedó con otro contenido y `+` lo demás.
+fn message(title: &str, paths: &[(&str, Left)]) -> String {
     let list: Vec<String> = paths
         .iter()
-        .zip(gone)
-        .map(|(path, gone)| format!("{}{}", if *gone { '-' } else { '+' }, escape(path)))
+        .map(|(path, left)| match left {
+            Left::Index => format!("+{}", escape(path)),
+            Left::Gone => format!("-{}", escape(path)),
+            Left::Blob(blob) => format!("~{blob} {}", escape(path)),
+        })
         .collect();
     format!("{title}\n\n{LIST}\n{}", list.join("\n"))
 }
 
-/// Las rutas de la lista y si estaban borradas.
-fn listed(commit: &str) -> Vec<(bool, String)> {
+/// Las rutas de la lista y cómo quedaron.
+fn listed(commit: &str) -> Vec<(Left, String)> {
     commit
         .lines()
         .skip_while(|line| *line != LIST)
         .skip(1)
         .filter_map(|line| {
             let (sign, path) = line.split_at_checked(1)?;
-            Some((sign == "-", unescape(path)))
+            let (left, path) = match sign {
+                "-" => (Left::Gone, path),
+                "~" => {
+                    let (blob, path) = path.split_once(' ')?;
+                    (Left::Blob(blob.to_owned()), path)
+                }
+                _ => (Left::Index, path),
+            };
+            Some((left, unescape(path)))
         })
         .collect()
 }
@@ -68,6 +90,35 @@ impl GitCli {
         title: &str,
         paths: &[&str],
         gone: &[bool],
+        cancel: &AtomicBool,
+    ) -> GitResult<String> {
+        let listed: Vec<(&str, Left)> = paths
+            .iter()
+            .zip(gone)
+            .map(|(path, gone)| (*path, if *gone { Left::Gone } else { Left::Index }))
+            .collect();
+        self.commit_copy(repo, title, &listed, cancel)
+    }
+
+    /// Guarda una copia de un archivo que va a quedar con el contenido `blob`, para poder recuperarla luego.
+    pub(super) fn keep_change(
+        &self,
+        repo: &Path,
+        path: &str,
+        blob: &str,
+        cancel: &AtomicBool,
+    ) -> GitResult<()> {
+        let message = format!("{BACKUP_PREFIX}{path}");
+        let listed = [(path, Left::Blob(blob.to_owned()))];
+        let copy = self.commit_copy(repo, &message, &listed, cancel)?;
+        self.apply(repo, ["stash", "store", "-m", &message, &copy], cancel)
+    }
+
+    fn commit_copy(
+        &self,
+        repo: &Path,
+        title: &str,
+        paths: &[(&str, Left)],
         cancel: &AtomicBool,
     ) -> GitResult<String> {
         let created = self
@@ -90,7 +141,7 @@ impl GitCli {
             "-F",
             "-",
         ];
-        let call = Call::new(repo, args).input(message(title, paths, gone).into_bytes());
+        let call = Call::new(repo, args).input(message(title, paths).into_bytes());
         let copy = self.write(call.cancel(cancel))?.line();
         if !is_commit_sha(&copy) {
             return refused(GitProblem::Failed);
@@ -145,11 +196,33 @@ impl GitCli {
             if list.is_empty() {
                 return Ok(false);
             }
-            let all: Vec<String> = list.iter().map(|(_, path)| path.clone()).collect();
-            self.unchanged_since(repo, &index, &all)?;
-            let (gone, kept): (Vec<_>, Vec<_>) = list.into_iter().partition(|(gone, _)| *gone);
+            let mut as_index = Vec::new();
+            for (left, path) in &list {
+                match left {
+                    Left::Blob(blob) => {
+                        let file = format!("./{path}");
+                        let is = |args: &[&str]| -> GitResult<bool> {
+                            let now = self.look(Call::new(repo, args.iter().copied()))?;
+                            Ok(now.ok() && now.line() == *blob)
+                        };
+                        // Con `autocrlf`, lo guardado con CRLF ya no se convierte igual: también vale tal cual.
+                        if !is(&["hash-object", "--", &file])?
+                            && !is(&["hash-object", "--no-filters", "--", &file])?
+                        {
+                            return refused(GitProblem::DirtyTree);
+                        }
+                    }
+                    _ => as_index.push(path.clone()),
+                }
+            }
+            self.nothing_hidden(repo, list.iter().map(|(_, path)| path.as_str()))?;
+            if !as_index.is_empty() {
+                self.unchanged_since(repo, &index, &as_index)?;
+            }
+            let (gone, kept): (Vec<_>, Vec<_>) =
+                list.into_iter().partition(|(left, _)| *left == Left::Gone);
             let paths =
-                |list: Vec<(bool, String)>| list.into_iter().map(|(_, path)| path).collect();
+                |list: Vec<(Left, String)>| list.into_iter().map(|(_, path)| path).collect();
             (sha.to_owned(), paths(kept), paths(gone))
         };
         if !paths.iter().chain(&gone).all(|path| same_shape(repo, path)) {

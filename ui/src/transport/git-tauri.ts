@@ -27,6 +27,20 @@ export function gitTransport(call: Call): GitTransport {
     localDiff: async (id, area, path) =>
       call('get_local_diff', (await schemas()).localDiffSchema, { id, area, path }),
     blame: async (id, path) => call('get_blame', (await schemas()).blameSchema, { id, path }),
+    rebasePlan: async (id, base) =>
+      call('get_rebase_plan', (await schemas()).rebasePlanSchema, { id, base }),
+    conflictFile: async (id, path) =>
+      call('get_conflict', (await schemas()).conflictFileSchema, { id, path }),
+    mergePreview: async (id, branch) =>
+      call('preview_merge', (await schemas()).mergePreviewSchema, { id, branch }),
+    compareCommits: async (id, from, to) =>
+      call('compare_commits', (await schemas()).gitCompareSchema, { id, from, to }),
+    lostCommits: async (id) =>
+      call('get_lost_commits', (await schemas()).lostCommitsSchema, { id }),
+    addWorktree: async (id, branch) =>
+      call('add_worktree', (await schemas()).gitOutcomeSchema, { id, branch }),
+    openWorktree: async (id, worktree) =>
+      call('open_worktree', (await schemas()).localRepoSchema, { id, worktree }),
     gitAct: async (id, action) =>
       call('git_act', (await schemas()).gitOutcomeSchema, { id, action }),
     cancelGit: (id) => run('cancel_git', { id }),

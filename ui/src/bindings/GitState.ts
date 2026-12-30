@@ -3,6 +3,8 @@ import type { GitFile } from "./GitFile";
 import type { GitOperation } from "./GitOperation";
 import type { GitStash } from "./GitStash";
 import type { GitTag } from "./GitTag";
+import type { GitUndo } from "./GitUndo";
+import type { GitWorktree } from "./GitWorktree";
 import type { LocalBranch } from "./LocalBranch";
 import type { LocalRepo } from "./LocalRepo";
 import type { RemoteBranch } from "./RemoteBranch";
@@ -54,4 +56,12 @@ lastPushed: boolean,
 /**
  * Cuándo se trajo del remoto por última vez.
  */
-fetchedAt: number | null, };
+fetchedAt: number | null, 
+/**
+ * Lo último que se puede deshacer aquí; `null` si nada, o si el repositorio cambió por fuera.
+ */
+undo: GitUndo | null, redo: GitUndo | null, 
+/**
+ * Todas, la principal primero; vacío si solo hay una.
+ */
+worktrees: Array<GitWorktree>, };

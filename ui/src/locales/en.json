@@ -1175,6 +1175,18 @@
     "conflict": {
       "ask": "What is a conflict?",
       "text": "Both sides changed the same lines and git cannot tell which is right. You decide, file by file."
+    },
+    "rebase": {
+      "ask": "What is a rebase?",
+      "text": "Rebasing puts your commits again, one by one, on top of another branch. History stays in a straight line, but they are new commits: better not do it with what you already pushed."
+    },
+    "squash": {
+      "ask": "What is a squash?",
+      "text": "Squashing brings everything from another branch at once, as a single staged change. You make the commit, and its step-by-step history is not copied."
+    },
+    "worktree": {
+      "ask": "What is a worktree?",
+      "text": "A worktree is another folder of the same repository with another branch open. It lets you look at or fix something without setting aside your unfinished work."
     }
   },
   "why": {
@@ -2109,6 +2121,151 @@
     }
   },
   "git": {
+    "lines": {
+      "more_one": "Show more ({{count}} line left)",
+      "more_other": "Show more ({{count}} lines left)",
+      "wrap": "Wrap lines",
+      "split": "Two columns",
+      "hint": "To stage or unstage single lines, mark them in the margin: click, drag, Shift+arrows or Space.",
+      "pick": {
+        "added": "Added line {{number}}",
+        "removed": "Removed line {{number}}"
+      },
+      "selection": "Selected lines",
+      "selected_one": "{{count}} line selected",
+      "selected_other": "{{count}} lines selected",
+      "stage_one": "Stage {{count}} line",
+      "stage_other": "Stage {{count}} lines",
+      "unstage_one": "Unstage {{count}} line",
+      "unstage_other": "Unstage {{count}} lines",
+      "clear": "Unmark",
+      "discardBlock": "Discard this block…",
+      "discarded": "Block discarded. A copy is in “Stashed”.",
+      "undo": "Undo",
+      "confirm": {
+        "title": "Discard this block?",
+        "body": "Those lines go back to how they were. A copy is kept in “Stashed” first, so you can undo it.",
+        "go": "Discard block"
+      }
+    },
+    "ignoring": {
+      "item": {
+        "file": "Ignore this file",
+        "extension": "Ignore {{extension}} files",
+        "folder": "Ignore the {{folder}} folder"
+      },
+      "title": {
+        "file": "Ignore {{name}}?",
+        "extension": "Ignore {{extension}} files?",
+        "folder": "Ignore the {{folder}} folder?"
+      },
+      "tracked": "Git already tracks {{path}}: ignoring it (.gitignore) is not enough, its changes will still show.",
+      "untrack": "And stop tracking it (the file stays on your computer; the next commit records it as deleted)",
+      "go": "Ignore",
+      "copy": "Copy path"
+    },
+    "conflictView": {
+      "open": "Fix piece by piece",
+      "label": "Fix the conflict in {{path}}",
+      "mine": "Yours ({{label}})",
+      "theirs": "Incoming ({{label}})",
+      "mineRebase": "From your branch ({{label}})",
+      "theirsRebase": "From the base branch ({{label}})",
+      "position": "Conflict {{number}} of {{total}}",
+      "previous": "Previous",
+      "next": "Next",
+      "allMine": "All yours",
+      "allTheirs": "All incoming",
+      "other": "Other ways to fix this piece",
+      "take": {
+        "current": "Keep yours",
+        "incoming": "Keep incoming",
+        "both": "Both: yours first",
+        "bothReversed": "Both: incoming first",
+        "manual": "Write it by hand"
+      },
+      "manual": "How you want this piece to be",
+      "base": "How it was before",
+      "nothing": "(nothing: no lines here)",
+      "cut": "It is very long: only the start is shown. It is saved whole.",
+      "same_one": "Show {{count}} unchanged line",
+      "same_other": "Show {{count}} unchanged lines",
+      "fold": "Fold",
+      "result": "How the file will be",
+      "undecided": "Conflict {{number}}: undecided",
+      "decided": "Conflict {{number}}",
+      "save": "Save and mark as fixed",
+      "cancel": "Leave without saving",
+      "pending_one": "{{count}} piece still to decide.",
+      "pending_other": "{{count}} pieces still to decide.",
+      "ready": "Everything decided.",
+      "changed": "The file changed while you were fixing it. It has been read again: check your choices before saving.",
+      "written": "What you had written",
+      "understood": "Got it",
+      "none": "This file has no conflicting pieces any more.",
+      "leave": {
+        "title": "Leave without saving?",
+        "body": "What you decided in this file is lost. The conflict stays as it was.",
+        "go": "Leave"
+      },
+      "block": {
+        "binary": "It is not a text file.",
+        "tooBig": "It is too large to fix here.",
+        "encoding": "Its text encoding is not UTF-8.",
+        "deleted": "One of the two sides deleted it.",
+        "sensitive": "This kind of file usually holds keys: its content is not shown.",
+        "special": "It is a link, a submodule or another special file."
+      },
+      "whole": "It cannot be fixed piece by piece here. Keep one side whole, or fix it in your editor and press “I fixed it”.",
+      "side": {
+        "title": "Keep one side whole?"
+      }
+    },
+    "rebaseView": {
+      "title": "Reorder commits (interactive rebase)",
+      "about": "The newest is at the top. Choose what to do with each one and drag them to change the order. Nothing changes until you press “Apply”.",
+      "list": "Commits, newest first",
+      "drag": "Move {{name}}",
+      "dragHint": "Drag, or use Alt+arrows. Keys: P keep, R reword, S join, D drop.",
+      "up": "Move {{name}} up",
+      "down": "Move {{name}} down",
+      "action": "What to do with {{name}}",
+      "choice": {
+        "pick": "Keep",
+        "reword": "Change message",
+        "squash": "Join with previous",
+        "drop": "Drop"
+      },
+      "first": "It is the oldest: there is no previous commit to join.",
+      "fixup": "Discard its message and keep only the previous one (fixup)",
+      "pushed": "already on the remote",
+      "alreadyPushed": "Some of these commits are already on the remote. You will have to force push afterwards, and tell whoever works on the branch.",
+      "result": "How it will look",
+      "empty": "No commit will be left: all are dropped.",
+      "reworded": "new message",
+      "joined_one": "joins {{count}} more commit",
+      "joined_other": "joins {{count}} more commits",
+      "orphan": "The oldest commit you keep cannot join the previous one: there is none. Set it to “Keep” or move it up.",
+      "noMessage": "A message you want to change has no summary.",
+      "run_one": "Apply to {{count}} commit",
+      "run_other": "Apply to {{count}} commits",
+      "reset": "Reset",
+      "cancel": "Leave",
+      "unchanged": "Nothing changed yet.",
+      "moved": "{{name}}: position {{number}} of {{total}}.",
+      "leave": {
+        "title": "Leave without redoing?",
+        "body": "The order you prepared is lost. History stays as it was.",
+        "go": "Leave"
+      },
+      "block": {
+        "merges": "There are merges among these commits and reordering them by hand would undo them. Pick a commit after the last merge.",
+        "tooMany": "Too many commits to reorder by hand. Pick a more recent point.",
+        "notBelow": "That commit is not below the current branch. Pick one from its history.",
+        "nothing": "There is no commit above that one: nothing to reorder.",
+        "busy": "Something is half done or there are unsaved changes. Finish it (or stash them) and try again."
+      }
+    },
     "repo": {
       "label": "Repository",
       "all": "All my repositories",
@@ -2200,12 +2357,19 @@
       "branchHint": "A separate line of work that leaves the current one alone.",
       "stash": "Stash",
       "stashHint": "Sets your changes aside without committing, to get them back later.",
-      "undo": "Undo (commit)",
+      "undo": "Undo",
       "undoHint": "Removes the last commit and keeps its changes staged.",
       "folder": "Open folder",
       "cancel": "Cancel",
       "fetched": "Fetched from remote",
-      "neverFetched": "Nothing fetched from the remote yet."
+      "neverFetched": "Nothing fetched from the remote yet.",
+      "redo": "Redo",
+      "undoNone": "There is nothing to undo from here.",
+      "redoNone": "There is nothing to redo.",
+      "more": "More",
+      "undoCommit": "Undo the last commit",
+      "lost": "Recover lost commits…",
+      "shortcuts": "Keyboard shortcuts"
     },
     "busy": {
       "fetch": "Fetching…",
@@ -2215,6 +2379,12 @@
       "generic": "Working…"
     },
     "done": {
+      "stageLines": "Lines staged.",
+      "unstageLines": "Lines unstaged.",
+      "discardHunk": "Block discarded.",
+      "saveConflict": "Conflict fixed.",
+      "rebaseInteractive": "Commits redone.",
+      "ignore": "Added to .gitignore.",
       "stage": "Staged.",
       "stageAll": "Everything staged.",
       "unstage": "Unstaged.",
@@ -2245,7 +2415,15 @@
       "stashDrop": "Stash deleted.",
       "createTag": "Tag created.",
       "deleteTag": "Tag deleted.",
-      "pushTag": "Tag pushed."
+      "pushTag": "Tag pushed.",
+      "undo": "Undone.",
+      "redo": "Redone.",
+      "addWorktree": "Worktree created.",
+      "squashMerge": "Squashed: the changes are staged, commit them.",
+      "cherryPickMany": "Commits copied to your branch.",
+      "restoreFile": "File restored: review it and commit.",
+      "deleteRemoteBranch": "Remote branch deleted.",
+      "removeWorktree": "Worktree removed."
     },
     "undoDiscard": "Undo (get the changes back)",
     "problem": {
@@ -2341,8 +2519,8 @@
         "todo": "The branch may be protected: create another branch, push it and open a pull request."
       },
       "timedOut": {
-        "title": "The remote is taking too long.",
-        "todo": "Retry in a moment."
+        "title": "Git did not get to finish.",
+        "todo": "If it was with the remote, retry in a moment. If something was left halfway, put it back as it was."
       },
       "cancelled": {
         "title": "Cancelled.",
@@ -2450,7 +2628,15 @@
       "deleteTag": "Delete tag",
       "apply": "Restore (keep the stash)",
       "pop": "Restore and remove from list",
-      "drop": "Delete…"
+      "drop": "Delete…",
+      "hide": "Hide {{name}} from the history",
+      "hideIt": "Hide from the history",
+      "unhide": "Show in the history again",
+      "solo": "Show only this one",
+      "squash": "Squash {{name}} into {{branch}}",
+      "interactive": "Interactive rebase onto {{name}} (reorder commits)",
+      "deleteRemote": "Delete {{name}} from the remote…",
+      "worktree": "Open in another folder…"
     },
     "history": {
       "label": "Commit history",
@@ -2463,7 +2649,24 @@
       "current": "current branch",
       "remote": "on the remote",
       "tag": "tag",
-      "branch": "branch"
+      "branch": "branch",
+      "searchHint": "Message, author, sha or author:name",
+      "columns": "History columns",
+      "column": {
+        "author": "Author",
+        "sha": "Identifier (sha)",
+        "date": "Date"
+      },
+      "hiddenBranches_one": "{{count}} hidden branch",
+      "hiddenBranches_other": "{{count}} hidden branches",
+      "soloBranch": "Showing only {{name}}",
+      "showAll": "Show all",
+      "marked": "marked",
+      "picked_one": "{{count}} commit marked",
+      "picked_other": "{{count}} commits marked",
+      "pickAll": "Copy to {{branch}} (cherry-pick)",
+      "unmark": "Clear marks",
+      "commitMenu": "Actions for commit {{sha}}"
     },
     "changes": {
       "title": "Changes",
@@ -2512,17 +2715,31 @@
       "save_one": "Commit {{count}} file to {{branch}}",
       "save_other": "Commit {{count}} files to {{branch}}",
       "amendSave": "Amend the last commit on {{branch}}",
-      "needFiles": "Stage a file to commit.",
+      "needFiles": "Stage a file first.",
       "needMessage": "Write what you changed.",
       "signs": "Will be signed as {{author}}.",
       "as": "As {{author}}.",
       "hiddenMessage": "The previous message is not shown because it contained a credential. Leave it empty to keep it, or write a new one.",
       "shortcut": "Ctrl+Enter to commit",
       "duringOperation": "To save, resolve the conflicts and press “Continue”.",
-      "thisBranch": "the current branch"
+      "thisBranch": "the current branch",
+      "stagedOnly": "Everything staged. Check the commit title and save it."
     },
     "palette": {
-      "open": "Local Git: {{name}}"
+      "open": "Local Git: {{name}}",
+      "action": "{{action}} in {{name}}",
+      "actions": {
+        "fetch": "Fetch",
+        "pull": "Pull",
+        "push": "Push",
+        "branch": "New branch",
+        "stash": "Stash",
+        "stageAll": "Stage all",
+        "undo": "Undo",
+        "redo": "Redo",
+        "lost": "Recover lost commits",
+        "shortcuts": "Local git shortcuts"
+      }
     },
     "error": {
       "notFound": "That is gone: the repository, file or commit changed. Pick it again.",
@@ -2544,7 +2761,11 @@
       "reset": "Go back to this commit…",
       "github": "View on GitHub",
       "copy": "Copy id",
-      "parent": "Previous: {{sha}}"
+      "parent": "Previous: {{sha}}",
+      "rebaseHere": "Interactive rebase from here (reorder commits)",
+      "compareFolder": "Compare with the folder",
+      "compareWith": "Compare with another commit…",
+      "restore": "Restore it as it was here"
     },
     "file": {
       "label": "File {{path}}",
@@ -2630,7 +2851,124 @@
         "body": "If you change it, your branch will no longer match the remote and you will have to push with replace. Others may already have it.",
         "go": "Change it anyway"
       },
-      "cancel": "Cancel"
-    }
+      "cancel": "Cancel",
+      "undo": {
+        "body": "This is already on the remote. Undoing it here makes your branch differ from everyone else's."
+      },
+      "restore": {
+        "title": "Restore this version?",
+        "body": "{{path}} has unsaved changes that will be replaced. A copy is kept in “Stashed” first.",
+        "go": "Replace"
+      },
+      "deleteRemote": {
+        "title": "Delete branch {{name}} from the remote?",
+        "body": "“{{name}}” will stop existing on the remote for everyone. Your local branch, if any, is not touched.",
+        "go": "Delete from remote"
+      },
+      "worktree": {
+        "title": "Remove the worktree {{name}}?",
+        "body": "The folder {{folder}} is deleted. The branch and its commits stay. It is not removed if it has unsaved changes.",
+        "go": "Remove folder"
+      }
+    },
+    "step": {
+      "commit": "commit on {{subject}}",
+      "amend": "amended commit on {{subject}}",
+      "undoCommit": "removal of the commit on {{subject}}",
+      "switchBranch": "switch to {{subject}}",
+      "createBranch": "new branch {{subject}}",
+      "renameBranch": "rename to {{subject}}",
+      "deleteBranch": "deletion of {{subject}}",
+      "merge": "merge of {{subject}}",
+      "rebase": "rebase of {{subject}}",
+      "cherryPick": "copy of {{subject}}",
+      "revert": "revert of {{subject}}",
+      "reset": "reset to {{subject}}",
+      "pull": "pull on {{subject}}"
+    },
+    "worktrees": {
+      "title": "Worktrees",
+      "current": "open now",
+      "main": "main folder",
+      "locked": "locked",
+      "missing": "gone",
+      "open": "Open",
+      "remove": "Remove folder…"
+    },
+    "drag": {
+      "menu": "{{source}} onto {{target}}",
+      "merge": "Merge {{source}} into {{target}}",
+      "squash": "Squash into a single change",
+      "rebase": "Rebase {{source}} onto {{target}}",
+      "onlyCurrent": "Only the branch you are on ({{branch}}) can be merged or rebased.",
+      "switch": "Switch to {{name}}"
+    },
+    "preview": {
+      "title": {
+        "merge": "Merge {{branch}} into {{current}}",
+        "squash": "Squash {{branch}} into {{current}}",
+        "rebase": "Rebase {{current}} onto {{branch}}",
+        "pull": "Pull into {{current}}"
+      },
+      "go": {
+        "merge": "Merge",
+        "squash": "Squash",
+        "rebase": "Rebase",
+        "pull": "Pull"
+      },
+      "nothing": "{{branch}} has nothing you do not already have.",
+      "incoming_one": "{{count}} commit comes in.",
+      "incoming_other": "{{count}} commits come in.",
+      "moved_one": "{{count}} commit of yours will move",
+      "moved_other": "{{count}} commits of yours will move",
+      "onTop_one": "on top of {{count}} new one.",
+      "onTop_other": "on top of {{count}} new ones.",
+      "clean": "No conflicts.",
+      "clash_one": "{{count}} file will conflict:",
+      "clash_other": "{{count}} files will conflict:",
+      "mayClash_one": "{{count}} file may conflict:",
+      "mayClash_other": "{{count}} files may conflict:",
+      "unknown": "Conflicts could not be checked. If there are any, you can fix them or cancel.",
+      "squash": "The changes are left staged: you make the commit.",
+      "lastFetch": "Based on the last fetch from the remote."
+    },
+    "compare": {
+      "picking": "Comparing from {{sha}}: choose the other commit.",
+      "folder": "the folder",
+      "label": "Comparison of {{from}} with {{to}}",
+      "title": "{{from}} → {{to}}",
+      "ahead_one": "{{count}} commit is only in {{sha}}.",
+      "ahead_other": "{{count}} commits are only in {{sha}}.",
+      "behind_one": "{{count}} is only in {{sha}}.",
+      "behind_other": "{{count}} are only in {{sha}}.",
+      "same": "The files do not differ."
+    },
+    "lost": {
+      "title": "Recover lost commits",
+      "about": "When you delete a branch or go back, its commits do not vanish at once: git keeps them for a while. Create a branch on the one you want back.",
+      "none": "There are no lost commits.",
+      "branchAt": "Create a branch at {{sha}}",
+      "truncated": "Only the most recent ones are shown."
+    },
+    "shortcuts": {
+      "title": "Local git shortcuts",
+      "branch": "New branch",
+      "stageAll": "Stage all",
+      "stageCommit": "Stage all and commit",
+      "commit": "Commit what is staged (in the commit box)",
+      "undo": "Undo",
+      "redo": "Redo",
+      "move": "Move down and up the history",
+      "mark": "Mark several commits to copy them",
+      "compare": "Compare with the selected one",
+      "search": "Search the history",
+      "shortcuts": "This list",
+      "key": {
+        "Shift": "Shift",
+        "Enter": "Enter",
+        "Click": "click"
+      }
+    },
+    "close": "Close"
   }
 }

@@ -28,13 +28,13 @@ const MAX_REFS: usize = 500;
 const MAX_COMMIT_FILES: usize = 100;
 /// Un parche más grande no se enseña.
 const MAX_PATCH: usize = 1024 * 1024;
-const MAX_COMMIT_PATCH: usize = 4 * 1024 * 1024;
+pub(super) const MAX_COMMIT_PATCH: usize = 4 * 1024 * 1024;
 /// Para «quién cambió cada línea».
 const MAX_BLAME_FILE: u64 = 1024 * 1024;
 const MAX_BLAME_LINES: usize = 5000;
 
 /// Una línea de texto ajeno: tapada y sin saltos.
-fn one_line(text: &str) -> String {
+pub(super) fn one_line(text: &str) -> String {
     mask::free_text(text).replace(['\n', '\t'], " ")
 }
 
@@ -185,6 +185,8 @@ impl GitCli {
             signs: config.is_true("commit.gpgsign"),
             last_message,
             last_pushed,
+            // Si la lista no se puede leer, el resto del estado sigue valiendo.
+            worktrees: self.worktrees(repo).unwrap_or_default(),
             fetched_at,
         })
     }
@@ -220,7 +222,7 @@ impl GitCli {
     }
 
     /// Si el commit está ya en alguna rama del remoto.
-    fn pushed(&self, repo: &Path, revision: &str) -> GitResult<bool> {
+    pub(super) fn pushed(&self, repo: &Path, revision: &str) -> GitResult<bool> {
         let contains = format!("--contains={revision}");
         let args = [
             "for-each-ref",
@@ -347,36 +349,7 @@ impl GitCli {
             )
             .cap(MAX_COMMIT_PATCH),
         )?;
-        let entries = parse::raw(&raw.stdout);
-        let mut sections = parse::files(&patches.stdout).into_iter();
-        let more_files = entries.len() > MAX_COMMIT_FILES;
-        let mut files: Vec<ChangedFile> = entries
-            .into_iter()
-            .take(MAX_COMMIT_FILES)
-            .map(|entry| {
-                let mut section = sections.next();
-                // Un cambio de tipo son dos trozos: quitar y poner.
-                if entry.status == 'T' {
-                    section = sections.next().or(section);
-                }
-                let status = match entry.status {
-                    'A' => FileStatus::Added,
-                    'D' => FileStatus::Removed,
-                    'R' => FileStatus::Renamed,
-                    'C' => FileStatus::Copied,
-                    'T' => FileStatus::Changed,
-                    _ => FileStatus::Modified,
-                };
-                changed_file(
-                    &entry.path,
-                    entry.previous_path.as_deref(),
-                    status,
-                    section,
-                    section.is_none(),
-                )
-            })
-            .collect();
-        cap_response(files.iter_mut().map(|file| &mut file.diff));
+        let (files, more_files) = changed_files(&raw.stdout, &patches.stdout, patches.truncated);
         let message = mask::free_text(&entry.message);
         let (title, body) = message.split_once('\n').unwrap_or((&message, ""));
         let url = if self.pushed(repo, sha)? {
@@ -653,6 +626,46 @@ fn summary_of(status: &Status, config: &RepoConfig) -> RepoSummary {
         github,
         problem: None,
     }
+}
+
+/// Los archivos de una salida `--raw -z` con sus parches, en el mismo orden, y si sobraban.
+pub(super) fn changed_files(raw: &[u8], patches: &[u8], cut: bool) -> (Vec<ChangedFile>, bool) {
+    let entries = parse::raw(raw);
+    let mut sections = parse::files(patches);
+    // Con la salida cortada, el último trozo está a medias: ni se tapa bien ni se enseña.
+    if cut {
+        sections.pop();
+    }
+    let mut sections = sections.into_iter();
+    let more_files = entries.len() > MAX_COMMIT_FILES;
+    let mut files: Vec<ChangedFile> = entries
+        .into_iter()
+        .take(MAX_COMMIT_FILES)
+        .map(|entry| {
+            let mut section = sections.next();
+            // Un cambio de tipo son dos trozos: quitar y poner.
+            if entry.status == 'T' {
+                section = sections.next().or(section);
+            }
+            let status = match entry.status {
+                'A' => FileStatus::Added,
+                'D' => FileStatus::Removed,
+                'R' => FileStatus::Renamed,
+                'C' => FileStatus::Copied,
+                'T' => FileStatus::Changed,
+                _ => FileStatus::Modified,
+            };
+            changed_file(
+                &entry.path,
+                entry.previous_path.as_deref(),
+                status,
+                section,
+                section.is_none(),
+            )
+        })
+        .collect();
+    cap_response(files.iter_mut().map(|file| &mut file.diff));
+    (files, more_files)
 }
 
 /// El id de un bloque: de su contenido real, así no vale si ha cambiado.

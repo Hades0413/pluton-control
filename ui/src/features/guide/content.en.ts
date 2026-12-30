@@ -187,11 +187,22 @@ export default function guide(t: TFunction): GuideSection[] {
             `Send it with “${t('git.bar.push')}”.`,
           ],
         },
+        { heading: 'Reorder, compare and recover' },
+        {
+          list: [
+            `“${t('git.bar.undo')}” and “${t('git.bar.redo')}” say what they will undo (a commit, a merge, a branch switch…). If it is already pushed, you are asked first.`,
+            'Drag one branch onto another, or use its “⋯” menu, to merge, squash or rebase. You see first how many commits come in and which files would conflict.',
+            `The eye on each branch hides it from history; “${t('git.refs.solo')}” keeps only that one. “${t('git.history.showAll')}” brings them back.`,
+            'Right click on a commit to reorder commits from there (interactive rebase), compare it, copy it, revert it or go back to it. Ctrl and click marks several to copy them to your branch.',
+            `On the files of a commit, “${t('git.detail.restore')}” brings that version back.`,
+            `Under “${t('git.bar.more')}”, “${t('git.bar.lost')}” finds what was left without a branch.`,
+          ],
+        },
         { heading: 'When something goes wrong' },
         {
           list: [
             `Discarding changes first keeps a copy under “${t('git.refs.stashes')}”.`,
-            `“${t('git.bar.undo')}” removes the last commit and keeps its changes staged.`,
+            `“${t('git.bar.undoCommit')}” (under “${t('git.bar.more')}”) removes the last commit and keeps its changes staged.`,
             'If two people changed the same thing, a notice shows at the top: choose what to keep in each file, or cancel and everything goes back to how it was.',
             'Anything that could lose work asks for confirmation first.',
           ],
@@ -455,6 +466,8 @@ export default function guide(t: TFunction): GuideSection[] {
             ],
             [['Esc'], 'Close the detail, a dialog or a help text.'],
             [['Ctrl', 'Enter'], `On ${t('nav.git')}, save the commit you are writing.`],
+            [['Ctrl', 'Z'], `On ${t('nav.git')}, undo the last thing; with Shift, redo it.`],
+            [['?'], `On ${t('nav.git')}, see all its shortcuts.`],
             [['Tab'], 'Move between controls. “' + t('nav.skip') + '” is the first one.'],
           ],
         },

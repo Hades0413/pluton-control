@@ -15,6 +15,7 @@ import { useInterface } from '../../app/remember';
 import { href, ROUTES, type Route } from '../../app/router';
 import { useSession } from '../../app/session';
 import { REPO_KEY, useLocalRepos } from '../git/queries';
+import { openRepo } from '../git/tools/bus';
 import { useTransport } from '../../transport/transport';
 import { useOwner, OWNER_KEY } from '../owner/scope';
 import { NO_FILTERS, REPO_RULES, REPO_VIEWS } from '../repos/filters';
@@ -155,6 +156,23 @@ export function useCommands(): Command[] {
     },
   }));
 
+  // Con un repositorio abierto y a la vista, lo que se hace con él.
+  const opened = window.location.hash === href('git') ? openRepo() : null;
+  const gitActions: Command[] = (opened?.available() ?? []).map((command) => ({
+    id: `git:${command}`,
+    group: 'actions',
+    label: t('git.palette.action', {
+      action: t(`git.palette.actions.${command}`),
+      name: opened!.name,
+    }),
+    keywords: 'git',
+    run: () => {
+      // Cuando la paleta ya se ha cerrado: un diálogo no se abre encima de otro.
+      setTimeout(() => opened!.run(command));
+      return { focus: null };
+    },
+  }));
+
   const owners: Command[] =
     blocked || owner.owners.length < 2
       ? []
@@ -183,5 +201,14 @@ export function useCommands(): Command[] {
     ...themes.flatMap((file) => (file.theme ? [theme(`custom:${file.id}`, file.theme.name)] : [])),
   ];
 
-  return [...screens, ...actions, ...saved, ...repositories, ...folders, ...owners, ...appearance];
+  return [
+    ...screens,
+    ...actions,
+    ...gitActions,
+    ...saved,
+    ...repositories,
+    ...folders,
+    ...owners,
+    ...appearance,
+  ];
 }

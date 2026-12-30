@@ -32,6 +32,47 @@
   border-inline-end-width: 0;
 }
 
+/* A lo ancho, todo en una fila: un botón que cambia de texto no mueve la pantalla. Los términos de git, si caben. */
+@container (max-width: 80rem) {
+  .term {
+    display: none;
+  }
+}
+
+@container (min-width: 62rem) {
+  .toolbar,
+  .cluster {
+    flex-wrap: nowrap;
+  }
+
+  .toolbar {
+    flex-basis: 100%;
+  }
+
+  .cluster:last-of-type,
+  .shrinks,
+  .shrinks > button {
+    min-width: 0;
+  }
+
+  .shrinks,
+  .shrinks > button {
+    flex: 0 1 auto;
+  }
+
+  .cluster > :not(.shrinks) {
+    flex: none;
+  }
+}
+
+/* «Deshacer: …» dice mucho: se corta antes de empujar al resto; entero está en la ayuda del botón. */
+.tool > button > span {
+  overflow: hidden;
+  max-width: var(--git-menu);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .chevron {
   width: var(--space-2);
   height: var(--space-2);
@@ -123,6 +164,19 @@
   color: var(--color-text-strong);
   font-size: var(--font-size-heading);
   font-weight: 700;
+}
+
+/* Con un archivo abierto para arreglarlo basta con recordar qué hay a medias. */
+.operation[data-compact] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-1);
+}
+
+.operation[data-compact] h2 {
+  font-size: var(--font-size-body);
 }
 
 .operationText {

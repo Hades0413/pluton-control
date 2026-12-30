@@ -301,6 +301,10 @@ fn reading_runs_nothing_that_the_repository_declares() {
         .diff(&world.repo, Area::Unstaged, "a.txt")
         .unwrap();
     world.git.blame(&world.repo, "a.txt").unwrap();
+    world.git.compare(&world.repo, &sha, None).unwrap();
+    world.git.preview_merge(&world.repo, "main").unwrap();
+    world.git.lost_commits(&world.repo).unwrap();
+    world.git.rebase_plan(&world.repo, &sha).unwrap();
 
     assert!(
         !marker.exists(),
@@ -1377,5 +1381,10 @@ fn the_search_stays_shallow_and_does_not_follow_links() {
     assert_eq!(world.git.find(&root.join("one")).paths, [root.join("one")]);
 }
 
+mod history_tools;
 mod interrupted;
+mod journal;
+mod line_tools;
+mod rebasing;
 mod regressions;
+mod second_look;

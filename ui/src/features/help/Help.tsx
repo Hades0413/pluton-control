@@ -33,6 +33,9 @@ export const TERMS = [
   'branch',
   'stash',
   'conflict',
+  'rebase',
+  'squash',
+  'worktree',
 ] as const;
 export type Term = (typeof TERMS)[number];
 

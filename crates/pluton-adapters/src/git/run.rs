@@ -83,6 +83,8 @@ pub(super) struct Run<'a> {
     pub(super) ceiling: Option<&'a Path>,
     /// Para que un `core.worktree` no lleve a otra carpeta.
     pub(super) work_tree: Option<&'a Path>,
+    /// Variables de más, propias de esta orden.
+    pub(super) env: Vec<(&'static str, OsString)>,
 }
 
 #[derive(Default)]
@@ -185,6 +187,7 @@ fn command(run: &Run<'_>, env: &[(OsString, OsString)]) -> Command {
     if let Some(work_tree) = run.work_tree {
         command.env("GIT_WORK_TREE", work_tree);
     }
+    command.envs(run.env.iter().map(|(name, value)| (name, value)));
     if run.mode == Mode::Read {
         command
             .env("GIT_OPTIONAL_LOCKS", "0")

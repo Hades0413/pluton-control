@@ -1384,6 +1384,31 @@ fn what_is_added_to_a_run_is_asked_once_while_its_jobs_do_not_change() {
     assert_eq!(asked(), 2);
 }
 
+/// Las órdenes de lo avanzado, sobre un repositorio aún sin commits.
+fn advanced_git_commands(app: &App, id: &Value) {
+    let lost = app.call("get_lost_commits", &json!({ "id": id })).unwrap();
+    assert_eq!(lost["commits"], json!([]));
+    for (command, args) in [
+        ("get_rebase_plan", json!({ "id": id, "base": "HEAD" })),
+        ("get_conflict", json!({ "id": id, "path": "../x" })),
+        ("preview_merge", json!({ "id": id, "branch": "--x" })),
+        (
+            "compare_commits",
+            json!({ "id": id, "from": "HEAD", "to": null }),
+        ),
+    ] {
+        assert_eq!(app.code(command, &args), "invalidId", "{command}");
+    }
+    let tree = app
+        .call("add_worktree", &json!({ "id": id, "branch": "none" }))
+        .unwrap();
+    assert_eq!(tree["kind"], "failed");
+    assert_eq!(
+        app.code("open_worktree", &json!({ "id": id, "worktree": "00" })),
+        "notFound"
+    );
+}
+
 /// El recorrido de «Git local» por las órdenes: la ventana solo manda ids.
 #[test]
 fn the_local_git_commands_work_by_id_only() {
@@ -1444,6 +1469,7 @@ fn the_local_git_commands_work_by_id_only() {
         .unwrap();
     assert_eq!(history["commits"], json!([]));
     app.call("cancel_git", &json!({ "id": id })).unwrap();
+    advanced_git_commands(&app, &id);
     app.call("open_local_folder", &json!({ "id": id })).unwrap();
     assert!(
         OPENED

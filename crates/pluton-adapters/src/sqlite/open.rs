@@ -34,6 +34,8 @@ const SETUP_WAIT: Duration = Duration::from_mins(1);
 /// Lo mismo para una base ocupada: al abrirla (otro proceso puede estar cerrándola) y ya en uso.
 const OPEN_BUSY: Duration = Duration::from_secs(20);
 const BUSY: Duration = Duration::from_secs(5);
+/// Para saber si de verdad la tiene abierta alguien.
+const USE_WAIT: Duration = Duration::from_millis(500);
 const SETUP_RETRY: Duration = Duration::from_millis(20);
 
 /// Por qué no se pudo abrir. Solo lo inservible se borra: un disco lleno o un archivo ocupado, no.
@@ -148,10 +150,16 @@ fn not_locked(error: &TryLockError) -> OpenError {
 /// Espera, con límite, a ser el único que está abriendo la base.
 fn setup_lock(path: &Path) -> Result<File, OpenError> {
     let file = private_file(&with_suffix(path, SETUP_LOCK))?;
-    let deadline = Instant::now() + SETUP_WAIT;
+    wait_for(&file, SETUP_WAIT)?;
+    Ok(file)
+}
+
+/// El bloqueo en exclusiva, esperando como mucho `wait`.
+fn wait_for(file: &File, wait: Duration) -> Result<(), OpenError> {
+    let deadline = Instant::now() + wait;
     loop {
         match file.try_lock() {
-            Ok(()) => return Ok(file),
+            Ok(()) => return Ok(()),
             Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
                 thread::sleep(SETUP_RETRY);
             }
@@ -212,7 +220,8 @@ pub(super) fn open(path: &Path) -> Result<Opened, OpenError> {
     let (connection, recreated) = match configure(&path) {
         Err(OpenError::Unusable) => {
             lock.unlock()?;
-            lock.try_lock().map_err(|error| not_locked(&error))?;
+            // Un proceso recién lanzado hereda por un instante los bloqueos de quien lo lanza: no es que esté en uso.
+            wait_for(&lock, USE_WAIT)?;
             tracing::warn!("the local cache could not be used and is created again");
             for file in std::iter::once(path.clone())
                 .chain(COMPANIONS.iter().map(|suffix| with_suffix(&path, suffix)))

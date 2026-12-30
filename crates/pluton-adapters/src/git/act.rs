@@ -13,7 +13,6 @@ use pluton_domain::git::{
 use pluton_domain::mask;
 
 use super::guard::{MAX_READ, REVERTED, WRITTEN, Writes, read_small, read_text, same_shape};
-use super::read::hunk_id;
 use super::{Call, GitCli};
 use crate::github::secret_file;
 
@@ -22,19 +21,19 @@ const MAX_REVIEW: usize = 32 * 1024 * 1024;
 const MAX_LISTED: usize = 20;
 
 /// Los *hooks* que pueden parar un commit.
-const COMMIT_HOOKS: [&str; 4] = [
+pub(super) const COMMIT_HOOKS: [&str; 4] = [
     "pre-commit",
     "prepare-commit-msg",
     "commit-msg",
     "pre-merge-commit",
 ];
 
-fn refused<T>(problem: GitProblem) -> GitResult<T> {
+pub(super) fn refused<T>(problem: GitProblem) -> GitResult<T> {
     Err(problem.into())
 }
 
 /// Solo archivos normales: una tubería o un enlace a un dispositivo no se abren.
-fn is_plain(file: &Path) -> bool {
+pub(super) fn is_plain(file: &Path) -> bool {
     fs::symlink_metadata(file).is_ok_and(|found| found.is_file())
 }
 
@@ -47,82 +46,17 @@ fn has_markers(file: &Path) -> bool {
     let Some(bytes) = read_small(file, MAX_READ) else {
         return true;
     };
+    marked_text(&bytes)
+}
+
+/// Las dos marcas de conflicto completas, a principio de línea.
+pub(super) fn marked_text(bytes: &[u8]) -> bool {
     let starts = |mark: &[u8]| {
         bytes
             .split(|&byte| byte == b'\n')
             .any(|line| line.starts_with(mark))
     };
     starts(b"<<<<<<< ") && starts(b">>>>>>> ")
-}
-
-/// Un bloque de un parche: dónde empieza en cada lado y sus líneas, con su salto si lo tienen.
-struct Hunk<'a> {
-    old_start: usize,
-    new_start: usize,
-    old: Vec<&'a [u8]>,
-    new: Vec<&'a [u8]>,
-}
-
-/// `-a[,b]`: inicio y recuento.
-fn range(text: &str) -> Option<(usize, usize)> {
-    let (start, count) = text
-        .get(1..)?
-        .split_once(',')
-        .unwrap_or((text.get(1..)?, "1"));
-    Some((start.parse().ok()?, count.parse().ok()?))
-}
-
-fn read_hunk(bytes: &[u8]) -> Option<Hunk<'_>> {
-    let mut lines = bytes.split_inclusive(|&byte| byte == b'\n');
-    let head = String::from_utf8_lossy(lines.next()?);
-    let mut parts = head.split(' ').skip(1);
-    let (old_start, old_count) = range(parts.next()?)?;
-    let (new_start, new_count) = range(parts.next()?)?;
-    let (mut old, mut new): (Vec<&[u8]>, Vec<&[u8]>) = (Vec::new(), Vec::new());
-    let mut last = b' ';
-    for line in lines {
-        let (&sign, text) = line.split_first()?;
-        if sign == b'\\' {
-            // «Sin salto al final»: se lo quita a la línea de antes, en el lado que la tenga.
-            for (side, has) in [(&mut old, last != b'+'), (&mut new, last != b'-')] {
-                if has && let Some(end) = side.last_mut() {
-                    *end = end.strip_suffix(b"\n").unwrap_or(end);
-                }
-            }
-            continue;
-        }
-        last = sign;
-        if sign != b'+' {
-            old.push(text);
-        }
-        if sign != b'-' {
-            new.push(text);
-        }
-    }
-    (old.len() == old_count && new.len() == new_count).then_some(Hunk {
-        old_start,
-        new_start,
-        old,
-        new,
-    })
-}
-
-/// `content` con `from` cambiado por `to` justo en la línea `start`; `None` si allí no está `from`. Sin buscar en
-/// ningún otro sitio: en un archivo con bloques repetidos, buscar acierta en el que no es.
-fn replace_at(content: &[u8], start: usize, from: &[&[u8]], to: &[&[u8]]) -> Option<Vec<u8>> {
-    let lines: Vec<&[u8]> = content.split_inclusive(|&byte| byte == b'\n').collect();
-    // Sin líneas que quitar, `start` es la línea detrás de la que se pone.
-    let at = if from.is_empty() {
-        start
-    } else {
-        start.checked_sub(1)?
-    };
-    let end = at.checked_add(from.len())?;
-    if end > lines.len() || lines.get(at..end)? != from {
-        return None;
-    }
-    let out = [&lines[..at], to, &lines[end..]].concat();
-    Some(out.concat())
 }
 
 impl GitCli {
@@ -141,7 +75,7 @@ impl GitCli {
     }
 
     /// Las rutas de un submódulo (modo 160000) entre `paths`.
-    fn any_submodule(&self, repo: &Path, paths: &[String]) -> GitResult<bool> {
+    pub(super) fn any_submodule(&self, repo: &Path, paths: &[String]) -> GitResult<bool> {
         let paths = paths.iter().map(String::as_str);
         let listed = self.read(Call::new(repo, ["ls-files", "-s", "-z"]).paths(paths))?;
         Ok(listed
@@ -550,60 +484,8 @@ impl GitCli {
         }
     }
 
-    fn stage_hunk(
-        &self,
-        repo: &Path,
-        path: &str,
-        wanted: &str,
-        area: Area,
-        cancel: &AtomicBool,
-    ) -> GitResult<()> {
-        let config = self.config(repo)?;
-        if area == Area::Unstaged && self.locally_filtered(repo, &config, path)? {
-            return refused(GitProblem::NotPossible);
-        }
-        let file = self.listed(repo, &config, area, path)?;
-        let raw = self.raw_diff(repo, &config, area, &file)?;
-        let Some(section) = parse::files(&raw.bytes).into_iter().next() else {
-            return refused(GitProblem::Changed);
-        };
-        let parsed = parse::patch(section);
-        let Some(hunk) = parsed
-            .hunks
-            .iter()
-            .find(|hunk| hunk_id(path, area, hunk) == wanted)
-        else {
-            return refused(GitProblem::Changed);
-        };
-        let read = read_hunk(hunk).ok_or(GitProblem::Changed)?;
-        // El contenido preparado se construye aquí, en el sitio exacto, con los bytes de git (no el texto tapado).
-        let entry = format!(":0:{path}");
-        let current = self.read(Call::new(repo, ["cat-file", "blob", &entry]))?;
-        let content = if area == Area::Staged {
-            replace_at(&current.stdout, read.new_start, &read.new, &read.old)
-        } else {
-            replace_at(&current.stdout, read.old_start, &read.old, &read.new)
-        };
-        let content = content
-            .filter(|_| !current.truncated)
-            .ok_or(GitProblem::Changed)?;
-        let listed = self.read(Call::new(repo, ["ls-files", "-s", "-z"]).paths([path]))?;
-        let mode = String::from_utf8_lossy(&listed.stdout)
-            .split(' ')
-            .next()
-            .filter(|mode| matches!(*mode, "100644" | "100755"))
-            .map(str::to_owned)
-            .ok_or(GitProblem::Changed)?;
-        let args = ["hash-object", "-w", "--stdin", "--no-filters"];
-        let blob = self
-            .write(Call::new(repo, args).input(content).cancel(cancel))?
-            .line();
-        let info = format!("{mode},{blob},{path}");
-        self.apply(repo, ["update-index", "--cacheinfo", &info], cancel)
-    }
-
     /// La rama local o del remoto con ese nombre.
-    fn branch_ref(&self, repo: &Path, name: &str) -> GitResult<String> {
+    pub(super) fn branch_ref(&self, repo: &Path, name: &str) -> GitResult<String> {
         for prefix in ["refs/heads/", "refs/remotes/"] {
             let full = format!("{prefix}{name}");
             if self.exists(repo, &full)? {
@@ -613,7 +495,7 @@ impl GitCli {
         refused(GitProblem::Changed)
     }
 
-    fn commit_exists(&self, repo: &Path, sha: &str) -> GitResult<()> {
+    pub(super) fn commit_exists(&self, repo: &Path, sha: &str) -> GitResult<()> {
         if self.exists(repo, sha)? {
             Ok(())
         } else {
@@ -755,6 +637,7 @@ impl GitCli {
         let text = |name: &str| read_text(&dir.join(name), MAX_READ);
         let todo = text("rebase-merge/git-rebase-todo") + "\n" + &text("sequencer/todo");
         todo.lines()
+            .filter(|line| !line.starts_with("exec ") && !line.starts_with("drop "))
             .filter_map(|line| line.split_whitespace().nth(1))
             .filter(|word| word.len() >= 7 && word.bytes().all(|byte| byte.is_ascii_hexdigit()))
             .map(str::to_owned)
@@ -784,9 +667,10 @@ impl GitCli {
             Operation::Revert => "revert",
         };
         if !proceeding {
+            let status = self.full_status(repo)?;
+            self.nothing_new_staged(repo, &status)?;
             if operation == Operation::Rebase {
                 // `rebase --abort` tira lo editado mientras estaba a medias.
-                let status = self.full_status(repo)?;
                 let edited = status
                     .unstaged
                     .iter()
@@ -803,6 +687,7 @@ impl GitCli {
             }
             self.apply(repo, [command, "--abort"], cancel)?;
             Self::forget_start(repo);
+            Self::forget_plan(repo);
             return Ok(());
         }
         if !self.full_status(repo)?.conflicts.is_empty() {
@@ -811,6 +696,8 @@ impl GitCli {
         if Self::broken(repo) {
             return refused(GitProblem::NotPossible);
         }
+        // Un paso `exec` fallido se reintenta: saltarlo perdería el mensaje nuevo.
+        let at_exec = Self::stopped_at_exec(repo);
         let pending = Self::pending(repo);
         let filter = if operation == Operation::Revert {
             REVERTED
@@ -820,20 +707,65 @@ impl GitCli {
         let mut writes = Writes::default();
         self.touched_by(repo, &pending, false, filter, &mut writes)?;
         self.keep_ignored(repo, &writes)?;
+        let mark = self.resuming_mark(repo, &pending)?;
+        let with_mark = |step: &'static str| {
+            let mark = mark.as_deref().into_iter().flat_map(|mark| ["-c", mark]);
+            self.apply(repo, mark.chain([command, step]), cancel)
+        };
         Self::resuming(repo, || {
-            self.apply(repo, [command, "--continue"], cancel)
-                .or_else(|failure| {
-                    if operation != Operation::Merge
-                        && Self::says_empty(&failure)
-                        && self.is_empty_step(repo)?
-                    {
-                        // Ya estaba aplicado: se salta, sin nada que perder.
-                        self.apply(repo, [command, "--skip"], cancel)
-                    } else {
-                        Err(self.hooked(repo, &COMMIT_HOOKS, failure))
+            with_mark("--continue").or_else(|failure| {
+                if operation != Operation::Merge
+                    && !at_exec
+                    && Self::says_empty(&failure)
+                    && self.is_empty_step(repo)?
+                {
+                    // Ya estaba aplicado: se salta, sin nada que perder.
+                    with_mark("--skip")
+                } else {
+                    Err(self.hooked_step(repo, failure))
+                }
+            })
+        })?;
+        Self::forget_plan(repo);
+        Ok(())
+    }
+
+    /// Dejarlo borraría del disco un archivo nuevo de la persona ya preparado, sin copia: lo que no venga de lo que se
+    /// estaba aplicando es suyo.
+    fn nothing_new_staged(&self, repo: &Path, status: &Status) -> GitResult<()> {
+        use pluton_domain::git::FileState::{Added, Renamed};
+        let mut new: BTreeSet<&str> = status
+            .staged
+            .iter()
+            .filter(|file| matches!(file.status, Added | Renamed))
+            .map(|file| file.path.as_str())
+            .collect();
+        for source in [
+            "MERGE_HEAD",
+            "CHERRY_PICK_HEAD",
+            "REBASE_HEAD",
+            "REVERT_HEAD^",
+        ] {
+            if new.is_empty() {
+                break;
+            }
+            // Por partes: una mezcla grande no cabría en la línea de órdenes.
+            let asked: Vec<&str> = new.iter().copied().collect();
+            for some in asked.chunks(500) {
+                let args = ["ls-tree", "-z", "--name-only", "--full-tree", source];
+                let tree = self.look(Call::new(repo, args).paths(some.iter().copied()))?;
+                for path in tree.stdout.split(|&byte| byte == 0) {
+                    if let Ok(path) = std::str::from_utf8(path) {
+                        new.remove(path);
                     }
-                })
-        })
+                }
+            }
+        }
+        if new.is_empty() {
+            Ok(())
+        } else {
+            refused(GitProblem::DirtyTree)
+        }
     }
 
     /// Git dice que el paso se ha quedado sin nada que guardar; con cualquier otro fallo no se salta nada.
@@ -1025,7 +957,8 @@ impl GitCli {
                 Self::nothing_going_on(repo)?;
                 let full = self.branch_ref(repo, onto)?;
                 self.keep_ignored_rebasing(repo, &full)?;
-                let args = ["rebase", "--no-autostash", &full];
+                let mark = self.comment_mark(repo, &[format!("{full}..HEAD")], true)?;
+                let args = ["-c", &mark, "rebase", "--no-autostash", &full];
                 self.starting(repo, || self.apply(repo, args, cancel))
             }
             GitAction::CherryPick { sha } => {
@@ -1035,7 +968,8 @@ impl GitCli {
                 let one = std::slice::from_ref(sha);
                 self.touched_by(repo, one, false, WRITTEN, &mut writes)?;
                 self.keep_ignored(repo, &writes)?;
-                self.apply(repo, ["cherry-pick", sha], cancel)
+                let mark = self.comment_mark(repo, one, false)?;
+                self.apply(repo, ["-c", &mark, "cherry-pick", sha], cancel)
             }
             GitAction::Revert { sha } => {
                 Self::nothing_going_on(repo)?;
@@ -1053,7 +987,10 @@ impl GitCli {
                 self.commit_exists(repo, sha)?;
                 let mode = match mode {
                     ResetMode::Soft => "--soft",
-                    ResetMode::Mixed => "--mixed",
+                    ResetMode::Mixed => {
+                        Self::keeps_staged_copies(repo, &self.full_status(repo)?, |_| true)?;
+                        "--mixed"
+                    }
                 };
                 let args = ["reset", "-q", "--no-recurse-submodules", mode, sha];
                 self.apply(repo, args, cancel)
@@ -1077,6 +1014,35 @@ impl GitCli {
             }
             GitAction::DeleteTag { name } => self.apply(repo, ["tag", "-d", name], cancel),
             GitAction::PushTag { name, any_key } => self.push_tag(repo, name, *any_key, cancel),
+            GitAction::StageLines { path, hunk, lines } => {
+                self.stage_lines(repo, path, hunk, Area::Unstaged, lines, cancel)
+            }
+            GitAction::UnstageLines { path, hunk, lines } => {
+                self.stage_lines(repo, path, hunk, Area::Staged, lines, cancel)
+            }
+            GitAction::DiscardHunk { path, hunk } => self.discard_hunk(repo, path, hunk, cancel),
+            GitAction::SquashMerge { branch } => self.squash_merge(repo, branch, cancel),
+            GitAction::RebaseInteractive { base, steps } => {
+                self.rebase_interactive(repo, base, steps, cancel)
+            }
+            GitAction::CherryPickMany { shas } => self.cherry_pick_many(repo, shas, cancel),
+            GitAction::SaveConflict {
+                path,
+                version,
+                text,
+            } => self.save_conflict(repo, path, version, text, cancel),
+            GitAction::RestoreFile { sha, path } => self.restore_file(repo, sha, path, cancel),
+            GitAction::Ignore {
+                path,
+                scope,
+                untrack,
+            } => self.ignore(repo, path, *scope, *untrack, cancel),
+            GitAction::DeleteRemoteBranch { name, any_key } => {
+                self.delete_remote_branch(repo, name, *any_key, cancel)
+            }
+            GitAction::RemoveWorktree { worktree } => self.remove_worktree(repo, worktree, cancel),
+            // Los resuelve el diario de la aplicación, que sabe qué se hizo.
+            GitAction::Undo { .. } | GitAction::Redo { .. } => refused(GitProblem::NotPossible),
         }
     }
 

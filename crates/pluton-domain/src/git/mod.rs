@@ -4,11 +4,16 @@
 pub mod names;
 pub mod parse;
 pub mod problem;
+pub mod tools;
 
 use std::path::PathBuf;
 
 use crate::detail::ChangedFile;
 pub use problem::GitProblem;
+pub use tools::{
+    Compare, ConflictFile, IgnoreScope, LostCommits, MergePreview, RebaseChoice, RebasePlan,
+    RebaseStep, Rewind, RewindMode, StepKind, UndoStep, Worktree,
+};
 
 /// Archivos con cambios que se enseñan como mucho.
 pub const MAX_FILES: usize = 2000;
@@ -178,6 +183,8 @@ pub struct RepoState {
     pub last_message: Option<String>,
     pub last_pushed: bool,
     pub fetched_at: Option<i64>,
+    /// Todas, la principal primero; vacío si solo hay una.
+    pub worktrees: Vec<Worktree>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -186,6 +193,8 @@ pub struct State {
     pub name: String,
     pub folder: String,
     pub repo: RepoState,
+    pub undo: Option<UndoStep>,
+    pub redo: Option<UndoStep>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -370,6 +379,66 @@ pub enum GitAction {
     PushTag {
         name: String,
         any_key: bool,
+    },
+    /// Solo unas líneas de un bloque: `lines` son sus posiciones en el bloque, contando desde 0 tras la cabecera.
+    StageLines {
+        path: String,
+        hunk: String,
+        lines: Vec<u32>,
+    },
+    UnstageLines {
+        path: String,
+        hunk: String,
+        lines: Vec<u32>,
+    },
+    /// Descarta un bloque sin preparar; deja antes una copia del archivo en lo guardado aparte.
+    DiscardHunk {
+        path: String,
+        hunk: String,
+    },
+    /// Mezcla `branch` como un solo cambio preparado, sin hacer el commit.
+    SquashMerge {
+        branch: String,
+    },
+    /// Rehace los commits por encima de `base`, en este orden. Tienen que estar todos.
+    RebaseInteractive {
+        base: String,
+        steps: Vec<RebaseStep>,
+    },
+    /// Del más antiguo al más nuevo.
+    CherryPickMany {
+        shas: Vec<String>,
+    },
+    /// Guarda un archivo en conflicto ya arreglado y lo da por resuelto.
+    SaveConflict {
+        path: String,
+        version: String,
+        text: String,
+    },
+    /// Deja un archivo como estaba en un commit, sin preparar; si había cambios, antes guarda una copia.
+    RestoreFile {
+        sha: String,
+        path: String,
+    },
+    /// Lo apunta en el `.gitignore` de la raíz; con `untrack`, además deja de seguirlo sin borrarlo del disco.
+    Ignore {
+        path: String,
+        scope: IgnoreScope,
+        untrack: bool,
+    },
+    DeleteRemoteBranch {
+        name: String,
+        any_key: bool,
+    },
+    /// Nunca con cambios sin guardar ni la abierta ni la principal.
+    RemoveWorktree {
+        worktree: String,
+    },
+    Undo {
+        token: String,
+    },
+    Redo {
+        token: String,
     },
 }
 

@@ -5,15 +5,22 @@
 //! `--no-verify`, `--no-gpg-sign`, `push --force`, `reset --hard`, `clean`, `gc` ni `config` de escritura.
 
 mod act;
+mod comments;
+mod compare;
+mod conflict;
 mod copies;
 mod cut;
 mod find;
 mod guard;
+mod lines;
+mod ops;
 mod read;
+mod rebase;
 mod remote;
 mod run;
 #[cfg(test)]
 mod tests;
+mod worktree;
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -25,8 +32,9 @@ use std::time::Duration;
 use pluton_application::ports::GitWorkspace;
 use pluton_domain::git::problem::classify;
 use pluton_domain::git::{
-    Area, Blame, FileDiff, Found, GitAction, GitFailure, GitProblem, GitResult, History,
-    LocalCommitDetail, Operation, RepoState, RepoSummary,
+    Area, Blame, Compare, ConflictFile, FileDiff, Found, GitAction, GitFailure, GitProblem,
+    GitResult, History, LocalCommitDetail, LostCommits, MergePreview, Operation, RebasePlan,
+    RepoState, RepoSummary, Rewind,
 };
 use pluton_domain::mask;
 
@@ -171,6 +179,7 @@ struct Call<'a> {
     cancel: Option<&'a AtomicBool>,
     max_output: usize,
     patient: bool,
+    env: Vec<(&'static str, OsString)>,
 }
 
 impl<'a> Call<'a> {
@@ -190,6 +199,7 @@ impl<'a> Call<'a> {
             cancel: None,
             max_output: MAX_OUTPUT,
             patient: false,
+            env: Vec::new(),
         }
     }
 
@@ -213,6 +223,11 @@ impl<'a> Call<'a> {
 
     fn cancel(mut self, cancel: &'a AtomicBool) -> Self {
         self.cancel = Some(cancel);
+        self
+    }
+
+    fn env(mut self, name: &'static str, value: impl Into<OsString>) -> Self {
+        self.env.push((name, value.into()));
         self
     }
 
@@ -284,6 +299,7 @@ impl GitCli {
                 cancel: call.cancel,
                 ceiling: call.repo.parent(),
                 work_tree,
+                env: call.env,
             },
             &self.env,
         )
@@ -307,6 +323,10 @@ impl GitCli {
     /// Cambiar algo.
     fn write(&self, call: Call<'_>) -> GitResult<Output> {
         let output = self.call(Mode::Write, call)?;
+        // Lo mató el sistema: no ha respondido, y a saber qué dejó hecho.
+        if output.code.is_none() {
+            return Err(GitProblem::TimedOut.into());
+        }
         if output.ok() {
             Ok(output)
         } else {
@@ -344,7 +364,7 @@ impl GitCli {
 
     /// Una sola llamada a `git config`; sin nada que encaje sale con 1.
     fn config(&self, repo: &Path) -> GitResult<RepoConfig> {
-        let pattern = r"^(filter\..*\.(clean|smudge|process|required)|remote\..*\.(url|pushurl|fetch)|remote\.pushdefault|branch\..*\.(remote|merge|pushremote)|commit\.gpgsign)$";
+        let pattern = r"^(filter\..*\.(clean|smudge|process|required)|remote\..*\.(url|pushurl|fetch)|remote\.pushdefault|branch\..*\.(remote|merge|pushremote)|commit\.gpgsign|merge\..*\.driver)$";
         let output = self.look(Call::new(
             repo,
             ["config", "--show-scope", "-z", "--get-regexp", pattern],
@@ -516,5 +536,51 @@ impl GitWorkspace for GitCli {
 
     fn find(&self, folder: &Path) -> Found {
         find::repositories(folder)
+    }
+
+    fn rebase_plan(&self, repo: &Path, base: &str) -> GitResult<RebasePlan> {
+        self.itself(repo)?;
+        self.read_plan(repo, base)
+    }
+
+    fn conflict(&self, repo: &Path, path: &str) -> GitResult<ConflictFile> {
+        self.itself(repo)?;
+        self.read_conflict(repo, path)
+    }
+
+    fn preview_merge(&self, repo: &Path, branch: &str) -> GitResult<MergePreview> {
+        self.itself(repo)?;
+        self.read_preview(repo, branch)
+    }
+
+    fn compare(&self, repo: &Path, from: &str, to: Option<&str>) -> GitResult<Compare> {
+        self.itself(repo)?;
+        self.read_compare(repo, from, to)
+    }
+
+    fn lost_commits(&self, repo: &Path) -> GitResult<LostCommits> {
+        self.itself(repo)?;
+        self.read_lost(repo)
+    }
+
+    fn add_worktree(
+        &self,
+        repo: &Path,
+        branch: &str,
+        parent: &Path,
+        cancel: &AtomicBool,
+    ) -> GitResult<()> {
+        self.itself(repo)?;
+        self.create_worktree(repo, branch, parent, cancel)
+    }
+
+    fn worktree_folder(&self, repo: &Path, id: &str) -> GitResult<PathBuf> {
+        self.itself(repo)?;
+        self.find_worktree(repo, id)
+    }
+
+    fn rewind(&self, repo: &Path, rewind: &Rewind, cancel: &AtomicBool) -> GitResult<()> {
+        self.itself(repo)?;
+        self.apply_rewind(repo, rewind, cancel)
     }
 }

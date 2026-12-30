@@ -24,8 +24,9 @@ use pluton_domain::detail::{
 };
 use pluton_domain::expiry::Expiration;
 use pluton_domain::git::{
-    Area, Blame, FileDiff, Found, GitAction, GitResult, History, LocalCommitDetail, RepoState,
-    RepoSummary, StoredRepo,
+    Area, Blame, Compare, ConflictFile, FileDiff, Found, GitAction, GitResult, History,
+    LocalCommitDetail, LostCommits, MergePreview, RebasePlan, RepoState, RepoSummary, Rewind,
+    StoredRepo,
 };
 use pluton_domain::graph::{BranchList, Commit};
 use pluton_domain::id::{AccountId, JobId, RepoId, RunId};
@@ -940,6 +941,25 @@ pub trait GitWorkspace: Send + Sync {
     fn clone_into(&self, url: &str, target: &Path, cancel: &AtomicBool) -> GitResult<()>;
     /// Los repositorios que hay dentro de una carpeta.
     fn find(&self, folder: &Path) -> Found;
+    fn rebase_plan(&self, repo: &Path, base: &str) -> GitResult<RebasePlan>;
+    fn conflict(&self, repo: &Path, path: &str) -> GitResult<ConflictFile>;
+    /// Sin tocar nada del repositorio.
+    fn preview_merge(&self, repo: &Path, branch: &str) -> GitResult<MergePreview>;
+    /// `to` en `None`: la carpeta de trabajo.
+    fn compare(&self, repo: &Path, from: &str, to: Option<&str>) -> GitResult<Compare>;
+    fn lost_commits(&self, repo: &Path) -> GitResult<LostCommits>;
+    /// Crea en `parent` otra carpeta de trabajo con esa rama.
+    fn add_worktree(
+        &self,
+        repo: &Path,
+        branch: &str,
+        parent: &Path,
+        cancel: &AtomicBool,
+    ) -> GitResult<()>;
+    /// La carpeta de una de las otras carpetas de trabajo, comprobada.
+    fn worktree_folder(&self, repo: &Path, id: &str) -> GitResult<PathBuf>;
+    /// Deshacer o rehacer, comprobando que todo sigue como se esperaba.
+    fn rewind(&self, repo: &Path, rewind: &Rewind, cancel: &AtomicBool) -> GitResult<()>;
 }
 
 /// La lista de repositorios de este equipo.

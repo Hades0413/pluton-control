@@ -3,10 +3,12 @@
 
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
-use std::fs::{self, File};
-use std::io::Read;
+use std::fs::{self, File, OpenOptions, Permissions};
+use std::io::{Read, Write};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use pluton_domain::git::{GitFailure, GitProblem, GitResult};
 use pluton_domain::mask;
@@ -33,6 +35,49 @@ pub(super) fn read_small(path: &Path, max: u64) -> Option<Vec<u8>> {
         .read_to_end(&mut bytes)
         .ok()?;
     Some(bytes)
+}
+
+/// Escribe un archivo de una vez (temporal al lado y renombrado), con los permisos que tenía o `new_mode`. Un enlace simbólico se
+/// sustituiría, no se seguiría: quien llama lo rechaza antes.
+/// `before` es lo que se leyó: si otro programa ha guardado mientras, no se pisa.
+pub(super) fn write_whole(
+    target: &Path,
+    before: Option<&[u8]>,
+    content: &[u8],
+    new_mode: u32,
+) -> GitResult<()> {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let folder = target.parent().ok_or(GitProblem::Failed)?;
+    let temporary = folder.join(format!(
+        ".pluton-{}-{}.tmp",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let written = (|| {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&temporary)?;
+        file.write_all(content)?;
+        let permissions = fs::symlink_metadata(target).map_or_else(
+            |_| Permissions::from_mode(new_mode),
+            |found| found.permissions(),
+        );
+        file.set_permissions(permissions)?;
+        file.sync_all()
+    })();
+    let done = if written.is_err() {
+        Err(GitProblem::Failed)
+    } else if read_small(target, MAX_READ).as_deref() != before {
+        Err(GitProblem::Changed)
+    } else {
+        fs::rename(&temporary, target).map_err(|_| GitProblem::Failed)
+    };
+    done.map_err(|problem| {
+        fs::remove_file(&temporary).ok();
+        problem.into()
+    })
 }
 
 /// Si la ruta sigue siendo un archivo (o nada) y sus carpetas, carpetas de verdad. Si no, git borraría lo que hay.
@@ -83,6 +128,12 @@ pub(super) const REVERTED: &str = "--diff-filter=a";
 #[derive(Default)]
 pub(super) struct Writes {
     paths: BTreeSet<OsString>,
+}
+
+impl Writes {
+    pub(super) fn add(&mut self, path: &str) {
+        self.paths.insert(path.into());
+    }
 }
 
 impl GitCli {
@@ -244,5 +295,25 @@ impl GitCli {
             self.touched_by(repo, &own, true, WRITTEN, &mut writes)?;
         }
         self.keep_ignored(repo, &writes)
+    }
+}
+
+impl GitCli {
+    /// `assume-unchanged` y `skip-worktree` esconden a git los cambios de la persona: ahí no se escribe.
+    pub(super) fn nothing_hidden<'a>(
+        &self,
+        repo: &Path,
+        paths: impl IntoIterator<Item = &'a str>,
+    ) -> GitResult<()> {
+        let listed = self.read(Call::new(repo, ["ls-files", "-v", "-z"]).paths(paths))?;
+        let hidden = listed
+            .stdout
+            .split(|&byte| byte == 0)
+            .filter_map(<[u8]>::first)
+            .any(|tag| tag.is_ascii_lowercase() || *tag == b'S');
+        if listed.truncated || hidden {
+            return Err(GitProblem::NotPossible.into());
+        }
+        Ok(())
     }
 }

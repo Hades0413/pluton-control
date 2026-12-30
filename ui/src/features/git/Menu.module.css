@@ -90,3 +90,18 @@
 .menu > .danger {
   color: var(--color-danger);
 }
+
+.check {
+  display: inline-block;
+  width: var(--check-size);
+}
+
+.note {
+  padding: var(--space-1) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.menu > button {
+  min-width: 0;
+}

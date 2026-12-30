@@ -76,7 +76,15 @@ export function Problem({ failure, onClose }: { failure: Failure; onClose: () =>
             <ActionButton
               key={mode}
               blocked={blocked}
-              onClick={() => void act({ kind: 'pull', mode, anyKey: false })}
+              onClick={() =>
+                // Aquí es donde pueden salir conflictos: antes se mira.
+                ask({
+                  kind: 'incoming',
+                  mode: 'pull',
+                  branch: state.upstream ?? '',
+                  run: () => void act({ kind: 'pull', mode, anyKey: false }),
+                })
+              }
             >
               {t(`git.fix.${mode}`)}
             </ActionButton>

@@ -38,6 +38,8 @@ mod detail;
 mod extras;
 mod git;
 mod git_from;
+mod git_tools;
+mod git_tools_from;
 mod inbox;
 mod insight;
 mod overview;
@@ -82,6 +84,11 @@ pub use git::{
     GitProblemDto, GitStashDto, GitStateDto, GitTagDto, LocalBranchDto, LocalCommitDetailDto,
     LocalCommitDto, LocalFileDiffDto, LocalHistoryDto, LocalRepoDto, LocalRepoProblemDto,
     LocalReposDto, PullModeDto, RemoteBranchDto, ResetModeDto,
+};
+pub use git_tools::{
+    ConflictBlockDto, ConflictFileDto, ConflictPieceDto, GitCompareDto, GitStepDto, GitUndoDto,
+    GitWorktreeDto, IgnoreScopeDto, LostCommitDto, LostCommitsDto, MergePreviewDto, RebaseBlockDto,
+    RebaseChoiceDto, RebaseCommitDto, RebasePlanDto, RebaseStepDto,
 };
 pub use inbox::{
     IconColorDto, InboxItemDto, PostponeDto, PostponedItemDto, PriorityCountDto, PriorityDto,

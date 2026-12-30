@@ -2,7 +2,7 @@
  * Las ramas, las etiquetas y lo guardado aparte. Cada fila: su nombre (la enseña en el historial; doble clic cambia de
  * rama) y un «⋯» con lo que se puede hacer, que también abre el botón derecho.
  */
-import { memo, useRef, useState, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSessionState } from '../../app/session';
 import { DisclosureButton } from '../../components/Disclosure';
@@ -17,6 +17,13 @@ import { useGit } from './context';
 import { GitIcon, type GitIconName } from './GitIcon';
 import { Menu, type MenuHandle, type MenuItem } from './Menu';
 import styles from './Refs.module.css';
+import { useBranchActions } from './tools/branchActions';
+import { useAncestors } from './tools/commitItems';
+import { hiddenNames } from './tools/graph';
+import { useHighlight } from './tools/highlight';
+import { useBranchView } from './tools/view';
+
+const Worktrees = lazy(async () => ({ default: (await import('./tools/Worktrees')).Worktrees }));
 
 const PAGE = 100;
 
@@ -29,7 +36,16 @@ function Row({
   onActivate,
   items,
   children,
+  branch,
+  tip,
+  eye,
 }: {
+  /** Para arrastrarla sobre otra. */
+  branch?: string;
+  /** La punta, para resaltar su línea en el historial. */
+  tip?: string;
+  /** El botón que la quita del historial o la vuelve a poner. */
+  eye?: { hidden: boolean; toggle: () => void } | undefined;
   name: string;
   title?: string;
   icon: GitIconName;
@@ -42,10 +58,16 @@ function Row({
   const { t } = useTranslation();
   const { running } = useGit();
   const menu = useRef<MenuHandle>(null);
+  const highlight = useHighlight();
+  const light = tip === undefined ? undefined : () => highlight.set(tip);
+  const dark = tip === undefined ? undefined : () => highlight.set(null);
   return (
     <li
       className={styles['row']}
       data-current={current || undefined}
+      data-hidden={eye?.hidden || undefined}
+      onPointerEnter={light}
+      onPointerLeave={dark}
       onContextMenu={(event) => {
         event.preventDefault();
         menu.current?.open();
@@ -55,7 +77,10 @@ function Row({
         type="button"
         className={styles['name']}
         title={title ?? name}
+        data-branch={branch}
         aria-current={current ? 'true' : undefined}
+        onFocus={light}
+        onBlur={dark}
         onClick={onShow}
         onDoubleClick={running === null ? onActivate : undefined}
       >
@@ -65,6 +90,18 @@ function Row({
           {children && <span className={styles['meta']}>{children}</span>}
         </span>
       </button>
+      {eye && (
+        <button
+          type="button"
+          className={styles['eye']}
+          aria-pressed={eye.hidden}
+          aria-label={t('git.refs.hide', { name })}
+          title={t('git.refs.hide', { name })}
+          onClick={eye.toggle}
+        >
+          <GitIcon name={eye.hidden ? 'eyeOff' : 'eye'} />
+        </button>
+      )}
       <Menu ref={menu} label={t('git.refs.actions', { name })} items={items} />
     </li>
   );
@@ -153,17 +190,74 @@ function Section<T>({
 
 export const Refs = memo(function Refs({ onShow }: { onShow: (sha: string) => void }) {
   const { t } = useTranslation();
-  const { state, running, act, ask } = useGit();
+  const { state, running, act, ask, addWorktree, openRebase } = useGit();
+  const { view, toggle, solo } = useBranchView(state.repo.id);
+  const actions = useBranchActions();
+  const ancestors = useAncestors();
   const [query, setQuery] = useState('');
   const wanted = fold(query.trim());
   const matches = (text: string) => fold(text).includes(wanted);
-  const { branches, remoteBranches, tags, stashes, repo, head, remotes } = state;
+  const { branches, remoteBranches, tags, stashes, head, remotes } = state;
   const blocked = running !== null;
-  const current = repo.branch ?? t('git.commit.thisBranch');
+  const current = actions.current;
+  const hidden = hiddenNames(state, view);
+  const eye = (name: string) => ({ hidden: hidden.has(name), toggle: () => toggle(name) });
+  /** Enseñar una oculta la vuelve a poner. */
+  const show = (name: string, sha: string) => {
+    if (hidden.has(name)) {
+      toggle(name);
+    }
+    onShow(sha);
+  };
 
-  const branchItems = (name: string, sha: string, isCurrent: boolean, merged: boolean) => {
-    const common: MenuItem[] = [
-      { label: t('git.refs.show'), run: () => onShow(sha) },
+  const viewItems = (name: string): MenuItem[] => [
+    { label: t(hidden.has(name) ? 'git.refs.unhide' : 'git.refs.hideIt'), run: () => toggle(name) },
+    { label: t('git.refs.solo'), disabled: view.solo === name, run: () => solo(name) },
+  ];
+  /** Juntar la rama actual con otra: lo mismo que ofrece arrastrar una sobre otra. */
+  const joinItems = (name: string, sha: string): MenuItem[] => [
+    {
+      label: t('git.refs.merge', { branch: current }),
+      disabled: blocked,
+      run: () => actions.merge(name),
+    },
+    {
+      label: t('git.refs.squash', { name, branch: current }),
+      disabled: blocked,
+      run: () => actions.squash(name),
+    },
+    {
+      label: t('git.refs.rebase', { branch: current }),
+      disabled: blocked,
+      run: () => actions.rebase(name),
+    },
+    ...(ancestors.has(sha) && sha !== head
+      ? [
+          {
+            label: t('git.refs.interactive', { name }),
+            disabled: blocked,
+            run: () => openRebase(sha),
+          },
+        ]
+      : []),
+  ];
+  const removeRemote = (name: string): MenuItem => ({
+    label: t('git.refs.deleteRemote', { name }),
+    danger: true,
+    disabled: blocked,
+    run: () =>
+      ask({
+        kind: 'confirm',
+        title: t('git.confirm.deleteRemote.title', { name }),
+        body: t('git.confirm.deleteRemote.body', { name }),
+        go: t('git.confirm.deleteRemote.go'),
+        run: () => void act({ kind: 'deleteRemoteBranch', name, anyKey: false }),
+      }),
+  });
+
+  const branchItems = (branch: (typeof branches)[number]): MenuItem[] => {
+    const { name, sha, merged, upstream, upstreamGone } = branch;
+    const own: MenuItem[] = [
       {
         label: t('git.refs.newFrom'),
         disabled: blocked,
@@ -171,26 +265,28 @@ export const Refs = memo(function Refs({ onShow }: { onShow: (sha: string) => vo
       },
       { label: t('git.refs.rename'), disabled: blocked, run: () => ask({ kind: 'rename', name }) },
     ];
-    if (isCurrent) {
-      return common;
+    const far = upstream !== null && !upstreamGone ? [removeRemote(upstream)] : [];
+    const look: MenuItem[] = [{ label: t('git.refs.show'), run: () => show(name, sha) }];
+    if (branch.current) {
+      return [...look, ...own, { ...viewItems(name)[1]! }, ...far];
     }
+    const elsewhere = state.worktrees.some((tree) => tree.branch === name);
     return [
       {
         label: t('git.refs.switch'),
         disabled: blocked,
         run: () => void act({ kind: 'switchBranch', name }),
       },
+      ...joinItems(name, sha),
+      ...look,
+      ...own,
       {
-        label: t('git.refs.merge', { branch: current }),
-        disabled: blocked,
-        run: () => void act({ kind: 'merge', branch: name }),
+        label: t('git.refs.worktree'),
+        disabled: blocked || elsewhere,
+        run: () => void addWorktree(name),
       },
-      {
-        label: t('git.refs.rebase', { branch: current }),
-        disabled: blocked,
-        run: () => void act({ kind: 'rebase', onto: name }),
-      },
-      ...common,
+      ...viewItems(name),
+      ...far,
       {
         label: t('git.refs.delete'),
         danger: true,
@@ -218,11 +314,14 @@ export const Refs = memo(function Refs({ onShow }: { onShow: (sha: string) => vo
       name={branch.name}
       icon="branch"
       current={branch.current}
-      onShow={() => onShow(branch.sha)}
+      branch={branch.name}
+      tip={branch.sha}
+      eye={branch.current ? undefined : eye(branch.name)}
+      onShow={() => show(branch.name, branch.sha)}
       onActivate={
         branch.current ? undefined : () => void act({ kind: 'switchBranch', name: branch.name })
       }
-      items={branchItems(branch.name, branch.sha, branch.current, branch.merged)}
+      items={branchItems(branch)}
     >
       <Distance ahead={branch.ahead} behind={branch.behind} />
       {branch.upstreamGone && <span>{t('git.refs.gone')}</span>}
@@ -274,7 +373,10 @@ export const Refs = memo(function Refs({ onShow }: { onShow: (sha: string) => vo
               key={name}
               name={name}
               icon="branch"
-              onShow={() => onShow(sha)}
+              branch={name}
+              tip={sha}
+              eye={eye(name)}
+              onShow={() => show(name, sha)}
               onActivate={() => void act({ kind: 'trackBranch', remoteBranch: name })}
               items={[
                 {
@@ -282,12 +384,10 @@ export const Refs = memo(function Refs({ onShow }: { onShow: (sha: string) => vo
                   disabled: blocked,
                   run: () => void act({ kind: 'trackBranch', remoteBranch: name }),
                 },
-                { label: t('git.refs.show'), run: () => onShow(sha) },
-                {
-                  label: t('git.refs.merge', { branch: current }),
-                  disabled: blocked,
-                  run: () => void act({ kind: 'merge', branch: name }),
-                },
+                { label: t('git.refs.show'), run: () => show(name, sha) },
+                ...joinItems(name, sha),
+                ...viewItems(name),
+                removeRemote(name),
               ]}
             />
           )}
@@ -370,6 +470,11 @@ export const Refs = memo(function Refs({ onShow }: { onShow: (sha: string) => vo
             />
           )}
         />
+        {state.worktrees.length > 0 && !searching && (
+          <Suspense>
+            <Worktrees />
+          </Suspense>
+        )}
         <Explain term="branch" />
       </div>
     </div>
