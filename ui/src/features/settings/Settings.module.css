@@ -75,6 +75,22 @@
   color: var(--color-text-strong);
 }
 
+/* Muy estrecho: la tira dejaba secciones fuera sin decirlo; se ven todas y no tapa lo de debajo. */
+@container (max-width: 30rem) {
+  .index {
+    position: static;
+  }
+
+  .index ul {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .sections h2 {
+    scroll-margin-top: var(--space-4);
+  }
+}
+
 @container (min-width: 46rem) {
   .layout {
     grid-template-columns: var(--column-width) minmax(0, 1fr);

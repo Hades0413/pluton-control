@@ -6,10 +6,9 @@
 }
 
 .lists {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
   gap: var(--space-3);
   /* Siempre quedan a la vista la cabecera y algún archivo. */
   min-height: calc(var(--control-height) * 4);
@@ -19,11 +18,22 @@
   padding-block-end: var(--space-2);
 }
 
+/* Cada lista se desplaza por su cuenta: con muchos sin preparar, lo preparado sigue a la vista. */
+.lists > section {
+  flex: 0 1 auto;
+  min-height: calc(var(--control-height) * 2.5);
+  overflow: auto;
+}
+
 .lists ul {
   list-style: none;
 }
 
 .head {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--color-surface);
   display: flex;
   flex-wrap: wrap;
   align-items: center;

@@ -20,7 +20,7 @@ export function Commands({
 }) {
   const { t } = useTranslation();
   const session = useSession();
-  const { state, running, act, ask, say } = useGit();
+  const { state, running, act, ask, say, openReview } = useGit();
   const step = useUndoStep();
   const pull = usePull();
   const { repo, head, upstream, remotes, operation, conflicts, unstaged, staged, branches } = state;
@@ -36,6 +36,7 @@ export function Commands({
     stageAll: idle && unstaged.length > 0,
     undo: idle && state.undo !== null,
     redo: idle && state.redo !== null,
+    review: true,
     lost: true,
     shortcuts: true,
   };
@@ -95,6 +96,9 @@ export function Commands({
       case 'undo':
       case 'redo':
         return step.run(command);
+      case 'review':
+        openReview();
+        break;
       case 'lost':
         ask({ kind: 'lost' });
         break;

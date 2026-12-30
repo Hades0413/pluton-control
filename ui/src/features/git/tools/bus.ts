@@ -11,6 +11,7 @@ export const GIT_COMMANDS = [
   'stageAll',
   'undo',
   'redo',
+  'review',
   'lost',
   'shortcuts',
 ] as const;

@@ -73,6 +73,17 @@
   white-space: nowrap;
 }
 
+/* Donde no cabe todo con texto, deshacer y rehacer se quedan con su flecha. */
+@container (max-width: 34rem) or ((min-width: 62rem) and (max-width: 75rem)) {
+  .compact > button > span {
+    position: absolute;
+    width: var(--border-width);
+    height: var(--border-width);
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 .chevron {
   width: var(--space-2);
   height: var(--space-2);
@@ -107,13 +118,10 @@
   font-size: var(--font-size-small);
 }
 
-/* Estrecho: cada botón ocupa lo que le toca de la fila. */
+/* Estrecho: los botones llenan filas, sin huecos y en las menos posibles. */
 @container (max-width: 34rem) {
-  /* Los dos grupos en una sola rejilla de dos columnas: sin huecos. */
   .toolbar {
-    display: grid;
     flex-basis: 100%;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--git-tool)), 1fr));
     align-items: stretch;
   }
 
@@ -127,16 +135,16 @@
 
   .tool {
     display: grid;
+    flex: 1 1 auto;
   }
 
-  .tool > button,
+  .split,
+  .attached {
+    flex: 1 1 auto;
+  }
+
   .attached > button {
     flex: 1;
-  }
-
-  .attached {
-    flex: 1;
-    min-width: 0;
   }
 }
 

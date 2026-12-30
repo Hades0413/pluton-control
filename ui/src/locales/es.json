@@ -2097,7 +2097,7 @@
     "repo": "Repositorio",
     "allRepos": "Todos los repositorios",
     "search": "Buscar",
-    "searchHint": "Título, número, autor o repositorio",
+    "searchHint": "Título, autor o repositorio",
     "list": "Pull requests: {{group}}",
     "automatic": "automático",
     "noDate": "Sin fecha",
@@ -2369,14 +2369,17 @@
       "more": "Más",
       "undoCommit": "Deshacer el último commit",
       "lost": "Recuperar commits perdidos…",
-      "shortcuts": "Atajos de teclado"
+      "shortcuts": "Atajos de teclado",
+      "review": "Revisar",
+      "reviewHint": "Busca claves, archivos delicados y dependencias con fallos antes de subir."
     },
     "busy": {
       "fetch": "Trayendo…",
       "pull": "Bajando…",
       "push": "Subiendo…",
       "commit": "Guardando…",
-      "generic": "Trabajando…"
+      "generic": "Trabajando…",
+      "check": "Comprobando dependencias…"
     },
     "done": {
       "stageLines": "Líneas preparadas.",
@@ -2650,7 +2653,7 @@
       "remote": "en el remoto",
       "tag": "etiqueta",
       "branch": "rama",
-      "searchHint": "Mensaje, autor, sha o autor:nombre",
+      "searchHint": "Mensaje, sha o autor:nombre",
       "columns": "Columnas del historial",
       "column": {
         "author": "Autor",
@@ -2738,7 +2741,8 @@
         "undo": "Deshacer",
         "redo": "Rehacer",
         "lost": "Recuperar commits perdidos",
-        "shortcuts": "Atajos de Git local"
+        "shortcuts": "Atajos de Git local",
+        "review": "Revisión de seguridad"
       }
     },
     "error": {
@@ -2969,6 +2973,138 @@
         "Click": "clic"
       }
     },
-    "close": "Cerrar"
+    "close": "Cerrar",
+    "review": {
+      "title": "Revisión de seguridad",
+      "all": "Revisar todo el repositorio",
+      "again": "Volver a revisar",
+      "before": "Antes de subir",
+      "workflows": "Flujos de GitHub Actions",
+      "nothingBefore": "En lo mirado no se han visto claves ni archivos delicados.",
+      "noWorkflows": "En lo mirado no se han visto avisos en los flujos.",
+      "noWorkflowsNew": "En lo que vas a subir no se han visto avisos. Marca «Revisar todo el repositorio» para mirar todos los flujos.",
+      "unchecked": "No se han podido comprobar las dependencias.",
+      "fix": "Arreglarlo",
+      "held": {
+        "secrets": "La subida está parada: parece que lleva claves. Todavía no se ha subido nada.",
+        "dependencies": "La subida está parada: hay dependencias con fallos graves. Todavía no se ha subido nada."
+      },
+      "anyway": {
+        "title": "Subir igualmente",
+        "go": "Subir igualmente",
+        "secrets": "Lo que parece una clave quedará en el remoto y en su historial. Tendrás que darla por perdida y cambiarla, aunque luego la borres.",
+        "dependencies": "Subirás tus commits con dependencias que tienen fallos graves publicados. Si se despliega así, se pueden aprovechar."
+      },
+      "summary": {
+        "blockers_one": "Hay {{count}} cosa que arreglar antes de subir",
+        "blockers_other": "Hay {{count}} cosas que arreglar antes de subir",
+        "none": "Nada que te impida subir",
+        "partial": "Nada visto que te impida subir, pero no se ha mirado todo",
+        "unseen": "Git ha visto una clave que aquí no se encuentra",
+        "commits_one": "Se ha mirado {{count}} commit sin subir.",
+        "commits_other": "Se han mirado {{count}} commits sin subir.",
+        "notices_one": "{{count}} aviso más para mirar, que no impide subir.",
+        "notices_other": "{{count}} avisos más para mirar, que no impiden subir.",
+        "more_one": "Hay {{count}} hallazgo que no cabe en la lista.",
+        "more_other": "Hay {{count}} hallazgos que no caben en la lista.",
+        "incomplete": "Algo no se ha podido mirar entero (un archivo muy grande, por ejemplo): que no salga aquí no significa que no esté.",
+        "unasked": "Las dependencias todavía no se han comprobado.",
+        "limits": "Busca patrones conocidos: no garantiza que no haya nada más."
+      },
+      "severity": {
+        "critical": "Crítica",
+        "high": "Alta",
+        "medium": "Media",
+        "low": "Baja",
+        "unknown": "Sin gravedad aún"
+      },
+      "where": "Dónde",
+      "todo": "Qué hacer",
+      "at": "{{path}}, línea {{line}}",
+      "commit": "Commit {{sha}}",
+      "rebase": "Ordenar commits desde ahí (rebase)",
+      "noParent": "No se puede ordenar desde ahí: es el primer commit o no se ha podido leer.",
+      "onlyHistory": "Ya no está en tus archivos, pero sigue en un commit sin subir: borrarla en otro commit no basta.",
+      "kind": {
+        "secret": {
+          "title": "Clave o contraseña escrita en un archivo",
+          "why": "Quien pueda ver el repositorio podría usarla para entrar en el servicio al que da acceso.",
+          "steps": [
+            "Quítala del archivo y léela de una variable de entorno o de un gestor de secretos.",
+            "Guarda el cambio en un commit y únelo (squash) al que añadió la clave: «Ordenar commits desde ahí», junto al archivo.",
+            "Si alguna vez se subió, cambia la clave en el servicio que la dio."
+          ]
+        },
+        "secretHistory": {
+          "title": "Clave en el historial",
+          "why": "Al subir irían todos los commits, también el que la contiene.",
+          "steps": [
+            "Pulsa «Ordenar commits desde ahí», junto al archivo.",
+            "Une (squash) ese commit con el que la borra, o descártalo, y aplica.",
+            "Si alguna vez se subió, cambia la clave: reescribir aquí no la recupera."
+          ]
+        },
+        "sensitiveFile": {
+          "title": "Archivo que suele guardar claves",
+          "why": "Archivos como este acaban llevando contraseñas, y en el remoto los ve quien tenga acceso.",
+          "steps": [
+            "Ábrelo y comprueba qué lleva dentro.",
+            "Si no debe subir, deja de seguirlo y añádelo a .gitignore.",
+            "Guarda ese cambio en un commit y únelo (squash) al que añadió el archivo con «Ordenar commits desde ahí». Si alguna vez se subió, cambia las claves que tuviera."
+          ]
+        },
+        "untrustedCode": {
+          "title": "Un flujo ejecuta código ajeno con permisos",
+          "why": "Cualquiera que abra un pull request podría ejecutar órdenes con los permisos y secretos del repositorio.",
+          "steps": [
+            "Usa el disparador pull_request en lugar de pull_request_target si puedes.",
+            "Si necesitas permisos, no descargues ni ejecutes el código del pull request en ese flujo."
+          ]
+        },
+        "broadPermissions": {
+          "title": "Un flujo sin límite de permisos",
+          "why": "Si una de sus piezas falla o es maliciosa, tiene más poder del necesario sobre el repositorio.",
+          "steps": ["Añade «permissions:» con solo lo que use, empezando por «contents: read»."]
+        },
+        "unpinnedAction": {
+          "title": "Acción sin fijar a una versión exacta",
+          "why": "La etiqueta de una acción puede cambiar de contenido sin avisar.",
+          "steps": [
+            "Sustituye la etiqueta por el identificador completo del commit y deja la versión en un comentario.",
+            "Deja que Dependabot proponga las subidas."
+          ]
+        }
+      },
+      "dependencies": {
+        "title": "Dependencias",
+        "check_one": "Buscar vulnerabilidades en {{count}} paquete",
+        "check_other": "Buscar vulnerabilidades en {{count}} paquetes",
+        "again": "Volver a comprobar",
+        "sent": "Se enviarán a GitHub los nombres y versiones de tus paquetes públicos, sin tu cuenta.",
+        "none": "No hay archivos de versiones exactas que se sepan leer.",
+        "unread": "No se comprueban, por no tener versiones exactas o un formato conocido: {{files}}.",
+        "always": "Hacerlo cada vez que suba",
+        "unsaved": "No se ha podido guardar la preferencia.",
+        "failed": "No se han podido comprobar las dependencias.",
+        "asked_one": "Preguntado por {{count}} paquete.",
+        "asked_other": "Preguntado por {{count}} paquetes.",
+        "clean_one": "Preguntado por {{count}} paquete: GitHub no tiene avisos publicados para esa versión.",
+        "clean_other": "Preguntado por {{count}} paquetes: GitHub no tiene avisos publicados para esas versiones.",
+        "skipped_one": "{{count}} paquete no es de un registro público: no se pregunta por él, para no dar su nombre.",
+        "skipped_other": "{{count}} paquetes no son de un registro público: no se pregunta por ellos, para no dar su nombre.",
+        "incomplete": "No se ha podido preguntar por todo: puede haber fallos que no salen aquí."
+      },
+      "upgrade": "{{version}} → {{fixed}}",
+      "noFix": "Aún no hay una versión que lo arregle: valora cambiar de paquete.",
+      "malware": {
+        "title": "Este paquete es dañino",
+        "todo": "No basta con actualizarlo: quítalo, revisa qué se ejecutó al instalarlo y cambia las claves que hubiera en ese equipo."
+      },
+      "inFiles": "En {{files}}",
+      "advisory": "Ver aviso",
+      "copy": "Copiar orden",
+      "folder": "En la carpeta {{folder}}",
+      "run": "La aplicación no la ejecuta. Si sigue apareciendo, lo trae otro paquete: actualiza ese."
+    }
   }
 }
