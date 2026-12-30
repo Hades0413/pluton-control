@@ -16,8 +16,9 @@ export type Running = GitAction['kind'] | 'addWorktree' | 'checkDependencies';
 
 /** Una subida parada por la revisión de seguridad, para repetirla si la persona quiere. */
 export interface Held {
-  action: Extract<GitAction, { kind: 'push' }>;
-  reason: 'secrets' | 'dependencies';
+  action: Extract<GitAction, { kind: 'push' | 'pushTag' }>;
+  /** `partial`: no se ha visto ninguna clave, pero algo ha quedado sin mirar. */
+  reason: 'secrets' | 'dependencies' | 'partial';
   /** Lo que respondió git (los archivos), por si la revisión no encuentra dónde. */
   output: string | null;
 }
@@ -30,6 +31,8 @@ export interface Done {
   undo: readonly string[];
 }
 
+/** Lo que responde git cuando no ha visto claves pero no ha podido mirarlo todo. */
+const UNSEEN = '…';
 /** Lo que se espera a la consulta antes de subir: más tarde, se sube y se avisa. */
 const CHECK_MS = 20_000;
 
@@ -95,8 +98,12 @@ export function useActions(id: string, onHeld: (held: Held) => void) {
         void client.invalidateQueries({ queryKey: ['git', 'diff', id] });
         void client.invalidateQueries({ queryKey: ['git', 'blame', id] });
         if (outcome.kind === 'failed') {
-          if (action?.kind === 'push' && outcome.problem === 'secrets') {
-            onHeld({ action, reason: 'secrets', output: outcome.output });
+          if (
+            (action?.kind === 'push' || action?.kind === 'pushTag') &&
+            outcome.problem === 'secrets'
+          ) {
+            const reason = outcome.output === UNSEEN ? 'partial' : 'secrets';
+            onHeld({ action, reason, output: outcome.output });
             return false;
           }
           // Cerrar el selector de carpetas no es un problema.

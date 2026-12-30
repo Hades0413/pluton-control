@@ -1,3 +1,7 @@
+#[expect(
+    clippy::too_many_lines,
+    reason = "es la lista de las órdenes, una por línea"
+)]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Sin esta lista, cualquier ventana podría llamar a cualquier comando propio.
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
@@ -96,6 +100,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "get_lost_commits",
             "add_worktree",
             "open_worktree",
+            "review_repo",
+            "check_dependencies",
         ]),
     ))?;
     Ok(())

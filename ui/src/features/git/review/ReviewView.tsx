@@ -115,7 +115,7 @@ function FindingCard({ card }: { card: Card }) {
   const name = card.onlyHistory && card.kind === 'secret' ? 'secretHistory' : card.kind;
   const steps = t(`git.review.kind.${name}.steps`, { returnObjects: true }) as string[];
   return (
-    <article className={styles['card']} tabIndex={-1} data-finding="">
+    <article className={styles['card']} tabIndex={-1} data-finding="file">
       <div className={styles['cardHead']}>
         <h4>{t(`git.review.kind.${name}.title`)}</h4>
         <SeverityBadge severity={card.severity} />
@@ -142,8 +142,10 @@ function Package({ affected }: { affected: Affected }) {
   const { package: name, version, fixed, malware, advisories } = affected;
   const paths = [...new Set(advisories.flatMap(({ paths }) => paths))];
   const orders = updates(affected);
+  // Actualizar lo instalado no cambia el archivo.
+  const pinned = orders.length > 0 ? paths.filter((path) => path.endsWith('.txt')) : [];
   return (
-    <article className={styles['card']} tabIndex={-1} data-finding="">
+    <article className={styles['card']} tabIndex={-1} data-finding="package">
       <div className={styles['cardHead']}>
         <h4>
           <code>{name}</code>
@@ -174,6 +176,9 @@ function Package({ affected }: { affected: Affected }) {
           {folder && <span className={styles['muted']}>{t('git.review.folder', { folder })}</span>}
         </div>
       ))}
+      {pinned.length > 0 && (
+        <p>{t('git.review.requirements', { file: pinned.join(', '), pin: `${name}==${fixed}` })}</p>
+      )}
       {orders.length > 0 && <p className={styles['muted']}>{t('git.review.run')}</p>}
     </article>
   );
@@ -196,6 +201,9 @@ function Dependencies({
   const always = useInterface().reviewDependencies;
   const remember = useRemember();
   const [unsaved, setUnsaved] = useState(false);
+  const spelled = review.lockfiles.some(
+    ({ ecosystem }) => ecosystem === 'pip' || ecosystem === 'nuget',
+  );
   const count = review.lockfiles.reduce((sum, each) => sum + each.packages, 0);
 
   return (
@@ -241,18 +249,21 @@ function Dependencies({
       {report && (
         <>
           <p role="status">
-            {t(
-              report.vulnerabilities.length > 0
-                ? 'git.review.dependencies.asked'
-                : 'git.review.dependencies.clean',
-              { count: report.packages },
-            )}
+            {report.packages === 0
+              ? t('git.review.dependencies.nobody')
+              : t(
+                  report.vulnerabilities.length > 0
+                    ? 'git.review.dependencies.asked'
+                    : 'git.review.dependencies.clean',
+                  { count: report.packages },
+                )}
           </p>
           {report.skipped > 0 && (
             <p className={styles['muted']}>
               {t('git.review.dependencies.skipped', { count: report.skipped })}
             </p>
           )}
+          {spelled && <p className={styles['muted']}>{t('git.review.dependencies.spelling')}</p>}
           {!report.complete && (
             <p className={styles['strong']}>{t('git.review.dependencies.incomplete')}</p>
           )}
@@ -279,7 +290,11 @@ function Summary({
   const packages = byPackage(report?.vulnerabilities.filter(stopsPush) ?? []).length;
   const blockers = found + packages;
   const notices = review.findings.length - found;
-  const whole = review.complete && review.more === 0 && (report?.complete ?? true);
+  const whole =
+    review.complete &&
+    review.more === 0 &&
+    (report?.complete ?? true) &&
+    held?.reason !== 'partial';
   // Parada por una clave que aquí no se ve: no se puede decir que no haya nada.
   const unseen = held?.reason === 'secrets' && found === 0;
   const tone: Tone = blockers > 0 || unseen ? 'danger' : whole ? 'ok' : 'warning';
@@ -299,6 +314,7 @@ function Summary({
       {notices > 0 && <p>{t('git.review.summary.notices', { count: notices })}</p>}
       {review.more > 0 && <p>{t('git.review.summary.more', { count: review.more })}</p>}
       {!review.complete && <p>{t('git.review.summary.incomplete')}</p>}
+      {review.unread.length > 0 && <p>{t('git.review.summary.unread')}</p>}
       {!report && review.lockfiles.length > 0 && <p>{t('git.review.summary.unasked')}</p>}
       <p className={styles['muted']}>{t('git.review.summary.limits')}</p>
     </div>
@@ -334,8 +350,16 @@ export function ReviewView({ held, onClose }: { held?: Held | undefined; onClose
   const before = cards(review?.findings.filter(isBlocker) ?? []);
   const workflows = cards(review?.findings.filter((each) => !isBlocker(each)) ?? []);
 
-  const fix = () => {
-    const first = root.current?.querySelector<HTMLElement>('[data-finding]');
+  const serious = report?.vulnerabilities.some(stopsPush) ?? false;
+  // Adónde lleva «Arreglarlo»; sin nada que enseñar, no se ofrece.
+  const target =
+    held?.reason === 'dependencies' && serious
+      ? '[data-finding="package"]'
+      : before.length > 0
+        ? '[data-finding="file"]'
+        : null;
+  const fix = (target: string) => {
+    const first = root.current?.querySelector<HTMLElement>(target);
     first?.scrollIntoView?.({ block: 'start' });
     first?.focus();
   };
@@ -347,7 +371,7 @@ export function ReviewView({ held, onClose }: { held?: Held | undefined; onClose
       go: t('git.review.anyway.go'),
       run: () => {
         onClose();
-        void act(reason === 'secrets' ? { ...action, allowSecrets: true } : action, true);
+        void act(reason === 'dependencies' ? action : { ...action, allowSecrets: true }, true);
       },
     });
 
@@ -370,9 +394,11 @@ export function ReviewView({ held, onClose }: { held?: Held | undefined; onClose
         <div className={styles['held']}>
           <p className={styles['strong']}>{t(`git.review.held.${held.reason}`)}</p>
           <div className={styles['row']}>
-            <Button variant="primary" onClick={fix}>
-              {t('git.review.fix')}
-            </Button>
+            {target && (
+              <Button variant="primary" onClick={() => fix(target)}>
+                {t('git.review.fix')}
+              </Button>
+            )}
             <ActionButton
               variant="danger"
               blocked={running !== null}

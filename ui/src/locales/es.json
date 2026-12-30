@@ -2987,13 +2987,15 @@
       "fix": "Arreglarlo",
       "held": {
         "secrets": "La subida está parada: parece que lleva claves. Todavía no se ha subido nada.",
-        "dependencies": "La subida está parada: hay dependencias con fallos graves. Todavía no se ha subido nada."
+        "dependencies": "La subida está parada: hay dependencias con fallos graves. Todavía no se ha subido nada.",
+        "partial": "La subida está parada: no se ha podido mirar todo lo que vas a subir. Todavía no se ha subido nada."
       },
       "anyway": {
         "title": "Subir igualmente",
         "go": "Subir igualmente",
         "secrets": "Lo que parece una clave quedará en el remoto y en su historial. Tendrás que darla por perdida y cambiarla, aunque luego la borres.",
-        "dependencies": "Subirás tus commits con dependencias que tienen fallos graves publicados. Si se despliega así, se pueden aprovechar."
+        "dependencies": "Subirás tus commits con dependencias que tienen fallos graves publicados. Si se despliega así, se pueden aprovechar.",
+        "partial": "Se subirán commits que no se han podido mirar enteros. Si alguno lleva una clave, quedará en el remoto y en su historial."
       },
       "summary": {
         "blockers_one": "Hay {{count}} cosa que arreglar antes de subir",
@@ -3009,7 +3011,8 @@
         "more_other": "Hay {{count}} hallazgos que no caben en la lista.",
         "incomplete": "Algo no se ha podido mirar entero (un archivo muy grande, por ejemplo): que no salga aquí no significa que no esté.",
         "unasked": "Las dependencias todavía no se han comprobado.",
-        "limits": "Busca patrones conocidos: no garantiza que no haya nada más."
+        "limits": "Busca patrones conocidos: no garantiza que no haya nada más.",
+        "unread": "Hay dependencias que no se pueden comprobar."
       },
       "severity": {
         "critical": "Crítica",
@@ -3090,9 +3093,11 @@
         "asked_other": "Preguntado por {{count}} paquetes.",
         "clean_one": "Preguntado por {{count}} paquete: GitHub no tiene avisos publicados para esa versión.",
         "clean_other": "Preguntado por {{count}} paquetes: GitHub no tiene avisos publicados para esas versiones.",
-        "skipped_one": "{{count}} paquete no es de un registro público: no se pregunta por él, para no dar su nombre.",
-        "skipped_other": "{{count}} paquetes no son de un registro público: no se pregunta por ellos, para no dar su nombre.",
-        "incomplete": "No se ha podido preguntar por todo: puede haber fallos que no salen aquí."
+        "skipped_one": "{{count}} paquete no se pregunta: no consta que sea público, y así no sale su nombre.",
+        "skipped_other": "{{count}} paquetes no se preguntan: no consta que sean públicos, y así no salen sus nombres.",
+        "incomplete": "No se ha podido preguntar por todo: puede haber fallos que no salen aquí.",
+        "nobody": "No hay paquetes públicos por los que preguntar.",
+        "spelling": "En Python y .NET puede faltar algún aviso: GitHub guarda el mismo paquete escrito de varias formas y no siempre se aciertan todas."
       },
       "upgrade": "{{version}} → {{fixed}}",
       "noFix": "Aún no hay una versión que lo arregle: valora cambiar de paquete.",
@@ -3104,7 +3109,8 @@
       "advisory": "Ver aviso",
       "copy": "Copiar orden",
       "folder": "En la carpeta {{folder}}",
-      "run": "La aplicación no la ejecuta. Si sigue apareciendo, lo trae otro paquete: actualiza ese."
+      "run": "La aplicación no la ejecuta. Si sigue apareciendo, lo trae otro paquete: actualiza ese.",
+      "requirements": "Cambia también la versión en {{file}}: {{pin}}"
     }
   }
 }

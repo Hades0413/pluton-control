@@ -1,11 +1,13 @@
 //! «Git local»: los repositorios de este equipo, lo que se lee de ellos y lo que se les puede pedir. Sin disco ni
 //! procesos: el adaptador ejecuta `git` y aquí se entiende lo que contesta.
 
+pub mod lockfiles;
 pub mod names;
 pub mod parse;
 pub mod problem;
 pub mod review;
 pub mod tools;
+pub mod versions;
 
 use std::path::PathBuf;
 
@@ -382,6 +384,8 @@ pub enum GitAction {
     PushTag {
         name: String,
         any_key: bool,
+        /// Aunque sus commits lleven lo que parece una credencial.
+        allow_secrets: bool,
     },
     /// Solo unas líneas de un bloque: `lines` son sus posiciones en el bloque, contando desde 0 tras la cabecera.
     StageLines {

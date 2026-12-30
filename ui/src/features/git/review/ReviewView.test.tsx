@@ -21,7 +21,7 @@ afterEach(() => {
 interface Options {
   always?: boolean;
   /** Git responde que lo que se sube lleva claves mientras no se permitan. */
-  secrets?: boolean;
+  secrets?: boolean | string;
   report?: () => Promise<GitDependencyReport>;
 }
 
@@ -39,9 +39,15 @@ async function open({ always = false, secrets = false, report }: Options = {}) {
   const gitAct = transport.gitAct.bind(transport);
   transport.gitAct = async (id, action) => {
     actions.push(action);
-    if (secrets && action.kind === 'push' && !action.allowSecrets) {
+    const pushes = action.kind === 'push' || action.kind === 'pushTag';
+    if (secrets && pushes && !action.allowSecrets) {
       const state = (await transport.gitState(id)).state!;
-      return { kind: 'failed', problem: 'secrets', output: 'src/pagos/cliente.ts', state };
+      return {
+        kind: 'failed',
+        problem: 'secrets',
+        output: typeof secrets === 'string' ? secrets : 'src/pagos/cliente.ts',
+        state,
+      };
     }
     return gitAct(id, action);
   };
@@ -142,6 +148,25 @@ describe('security review', () => {
       anyKey: false,
       allowSecrets: true,
     });
+  }, 30_000);
+
+  it('stops a tag that could not be fully checked, and pushes that same tag anyway', async () => {
+    const { user, actions } = await open({ secrets: '…' });
+    const toggle = button(/^Etiquetas/);
+    if (toggle.getAttribute('aria-expanded') !== 'true') {
+      await user.click(toggle);
+    }
+    await user.click(screen.getAllByRole('button', { name: /^Acciones de (la etiqueta )?v/ })[0]!);
+    await user.click(screen.getByRole('menuitem', { name: 'Subir etiqueta' }));
+    const review = await view();
+    expect(within(review).getByText(/no se ha podido mirar todo/)).toBeTruthy();
+    await user.click(within(review).getByRole('button', { name: 'Subir igualmente' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Subir igualmente' });
+    await user.click(within(dialog).getByRole('button', { name: 'Subir igualmente' }));
+    await screen.findByText('Etiqueta subida.');
+    const [first, second] = actions;
+    expect(first).toMatchObject({ kind: 'pushTag', allowSecrets: false });
+    expect(second).toEqual({ ...first, allowSecrets: true });
   }, 30_000);
 
   it('does not ask about dependencies when pushing without the preference', async () => {

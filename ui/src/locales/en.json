@@ -2987,13 +2987,15 @@
       "fix": "Fix it",
       "held": {
         "secrets": "The push is on hold: it seems to carry keys. Nothing has been pushed yet.",
-        "dependencies": "The push is on hold: some dependencies have serious flaws. Nothing has been pushed yet."
+        "dependencies": "The push is on hold: some dependencies have serious flaws. Nothing has been pushed yet.",
+        "partial": "The push is on hold: not everything you are about to push could be checked. Nothing has been pushed yet."
       },
       "anyway": {
         "title": "Push anyway",
         "go": "Push anyway",
         "secrets": "What looks like a key will stay on the remote and in its history. You will have to treat it as leaked and change it, even if you delete it later.",
-        "dependencies": "You will push your commits with dependencies that have known serious flaws. If deployed like this, they can be exploited."
+        "dependencies": "You will push your commits with dependencies that have known serious flaws. If deployed like this, they can be exploited.",
+        "partial": "Commits that could not be fully checked will be pushed. If any of them carries a key, it will stay on the remote and in its history."
       },
       "summary": {
         "blockers_one": "There is {{count}} thing to fix before pushing",
@@ -3009,7 +3011,8 @@
         "more_other": "{{count}} findings do not fit in the list.",
         "incomplete": "Something could not be fully read (a very large file, for instance): not showing up here does not mean it is not there.",
         "unasked": "Dependencies have not been checked yet.",
-        "limits": "It looks for known patterns: it does not guarantee there is nothing else."
+        "limits": "It looks for known patterns: it does not guarantee there is nothing else.",
+        "unread": "Some dependencies cannot be checked."
       },
       "severity": {
         "critical": "Critical",
@@ -3090,9 +3093,11 @@
         "asked_other": "{{count}} packages were asked about.",
         "clean_one": "{{count}} package asked about: GitHub has no published advisory for that version.",
         "clean_other": "{{count}} packages asked about: GitHub has no published advisories for those versions.",
-        "skipped_one": "{{count}} package is not from a public registry: it is not asked about, so its name stays private.",
-        "skipped_other": "{{count}} packages are not from a public registry: they are not asked about, so their names stay private.",
-        "incomplete": "Not everything could be asked: there may be flaws not shown here."
+        "skipped_one": "{{count}} package is not asked about: it is not known to be public, so its name stays here.",
+        "skipped_other": "{{count}} packages are not asked about: they are not known to be public, so their names stay here.",
+        "incomplete": "Not everything could be asked: there may be flaws not shown here.",
+        "nobody": "There are no public packages to ask about.",
+        "spelling": "For Python and .NET some advisories may be missing: GitHub stores the same package spelled in several ways and not all of them can be guessed."
       },
       "upgrade": "{{version}} → {{fixed}}",
       "noFix": "There is no fixed version yet: consider switching packages.",
@@ -3104,7 +3109,8 @@
       "advisory": "View advisory",
       "copy": "Copy command",
       "folder": "In the {{folder}} folder",
-      "run": "The app does not run it. If it keeps showing up, another package brings it in: update that one."
+      "run": "The app does not run it. If it keeps showing up, another package brings it in: update that one.",
+      "requirements": "Change the version in {{file}} too: {{pin}}"
     }
   }
 }

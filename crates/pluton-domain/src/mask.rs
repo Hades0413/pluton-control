@@ -211,7 +211,7 @@ fn value_range(line: &str, at: usize) -> Range<usize> {
 }
 
 /// Prefijos con los que los servicios marcan sus credenciales.
-const PREFIXES: [&str; 26] = [
+pub const PREFIXES: [&str; 26] = [
     "AIza",
     "ya29.",
     "ghp_",
@@ -244,17 +244,24 @@ const PREFIXES: [&str; 26] = [
 const NPM_ECOSYSTEM: &str = "npm_and_yarn";
 
 fn known_prefix(word: &str) -> bool {
-    PREFIXES.iter().any(|prefix| {
-        word.match_indices(prefix).any(|(at, _)| {
-            let ecosystem = word[at..].strip_prefix(NPM_ECOSYSTEM).is_some_and(|rest| {
-                !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '-')
-            });
-            !ecosystem
-                && !word[..at]
-                    .chars()
-                    .next_back()
-                    .is_some_and(char::is_alphanumeric)
-        })
+    marks(word).next().is_some()
+}
+
+/// Dónde empieza cada marca de [`PREFIXES`].
+fn marks(word: &str) -> impl Iterator<Item = usize> {
+    PREFIXES.iter().flat_map(move |prefix| {
+        word.match_indices(prefix)
+            .map(|(at, _)| at)
+            .filter(move |&at| {
+                let ecosystem = word[at..].strip_prefix(NPM_ECOSYSTEM).is_some_and(|rest| {
+                    !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '-')
+                });
+                !ecosystem
+                    && !word[..at]
+                        .chars()
+                        .next_back()
+                        .is_some_and(char::is_alphanumeric)
+            })
     })
 }
 
@@ -267,10 +274,17 @@ const MIN_CREDENTIAL: usize = 20;
 pub fn known_credential(line: &str) -> bool {
     (line.contains("-----BEGIN") && line.contains("PRIVATE KEY"))
         || words(line).any(|word| {
-            word.len() >= MIN_CREDENTIAL
-                && known_prefix(word)
-                && word.bytes().any(|byte| byte.is_ascii_digit())
+            word.len() >= MIN_CREDENTIAL && marks(word).any(|at| written_out(&word[at..]))
         })
+}
+
+/// Desde la marca, seguido y con las letras de una credencial: en un binario la marca sale por azar, pero no el resto.
+fn written_out(text: &str) -> bool {
+    let end = text
+        .bytes()
+        .position(|byte| !(byte.is_ascii_alphanumeric() || b"_-.+/=~%".contains(&byte)))
+        .unwrap_or(text.len());
+    end >= MIN_CREDENTIAL && text.as_bytes()[..end].iter().any(u8::is_ascii_digit)
 }
 
 /// Bits por byte.
@@ -749,5 +763,16 @@ mod tests {
         // Con el recorrido cuadrático eran minutos; el margen es para equipos lentos y sin optimizar.
         assert!(started.elapsed() < std::time::Duration::from_secs(20));
         assert!(!text.contains("@acme/") && text.contains("acme-tool-7"));
+    }
+
+    #[test]
+    fn a_mark_among_binary_noise_is_not_a_credential() {
+        let noise = format!("\u{fffd}eyJ\u{fffd}{}9", "\u{fffd}x\u{1}".repeat(20));
+        assert!(!super::known_credential(&noise));
+        assert!(!super::known_credential("AKIA\u{fffd}a1B2a1B2a1B2a1B2a1B2"));
+        assert!(super::known_credential(&format!(
+            "\u{fffd}ghp_{}",
+            "a1B2".repeat(9)
+        )));
     }
 }

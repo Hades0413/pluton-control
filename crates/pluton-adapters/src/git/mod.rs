@@ -17,6 +17,7 @@ mod ops;
 mod read;
 mod rebase;
 mod remote;
+mod review;
 mod run;
 #[cfg(test)]
 mod tests;
@@ -30,7 +31,9 @@ use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use pluton_application::ports::GitWorkspace;
+use pluton_domain::git::lockfiles::Declared;
 use pluton_domain::git::problem::classify;
+use pluton_domain::git::review::{Review, ReviewScope};
 use pluton_domain::git::{
     Area, Blame, Compare, ConflictFile, FileDiff, Found, GitAction, GitFailure, GitProblem,
     GitResult, History, LocalCommitDetail, LostCommits, MergePreview, Operation, RebasePlan,
@@ -584,5 +587,15 @@ impl GitWorkspace for GitCli {
     fn rewind(&self, repo: &Path, rewind: &Rewind, cancel: &AtomicBool) -> GitResult<()> {
         self.itself(repo)?;
         self.apply_rewind(repo, rewind, cancel)
+    }
+
+    fn review(&self, repo: &Path, scope: ReviewScope) -> GitResult<Review> {
+        self.itself(repo)?;
+        self.read_review(repo, scope)
+    }
+
+    fn packages(&self, repo: &Path) -> GitResult<Declared> {
+        self.itself(repo)?;
+        self.read_packages(repo)
     }
 }

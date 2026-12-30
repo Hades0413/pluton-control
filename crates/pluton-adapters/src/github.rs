@@ -4,6 +4,7 @@
 //!
 //! El `runtime` de Tokio debe tener activados el reloj y la E/S.
 
+mod advisories;
 mod audit;
 mod cache;
 mod details;
@@ -23,7 +24,11 @@ mod workflow;
 pub(crate) use diff::{Changed, diff as masked_patch, secret_file};
 #[cfg(unix)]
 pub(crate) use redact::whole as masked_file;
+#[cfg(unix)]
+pub(crate) use workflow::workflow as workflow_facts;
 
+#[cfg(test)]
+mod advisories_tests;
 #[cfg(test)]
 mod audit_tests;
 #[cfg(all(test, unix))]
@@ -108,6 +113,7 @@ pub use device::DeviceFlow;
 /// `ETag` y los límites de peticiones, separados por token.
 pub struct GitHubClient {
     transport: transport::Transport,
+    advisories: advisories::AdvisoryCache,
 }
 
 impl GitHubClient {
@@ -123,6 +129,7 @@ impl GitHubClient {
     fn with(config: Config) -> Result<Self, ClientError> {
         Ok(Self {
             transport: transport::Transport::new(config)?,
+            advisories: advisories::AdvisoryCache::default(),
         })
     }
 }

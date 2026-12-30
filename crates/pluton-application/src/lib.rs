@@ -60,7 +60,7 @@ pub use insight::{
 pub use install::{DownloadUpdate, InstallError, ReadyPackage, verify_package};
 pub use inventory::{Candidate, GetInventory, Inventory, SetInventoryMonths, SetRepoKept};
 pub use live::{LiveRun, LiveRuns};
-pub use local_git::{CloneSource, LocalGit, LocalGitError};
+pub use local_git::{CheckDependencies, CloneSource, LocalGit, LocalGitError};
 pub use note::{NoteError, WeeklyNote, WrittenNote};
 pub use notices::{AnnounceNews, Announcement, Conditions, Digest};
 pub use pc::ReadPc;

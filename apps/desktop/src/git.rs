@@ -11,8 +11,9 @@ use pluton_adapters::{GitCli, LocalState, desktop_bus};
 use pluton_application::{LocalGit, LocalGitError};
 use pluton_contract::{
     BlameDto, CloneOutcomeDto, CommandErrorDto, ConflictFileDto, ErrorCodeDto, FoundReposDto,
-    GitActionDto, GitAreaDto, GitCompareDto, GitOutcomeDto, LocalCommitDetailDto, LocalFileDiffDto,
-    LocalHistoryDto, LocalRepoDto, LocalReposDto, LostCommitsDto, MergePreviewDto, RebasePlanDto,
+    GitActionDto, GitAreaDto, GitCompareDto, GitDependencyReportDto, GitOutcomeDto, GitReviewDto,
+    GitReviewScopeDto, LocalCommitDetailDto, LocalFileDiffDto, LocalHistoryDto, LocalRepoDto,
+    LocalReposDto, LostCommitsDto, MergePreviewDto, RebasePlanDto,
 };
 use pluton_domain::git::{GitAction, GitProblem};
 use pluton_domain::id::RepoId;
@@ -240,6 +241,35 @@ pub async fn get_lost_commits(desk: Desk<'_>, id: String) -> Answer<LostCommitsD
         .blocking(move |git| git.lost_commits(&id))
         .await?
         .into())
+}
+
+/// Sin salir del equipo.
+#[tauri::command]
+pub async fn review_repo(
+    desk: Desk<'_>,
+    id: String,
+    scope: GitReviewScopeDto,
+) -> Answer<GitReviewDto> {
+    Ok(desk
+        .blocking(move |git| git.review(&id, scope.into()))
+        .await?
+        .into())
+}
+
+/// Solo a petición: envía nombres y versiones. Los archivos se leen en un hilo aparte y la red se espera sin él.
+#[tauri::command]
+pub async fn check_dependencies(
+    desk: Desk<'_>,
+    session: State<'_, Arc<Session>>,
+    id: String,
+) -> Answer<GitDependencyReportDto> {
+    let declared = desk.blocking(move |git| git.packages(&id)).await?;
+    Ok(session
+        .running()
+        .await?
+        .backend
+        .check_dependencies(declared)
+        .await?)
 }
 
 /// La persona elige dónde se crea; la ventana no ve ni manda carpetas.

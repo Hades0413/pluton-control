@@ -5,14 +5,21 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 
+use pluton_domain::git::lockfiles::Declared;
+use pluton_domain::git::review::{
+    Advisory, AffectedRange, Package, PackageEcosystem, Review, ReviewScope,
+};
 use pluton_domain::git::{
     Area, Blame, CloneOutcome, Compare, ConflictFile, FileDiff, Found, GitAction, GitProblem,
     GitResult, History, LocalCommitDetail, LostCommits, MergePreview, Outcome, RebasePlan,
     RepoState, RepoSummary, Rewind, StoredRepo,
 };
 
-use super::{LocalGit, LocalGitError};
-use crate::ports::{DataError, GitWorkspace, LocalRepoStore};
+use super::{CheckDependencies, LocalGit, LocalGitError};
+use crate::error::AppError;
+use crate::ports::{
+    Advisories, AdvisorySource, DataError, FetchError, GitWorkspace, LocalRepoStore,
+};
 
 #[derive(Default)]
 struct Fake {
@@ -93,6 +100,21 @@ impl GitWorkspace for Fake {
     }
     fn worktree_folder(&self, _: &Path, _: &str) -> GitResult<PathBuf> {
         Err(GitProblem::Changed.into())
+    }
+    fn review(&self, _: &Path, _: ReviewScope) -> GitResult<Review> {
+        Err(GitProblem::Changed.into())
+    }
+    fn packages(&self, _: &Path) -> GitResult<Declared> {
+        let package = Package {
+            ecosystem: PackageEcosystem::Npm,
+            name: "example".to_owned(),
+            version: "1.0.0".to_owned(),
+        };
+        Ok(Declared {
+            packages: [(package, ["package-lock.json".to_owned()].into())].into(),
+            skipped: 2,
+            complete: true,
+        })
     }
     fn rewind(&self, _: &Path, _: &Rewind, _: &AtomicBool) -> GitResult<()> {
         Ok(())
@@ -254,4 +276,82 @@ fn a_clone_needs_a_folder_and_plain_names() {
             PathBuf::from("/srv/.github")
         )
     );
+}
+
+struct Source(Result<Advisories, FetchError>, Mutex<usize>);
+
+impl AdvisorySource for Source {
+    fn advisories(
+        &self,
+        _: &[Package],
+    ) -> impl Future<Output = Result<Advisories, FetchError>> + Send {
+        *self.1.lock().unwrap() += 1;
+        std::future::ready(self.0.clone())
+    }
+}
+
+fn run<T>(future: impl Future<Output = T>) -> T {
+    let runtime = tokio::runtime::Builder::new_current_thread().build();
+    runtime.unwrap().block_on(future)
+}
+
+fn declared() -> Declared {
+    Fake::default().packages(Path::new("/x")).unwrap()
+}
+
+#[test]
+fn dependencies_are_matched_by_version_and_incomplete_is_said() {
+    let advisory = |ghsa: &str, range: &str| Advisory {
+        ghsa: ghsa.to_owned(),
+        cve: None,
+        severity: None,
+        summary: String::new(),
+        url: String::new(),
+        malware: false,
+        affected: vec![AffectedRange {
+            ecosystem: PackageEcosystem::Npm,
+            name: "example".to_owned(),
+            range: range.to_owned(),
+            fixed: Some("2.0.0".to_owned()),
+        }],
+    };
+    let check = |list: Vec<Advisory>, complete: bool| {
+        let source = Source(
+            Ok(Advisories {
+                list,
+                asked: 1,
+                complete,
+            }),
+            Mutex::new(0),
+        );
+        run(CheckDependencies { source: &source }.execute(declared())).unwrap()
+    };
+
+    let report = check(
+        vec![advisory("GHSA-a", "< 2.0.0"), advisory("GHSA-b", "< 1.0.0")],
+        true,
+    );
+    assert_eq!(
+        (report.packages, report.skipped, report.complete),
+        (1, 2, true)
+    );
+    assert_eq!(report.vulnerabilities.len(), 1);
+    assert_eq!(report.vulnerabilities[0].paths, ["package-lock.json"]);
+    assert!(!check(Vec::new(), false).complete);
+    assert!(!check(vec![advisory("GHSA-c", "~> 1")], true).complete);
+}
+
+#[test]
+fn without_public_packages_nothing_is_asked_and_errors_pass_through() {
+    let error = FetchError::Unavailable;
+    let source = Source(Err(error), Mutex::new(0));
+    let check = CheckDependencies { source: &source };
+    let empty = Declared {
+        complete: true,
+        ..Declared::default()
+    };
+
+    assert!(run(check.execute(empty)).unwrap().complete);
+    assert_eq!(*source.1.lock().unwrap(), 0);
+    assert_eq!(run(check.execute(declared())), Err(AppError::Source(error)));
 }

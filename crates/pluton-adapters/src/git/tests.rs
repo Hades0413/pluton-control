@@ -221,6 +221,7 @@ fn dangerous_options_and_logging_never_appear_in_the_sources() {
         include_str!("act.rs"),
         include_str!("read.rs"),
         include_str!("remote.rs"),
+        include_str!("review.rs"),
         include_str!("run.rs"),
         include_str!("find.rs"),
         include_str!("guard.rs"),
@@ -960,6 +961,7 @@ fn fetch_pull_push_and_tags_against_a_remote() {
     world.done(GitAction::PushTag {
         name: "v1".to_owned(),
         any_key: false,
+        allow_secrets: false,
     });
     assert_eq!(world.run_in(&bare, &["tag"]), "v1");
 }
@@ -1069,6 +1071,7 @@ fn an_empty_agent_never_connects() {
         GitAction::PushTag {
             name: "v1".to_owned(),
             any_key,
+            allow_secrets: false,
         },
     ] {
         assert_eq!(world.fails(action), GitProblem::AgentEmpty);
@@ -1393,4 +1396,5 @@ mod line_tools;
 mod polling;
 mod rebasing;
 mod regressions;
+mod reviewing;
 mod second_look;

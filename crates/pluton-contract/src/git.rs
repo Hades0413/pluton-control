@@ -434,6 +434,8 @@ pub enum GitActionDto {
     PushTag {
         name: String,
         any_key: bool,
+        /// Aunque sus commits lleven lo que parece una credencial.
+        allow_secrets: bool,
     },
     /// Solo unas líneas de un bloque: `lines` son sus posiciones en el bloque, contando desde 0 tras la cabecera.
     StageLines {

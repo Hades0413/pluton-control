@@ -351,7 +351,15 @@ impl From<GitActionDto> for GitAction {
             Dto::StashDrop { sha } => Self::StashDrop { sha },
             Dto::CreateTag { name, sha, message } => Self::CreateTag { name, sha, message },
             Dto::DeleteTag { name } => Self::DeleteTag { name },
-            Dto::PushTag { name, any_key } => Self::PushTag { name, any_key },
+            Dto::PushTag {
+                name,
+                any_key,
+                allow_secrets,
+            } => Self::PushTag {
+                name,
+                any_key,
+                allow_secrets,
+            },
             Dto::StageLines { path, hunk, lines } => Self::StageLines { path, hunk, lines },
             Dto::UnstageLines { path, hunk, lines } => Self::UnstageLines { path, hunk, lines },
             Dto::DiscardHunk { path, hunk } => Self::DiscardHunk { path, hunk },

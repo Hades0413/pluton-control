@@ -281,7 +281,7 @@ impl Transport {
         })
     }
 
-    /// Sin token: solo para lo público de la propia aplicación. Tiene sus propios límites.
+    /// Sin token: para lo público de la propia aplicación y la base de avisos. Tiene sus propios límites.
     pub(super) fn anonymous(&self) -> Session<'_> {
         Session {
             app_user: false,

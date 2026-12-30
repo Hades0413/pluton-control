@@ -2919,6 +2919,7 @@ name = "pluton-domain"
 version = "0.3.0"
 dependencies = [
  "semver",
+ "serde_json",
 ]
 
 [[package]]
