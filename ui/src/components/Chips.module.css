@@ -14,11 +14,16 @@
   border-radius: var(--radius-round);
   background: none;
   color: var(--color-text);
+  overflow-wrap: break-word;
   cursor: pointer;
 }
 
 .chip:hover {
   background: var(--color-hover);
+}
+
+.chip:active {
+  background: var(--color-selected);
 }
 
 .chip[aria-pressed='true'] {

@@ -11,6 +11,9 @@
   background: var(--color-surface-raised);
   color: var(--color-text);
   font: inherit;
+  /* El texto largo hace crecer el botón, nunca se sale. */
+  overflow-wrap: break-word;
+  text-align: center;
   cursor: pointer;
 }
 
@@ -26,13 +29,39 @@
   color: var(--color-on-accent);
 }
 
-.secondary:hover:enabled {
+.button > svg {
+  flex: none;
+}
+
+/* Encima y pulsado, iguales en las tres variantes: borde o subrayado, y el fondo que se hunde. */
+.button:hover:enabled:not([aria-disabled='true']) {
   border-color: var(--color-accent);
+  background: var(--color-hover);
+}
+
+.button:active:enabled:not([aria-disabled='true']) {
+  background: var(--color-selected);
 }
 
 .danger {
   border-color: var(--color-danger);
   color: var(--color-danger);
+}
+
+.danger:hover:enabled:not([aria-disabled='true']) {
+  border-color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.primary:hover:enabled:not([aria-disabled='true']),
+.primary:active:enabled:not([aria-disabled='true']) {
+  background: var(--color-accent);
+  text-decoration: underline;
+}
+
+/* Ocupado: se nota en el cursor; quien lo usa cambia el texto. */
+.button[aria-busy='true'] {
+  cursor: progress;
 }
 
 /* En el borde de una lista no se desactiva del todo, para no perder el foco. */

@@ -10,4 +10,8 @@ message: string, author: string | null, date: number | null,
 /**
  * Ramas que apuntan a él.
  */
-branches: Array<string>, pullRequest: PullRequestRef | null, ci: CommitRun | null, url: string, };
+branches: Array<string>, 
+/**
+ * Etiquetas (versiones) que apuntan a él.
+ */
+tags: Array<string>, pullRequest: PullRequestRef | null, ci: CommitRun | null, url: string, };

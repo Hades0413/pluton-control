@@ -45,3 +45,14 @@
   background: var(--color-surface-raised);
   color: var(--color-text);
 }
+
+.guide {
+  min-height: var(--target-size);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

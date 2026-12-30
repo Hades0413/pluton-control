@@ -148,7 +148,7 @@ describe('the detail panel', () => {
     const pending = await within(panel()).findByRole('list', { name: 'Pendiente en «Hoy»' });
     fireEvent.click(within(pending).getAllByRole('button')[0]!);
     fireEvent.click(await screen.findByRole('button', { name: 'Volver al repositorio' }));
-    expect(within(panel()).getByText('Rama principal')).toBeDefined();
+    expect(within(panel()).getByText('Rama principal y CI')).toBeDefined();
     await expect(problems()).resolves.toEqual([]);
   }, 30_000);
 

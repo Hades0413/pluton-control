@@ -8,10 +8,12 @@ export const ROUTES = [
   'today',
   'repos',
   'ci',
+  'pulls',
   'calendar',
   'trends',
   'assistant',
   'pc',
+  'guide',
   'settings',
 ] as const;
 export type Route = (typeof ROUTES)[number];

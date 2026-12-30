@@ -1,17 +1,17 @@
 import { useTranslation } from 'react-i18next';
 import type { CommitCi } from '../../bindings/CommitCi';
-import type { InboxItem } from '../../bindings/InboxItem';
+import type { RepoRef } from '../../bindings/RepoRef';
 import type { PullRequestDetail } from '../../bindings/PullRequestDetail';
-import type { ChangedFile } from '../../bindings/ChangedFile';
 import { Age } from '../../components/Age';
 import { Badge, type Tone } from '../../components/Badge';
-import { List } from '../../components/List';
+import { FileDiffs } from '../diff/FileDiffs';
 import { useTransport } from '../../transport/transport';
 import styles from './Detail.module.css';
 import { Branches, Facts, Folded, Loaded, Prose, Section, Status } from './parts';
 import { useDetailQuery } from './remote';
 
-type Item = Extract<InboxItem, { kind: 'greenPullRequest' }>;
+/** Lo justo para pedirlo: sirve un aviso de Hoy y una fila de la lista de PR. */
+type Item = { repo: RepoRef; number: number };
 
 const CI_TONES: Record<CommitCi, Tone> = {
   passing: 'ok',
@@ -47,45 +47,9 @@ export function verdict({ state, draft, mergeable, mergeState }: PullRequestDeta
   return { key: 'unknown', tone: 'neutral' } as const;
 }
 
-/** Lo que cambia un archivo: cifras en columnas y una barra con la proporción, a la escala del mayor. */
-function FileRow({ file, largest }: { file: ChangedFile; largest: number }) {
-  const { t } = useTranslation();
-  const { additions, deletions } = file;
-  const added = (additions / largest) * 100;
-  return (
-    <div className={styles['file']}>
-      <code className={styles['path']}>
-        {file.previousPath ? `${file.previousPath} → ${file.path}` : file.path}
-      </code>
-      <span className={styles['added']}>
-        <span aria-hidden="true">+{additions}</span>
-        <span className="visually-hidden">{t('detail.pull.linesAdded', { count: additions })}</span>
-      </span>
-      <span className={styles['removed']}>
-        <span aria-hidden="true">−{deletions}</span>
-        <span className="visually-hidden">
-          {t('detail.pull.linesRemoved', { count: deletions })}
-        </span>
-      </span>
-      <span className={styles['fileMeta']}>{t(`detail.pull.fileStatus.${file.status}`)}</span>
-      <svg
-        className={styles['ratio']}
-        viewBox="0 0 100 4"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        focusable="false"
-      >
-        <rect width={added} height="4" />
-        <rect x={added} width={(deletions / largest) * 100} height="4" />
-      </svg>
-    </div>
-  );
-}
-
 function Content({ data }: { data: PullRequestDetail }) {
   const { t } = useTranslation();
   const merge = verdict(data);
-  const largest = Math.max(1, ...data.files.map((file) => file.additions + file.deletions));
   return (
     <>
       <Status
@@ -124,15 +88,12 @@ function Content({ data }: { data: PullRequestDetail }) {
       />
       {data.files.length > 0 && (
         <Section title={t('detail.pull.changed')} count={data.changedFiles}>
-          <List
+          <FileDiffs
+            key={`${data.repo.id}.${data.number}`}
             id={`files.${data.repo.id}.${data.number}`}
             label={t('detail.pull.changed')}
-            items={data.files}
-            itemKey={(file) => file.path}
-            bare
-          >
-            {(file) => <FileRow file={file} largest={largest} />}
-          </List>
+            files={data.files}
+          />
           {data.moreFiles && <p>{t('detail.pull.moreFiles')}</p>}
         </Section>
       )}

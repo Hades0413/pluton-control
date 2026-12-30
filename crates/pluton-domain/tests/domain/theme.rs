@@ -19,6 +19,8 @@ pub fn built_in(name: &str) -> ThemeDraft {
             .lines()
             .filter_map(|line| line.trim().strip_prefix("--color-"))
             .filter_map(|line| line.trim_end_matches(';').split_once(": "))
+            // Los carriles del grafo son de la interfaz: un tema propio usa los de su base.
+            .filter(|(key, _)| !key.starts_with("lane-"))
             .map(|(key, value)| (key.to_owned(), Some(value.to_owned())))
             .collect(),
         unknown: Vec::new(),

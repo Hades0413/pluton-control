@@ -8,15 +8,18 @@ import { Button } from '../components/Button';
 import { DisclosureButton } from '../components/Disclosure';
 import { Glyph, Planet, type GlyphName } from '../components/Icon';
 import { ErrorState } from '../components/States';
+import { joinList } from '../format/list';
 import { useNow } from '../format/now';
 import { errorCode, useTransport, type TransportErrorCode } from '../transport/transport';
 import styles from './DataNotice.module.css';
 import {
-  currentFailures,
   dataState,
   failureMarks,
+  isOverdue,
   isUrgent,
+  missingData,
   oldestSource,
+  restUpToDate,
   withoutFailures,
   type DataState,
 } from './dataState';
@@ -53,6 +56,15 @@ function Progress({ pending }: { pending: number }) {
   );
 }
 
+/** Qué no se ha podido leer de los repositorios aunque no falle ninguna fuente. */
+function Gaps({ gaps }: { gaps: DataStatus['gaps'] }) {
+  const { t } = useTranslation();
+  const list = gaps.map(({ resource, reason, repos }) =>
+    t(`data.gap.${reason}`, { what: t(`data.missingOf.${resource}`), count: repos }),
+  );
+  return <p>{t('data.gaps', { list: joinList(list, t('data.and')) })}</p>;
+}
+
 /** Lo que pasa y, cuando no está al día, por qué. */
 function Explanation({ data, state }: { data: DataStatus; state: DataState }) {
   const { t } = useTranslation();
@@ -72,10 +84,10 @@ function Explanation({ data, state }: { data: DataStatus; state: DataState }) {
       </p>
     );
   }
-  return state === 'requested' ||
-    state === 'offline' ||
-    state === 'never' ||
-    state === 'partial' ? (
+  if (state === 'partial' && data.gaps.length > 0) {
+    return <Gaps gaps={data.gaps} />;
+  }
+  return state === 'requested' || state === 'never' || state === 'partial' ? (
     <p>{t(`data.why.${state}`)}</p>
   ) : null;
 }
@@ -100,14 +112,23 @@ function Bar({ data: latest }: { data: DataStatus }) {
     ? { ...latest, sources: withoutFailures(latest.sources, previous) }
     : latest;
   const state = dataState(data, now, refreshing);
+  const failed = state === 'problem' || state === 'offline';
   // Sin conexión ya lo dice el estado: no se repite fuente por fuente.
-  const failures = currentFailures(data.sources).filter(
+  const lines = missingData(data.sources).filter(
     ({ error }) => state !== 'offline' || error !== 'network',
   );
   const urgent = isUrgent(data.sources);
+  // Tono de aviso solo si la persona tiene algo que hacer o la cosa dura.
+  const forbidden = state === 'partial' && data.gaps.some((gap) => gap.reason === 'noPermission');
+  const tone = urgent
+    ? 'danger'
+    : forbidden || state === 'stale' || (failed && isOverdue(data.sources, now))
+      ? 'warning'
+      : 'neutral';
   const busy = state === 'requested' || state === 'updating' || activity?.syncing === true;
   const glyph = GLYPHS[state];
-  const reasoned = ['requested', 'offline', 'never', 'stale', 'partial'].includes(state);
+  const reasoned = ['requested', 'never', 'stale', 'partial'].includes(state);
+  const foldable = reasoned || failed;
   useEffect(() => {
     if (ignored === null) {
       return undefined;
@@ -117,15 +138,34 @@ function Bar({ data: latest }: { data: DataStatus }) {
   }, [ignored]);
   return (
     <div
-      className={`${styles['notice']} ${styles[state]} ${urgent ? styles['urgent'] : ''}`}
+      className={`${styles['notice']} ${styles[state]} ${styles[tone]}`}
       data-state={state}
+      data-tone={tone}
       data-urgent={urgent || undefined}
+      data-open={reasonOpen ? '' : undefined}
     >
       <div className={styles['row']}>
         {glyph ? <Glyph name={glyph} /> : <Planet spinning={busy} />}
-        <p className={styles['line']}>
+        <div className={styles['line']}>
           <strong role="status">{t(`data.state.${state}`)}</strong>
-          {data.updatedAt !== null && (
+          {state === 'offline' && (
+            <span className={styles['detail']}>
+              {data.updatedAt === null ? (
+                t('data.lastRead')
+              ) : (
+                <>
+                  {t('data.readAllAt')} <Age at={data.updatedAt} variant="relative" />.
+                </>
+              )}{' '}
+              {t('data.why.offline')}
+            </span>
+          )}
+          {failed && lines.length > 0 && (
+            <Suspense>
+              <Failures lines={lines} rest={restUpToDate(data, now)} />
+            </Suspense>
+          )}
+          {!failed && data.updatedAt !== null && (
             <span>
               {t('data.updated')} <Age at={data.updatedAt} />
             </span>
@@ -135,19 +175,19 @@ function Bar({ data: latest }: { data: DataStatus }) {
             <Badge tone="warning">{t('data.incomplete')}</Badge>
           )}
           {data.pendingRepos > 0 && <Progress pending={data.pendingRepos} />}
-          {reasoned && (
+          {foldable && (
             // Donde no cabe, el motivo se pide.
             <span className={styles['toggle']}>
               <DisclosureButton
                 open={reasonOpen}
-                aria-controls={reasonId}
+                aria-controls={reasoned ? reasonId : undefined}
                 onClick={() => setReasonOpen(!reasonOpen)}
               >
                 {t('data.whyToggle')}
               </DisclosureButton>
             </span>
           )}
-        </p>
+        </div>
         {reasoned && (
           <div id={reasonId} className={styles['why']} data-open={reasonOpen ? '' : undefined}>
             <Explanation data={data} state={state} />
@@ -168,18 +208,13 @@ function Bar({ data: latest }: { data: DataStatus }) {
           }}
         >
           <Glyph name="refresh" />
-          <span className={styles['buttonText']}>{t('sync.now')}</span>
+          <span className={styles['buttonText']}>{t(failed ? 'state.retry' : 'sync.now')}</span>
         </Button>
         <div className={styles['more']}>
           {/* Siempre presente: un aviso que aparece de golpe no siempre se anuncia. */}
           <p className={styles['ignored']} role="status">
             {ignored === null ? '' : t('sync.tooSoon', { count: ignored })}
           </p>
-          {failures.length > 0 && (
-            <Suspense>
-              <Failures failures={failures} urgent={urgent} />
-            </Suspense>
-          )}
           {failure && <ErrorState code={failure} />}
         </div>
       </div>

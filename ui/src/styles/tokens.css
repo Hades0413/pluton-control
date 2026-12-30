@@ -76,6 +76,16 @@
   --fold-height: 26rem;
   --graph-gap: 1.75rem;
   --graph-date: 13rem;
+  /* El grafo: filas de una línea (dos en estrecho) y sus columnas. */
+  --graph-line: max(2.25rem, 30px);
+  --graph-line-tall: 3.5rem;
+  --col-refs: 11rem;
+  --col-author: 3rem;
+  --col-sha: 4.25rem;
+  --col-when: 5rem;
+  /* Números de línea de las diferencias. */
+  --col-line: 2.5rem;
+  --col-delta: 3.25rem;
 }
 
 :root[data-density='compact'] {
@@ -118,6 +128,13 @@
   --color-success-soft: #16252a;
   --color-info-soft: #201f36;
   --color-accent-soft: #2a2119;
+  /* Carriles del grafo: distinguibles también con daltonismo; la rama se lee además en texto. */
+  --color-lane-0: #f09f26;
+  --color-lane-1: #a361e5;
+  --color-lane-2: #238b42;
+  --color-lane-3: #6ee7e7;
+  --color-lane-4: #eadda9;
+  --color-lane-5: #dd2c96;
 }
 
 :root[data-theme='light'] {
@@ -145,6 +162,13 @@
   --color-success-soft: #e4f2e9;
   --color-info-soft: #ede9f9;
   --color-accent-soft: #f8ecde;
+  /* Carriles del grafo: distinguibles también con daltonismo; la rama se lee además en texto. */
+  --color-lane-0: #a85800;
+  --color-lane-1: #6c77da;
+  --color-lane-2: #2b2b73;
+  --color-lane-3: #7d23d7;
+  --color-lane-4: #dd2c73;
+  --color-lane-5: #684727;
 }
 
 :root[data-theme='dark'] {
@@ -172,4 +196,11 @@
   --color-success-soft: #19271f;
   --color-info-soft: #232136;
   --color-accent-soft: #1b2735;
+  /* Carriles del grafo: distinguibles también con daltonismo; la rama se lee además en texto. */
+  --color-lane-0: #6cb6ff;
+  --color-lane-1: #a1d723;
+  --color-lane-2: #e14756;
+  --color-lane-3: #9661e5;
+  --color-lane-4: #c464a7;
+  --color-lane-5: #d9ba9b;
 }

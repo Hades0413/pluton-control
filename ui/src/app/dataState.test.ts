@@ -3,7 +3,11 @@ import type { DataStatus } from '../bindings/DataStatus';
 import {
   dataState,
   failureMarks,
+  isOverdue,
   isUrgent,
+  missingData,
+  OVERDUE_SECS,
+  restUpToDate,
   oldestSource,
   STALE_SECS,
   withoutFailures,
@@ -45,14 +49,35 @@ describe('the state of the data', () => {
     expect(dataState(status({ complete: false }), NOW, false)).toBe('partial');
   });
 
-  it('is urgent when nothing can be read or the person has to act', () => {
-    const failed = (error: 'slow' | 'keyring') => ({
-      ...source(null),
+  it('is urgent only when the person has to act, and overdue after an hour failing', () => {
+    const failed = (error: 'slow' | 'keyring', lastOk: number | null = null) => ({
+      ...source(lastOk),
       lastError: { error, at: NOW },
     });
-    expect(isUrgent([failed('slow'), source(NOW)])).toBe(false);
-    expect(isUrgent([failed('slow')])).toBe(true);
+    expect(isUrgent([failed('slow')])).toBe(false);
     expect(isUrgent([failed('keyring'), source(NOW)])).toBe(true);
+    expect(isOverdue([failed('slow', NOW - 60)], NOW)).toBe(false);
+    expect(isOverdue([failed('slow')], NOW)).toBe(false);
+    expect(isOverdue([failed('slow', NOW - OVERDUE_SECS - 1)], NOW)).toBe(true);
+  });
+
+  it('says what is missing, for whom and since when, merging equal ones', () => {
+    const failed = (accountId: string, lastOk: number) => ({
+      ...source(lastOk),
+      accountId,
+      lastError: { error: 'slow' as const, at: NOW },
+    });
+    expect(missingData([failed('1', NOW - 5), failed('2', NOW - 90)])).toEqual([
+      { error: 'slow', accountIds: ['1', '2'], resources: ['repos'], lastOk: NOW - 90 },
+    ]);
+  });
+
+  it('only says the rest is up to date when it is', () => {
+    const failed = { ...source(null), lastError: { error: 'slow' as const, at: NOW } };
+    const fine = status({ sources: [failed, source(NOW)], gaps: [] });
+    expect(restUpToDate(fine, NOW)).toBe(true);
+    expect(restUpToDate(fine, NOW + STALE_SECS + 1)).toBe(false);
+    expect(restUpToDate({ ...fine, pendingRepos: 2 }, NOW)).toBe(false);
   });
 
   it('drops the failures that were already there', () => {

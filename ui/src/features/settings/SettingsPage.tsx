@@ -65,13 +65,15 @@ function AccountRow({
               subject={account.owner}
             />
           )}
-          <Button
-            variant="danger"
-            aria-label={t('accounts.disconnectOf', { owner: account.owner })}
-            onClick={() => onDisconnect(account)}
-          >
-            {t('accounts.disconnect')}
-          </Button>
+          <span className={styles['end']}>
+            <Button
+              variant="danger"
+              aria-label={t('accounts.disconnectOf', { owner: account.owner })}
+              onClick={() => onDisconnect(account)}
+            >
+              {t('accounts.disconnect')}
+            </Button>
+          </span>
         </>
       }
     >

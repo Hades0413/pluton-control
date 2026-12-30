@@ -16,7 +16,9 @@
     "assistant": "Assistant",
     "trends": "Trends",
     "pc": "This PC",
-    "calendar": "Expiries"
+    "calendar": "Expiries",
+    "pulls": "Pull requests",
+    "guide": "Guide"
   },
   "state": {
     "loading": "Loading…",
@@ -42,7 +44,7 @@
       "requested": "Updating",
       "offline": "Offline",
       "updating": "Updating",
-      "problem": "Not everything could be read",
+      "problem": "Something is still missing",
       "never": "Not read yet",
       "stale": "Old data",
       "ok": "Up to date",
@@ -50,7 +52,7 @@
     },
     "why": {
       "requested": "Asked GitHub. Data arrives in batches over a few minutes.",
-      "offline": "You are seeing the last data read. It retries by itself in a few minutes.",
+      "offline": "It retries by itself in about 5 minutes.",
       "never": "The first read takes a few minutes.",
       "staleSource": "Furthest behind: {{resource}} of {{owner}}.",
       "stale": "The app only reads while it is open or in the tray.",
@@ -68,6 +70,23 @@
       "pullRequests": "the pull requests",
       "runs": "the workflow runs",
       "deployments": "the deployments"
+    },
+    "readAt": "What you see of it was read",
+    "neverRead": "It has never been read yet.",
+    "rest": "Everything else that can be read is up to date.",
+    "readAllAt": "What you see was read",
+    "lastRead": "You see the last data that was read.",
+    "which": "Show which",
+    "missingMany_one": "{{count}} group of data is missing.",
+    "missingMany_other": "{{count}} groups of data are missing.",
+    "gaps": "Still to be read: {{list}}.",
+    "gap": {
+      "noPermission_one": "{{what}} of {{count}} repository (the token lacks a permission)",
+      "noPermission_other": "{{what}} of {{count}} repositories (the token lacks a permission)",
+      "notSynced_one": "{{what}} of {{count}} repository (still being read)",
+      "notSynced_other": "{{what}} of {{count}} repositories (still being read)",
+      "unavailable_one": "{{what}} of {{count}} repository (not available on GitHub)",
+      "unavailable_other": "{{what}} of {{count}} repositories (not available on GitHub)"
     }
   },
   "availability": {
@@ -420,18 +439,11 @@
       "failing": "Has failures",
       "empty": "This repository has no changes to show.",
       "noPermission": "To see the branches, the token needs the read-only “Contents” permission.",
-      "summary": "In short",
       "list": "Saved changes, newest first",
       "branch": "Branch",
       "joins": "joins branch {{from}} into {{into}}",
       "joinsUnknown": "joins two branches",
-      "ahead_one": "{{branch}} is {{count}} change ahead of {{main}}",
-      "ahead_other": "{{branch}} is {{count}} changes ahead of {{main}}",
-      "behind_one": "and is missing {{count}} of its changes.",
-      "behind_other": "and is missing {{count}} of its changes.",
       "failedSince": "The failure started at change “{{commit}}”, on branch {{branch}}.",
-      "highlight": "Highlight a branch",
-      "allBranches": "All",
       "moreBranches": "There are more branches than shown.",
       "author": "Author",
       "when": "When",
@@ -447,18 +459,46 @@
         "inconclusive": "CI with no result",
         "noRuns": "No checks"
       },
-      "legend": {
-        "label": "How to read it",
-        "dot": "Dot: a saved change",
-        "line": "Line: where it comes from",
-        "join": "Join: branches brought together"
-      },
       "pr": "PR #{{number}}",
       "loading": "Reading branches and changes from GitHub. It takes several requests, so it may take a moment.",
       "truncated": "These are the most recent changes.",
-      "onlyBehind_one": "{{branch}} is missing {{count}} change from {{main}}.",
-      "onlyBehind_other": "{{branch}} is missing {{count}} changes from {{main}}.",
-      "broke": "The failure started here"
+      "broke": "The failure started here",
+      "ahead_one": "{{count}} change ahead of {{main}}",
+      "ahead_other": "{{count}} changes ahead of {{main}}",
+      "behind_one": "Missing {{count}} change from {{main}}",
+      "behind_other": "Missing {{count}} changes from {{main}}",
+      "refs": "Branches",
+      "refsAndTags": "Branches and versions",
+      "group": {
+        "main": "Main",
+        "pull": "With an open PR",
+        "dependabot": "From Dependabot",
+        "other": "Other branches"
+      },
+      "tags": "Versions",
+      "tag": "Version",
+      "allTags_one": "Show the version",
+      "allTags_other": "Show all {{count}} versions",
+      "column": {
+        "refs": "Branch or version",
+        "message": "Change",
+        "ci": "CI",
+        "author": "Author",
+        "sha": "Code",
+        "date": "Date"
+      },
+      "by": "Author: {{author}}",
+      "search": "Find a change",
+      "searchHint": "Message or author (/ key)",
+      "noMatch": "No change matches",
+      "match": "{{at}} of {{total}}",
+      "previousMatch": "Previous result",
+      "nextMatch": "Next result",
+      "message": "About this change",
+      "verified": "Verified signature",
+      "unverified": "No verified signature",
+      "parents_one": "Previous change",
+      "parents_other": "Changes it joins"
     },
     "stage": "Stage {{number}}",
     "noMatch": "No run matches.",
@@ -551,14 +591,14 @@
     "tooSoon_other": "It was requested a moment ago. You can repeat it in {{count}} seconds."
   },
   "syncAdvice": {
-    "network": "The connection failed; it retries on its own.",
+    "network": "The connection failed; it retries on its own in about 5 minutes.",
     "rateLimited": "GitHub asks to wait; it retries on its own in a few minutes.",
     "unauthorized": "GitHub rejects the token: create a new one and reconnect the account in Settings.",
     "forbidden": "The token lacks a permission: add the read-only one on GitHub.",
-    "server": "GitHub failed; it retries on its own.",
+    "server": "GitHub failed; it retries on its own in about 5 minutes.",
     "invalidResponse": "GitHub answered something unreadable; it retries on its own. If it keeps happening, report it in the Plutón Control repository.",
-    "keyring": "The keyring is locked: unlock it and press “Refresh now”.",
-    "slow": "GitHub took too long; it retries on its own."
+    "keyring": "The keyring is locked: unlock it and press “Retry”.",
+    "slow": "GitHub took too long; it retries on its own in about 5 minutes."
   },
   "priority": {
     "leakedSecret_one": "Leaked secret",
@@ -1080,9 +1120,10 @@
     "quietHelp": "When they end you get one summary at most."
   },
   "help": {
+    "guide": "More in the guide",
     "mark": "?",
     "show": "Show explanations",
-    "showNote": "Sentences saying why each thing matters, and help buttons. Lasts until you quit the app.",
+    "showNote": "Sentences saying why each thing matters, and help buttons.",
     "pr": {
       "ask": "What is a PR?",
       "text": "A PR (pull request) is a proposed change waiting for someone to review it and merge it into the code."
@@ -1946,5 +1987,104 @@
     "all_one": "Show {{count}}",
     "all_other": "Show all {{count}}",
     "noMatch": "No name matches."
+  },
+  "search": {
+    "clear": "Clear the search in “{{label}}”"
+  },
+  "repoCard": {
+    "about": "About this repository",
+    "noDescription": "No description.",
+    "topics": "Topics",
+    "languages": "Languages",
+    "noLanguages": "No languages detected.",
+    "others": "Others",
+    "license": "Licence",
+    "noLicense": "No licence",
+    "release": "Latest release",
+    "noRelease": "No releases published",
+    "size": "Size",
+    "stars": "Stars",
+    "forks": "Forks",
+    "watchers": "Watchers",
+    "created": "Created",
+    "pushed": "Last push",
+    "commits": "Recent changes",
+    "noCommits": "There are no changes to show.",
+    "contributors": "Who contributes",
+    "noContributors": "GitHub gives no contributor data.",
+    "contributions_one": "{{count}} commit",
+    "contributions_other": "{{count}} commits",
+    "unknown": "Unknown",
+    "partial": "Part of this card could not be read: what is missing shows as “Unknown”, not as zero.",
+    "pulls": "Open pull requests",
+    "noPulls": "None open.",
+    "allPulls": "See all pull requests",
+    "draft": "Draft",
+    "ci": "Main branch and CI",
+    "noRuns": "No run on the main branch is known."
+  },
+  "diff": {
+    "added": "added",
+    "removed": "removed",
+    "old": "Before",
+    "new": "After",
+    "kind": "What happened",
+    "text": "Line",
+    "region": "Differences in {{path}}",
+    "hidden": "Not shown.",
+    "hiddenShort": "not shown",
+    "truncated": "The file goes on: see the rest on GitHub.",
+    "withheld": {
+      "secretsFile": "This kind of file usually holds keys.",
+      "binary": "It is not a text file.",
+      "tooLarge": "It is too large to show here.",
+      "notSent": "GitHub does not send its differences."
+    }
+  },
+  "pulls": {
+    "intro": "Open pull requests, grouped by what to do with each one.",
+    "group": {
+      "ready": "Ready to review and merge",
+      "failing": "With broken CI",
+      "running": "Running",
+      "draft": "Drafts",
+      "noCi": "No CI or no result"
+    },
+    "hint": {
+      "ready": "Green CI and not drafts. GitHub may still ask for a review.",
+      "failing": "A check has failed: it needs fixing.",
+      "running": "Checks have not finished.",
+      "draft": "Their author is still preparing them.",
+      "noCi": "No check with a result."
+    },
+    "author": "Opened by",
+    "all": "All",
+    "people": "People",
+    "bots": "Automatic",
+    "repo": "Repository",
+    "allRepos": "All repositories",
+    "search": "Search",
+    "searchHint": "Title, number, author or repository",
+    "list": "Pull requests: {{group}}",
+    "automatic": "automatic",
+    "noDate": "No date",
+    "opened": "Opened",
+    "empty": "There are no open pull requests.",
+    "noMatch": "No pull request matches the filters.",
+    "clear": "Clear filters",
+    "incomplete": "Not everything could be read: a pull request may be missing.",
+    "total_one": "{{count}} open pull request",
+    "total_other": "{{count}} open pull requests",
+    "package_one": "{{name}}: {{count}} pull request",
+    "package_other": "{{name}}: {{count}} pull requests",
+    "inRepos_one": "in {{count}} repository",
+    "inRepos_other": "in {{count}} repositories",
+    "ci": {
+      "passing": "CI passing",
+      "failing": "CI failing",
+      "running": "CI running",
+      "inconclusive": "CI without result",
+      "noRuns": "No checks"
+    }
   }
 }

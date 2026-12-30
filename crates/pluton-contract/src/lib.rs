@@ -38,6 +38,7 @@ mod detail;
 mod extras;
 mod inbox;
 mod insight;
+mod overview;
 mod planning;
 mod pull_request;
 mod repo;
@@ -63,9 +64,10 @@ pub use ci::{
 pub use deployment::{DeploymentDto, DeploymentStateDto, RepoDeploymentsDto};
 pub use detail::{
     AlertStateDto, ChangedFileDto, CodeLineDto, CommitCiDto, DependencyAlertDetailDto,
-    DependencyScopeDto, DismissedReasonDto, FileStatusDto, LocationKindDto, MergeStateDto,
-    MergeableDto, NoCodeDto, PullRequestDetailDto, PullStateDto, RelationshipDto, ResolutionDto,
-    SecretAlertDetailDto, SecretCodeDto, SecretLocationDto, ValidityDto,
+    DependencyScopeDto, DiffDto, DiffHunkDto, DiffLineDto, DiffLineKindDto, DismissedReasonDto,
+    FileStatusDto, LocationKindDto, MergeStateDto, MergeableDto, NoCodeDto, NoDiffDto,
+    PullRequestDetailDto, PullStateDto, RelationshipDto, ResolutionDto, SecretAlertDetailDto,
+    SecretCodeDto, SecretLocationDto, ValidityDto,
 };
 pub use extras::{
     AlertTrendDto, PcDiskDto, PcMemoryDto, PcReportDto, PcStatusDto, PcUpdatesDto, ThemeBaseDto,
@@ -79,6 +81,10 @@ pub use inbox::{
 pub use insight::{
     AnnotationDto, AnnotationLevelDto, BranchGraphDto, CommitRunDto, DiagnosisDto, GraphBranchDto,
     GraphCommitDto, HistoryRunDto, PullRequestRefDto, RunHistoryDto, RunInfoDto, WorkflowFileDto,
+};
+pub use overview::{
+    CommitDetailDto, PullItemDto, PullsReportDto, RepoCommitDto, RepoContributorDto,
+    RepoLanguageDto, RepoOverviewDto, RepoReleaseDto,
 };
 pub use planning::{
     ArchiveReasonDto, AuditReportDto, AuditRuleDto, CalendarDto, CalendarExportDto, CandidateDto,

@@ -61,6 +61,8 @@ pub struct GraphCommit {
     pub commit: Commit,
     /// Ramas que apuntan a él, ya tapadas.
     pub branches: Vec<String>,
+    /// Etiquetas que apuntan a él, ya tapadas.
+    pub tags: Vec<String>,
     pub pull_request: Option<u32>,
     /// Según las ejecuciones en caché, con la que mejor lo explica.
     pub ci: Option<(CommitCi, RunId)>,
@@ -75,6 +77,21 @@ pub struct BranchGraph {
     pub truncated: bool,
     /// Hay ramas que no se enseñan.
     pub more_branches: bool,
+}
+
+impl BranchGraph {
+    /// Cuelga de cada commit sus etiquetas, tal como las da GitHub: `(nombre, commit)`.
+    pub fn tag(&mut self, tags: &[(String, String)]) {
+        let mut by_commit: HashMap<&str, Vec<String>> = HashMap::new();
+        for (name, sha) in tags {
+            by_commit.entry(sha).or_default().push(mask::path(name));
+        }
+        for found in &mut self.commits {
+            if let Some(names) = by_commit.get(found.commit.sha.as_str()) {
+                found.tags.clone_from(names);
+            }
+        }
+    }
 }
 
 /// Lo que ya se sabe en caché de un repositorio.
@@ -377,6 +394,7 @@ pub fn build(
                 .filter(|branch| branch.sha == commit.sha)
                 .map(|branch| branch.name.clone())
                 .collect(),
+            tags: Vec::new(),
             pull_request: pull_request_number(&commit.message),
             ci: cached.ci(&commit.sha),
             commit,

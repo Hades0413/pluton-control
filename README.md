@@ -175,7 +175,13 @@ quítala con `cargo uninstall pluton-cli`.
   pides, su historial en la rama. Las claves del archivo se tapan con las mismas reglas. Si GitHub no deja leer los
   avisos (permiso Checks), lo dice y sigue sin ellos.
 - **Ramas.** El grafo enseña la rama principal y hasta 8 más (primero las que tienen PR o CI reciente) y sus cambios
-  recientes, como mucho 300. Se pide al abrirlo: hasta 10 lecturas a GitHub.
+  recientes, como mucho 300, con sus versiones. Se pide al abrirlo: hasta 11 lecturas a GitHub.
+- **Cambios y diferencias.** Al abrir un cambio o un PR se piden sus archivos y las líneas cambiadas. Las claves se tapan
+  con las mismas reglas y sus mismos límites; los archivos que suelen guardar claves no se enseñan.
+- **Pull requests.** Todos los abiertos, agrupados por lo que toca hacer. Salen de lo ya sincronizado, sin pedir nada más.
+- **Ficha de repositorio.** Descripción, lenguajes, licencia, última versión, actividad y contribuyentes: se piden al
+  abrirla.
+- **Guía.** Cómo se usa cada pantalla, cómo funciona la aplicación y qué hacer si algo falla.
 - **Listas largas.** Van por páginas; el tamaño (25, 50 o 100) se elige abajo y se recuerda.
 - **Buscar en «Hoy».** Por repositorio, texto o paquete, sin distinguir mayúsculas ni tildes (**Ctrl+F**), y acotando a
   lo crítico o a una etiqueta. El paquete se conoce a partir de la primera sincronización tras actualizar.

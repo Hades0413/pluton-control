@@ -17,14 +17,16 @@ pub(super) const KEYS: [&str; 7] = [
     "saved_views",
 ];
 
-const MODULES: [(&str, Module); 8] = [
+const MODULES: [(&str, Module); 10] = [
     ("today", Module::Today),
     ("repos", Module::Repos),
     ("ci", Module::Ci),
+    ("pulls", Module::Pulls),
     ("calendar", Module::Calendar),
     ("trends", Module::Trends),
     ("assistant", Module::Assistant),
     ("pc", Module::Pc),
+    ("guide", Module::Guide),
     ("settings", Module::Settings),
 ];
 const SCREENS: [(&str, ViewScreen); 2] =

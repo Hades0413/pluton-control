@@ -104,8 +104,8 @@ export function CustomThemes({ settings }: { settings: Settings }) {
         >
           {t('themes.export')}
         </Button>
+        {/* El campo de archivo del sistema no sigue el tema ni el idioma: se deja fuera de la vista y pulsa su etiqueta. */}
         <span className={styles['import']}>
-          <label htmlFor={fileId}>{t('themes.import')}</label>
           <input
             id={fileId}
             type="file"
@@ -126,6 +126,7 @@ export function CustomThemes({ settings }: { settings: Settings }) {
               input.value = '';
             }}
           />
+          <label htmlFor={fileId}>{t('themes.import')}</label>
         </span>
       </div>
       <div role="status">

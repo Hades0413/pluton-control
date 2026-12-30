@@ -18,15 +18,16 @@ use pluton_application::ports::{
 };
 use pluton_application::{
     AnnounceNews, Announcement, AppError, CheckForUpdate, Conditions, ConnectAccount, Context,
-    DisconnectAccount, ForgetExcluded, GetAppInfo, GetBranchGraph, GetDataStatus, GetDetail,
-    GetRunHistory, GetRunInsight, GetWorkflowFile, ListAccounts, PostponeItems, ReadStepLog,
-    RunDetail, SecretString, StepRef, restore_items,
+    DisconnectAccount, ForgetExcluded, GetAppInfo, GetBranchGraph, GetCommit, GetDataStatus,
+    GetDetail, GetRepoOverview, GetRunHistory, GetRunInsight, GetWorkflowFile, ListAccounts,
+    PostponeItems, ReadStepLog, RunDetail, SecretString, StepRef, restore_items,
 };
 use pluton_contract::{
-    AccountDto, AccountsReportDto, BranchGraphDto, CiReportDto, ConnectedAccountDto, DataStatusDto,
-    DependencyAlertDetailDto, ErrorCodeDto, PullRequestDetailDto, RemovedAccountDto,
-    ReposReportDto, RunDetailDto, RunHistoryDto, RunUpdateDto, SecretAlertDetailDto, SecretCodeDto,
-    StepLogDto, TodayReportDto, UpdateStatusDto, WorkflowFileDto, views,
+    AccountDto, AccountsReportDto, BranchGraphDto, CiReportDto, CommitDetailDto,
+    ConnectedAccountDto, DataStatusDto, DependencyAlertDetailDto, ErrorCodeDto,
+    PullRequestDetailDto, PullsReportDto, RemovedAccountDto, RepoOverviewDto, ReposReportDto,
+    RunDetailDto, RunHistoryDto, RunUpdateDto, SecretAlertDetailDto, SecretCodeDto, StepLogDto,
+    TodayReportDto, UpdateStatusDto, WorkflowFileDto, views,
 };
 use pluton_domain::account::{is_owner_name, is_token_shaped};
 use pluton_domain::id::{AccountId, RepoId, RunId};
@@ -112,6 +113,9 @@ pub trait Backend:
     ) -> Reply<'_, WorkflowFileDto>;
     fn run_history(&self, repo: RepoId, run: RunId) -> Reply<'_, RunHistoryDto>;
     fn branch_graph(&self, repo: RepoId) -> Reply<'_, BranchGraphDto>;
+    fn commit(&self, repo: RepoId, sha: String) -> Reply<'_, CommitDetailDto>;
+    fn pull_requests(&self) -> Reply<'_, PullsReportDto>;
+    fn repo_overview(&self, repo: RepoId) -> Reply<'_, RepoOverviewDto>;
     fn dependency_alert(&self, repo: RepoId, number: u32) -> Reply<'_, DependencyAlertDetailDto>;
     fn secret_alert(&self, repo: RepoId, number: u32) -> Reply<'_, SecretAlertDetailDto>;
     fn secret_code(
@@ -433,6 +437,47 @@ impl<P: Ports> Backend for Core<P> {
                 .await
                 .map_err(code)?;
             Ok(BranchGraphDto::new(&repo, graph))
+        })
+    }
+
+    fn commit(&self, repo: RepoId, sha: String) -> Reply<'_, CommitDetailDto> {
+        Box::pin(async move {
+            let use_case = GetCommit {
+                github: &self.github,
+                secrets: &self.secrets,
+                data: &self.data,
+                config: &self.config,
+            };
+            let (repo, detail) = use_case
+                .execute(&Context::local(), repo, &sha)
+                .await
+                .map_err(code)?;
+            Ok(CommitDetailDto::new(&repo, detail))
+        })
+    }
+
+    fn pull_requests(&self) -> Reply<'_, PullsReportDto> {
+        Box::pin(async move {
+            let status = self.status(&views::PULLS_VIEW).await.map_err(code)?;
+            views::pulls_report(&self.data, &self.config, &Context::local(), status)
+                .await
+                .map_err(code)
+        })
+    }
+
+    fn repo_overview(&self, repo: RepoId) -> Reply<'_, RepoOverviewDto> {
+        Box::pin(async move {
+            let use_case = GetRepoOverview {
+                github: &self.github,
+                secrets: &self.secrets,
+                data: &self.data,
+                config: &self.config,
+            };
+            let (repo, profile) = use_case
+                .execute(&Context::local(), repo)
+                .await
+                .map_err(code)?;
+            Ok(RepoOverviewDto::new(&repo, profile))
         })
     }
 

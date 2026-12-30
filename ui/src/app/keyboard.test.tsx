@@ -28,6 +28,8 @@ const READY = {
   assistant: 'Se envía a api.anthropic.com',
   trends: 'Una foto al día',
   pc: '«Mi PC» está apagado',
+  pulls: 'Pull requests',
+  guide: 'Primeros pasos',
 };
 
 async function tour(user: ReturnType<typeof userEvent.setup>) {

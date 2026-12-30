@@ -20,6 +20,7 @@ mod notices;
 mod pause;
 mod pc;
 pub mod ports;
+mod pulls;
 mod repos;
 mod schedule;
 mod scope;
@@ -51,7 +52,9 @@ pub use github_app::{
     AppSecrets, AppTokens, AuthError, DeviceAuthorizer, DeviceCode, GitHubApp, InstallationAccess,
     LoginError, MARKER, Poll, SessionLock, SessionState,
 };
-pub use insight::{GetBranchGraph, GetRunHistory, GetRunInsight, GetWorkflowFile};
+pub use insight::{
+    GetBranchGraph, GetCommit, GetRepoOverview, GetRunHistory, GetRunInsight, GetWorkflowFile,
+};
 pub use install::{DownloadUpdate, InstallError, ReadyPackage, verify_package};
 pub use inventory::{Candidate, GetInventory, Inventory, SetInventoryMonths, SetRepoKept};
 pub use live::{LiveRun, LiveRuns};
@@ -59,6 +62,7 @@ pub use note::{NoteError, WeeklyNote, WrittenNote};
 pub use notices::{AnnounceNews, Announcement, Conditions, Digest};
 pub use pc::ReadPc;
 pub use pluton_domain::log::{LogTail, StepLog};
+pub use pulls::{ListPullRequests, OpenPull};
 pub use repos::{ListRepoHealth, RepoOverview};
 pub use schedule::{
     Activity, PassOutcome, Refresh, RefreshRequests, RefreshStep, Scheduler, SchedulerStatus,

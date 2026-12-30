@@ -158,7 +158,7 @@ pub(super) fn snippet(source: &Source<'_>) -> Result<Snippet, NoCode> {
 
 /// `clave: valor` de un flujo donde el valor es una palabra fija de Actions o solo el nombre de un secreto: taparlo
 /// esconde lo que explica un fallo de permisos y no protege nada. La línea entera tiene que ser eso.
-fn harmless(line: &str) -> bool {
+pub(super) fn harmless(line: &str) -> bool {
     let Some((key, value)) = line.trim().trim_start_matches("- ").split_once(':') else {
         return false;
     };
@@ -187,7 +187,7 @@ fn harmless(line: &str) -> bool {
 }
 
 /// `value: …` justo debajo de un `name: DB_PASSWORD`: el nombre delator está en la otra línea.
-fn cover_named_values(lines: &[&str], covers: &mut [Cover]) {
+pub(super) fn cover_named_values(lines: &[&str], covers: &mut [Cover]) {
     for (index, pair) in lines.windows(2).enumerate() {
         let entry = |line: &str| -> Option<(String, String)> {
             let (key, value) = line.trim().trim_start_matches("- ").split_once(':')?;
@@ -287,7 +287,7 @@ fn key_file(name: &str) -> bool {
 }
 
 /// Archivos hechos para guardar credenciales: se enseñan los nombres y ningún valor.
-fn secrets_file(path: &str) -> bool {
+pub(super) fn secrets_file(path: &str) -> bool {
     let name = file_name(path);
     key_file(&name)
         || name.starts_with(".env")

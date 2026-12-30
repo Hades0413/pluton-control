@@ -194,6 +194,10 @@
   max-width: 100%;
 }
 
+.end {
+  margin-inline-start: auto;
+}
+
 .modules li > label {
   min-width: 0;
 }

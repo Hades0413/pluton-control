@@ -8,6 +8,7 @@ import type { Trends } from '../../bindings/Trends';
 import { Pager } from '../../components/Pager';
 import { usePage } from '../../components/pages';
 import { QueryView } from '../../components/QueryView';
+import { Button } from '../../components/Button';
 import { Empty } from '../../components/States';
 import { useTransport } from '../../transport/transport';
 import { Chart } from './Chart';
@@ -210,7 +211,16 @@ function History({ trends }: { trends: Trends }) {
         ))}
       </div>
       {days.length === 0 ? (
-        <Empty glyph="trends">{t('trends.noneInRange')}</Empty>
+        <Empty
+          glyph="trends"
+          action={
+            range !== '365' && (
+              <Button onClick={() => setRange('365')}>{t('trends.days', { count: 365 })}</Button>
+            )
+          }
+        >
+          {t('trends.noneInRange')}
+        </Empty>
       ) : (
         <>
           <ul className={styles['notes']}>

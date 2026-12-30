@@ -133,8 +133,8 @@ describe('today with an account of real size', () => {
 
     const failure = await screen.findByText(/Faltan las alertas de secretos de example-org\./);
 
-    expect(failure.textContent).toContain('añade el de solo lectura en GitHub');
-    expect(screen.getByText('No se ha podido leer todo')).toBeDefined();
+    expect(failure.parentElement!.textContent).toContain('añade el de solo lectura en GitHub');
+    expect(screen.getByText('Falta algo por leer')).toBeDefined();
   });
 
   it('has no accessibility violations with groups open', async () => {

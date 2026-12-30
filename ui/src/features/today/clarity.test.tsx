@@ -53,15 +53,34 @@ describe('one main message about the data', () => {
     fail(value, '2', 'secretAlerts', 'slow');
     open(value);
 
-    expect(
-      await screen.findByText(
-        'Faltan las alertas de secretos de example-org. GitHub ha tardado demasiado; se reintenta solo.',
-      ),
-    ).toBeDefined();
-    expect(screen.getByText('No se ha podido leer todo')).toBeDefined();
+    expect(await screen.findByText('Faltan las alertas de secretos de example-org.')).toBeDefined();
+    expect(within(notice()).getByText('Falta algo por leer')).toBeDefined();
+    expect(within(notice()).getByText(/GitHub ha tardado demasiado/)).toBeDefined();
+    expect(within(notice()).getByText(/Lo que ves de eso se leyó/)).toBeDefined();
+    expect(within(notice()).getByRole('button', { name: 'Reintentar' })).toBeDefined();
     expect(screen.queryByText('Datos incompletos')).toBeNull();
     expect(screen.queryByText('Al día')).toBeNull();
     expect(notice().dataset['urgent']).toBeUndefined();
+    expect(notice().dataset['tone']).toBe('neutral');
+  });
+
+  it('warns once a failure has lasted more than an hour', async () => {
+    const value = data();
+    fail(value, '2', 'secretAlerts', 'slow').lastOk = now() - 3700;
+    open(value);
+
+    await screen.findByText(/Faltan las alertas de secretos/);
+    expect(notice().dataset['tone']).toBe('warning');
+  });
+
+  it('folds several missing data and unfolds them on request', async () => {
+    const value = data();
+    fail(value, '2', 'secretAlerts', 'slow');
+    fail(value, '2', 'runs', 'server');
+    open(value);
+
+    fireEvent.click(await within(document.body).findByRole('button', { name: 'Ver cuáles' }));
+    expect(within(notice()).getAllByRole('listitem')).toHaveLength(2);
   });
 
   it('says offline only when nothing was read after the network failed', async () => {
@@ -70,7 +89,7 @@ describe('one main message about the data', () => {
     value.dataStatus.sources[0]!.lastOk = now() + 60;
     open(value);
 
-    expect(await screen.findByText('No se ha podido leer todo')).toBeDefined();
+    expect(await screen.findByText('Falta algo por leer')).toBeDefined();
     expect(screen.queryByText('Sin conexión')).toBeNull();
   });
 
@@ -94,7 +113,7 @@ describe('one main message about the data', () => {
     transport.emitSyncChanged();
 
     await waitFor(() => expect(screen.queryByText(/Faltan las ejecuciones/)).toBeNull());
-    expect(screen.queryByText('No se ha podido leer todo')).toBeNull();
+    expect(screen.queryByText('Falta algo por leer')).toBeNull();
   });
 
   it('never says up to date while something is missing', async () => {

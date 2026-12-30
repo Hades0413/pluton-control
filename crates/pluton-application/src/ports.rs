@@ -16,6 +16,7 @@ use pluton_domain::ai::{AiModel, AiPrompt, AiState, AiStop, AiUsage, Endpoint};
 use pluton_domain::alert::Alert;
 use pluton_domain::audit::{AuditFacts, Contents, Protection, RuleSettings};
 use pluton_domain::ci::{Job, Run};
+use pluton_domain::commit::CommitDetail;
 use pluton_domain::deployment::Deployment;
 use pluton_domain::detail::{
     DependencyAlertDetail, PullRequestDetail, SecretAlertDetail, SecretCode,
@@ -30,6 +31,7 @@ use pluton_domain::note::{MarksDamaged, NoteState};
 use pluton_domain::notice::NoticeMemory;
 use pluton_domain::pc::PcStatus;
 use pluton_domain::preferences::Preferences;
+use pluton_domain::profile::RepoProfile;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::release::Package;
 use pluton_domain::release::{Release, UpdateRecord};
@@ -230,7 +232,7 @@ pub trait DetailSource: Send + Sync {
     ) -> impl Future<Output = Result<PullRequestDetail, FetchError>> + Send;
 }
 
-/// Lo que se lee solo al abrir una ejecución o el grafo de ramas. Todos los textos de terceros salen **ya tapados**
+/// Lo que se lee solo al abrir una ejecución, un commit, la ficha de un repositorio o el grafo de ramas. Todos los textos de terceros salen **ya tapados**
 /// (salvo los nombres de rama, que sirven para emparejar). Nada se guarda en disco.
 pub trait InsightSource: Send + Sync {
     fn run_info(
@@ -265,6 +267,28 @@ pub trait InsightSource: Send + Sync {
         branch: &str,
         token: &SecretString,
     ) -> impl Future<Output = Result<Vec<HistoryRun>, FetchError>> + Send;
+
+    /// Las etiquetas, sin tapar: `(nombre, commit)`.
+    fn tags(
+        &self,
+        repo: &Repo,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<Vec<(String, String)>, FetchError>> + Send;
+
+    /// Un commit con sus archivos y diferencias ya tapadas. `sha` es un identificador completo.
+    fn commit_detail(
+        &self,
+        repo: &Repo,
+        sha: &str,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<CommitDetail, FetchError>> + Send;
+
+    /// La ficha del repositorio. Solo falla si no se puede leer el repositorio en sí.
+    fn repo_profile(
+        &self,
+        repo: &Repo,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<RepoProfile, FetchError>> + Send;
 
     fn branches(
         &self,

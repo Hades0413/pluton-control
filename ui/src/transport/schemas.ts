@@ -12,11 +12,14 @@ import type { AppInfo } from '../bindings/AppInfo';
 import type { AppStatus } from '../bindings/AppStatus';
 import type { CiReport } from '../bindings/CiReport';
 import type { CommandError } from '../bindings/CommandError';
+import type { CommitDetail } from '../bindings/CommitDetail';
 import type { ConnectedAccount } from '../bindings/ConnectedAccount';
 import type { DataStatus } from '../bindings/DataStatus';
 import type { DependencyAlertDetail } from '../bindings/DependencyAlertDetail';
 import type { Fonts } from '../bindings/Fonts';
 import type { PullRequestDetail } from '../bindings/PullRequestDetail';
+import type { PullsReport } from '../bindings/PullsReport';
+import type { RepoOverview } from '../bindings/RepoOverview';
 import type { RemovedAccount } from '../bindings/RemovedAccount';
 import type { ReposReport } from '../bindings/ReposReport';
 import type { BranchGraph } from '../bindings/BranchGraph';
@@ -506,10 +509,12 @@ const moduleId = z.enum([
   'today',
   'repos',
   'ci',
+  'pulls',
   'calendar',
   'trends',
   'assistant',
   'pc',
+  'guide',
   'settings',
 ]);
 
@@ -656,6 +661,36 @@ export const secretAlertSchema = contract<SecretAlertDetail>()(
   }),
 );
 
+const ci = z.enum(['passing', 'failing', 'running', 'inconclusive', 'noRuns']);
+
+const diffLine = z.object({
+  kind: z.enum(['added', 'removed', 'context']),
+  old: z.number().nullable(),
+  new: z.number().nullable(),
+  text: z.string(),
+});
+
+const diff = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('lines'),
+    hunks: z.array(z.object({ header: z.string(), lines: z.array(diffLine) })),
+    truncated: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal('withheld'),
+    reason: z.enum(['secretsFile', 'binary', 'tooLarge', 'notSent']),
+  }),
+]);
+
+const changedFile = z.object({
+  path: z.string(),
+  previousPath: z.string().nullable(),
+  status: z.enum(['added', 'removed', 'modified', 'renamed', 'copied', 'changed', 'unchanged']),
+  additions: z.number(),
+  deletions: z.number(),
+  diff,
+});
+
 export const pullRequestSchema = contract<PullRequestDetail>()(
   z.object({
     repo: repoRef,
@@ -671,23 +706,7 @@ export const pullRequestSchema = contract<PullRequestDetail>()(
     additions: z.number(),
     deletions: z.number(),
     changedFiles: z.number(),
-    files: z.array(
-      z.object({
-        path: z.string(),
-        previousPath: optionalText,
-        status: z.enum([
-          'added',
-          'removed',
-          'modified',
-          'renamed',
-          'copied',
-          'changed',
-          'unchanged',
-        ]),
-        additions: z.number(),
-        deletions: z.number(),
-      }),
-    ),
+    files: z.array(changedFile),
     moreFiles: z.boolean(),
     ci: z.enum(['passing', 'failing', 'running', 'inconclusive', 'noRuns']),
     mergeable: z.enum(['yes', 'no', 'unknown']),
@@ -800,6 +819,7 @@ export const branchGraphSchema = contract<BranchGraph>()(
         author: z.string().nullable(),
         date: time,
         branches: z.array(z.string()),
+        tags: z.array(z.string()),
         pullRequest: pullRequestRef.nullable(),
         ci: z
           .object({
@@ -833,4 +853,73 @@ export const updateInstallSchema = contract<UpdateInstall>()(
 
 export const downloadProgressSchema = contract<DownloadProgress>()(
   z.object({ received: z.number(), total: z.number() }),
+);
+
+export const commitDetailSchema = contract<CommitDetail>()(
+  z.object({
+    repo: repoRef,
+    sha: z.string(),
+    title: z.string(),
+    body: z.string(),
+    bodyTruncated: z.boolean(),
+    author: z.string().nullable(),
+    committedAt: time,
+    additions: z.number(),
+    deletions: z.number(),
+    files: z.array(changedFile),
+    moreFiles: z.boolean(),
+    verified: z.boolean().nullable(),
+    parents: z.array(z.string()),
+    url: z.string(),
+  }),
+);
+
+export const pullsReportSchema = contract<PullsReport>()(
+  z.object({
+    items: z.array(
+      z.object({
+        repo: repoRef,
+        number: z.number(),
+        title: z.string(),
+        author: z.string(),
+        bot: z.boolean(),
+        draft: z.boolean(),
+        branch: z.string(),
+        ci,
+        url: z.string(),
+        createdAt: time,
+      }),
+    ),
+    data: dataStatus,
+  }),
+);
+
+export const repoOverviewSchema = contract<RepoOverview>()(
+  z.object({
+    repo: repoRef,
+    description: z.string().nullable(),
+    topics: z.array(z.string()),
+    license: z.string().nullable(),
+    languages: z.array(z.object({ name: z.string(), percent: z.number() })),
+    stars: z.number(),
+    forks: z.number(),
+    watchers: z.number(),
+    sizeKb: z.number(),
+    createdAt: time,
+    pushedAt: time,
+    latestRelease: z
+      .object({ tag: z.string(), name: z.string(), publishedAt: time, url: z.string() })
+      .nullable(),
+    recentCommits: z.array(
+      z.object({
+        sha: z.string(),
+        title: z.string(),
+        author: z.string().nullable(),
+        date: time,
+        url: z.string(),
+      }),
+    ),
+    contributors: z.array(z.object({ login: z.string(), commits: z.number() })),
+    partial: z.boolean(),
+  }),
 );

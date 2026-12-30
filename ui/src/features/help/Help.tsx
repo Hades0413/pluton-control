@@ -5,6 +5,8 @@
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useInterface, useRemember } from '../../app/remember';
+import { useSession } from '../../app/session';
+import { openGuide } from '../guide/open';
 import styles from './Help.module.css';
 
 export function useHelpHidden(): [boolean, (hidden: boolean) => void] {
@@ -48,6 +50,7 @@ export function Explain({
   const { t } = useTranslation();
   const [hidden] = useHelpHidden();
   const [open, setOpen] = useState(false);
+  const session = useSession();
   const id = useId();
   if (hidden) {
     return null;
@@ -77,7 +80,14 @@ export function Explain({
       {open && (
         <span id={id} className={styles['text']}>
           {t(`help.${term}.text`)}
-          {more && ` ${more}`}
+          {more && ` ${more}`}{' '}
+          <button
+            type="button"
+            className={styles['guide']}
+            onClick={() => openGuide(session, 'words')}
+          >
+            {t('help.guide')}
+          </button>
         </span>
       )}
     </span>

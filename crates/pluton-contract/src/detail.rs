@@ -7,6 +7,7 @@ use pluton_domain::detail::{
     LocationKind, MergeState, Mergeable, NoCode, PullRequestDetail, PullState, Relationship,
     Resolution, SecretAlertDetail, SecretCode, SecretLocation, Validity,
 };
+use pluton_domain::diff::{Diff, DiffHunk, DiffLine, DiffLineKind, NoDiff};
 use pluton_domain::pull_request::CommitCi;
 use pluton_domain::repo::Repo;
 use serde::Serialize;
@@ -263,6 +264,82 @@ impl From<SecretCode> for SecretCodeDto {
     }
 }
 
+mirror_enum!(DiffLineKindDto as "DiffLineKind" from DiffLineKind { Added, Removed, Context });
+mirror_enum!(NoDiffDto as "NoDiff" from NoDiff { SecretsFile, Binary, TooLarge, NotSent });
+
+#[derive(Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, rename = "DiffLine")]
+pub struct DiffLineDto {
+    pub kind: DiffLineKindDto,
+    /// Número en la versión anterior.
+    pub old: Option<u32>,
+    /// Número en la versión nueva.
+    pub new: Option<u32>,
+    /// Ya tapado.
+    pub text: String,
+}
+
+/// Aunque va tapado, es contenido de un archivo: no se imprime al depurar.
+impl std::fmt::Debug for DiffLineDto {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "DiffLine({:?}, {:?})", self.old, self.new)
+    }
+}
+
+impl From<DiffLine> for DiffLineDto {
+    fn from(line: DiffLine) -> Self {
+        Self {
+            kind: line.kind.into(),
+            old: line.old,
+            new: line.new,
+            text: line.text,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, rename = "DiffHunk")]
+pub struct DiffHunkDto {
+    pub header: String,
+    pub lines: Vec<DiffLineDto>,
+}
+
+impl From<DiffHunk> for DiffHunkDto {
+    fn from(hunk: DiffHunk) -> Self {
+        Self {
+            header: hunk.header,
+            lines: hunk.lines.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[ts(export, rename = "Diff")]
+pub enum DiffDto {
+    Lines {
+        hunks: Vec<DiffHunkDto>,
+        truncated: bool,
+    },
+    Withheld {
+        reason: NoDiffDto,
+    },
+}
+
+impl From<Diff> for DiffDto {
+    fn from(diff: Diff) -> Self {
+        match diff {
+            Diff::Lines { hunks, truncated } => Self::Lines {
+                hunks: hunks.into_iter().map(Into::into).collect(),
+                truncated,
+            },
+            Diff::Withheld(reason) => Self::Withheld {
+                reason: reason.into(),
+            },
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename = "ChangedFile")]
@@ -272,6 +349,7 @@ pub struct ChangedFileDto {
     pub status: FileStatusDto,
     pub additions: u32,
     pub deletions: u32,
+    pub diff: DiffDto,
 }
 
 impl From<ChangedFile> for ChangedFileDto {
@@ -282,6 +360,7 @@ impl From<ChangedFile> for ChangedFileDto {
             status: file.status.into(),
             additions: file.additions,
             deletions: file.deletions,
+            diff: file.diff.into(),
         }
     }
 }

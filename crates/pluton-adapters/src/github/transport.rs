@@ -116,6 +116,8 @@ pub(super) struct Transport {
     cache: Mutex<Cache>,
     /// Por huella de token: hasta cuándo no se puede volver a pedir.
     blocked: Mutex<HashMap<u64, Instant>>,
+    /// La última vez que ni repitiendo hubo conexión: entonces no se espera otra vez por cada petición.
+    offline: Mutex<Option<Instant>>,
     /// Con semilla aleatoria: la huella identifica el token sin guardarlo.
     hasher: RandomState,
     permits: Semaphore,
@@ -185,6 +187,8 @@ fn assets_client(config: &Config) -> Result<Client, ClientError> {
     builder.build().map_err(|_| ClientError)
 }
 
+/// Cuánto se da por hecho que no hay red.
+const OFFLINE: Duration = Duration::from_secs(30);
 /// Saltos como mucho hasta llegar al archivo.
 const ASSET_HOPS: usize = 3;
 
@@ -250,6 +254,7 @@ impl Transport {
             base: Url::parse(config.base).map_err(|_| ClientError)?,
             cache: Mutex::new(Cache::new(config.cache_entries, config.cache_bytes)),
             blocked: Mutex::default(),
+            offline: Mutex::default(),
             hasher: RandomState::new(),
             permits: Semaphore::new(CONCURRENCY),
             warned_expiry: AtomicBool::new(false),
@@ -418,6 +423,10 @@ impl Session<'_> {
             .or_insert(until);
     }
 
+    fn offline(&self) -> bool {
+        lock(&self.transport.offline).is_some_and(|at| at.elapsed() < OFFLINE)
+    }
+
     fn check_limit(&self) -> Result<(), FetchError> {
         let blocked = lock(&self.transport.blocked);
         match blocked.get(&self.fingerprint) {
@@ -443,7 +452,20 @@ impl Session<'_> {
         if let Some(etag) = etag {
             request = request.header(IF_NONE_MATCH, etag.clone());
         }
-        let response = request.send().await.map_err(network)?;
+        let again = request.try_clone();
+        let response = match (request.send().await, again) {
+            // Tras un rato en la bandeja o al salir de la suspensión, la primera petición suele caer en una conexión
+            // que ya no existe. Es un GET: se repite una vez antes de decir que no hay red.
+            (Err(error), Some(again)) if !error.is_timeout() && !self.offline() => {
+                tokio::time::sleep(self.transport.config.retry_wait).await;
+                self.check_limit()?;
+                let sent = again.send().await;
+                *lock(&self.transport.offline) = sent.is_err().then(Instant::now);
+                sent
+            }
+            (sent, _) => sent,
+        }
+        .map_err(network)?;
         let headers = response.headers();
         if header(headers, REMAINING) == Some("0")
             && let Some(wait) = until_reset(headers)
@@ -487,6 +509,10 @@ impl Session<'_> {
             StatusCode::FORBIDDEN | StatusCode::NOT_FOUND if feature_off => FetchError::Unavailable,
             // Sin el texto no se sabe qué rechazo es.
             StatusCode::FORBIDDEN => body.err().unwrap_or(FetchError::NoPermission),
+            // Así responde a un commit que no existe.
+            StatusCode::UNPROCESSABLE_ENTITY if message.starts_with("no commit found") => {
+                FetchError::Unavailable
+            }
             StatusCode::NOT_FOUND | StatusCode::GONE if target == Target::Lookup => {
                 FetchError::Unavailable
             }

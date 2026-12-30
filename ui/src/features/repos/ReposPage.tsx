@@ -1,5 +1,6 @@
 import { useDeferredValue } from 'react';
 import { useTranslation } from 'react-i18next';
+import { href } from '../../app/router';
 import { useRepos } from '../../app/queries';
 import { useSession, useSessionState } from '../../app/session';
 import type { RepoReport } from '../../bindings/RepoReport';
@@ -91,7 +92,20 @@ function Repos({ repos }: { repos: readonly RepoReport[] }) {
         }}
       />
       {shown.length === 0 ? (
-        <Empty>{t('filters.noMatch')}</Empty>
+        <Empty
+          action={
+            <Button
+              onClick={() => {
+                session.set('page.repos', 0);
+                setFilters({ ...NO_FILTERS, order: filters.order });
+              }}
+            >
+              {t('filters.clear')}
+            </Button>
+          }
+        >
+          {t('filters.noMatch')}
+        </Empty>
       ) : (
         <div className={styles['list']}>
           <List id="repos" label={t('nav.repos')} items={shown} itemKey={itemKey}>
@@ -125,7 +139,9 @@ export function ReposPage() {
           {data.sources.length === 0 && data.hiddenOwners > 0 ? (
             <AllHidden />
           ) : repos.length === 0 ? (
-            <Empty>{t('repos.empty')}</Empty>
+            <Empty action={<a href={href('settings')}>{t('accounts.goToSettings')}</a>}>
+              {t('repos.empty')}
+            </Empty>
           ) : (
             <Repos repos={repos.filter(({ repo }) => shows(repo.owner))} />
           )}

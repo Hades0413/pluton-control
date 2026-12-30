@@ -326,6 +326,8 @@ pub struct GraphCommitDto {
     pub date: Option<i64>,
     /// Ramas que apuntan a él.
     pub branches: Vec<String>,
+    /// Etiquetas (versiones) que apuntan a él.
+    pub tags: Vec<String>,
     pub pull_request: Option<PullRequestRefDto>,
     pub ci: Option<CommitRunDto>,
     pub url: String,
@@ -342,6 +344,7 @@ impl GraphCommitDto {
             author: commit.author,
             date: commit.date.map(|at| at.0),
             branches: graph.branches,
+            tags: graph.tags,
             pull_request: graph.pull_request.map(|number| pull_ref(repo, number)),
             ci: graph.ci.map(|(status, run)| CommitRunDto {
                 status: status.into(),

@@ -8,16 +8,16 @@ use pluton_application::ports::{
     CachedJobs, CiSource, Clock, ConfigRepository, DataRepository, SecretStore, TriageStore,
 };
 use pluton_application::{
-    AppError, Context, DataStatus, GetTodayInbox, ListDeployments, ListRepoHealth, WatchCi,
-    WatchedRun,
+    AppError, Context, DataStatus, GetTodayInbox, ListDeployments, ListPullRequests,
+    ListRepoHealth, WatchCi, WatchedRun,
 };
 use pluton_domain::ci::RunStatus;
 use pluton_domain::sync::Resource;
 use pluton_domain::time::Timestamp;
 
 use crate::{
-    CiReportDto, CiRunDto, DataGapDto, DataStatusDto, RepoDeploymentsDto, RepoDto, RepoReportDto,
-    ReposReportDto, RunDto, TodayDto, TodayReportDto,
+    CiReportDto, CiRunDto, DataGapDto, DataStatusDto, PullItemDto, PullsReportDto,
+    RepoDeploymentsDto, RepoDto, RepoReportDto, ReposReportDto, RunDto, TodayDto, TodayReportDto,
 };
 
 /// A partir de esta antigüedad los datos se consideran caducados: la cadencia más lenta y un margen para
@@ -33,6 +33,7 @@ pub const REPO_VIEW: [Resource; 5] = [
     Resource::PullRequests,
     Resource::Runs,
 ];
+pub const PULLS_VIEW: [Resource; 3] = [Resource::Repos, Resource::PullRequests, Resource::Runs];
 pub const CI_VIEW: [Resource; 3] = [Resource::Repos, Resource::Runs, Resource::Deployments];
 
 impl DataStatusDto {
@@ -122,6 +123,33 @@ where
         .collect();
     Ok(ReposReportDto {
         repos,
+        data: status,
+    })
+}
+
+/// Los PR abiertos, sin pedir nada.
+///
+/// # Errors
+///
+/// Si fallan la configuración o la caché.
+pub async fn pulls_report<D, C>(
+    data: &D,
+    config: &C,
+    ctx: &Context,
+    status: DataStatusDto,
+) -> Result<PullsReportDto, AppError>
+where
+    D: DataRepository,
+    C: ConfigRepository,
+{
+    let items = ListPullRequests { data, config }
+        .execute(ctx)
+        .await?
+        .into_iter()
+        .map(|open| PullItemDto::new(&open.repo, open.pull, open.ci))
+        .collect();
+    Ok(PullsReportDto {
+        items,
         data: status,
     })
 }

@@ -1463,6 +1463,9 @@
               "url": "https://github.com/example-user/alpha/pull/3"
             },
             "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "tags": [
+              "v1.0.0"
+            ],
             "url": "https://github.com/example-user/alpha/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           }
         ],
@@ -1480,6 +1483,218 @@
         "repoId": "999"
       },
       "command": "get_branch_graph",
+      "error": {
+        "code": "notFound"
+      }
+    },
+    {
+      "args": {
+        "repoId": "10",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "command": "get_commit",
+      "response": {
+        "additions": 1,
+        "author": "someone",
+        "body": "Example body",
+        "bodyTruncated": false,
+        "committedAt": 9000000,
+        "deletions": 0,
+        "files": [
+          {
+            "additions": 1,
+            "deletions": 0,
+            "diff": {
+              "hunks": [
+                {
+                  "header": "@@ -1 +1,2 @@",
+                  "lines": [
+                    {
+                      "kind": "context",
+                      "new": 1,
+                      "old": 1,
+                      "text": "one"
+                    },
+                    {
+                      "kind": "added",
+                      "new": 2,
+                      "old": null,
+                      "text": "two"
+                    }
+                  ]
+                }
+              ],
+              "kind": "lines",
+              "truncated": false
+            },
+            "path": "src/lib.rs",
+            "previousPath": null,
+            "status": "modified"
+          },
+          {
+            "additions": 1,
+            "deletions": 0,
+            "diff": {
+              "kind": "withheld",
+              "reason": "secretsFile"
+            },
+            "path": ".env",
+            "previousPath": null,
+            "status": "modified"
+          }
+        ],
+        "moreFiles": false,
+        "parents": [
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        ],
+        "repo": {
+          "id": "10",
+          "name": "alpha",
+          "owner": "example-user"
+        },
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "title": "Example change",
+        "url": "https://github.com/example-user/alpha/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "verified": true
+      }
+    },
+    {
+      "args": {
+        "repoId": "10",
+        "sha": "../../user"
+      },
+      "command": "get_commit",
+      "error": {
+        "code": "invalidId"
+      }
+    },
+    {
+      "args": {},
+      "command": "list_pull_requests",
+      "response": {
+        "data": {
+          "complete": true,
+          "gaps": [],
+          "generatedAt": 10000000,
+          "hiddenOwners": 0,
+          "pendingRepos": 0,
+          "sources": [
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "repos"
+            },
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "pullRequests"
+            },
+            {
+              "accountId": "1",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "runs"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "repos"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "pullRequests"
+            },
+            {
+              "accountId": "2",
+              "lastError": null,
+              "lastOk": 10000000,
+              "resource": "runs"
+            }
+          ],
+          "updatedAt": 10000000
+        },
+        "items": [
+          {
+            "author": "someone",
+            "bot": false,
+            "branch": "feature/example",
+            "ci": "running",
+            "createdAt": null,
+            "draft": false,
+            "number": 3,
+            "repo": {
+              "id": "10",
+              "name": "alpha",
+              "owner": "example-user"
+            },
+            "title": "Example change",
+            "url": "https://github.com/settings/personal-access-tokens"
+          }
+        ]
+      }
+    },
+    {
+      "args": {
+        "repoId": "10"
+      },
+      "command": "get_repo_overview",
+      "response": {
+        "contributors": [
+          {
+            "commits": 3,
+            "login": "someone"
+          }
+        ],
+        "createdAt": 1000000,
+        "description": "Example repository",
+        "forks": 0,
+        "languages": [
+          {
+            "name": "Rust",
+            "percent": 100.0
+          }
+        ],
+        "latestRelease": {
+          "name": "First",
+          "publishedAt": null,
+          "tag": "v1.0.0",
+          "url": "https://github.com/example-user/alpha/releases/tag/v1.0.0"
+        },
+        "license": "MIT",
+        "partial": false,
+        "pushedAt": 9000000,
+        "recentCommits": [
+          {
+            "author": null,
+            "date": null,
+            "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "title": "Example change",
+            "url": "https://github.com/example-user/alpha/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "repo": {
+          "id": "10",
+          "name": "alpha",
+          "owner": "example-user"
+        },
+        "sizeKb": 10,
+        "stars": 1,
+        "topics": [
+          "example"
+        ],
+        "watchers": 1
+      }
+    },
+    {
+      "args": {
+        "repoId": "999"
+      },
+      "command": "get_repo_overview",
       "error": {
         "code": "notFound"
       }

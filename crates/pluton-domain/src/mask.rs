@@ -97,7 +97,10 @@ pub fn cover_blocks(lines: &[&str], covers: &mut [Cover]) {
         match block {
             Some(Block::Pem) => {
                 if line.contains("-----END") {
-                    block = None;
+                    // Dos claves pegadas: tras el final de una empieza otra.
+                    if !opens_key(line) {
+                        block = None;
+                    }
                     cover.whole |= !marker(line.trim());
                 } else {
                     cover.whole = true;
@@ -122,13 +125,18 @@ pub fn cover_blocks(lines: &[&str], covers: &mut [Cover]) {
         }
         if line.contains("-----BEGIN") {
             cover.whole |= !marker(line.trim());
-            if !line.contains("-----END") {
+            if opens_key(line) {
                 block = Some(Block::Pem);
             }
         } else if let Some(value) = assigned(line) {
             block = opens_block(line, &line[value..]);
         }
     }
+}
+
+/// Si lo último que hace la línea es empezar una clave.
+fn opens_key(line: &str) -> bool {
+    line.rfind("-----BEGIN") > line.rfind("-----END")
 }
 
 fn opens_block<'a>(line: &str, value: &'a str) -> Option<Block<'a>> {
@@ -232,13 +240,20 @@ const PREFIXES: [&str; 26] = [
     "AGE-SECRET-KEY-",
 ];
 
+/// Así llama Dependabot a npm en sus ramas (`dependabot/npm_and_yarn/…`): empieza como un token y no lo es.
+const NPM_ECOSYSTEM: &str = "npm_and_yarn";
+
 fn known_prefix(word: &str) -> bool {
     PREFIXES.iter().any(|prefix| {
         word.match_indices(prefix).any(|(at, _)| {
-            !word[..at]
-                .chars()
-                .next_back()
-                .is_some_and(char::is_alphanumeric)
+            let ecosystem = word[at..].strip_prefix(NPM_ECOSYSTEM).is_some_and(|rest| {
+                !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '-')
+            });
+            !ecosystem
+                && !word[..at]
+                    .chars()
+                    .next_back()
+                    .is_some_and(char::is_alphanumeric)
         })
     })
 }
@@ -658,6 +673,11 @@ mod tests {
         );
         assert_eq!(path(&format!("a/{}", fake("ghp_"))), format!("a/{MASK}"));
         assert_eq!(path("org/release-2026-12-28"), "org/release-2026-12-28");
+        let branch = "dependabot/npm_and_yarn/vite-8.4.6";
+        assert_eq!(path(branch), branch);
+        for token in [fake("npm_"), format!("npm_and_yarn{}", "a1".repeat(12))] {
+            assert_eq!(path(&format!("a/{token}")), format!("a/{MASK}"));
+        }
         assert_eq!(
             path(&format!("a/{}", "a1B2".repeat(10))),
             format!("a/{MASK}")

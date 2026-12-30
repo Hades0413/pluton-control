@@ -13,6 +13,9 @@ import type { NoteSettings } from '../bindings/NoteSettings';
 import type { RepoSharing } from '../bindings/RepoSharing';
 import type { WrittenNote } from '../bindings/WrittenNote';
 import type { BranchGraph } from '../bindings/BranchGraph';
+import type { CommitDetail } from '../bindings/CommitDetail';
+import type { PullsReport } from '../bindings/PullsReport';
+import type { RepoOverview } from '../bindings/RepoOverview';
 import type { RunHistory } from '../bindings/RunHistory';
 import type { WorkflowFile } from '../bindings/WorkflowFile';
 import type { AccountsReport } from '../bindings/AccountsReport';
@@ -37,6 +40,7 @@ import type { UpdateStatus } from '../bindings/UpdateStatus';
 import { parseDestination } from './destination';
 import { createFakeExtras, type ExtrasData } from './extras-fake';
 import { sampleBranchGraph, sampleRunHistory, sampleWorkflowFile } from './insight-samples';
+import { sampleCommitDetail, samplePulls, sampleRepoOverview } from './overview-samples';
 import type { GitHubApp } from '../bindings/GitHubApp';
 import { emptyPlanning, fakePlanning, type PlanningData } from './fake-planning';
 import { TransportError, type Transport, type TransportErrorCode } from './transport';
@@ -66,6 +70,10 @@ export interface FakeData extends ExtrasData {
   workflowFile?: WorkflowFile;
   runHistory?: RunHistory;
   branchGraph?: BranchGraph;
+  /** Sin dato, los de ejemplo de `overview-samples`. */
+  commitDetail?: CommitDetail;
+  pullList?: PullsReport;
+  repoOverview?: RepoOverview;
   updateStatus?: UpdateStatus;
   /** Sin dato, no hay sincronización en marcha. */
   syncActivity?: SyncActivity;
@@ -234,6 +242,13 @@ export function createFakeTransport(data: FakeData): FakeTransport {
     value !== undefined && fake.data.repos.repos.some(({ repo }) => repo.id === repoId)
       ? value
       : reject('notFound');
+
+  /** Como el núcleo: solo de un repositorio conocido. */
+  const known = (repoId: string) => {
+    const found = fake.data.repos.repos.find(({ repo }) => repo.id === repoId);
+    const { id, owner, name } = (found ?? reject('notFound')).repo;
+    return { id, owner, name };
+  };
 
   const fake: FakeTransport = {
     data,
@@ -405,6 +420,29 @@ export function createFakeTransport(data: FakeData): FakeTransport {
           fake.data.repos.repos.find(({ repo }) => repo.id === repoId) ?? reject('notFound');
         const { id, owner, name } = found.repo;
         return fake.data.branchGraph ?? sampleBranchGraph({ id, owner, name });
+      }),
+    commit: (repoId, sha) =>
+      answer('commit', () => {
+        const repo = known(repoId);
+        if (!/^([0-9a-f]{40}|[0-9a-f]{64})$/i.test(sha)) {
+          reject('invalidId');
+        }
+        return fake.data.commitDetail ?? sampleCommitDetail(repo, sha);
+      }),
+    pulls: () =>
+      answer(
+        'pulls',
+        () =>
+          fake.data.pullList ??
+          samplePulls(
+            fake.data.repos.repos.map(({ repo: { id, owner, name } }) => ({ id, owner, name })),
+            fake.data.dataStatus,
+          ),
+      ),
+    repoOverview: (repoId) =>
+      answer('repoOverview', () => {
+        const repo = known(repoId);
+        return fake.data.repoOverview ?? sampleRepoOverview(repo);
       }),
     checkUpdate: () =>
       answer('checkUpdate', () => {

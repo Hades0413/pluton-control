@@ -28,8 +28,11 @@ use pluton_contract::AiSubjectDto;
 use pluton_contract::{ErrorCodeDto, RunUpdateDto};
 use pluton_domain::alert::{Alert, AlertKind};
 use pluton_domain::ci::{Conclusion, RunStatus, Step};
+use pluton_domain::commit::CommitDetail;
 use pluton_domain::deployment::{Deployment, DeploymentState};
 use pluton_domain::detail::CodeLine;
+use pluton_domain::detail::{ChangedFile, FileStatus};
+use pluton_domain::diff::{Diff, DiffHunk, DiffLine, DiffLineKind, NoDiff};
 use pluton_domain::graph::{BranchHead, BranchList, Commit};
 use pluton_domain::id::{DeploymentId, PullRequestId, RepoId, RunId};
 use pluton_domain::insight::{
@@ -37,6 +40,7 @@ use pluton_domain::insight::{
 };
 use pluton_domain::labels::Scope;
 use pluton_domain::link::GitHubUrl;
+use pluton_domain::profile::{Contributor, Language, LatestVersion, RepoProfile};
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::release::{Package, Release};
 use pluton_domain::time::Timestamp;
@@ -181,6 +185,8 @@ fn seed_insight(remote: &mut Remote) {
         }],
         more: false,
     };
+    remote.tags = vec![("v1.0.0".to_owned(), sha('a'))];
+    seed_overview(&mut *remote);
     remote.commits.insert(
         sha('a'),
         vec![Commit {
@@ -191,6 +197,86 @@ fn seed_insight(remote: &mut Remote) {
             date: Some(Timestamp(9_000_000)),
         }],
     );
+}
+
+fn seed_overview(remote: &mut Remote) {
+    let sha = "a".repeat(40);
+    let line = |kind, old, new, text: &str| DiffLine {
+        kind,
+        old,
+        new,
+        text: text.to_owned(),
+    };
+    let file = |path: &str, diff| ChangedFile {
+        path: path.to_owned(),
+        previous_path: None,
+        status: FileStatus::Modified,
+        additions: 1,
+        deletions: 0,
+        diff,
+    };
+    remote.commit_detail = Some(CommitDetail {
+        sha: sha.clone(),
+        title: "Example change".to_owned(),
+        body: "Example body".to_owned(),
+        body_truncated: false,
+        author: Some("someone".to_owned()),
+        committed_at: Some(Timestamp(9_000_000)),
+        additions: 1,
+        deletions: 0,
+        files: vec![
+            file(
+                "src/lib.rs",
+                Diff::Lines {
+                    hunks: vec![DiffHunk {
+                        header: "@@ -1 +1,2 @@".to_owned(),
+                        lines: vec![
+                            line(DiffLineKind::Context, Some(1), Some(1), "one"),
+                            line(DiffLineKind::Added, None, Some(2), "two"),
+                        ],
+                    }],
+                    truncated: false,
+                },
+            ),
+            file(".env", Diff::Withheld(NoDiff::SecretsFile)),
+        ],
+        more_files: false,
+        verified: Some(true),
+        parents: vec!["b".repeat(40)],
+    });
+    remote.profile = Some(RepoProfile {
+        description: Some("Example repository".to_owned()),
+        topics: vec!["example".to_owned()],
+        license: Some("MIT".to_owned()),
+        languages: vec![Language {
+            name: "Rust".to_owned(),
+            tenths: 1000,
+        }],
+        stars: 1,
+        forks: 0,
+        watchers: 1,
+        size_kb: 10,
+        created_at: Some(Timestamp(1_000_000)),
+        pushed_at: Some(Timestamp(9_000_000)),
+        latest_release: Some(LatestVersion {
+            tag: "v1.0.0".to_owned(),
+            name: "First".to_owned(),
+            published_at: None,
+            url: "https://github.com/example-user/alpha/releases/tag/v1.0.0".to_owned(),
+        }),
+        recent_commits: vec![Commit {
+            sha,
+            parents: Vec::new(),
+            message: "Example change".to_owned(),
+            author: None,
+            date: None,
+        }],
+        contributors: vec![Contributor {
+            login: "someone".to_owned(),
+            commits: 3,
+        }],
+        partial: false,
+    });
 }
 
 /// Dos cuentas ficticias con datos de cada clase, ya en la caché.
@@ -462,6 +548,14 @@ fn item_cases() -> Vec<(&'static str, Value)> {
         ("get_run_history", json!({ "repoId": "999", "runId": "2" })),
         ("get_branch_graph", json!({ "repoId": "10" })),
         ("get_branch_graph", json!({ "repoId": "999" })),
+        (
+            "get_commit",
+            json!({ "repoId": "10", "sha": "a".repeat(40) }),
+        ),
+        ("get_commit", json!({ "repoId": "10", "sha": "../../user" })),
+        ("list_pull_requests", json!({})),
+        ("get_repo_overview", json!({ "repoId": "10" })),
+        ("get_repo_overview", json!({ "repoId": "999" })),
         ("check_update", json!({ "force": false })),
         (
             "postpone_items",
