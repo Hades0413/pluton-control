@@ -240,6 +240,35 @@ pub enum MergeState {
     Unknown,
 }
 
+impl Mergeable {
+    /// El campo `mergeable` de GitHub, nulo mientras lo calcula.
+    #[must_use]
+    pub fn from_github(value: Option<bool>) -> Self {
+        match value {
+            Some(true) => Self::Yes,
+            Some(false) => Self::No,
+            None => Self::Unknown,
+        }
+    }
+}
+
+impl MergeState {
+    /// Un valor que no se conoce es «no se sabe», que nunca permite fusionar.
+    #[must_use]
+    pub fn from_github(value: Option<&str>) -> Self {
+        match value {
+            Some("clean") => Self::Clean,
+            Some("dirty") => Self::Dirty,
+            Some("blocked") => Self::Blocked,
+            Some("behind") => Self::Behind,
+            Some("unstable") => Self::Unstable,
+            Some("draft") => Self::Draft,
+            Some("has_hooks") => Self::HasHooks,
+            _ => Self::Unknown,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PullRequestDetail {
     pub number: u32,

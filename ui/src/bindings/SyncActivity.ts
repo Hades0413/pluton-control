@@ -11,4 +11,8 @@ syncing: boolean,
 /**
  * Se está atendiendo un «actualizar ahora».
  */
-refreshing: boolean, };
+refreshing: boolean, 
+/**
+ * Puesta al día en varias tandas: datos leídos de `total`. Con `total` 0 no hay ninguna.
+ */
+done: number, total: number, };

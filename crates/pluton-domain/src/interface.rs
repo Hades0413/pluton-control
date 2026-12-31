@@ -39,14 +39,14 @@ pub enum Module {
 impl Module {
     pub const ALL: [Self; 11] = [
         Self::Today,
+        Self::Pulls,
+        Self::Ci,
         Self::Repos,
         Self::Git,
-        Self::Ci,
-        Self::Pulls,
+        Self::Pc,
         Self::Calendar,
         Self::Trends,
         Self::Assistant,
-        Self::Pc,
         Self::Guide,
         Self::Settings,
     ];
@@ -114,6 +114,8 @@ pub struct InterfaceSettings {
     pub show_help: bool,
     /// Preguntar por las dependencias cada vez que se sube un repositorio local.
     pub review_dependencies: bool,
+    /// Actuar en GitHub también en los repositorios etiquetados como de trabajo o de cliente.
+    pub act_on_labeled: bool,
     pub start_screen: Module,
     /// Vacío: el de fábrica. Lo que no esté va al final.
     pub module_order: Vec<Module>,
@@ -129,6 +131,8 @@ impl Default for InterfaceSettings {
             show_help: true,
             // Enviar los nombres de las dependencias lo decide la persona.
             review_dependencies: false,
+            // Lo del trabajo y lo de los clientes no se toca sin activarlo a propósito.
+            act_on_labeled: false,
             start_screen: Module::Today,
             module_order: Vec::new(),
             hidden_modules: Vec::new(),
@@ -181,14 +185,14 @@ mod tests {
         assert_eq!(
             hideable,
             [
+                Module::Pulls,
+                Module::Ci,
                 Module::Repos,
                 Module::Git,
-                Module::Ci,
-                Module::Pulls,
+                Module::Pc,
                 Module::Calendar,
                 Module::Trends,
                 Module::Assistant,
-                Module::Pc,
                 Module::Guide
             ]
         );

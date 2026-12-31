@@ -37,6 +37,7 @@ mod deployment;
 mod detail;
 mod extras;
 mod git;
+mod git_extra;
 mod git_from;
 mod git_review;
 mod git_tools;
@@ -46,6 +47,7 @@ mod insight;
 mod overview;
 mod planning;
 mod pull_request;
+mod remote;
 mod repo;
 mod report;
 mod settings;
@@ -86,14 +88,18 @@ pub use git::{
     LocalCommitDto, LocalFileDiffDto, LocalHistoryDto, LocalRepoDto, LocalRepoProblemDto,
     LocalReposDto, PullModeDto, RemoteBranchDto, ResetModeDto,
 };
+pub use git_extra::{
+    CommitHelpDto, GitImageSideDto, GitImageSourceDto, GitImagesDto, GitPersonDto, LocalAppDto,
+    LocalAppKindDto, PullPreviewCommitDto, PullPreviewDto,
+};
 pub use git_review::{
     GitDependencyReportDto, GitFindingDto, GitFindingKindDto, GitLockfileDto, GitReviewDto,
     GitReviewScopeDto, GitVulnerabilityDto, PackageEcosystemDto,
 };
 pub use git_tools::{
-    ConflictBlockDto, ConflictFileDto, ConflictPieceDto, GitCompareDto, GitStepDto, GitUndoDto,
-    GitWorktreeDto, IgnoreScopeDto, LostCommitDto, LostCommitsDto, MergePreviewDto, RebaseBlockDto,
-    RebaseChoiceDto, RebaseCommitDto, RebasePlanDto, RebaseStepDto,
+    CodeSearchDto, ConflictBlockDto, ConflictFileDto, ConflictPieceDto, GitCompareDto, GitStepDto,
+    GitUndoDto, GitWorktreeDto, IgnoreScopeDto, LostCommitDto, LostCommitsDto, MergePreviewDto,
+    RebaseBlockDto, RebaseChoiceDto, RebaseCommitDto, RebasePlanDto, RebaseStepDto,
 };
 pub use inbox::{
     IconColorDto, InboxItemDto, PostponeDto, PostponedItemDto, PriorityCountDto, PriorityDto,
@@ -113,6 +119,10 @@ pub use planning::{
     OutcomeDto, RepoAuditDto, RuleLevelDto, RuleSummaryDto, UnknownReasonDto,
 };
 pub use pull_request::PullRequestDto;
+pub use remote::{
+    MergeMethodDto, RemoteActionDto, RemoteActionKindDto, RemoteDoneDto, RemoteEntryDto,
+    RemoteOutcomeDto, RemotePowersDto, TokenWritesDto,
+};
 pub use repo::{
     AlertCountsDto, AvailabilityDto, CiStatusDto, LabelDto, LabelPolicyDto, RepoDto,
     RepoFreshnessDto, RepoHealthDto, VisibilityDto,

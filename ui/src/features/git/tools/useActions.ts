@@ -11,8 +11,8 @@ import type { Failure } from '../problems';
 import { known, useStoreState } from '../queries';
 import { dependenciesKey, stopsPush } from '../review/gate';
 
-/** Lo que se está haciendo: una acción, crear otra carpeta de trabajo o mirar las dependencias antes de subir. */
-export type Running = GitAction['kind'] | 'addWorktree' | 'checkDependencies';
+/** Lo que se está haciendo: una acción, crear otra carpeta de trabajo, aplicar un parche o mirar las dependencias antes de subir. */
+export type Running = GitAction['kind'] | 'addWorktree' | 'applyPatch' | 'checkDependencies';
 
 /** Una subida parada por la revisión de seguridad, para repetirla si la persona quiere. */
 export interface Held {
@@ -106,8 +106,9 @@ export function useActions(id: string, onHeld: (held: Held) => void) {
             onHeld({ action, reason, output: outcome.output });
             return false;
           }
-          // Cerrar el selector de carpetas no es un problema.
-          if (kind !== 'addWorktree' || outcome.problem !== 'cancelled') {
+          // Cerrar el selector no es un problema.
+          const picking = kind === 'addWorktree' || kind === 'applyPatch';
+          if (!picking || outcome.problem !== 'cancelled') {
             setFailure({ problem: outcome.problem, output: outcome.output, action });
           }
           return false;
@@ -142,8 +143,24 @@ export function useActions(id: string, onHeld: (held: Held) => void) {
       ),
     [perform, transport, id, reviewDependencies],
   );
+  /** Dos acciones seguidas: sin commit no se sube; si falla la subida, se dice que el commit ya está. */
+  const commitAndPush = useCallback(
+    async (commit: GitAction) => {
+      if (
+        (await act(commit)) &&
+        !(await act({ kind: 'push', replace: false, anyKey: false, allowSecrets: false }))
+      ) {
+        setFailure((failed) => failed && { ...failed, saved: true });
+      }
+    },
+    [act],
+  );
   const addWorktree = useCallback(
     (branch: string) => perform('addWorktree', null, () => transport.addWorktree(id, branch)),
+    [perform, transport, id],
+  );
+  const applyPatch = useCallback(
+    () => perform('applyPatch', null, () => transport.applyPatch(id)),
     [perform, transport, id],
   );
 
@@ -152,5 +169,5 @@ export function useActions(id: string, onHeld: (held: Held) => void) {
     setBroken(null);
   }, []);
 
-  return { running, failure, broken, done, act, addWorktree, dismiss };
+  return { running, failure, broken, done, act, commitAndPush, addWorktree, applyPatch, dismiss };
 }

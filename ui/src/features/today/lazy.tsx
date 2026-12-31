@@ -1,30 +1,7 @@
-/** Lo de posponer va en su propio trozo: la primera pintura de «Hoy» no lo necesita. */
-import { lazy, Suspense, type ComponentProps } from 'react';
-import type { PostponeChoices, PostponeGroup } from './Postpone';
-import type { PostponedList } from './Postponed';
+/** Lo de posponer va en su propio trozo: se pide con lo demás del arranque, pero no lo retrasa. */
+import { ready } from '../../app/ready';
 
-const Choices = lazy(async () => ({ default: (await import('./Postpone')).PostponeChoices }));
-const Group = lazy(async () => ({ default: (await import('./Postpone')).PostponeGroup }));
-const Entries = lazy(async () => ({ default: (await import('./Postponed')).PostponedList }));
-const Last = lazy(async () => ({ default: (await import('./Postponed')).Undo }));
-
-export const LazyChoices = (props: ComponentProps<typeof PostponeChoices>) => (
-  <Suspense>
-    <Choices {...props} />
-  </Suspense>
-);
-export const LazyGroup = (props: ComponentProps<typeof PostponeGroup>) => (
-  <Suspense>
-    <Group {...props} />
-  </Suspense>
-);
-export const LazyPostponed = (props: ComponentProps<typeof PostponedList>) => (
-  <Suspense>
-    <Entries {...props} />
-  </Suspense>
-);
-export const LazyUndo = () => (
-  <Suspense>
-    <Last />
-  </Suspense>
-);
+export const LazyChoices = ready(async () => (await import('./Postpone')).PostponeChoices);
+export const LazyGroup = ready(async () => (await import('./Postpone')).PostponeGroup);
+export const LazyPostponed = ready(async () => (await import('./Postponed')).PostponedList);
+export const LazyUndo = ready(async () => (await import('./Postponed')).Undo);

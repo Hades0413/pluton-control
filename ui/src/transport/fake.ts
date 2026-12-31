@@ -39,6 +39,7 @@ import type { TodayReport } from '../bindings/TodayReport';
 import type { UpdateStatus } from '../bindings/UpdateStatus';
 import { parseDestination } from './destination';
 import { createFakeExtras, type ExtrasData } from './extras-fake';
+import { createRemoteFake, type RemoteData } from './remote-fake';
 import { sampleBranchGraph, sampleRunHistory, sampleWorkflowFile } from './insight-samples';
 import { sampleCommitDetail, samplePulls, sampleRepoOverview } from './overview-samples';
 import type { GitHubApp } from '../bindings/GitHubApp';
@@ -46,7 +47,7 @@ import { emptyPlanning, fakePlanning, type PlanningData } from './fake-planning'
 import { createGitFake, type GitFakeData } from './git-fake';
 import { TransportError, type Transport, type TransportErrorCode } from './transport';
 
-export interface FakeData extends ExtrasData, GitFakeData {
+export interface FakeData extends ExtrasData, GitFakeData, RemoteData {
   /** Sin dato, sin auditoría, caducidades ni propuestas. */
   planning?: PlanningData;
   appInfo: AppInfo;
@@ -140,6 +141,7 @@ export const defaultInterface = (): InterfacePreferences => ({
   pageSize: 25,
   showHelp: true,
   reviewDependencies: false,
+  actOnLabeled: false,
   startScreen: 'today',
   moduleOrder: [],
   hiddenModules: [],
@@ -459,7 +461,10 @@ export function createFakeTransport(data: FakeData): FakeTransport {
     syncNow: () =>
       answer('syncNow', () => fake.data.syncRequest ?? { accepted: true, retryAfterSecs: 0 }),
     syncActivity: () =>
-      answer('syncActivity', () => fake.data.syncActivity ?? { syncing: false, refreshing: false }),
+      answer(
+        'syncActivity',
+        () => fake.data.syncActivity ?? { syncing: false, refreshing: false, done: 0, total: 0 },
+      ),
     onSyncChanged: (listener) => {
       activityListeners.add(listener);
       return () => {
@@ -519,6 +524,7 @@ export function createFakeTransport(data: FakeData): FakeTransport {
           case 'pageSize':
           case 'showHelp':
           case 'reviewDependencies':
+          case 'actOnLabeled':
           case 'startScreen':
           case 'moduleOrder':
           case 'hiddenModules':
@@ -667,6 +673,7 @@ export function createFakeTransport(data: FakeData): FakeTransport {
       ),
     ...createFakeExtras(() => fake.data, answer),
     ...createGitFake(() => fake.data, answer),
+    ...createRemoteFake(() => fake.data, answer),
     signOutGithub: () =>
       answer('signOutGithub', () => {
         const app = fake.data.githubApp ?? reject('githubAppNotConfigured');

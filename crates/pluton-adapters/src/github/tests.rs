@@ -36,11 +36,11 @@ use super::{Config, GitHubClient};
 const SENTINEL: &str = "fake-token-SENTINEL";
 const NOW: &str = "2026-12-27T10:00:00Z";
 
-fn token() -> SecretString {
+pub(super) fn token() -> SecretString {
     SecretString::from(SENTINEL)
 }
 
-fn config(server: &MockServer) -> Config {
+pub(super) fn config(server: &MockServer) -> Config {
     let base: &'static str = Box::leak(server.uri().into_boxed_str());
     Config {
         base,
@@ -51,11 +51,11 @@ fn config(server: &MockServer) -> Config {
     }
 }
 
-fn client(server: &MockServer) -> GitHubClient {
+pub(super) fn client(server: &MockServer) -> GitHubClient {
     GitHubClient::with(config(server)).unwrap()
 }
 
-fn repo() -> Repo {
+pub(super) fn repo() -> Repo {
     Repo {
         id: RepoId(7),
         account_id: AccountId(1),
@@ -1011,7 +1011,7 @@ async fn the_size_is_bounded_without_a_content_length() {
 }
 
 #[tokio::test]
-async fn at_most_four_requests_at_once() {
+async fn requests_at_once_are_bounded() {
     let empty = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n[]";
     let server = raw_server(empty, Duration::from_millis(100)).await;
     let client = GitHubClient::with(server.config()).unwrap();
@@ -1019,7 +1019,10 @@ async fn at_most_four_requests_at_once() {
 
     tokio::join!(ask(), ask(), ask(), ask(), ask(), ask(), ask(), ask());
 
-    assert_eq!(server.peak.load(Ordering::SeqCst), 4);
+    assert_eq!(
+        server.peak.load(Ordering::SeqCst),
+        super::transport::CONCURRENCY
+    );
 }
 
 #[tokio::test]
@@ -2145,19 +2148,31 @@ async fn deployment_statuses_are_bounded_per_repository() {
     }
 }
 
-// --- Solo GET y el token ---
+// --- Por dónde se sale y el token ---
 
+/// Todo lo que lee solo sabe `GET`, y se escribe por una única puerta que solo usa `write.rs`.
 #[test]
-fn the_source_can_only_send_get() {
-    let sources = [
+fn the_source_only_writes_through_its_closed_list() {
+    let readers = [
         include_str!("../github.rs"),
+        include_str!("audit.rs"),
         include_str!("cache.rs"),
+        include_str!("details.rs"),
+        include_str!("diff.rs"),
         include_str!("dto.rs"),
+        include_str!("insight.rs"),
+        include_str!("profile.rs"),
+        include_str!("redact.rs"),
         include_str!("sources.rs"),
         include_str!("time.rs"),
-        include_str!("transport.rs"),
-    ];
-    let code = sources.concat();
+        include_str!("workflow.rs"),
+    ]
+    .concat()
+        // Guardar en la caché de avisos no es una petición.
+        + &include_str!("advisories.rs").replace(".advisories.put(", "");
+    // `MergeMethod` es cómo se fusiona, no un verbo.
+    let writer = &include_str!("write.rs").replace("MergeMethod::", "");
+    let transport = include_str!("transport.rs");
     for forbidden in [
         ".post(",
         ".put(",
@@ -2165,17 +2180,25 @@ fn the_source_can_only_send_get() {
         ".delete(",
         ".head(",
         ".execute(",
-        "Method::POST",
-        "Method::PUT",
-        "Method::PATCH",
         "Method::DELETE",
         "from_bytes(",
     ] {
-        assert!(!code.contains(forbidden), "{forbidden}");
+        for code in [readers.as_str(), writer.as_str(), transport] {
+            assert!(!code.contains(forbidden), "{forbidden}");
+        }
     }
-    // Una sola puerta de salida, con el método fijado.
-    assert_eq!(code.matches(".request(").count(), 1);
-    assert_eq!(code.matches(".request(Method::GET, url)").count(), 1);
+    for only_in_transport in [".request(", "Method::"] {
+        assert!(!readers.contains(only_in_transport) && !writer.contains(only_in_transport));
+    }
+    for only_to_write in [".change(", "Verb::"] {
+        assert!(!readers.contains(only_to_write), "{only_to_write}");
+    }
+    assert_eq!(writer.matches(".change(").count(), 1);
+    // Dos puertas de salida: la de leer, con el método fijado, y la de escribir.
+    assert_eq!(transport.matches(".request(").count(), 2);
+    assert_eq!(transport.matches(".request(Method::GET, url)").count(), 1);
+    assert_eq!(transport.matches(".request(method, url)").count(), 1);
+    assert_eq!(transport.matches("fn change(").count(), 1);
 }
 
 #[derive(Clone, Default)]
@@ -2511,7 +2534,8 @@ async fn a_dependency_alert_brings_versions_score_and_plain_text() {
 
 #[tokio::test]
 async fn a_fresh_detail_costs_nothing_unless_mergeability_is_unknown() {
-    for (mergeable, expected) in [(json!(true), 2), (Value::Null, 3)] {
+    // Si se vuelve a leer el PR, también sus archivos: podrían ser de otro commit.
+    for (mergeable, expected) in [(json!(true), 3), (Value::Null, 6)] {
         let server = MockServer::start().await;
         let route = format!("{BASE}/pulls/3");
         let cached = |body: &Value| ok(body).insert_header("etag", "\"example\"");
@@ -2737,4 +2761,24 @@ async fn a_package_of_unknown_length_stops_at_the_limit() {
 
     assert_eq!((result, received), (Err(INVALID), 0));
     serving.join().unwrap();
+}
+
+/// Un dato puede costar muchas peticiones: el tope va por petición y por token.
+#[tokio::test(start_paused = true)]
+async fn the_requests_of_a_token_never_pass_the_limit_of_a_minute() {
+    let config = Config {
+        base: "https://example.test",
+        ..Config::default()
+    };
+    let transport = super::transport::Transport::new(config).unwrap();
+    let session = transport.session(&token()).unwrap();
+    let start = tokio::time::Instant::now();
+    let mut sent = 0;
+    while start.elapsed() < std::time::Duration::from_mins(1) {
+        tokio::time::sleep(session.turn()).await;
+        sent += 1;
+    }
+    assert!((700..=815).contains(&sent), "{sent}");
+    let other = transport.anonymous();
+    assert!(other.turn().is_zero());
 }

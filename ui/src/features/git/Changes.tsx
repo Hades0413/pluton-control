@@ -1,12 +1,13 @@
 /** Los cambios sin guardar: lo que no irá en el commit, lo que sí, y la caja para guardarlo. */
-import { useId, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ready } from '../../app/ready';
 import { useSessionState } from '../../app/session';
 import type { GitFile } from '../../bindings/GitFile';
+import type { GitPerson } from '../../bindings/GitPerson';
 import type { IgnoreScope } from '../../bindings/IgnoreScope';
 import { Button } from '../../components/Button';
 import { Checkbox } from '../../components/Checkbox';
-import { Dialog, DialogActions } from '../../components/Dialog';
 import { Explain } from '../help/Help';
 import field from '../../components/Field.module.css';
 import { ActionButton } from './Action';
@@ -14,6 +15,15 @@ import styles from './Changes.module.css';
 import { useGit, type FileChoice } from './context';
 import { FileRow, gitLetter, ignoreTargets, splitPath } from './FileRows';
 import { Menu, type MenuItem } from './Menu';
+
+// Solo con todo guardado: va aparte, y se trae ya al abrir el repositorio.
+export const CleanState = ready(async () => (await import('./CleanState')).CleanState);
+
+// Lista al primer uso: se trae al pintar los archivos.
+const IgnoreTracked = ready(async () => (await import('./tools/IgnoreTracked')).IgnoreTracked);
+const CommitExtras = ready(async () => (await import('./tools/CommitExtras')).CommitExtras);
+const OpenInMenu = ready(async () => (await import('./tools/OpenInMenu')).OpenInMenu);
+type Ignoring = import('./tools/IgnoreTracked').Ignoring;
 
 const TITLE = 72;
 /** Filas que se dibujan de una vez: miles a la vez gastan memoria y nadie las lee. */
@@ -23,6 +33,7 @@ export interface Draft {
   subject: string;
   body: string;
   amend: boolean;
+  coAuthors?: readonly GitPerson[];
 }
 
 export const draftKey = (id: string) => `git.draft.${id}`;
@@ -43,37 +54,7 @@ function useDiscard() {
     });
 }
 
-interface Ignoring {
-  path: string;
-  scope: IgnoreScope;
-}
-
-/** Git ya lo sigue: ignorarlo solo no basta, se ofrece además dejar de seguirlo. */
-function IgnoreTracked({ path, scope, onClose }: Ignoring & { onClose: () => void }) {
-  const { t } = useTranslation();
-  const { act } = useGit();
-  const [untrack, setUntrack] = useState(true);
-  return (
-    <Dialog title={t(`git.ignoring.title.${scope}`, ignoreTargets(path))} onClose={onClose}>
-      <p>{t('git.ignoring.tracked', { path })}</p>
-      <Checkbox label={t('git.ignoring.untrack')} checked={untrack} onChange={setUntrack} />
-      <DialogActions>
-        <Button onClick={onClose}>{t('git.confirm.cancel')}</Button>
-        <Button
-          variant="primary"
-          onClick={() => {
-            onClose();
-            void act({ kind: 'ignore', path, scope, untrack });
-          }}
-        >
-          {t('git.ignoring.go')}
-        </Button>
-      </DialogActions>
-    </Dialog>
-  );
-}
-
-function useFileMenu(ignore: (ignoring: Ignoring) => void) {
+function useFileMenu(ignore: (ignoring: Ignoring) => void, openIn: (path: string) => void) {
   const { t } = useTranslation();
   const { running, act, say } = useGit();
   return ({ path, status }: GitFile): MenuItem[] => {
@@ -87,6 +68,7 @@ function useFileMenu(ignore: (ignoring: Ignoring) => void) {
       scopes.push('folder');
     }
     return [
+      { label: t('git.openIn.button'), disabled: status === 'deleted', run: () => openIn(path) },
       ...scopes.map((scope) => ({
         label: `${t(`git.ignoring.item.${scope}`, names)}${tracked ? '…' : ''}`,
         disabled: running !== null,
@@ -123,7 +105,16 @@ function Files({
   const discard = useDiscard();
   const [ignoring, setIgnoring] = useState<Ignoring | null>(null);
   const [shown, setShown] = useState(ROWS);
-  const fileMenu = useFileMenu(setIgnoring);
+  const { state, say } = useGit();
+  useEffect(() => {
+    void IgnoreTracked.preload();
+  }, []);
+  const [opening, setOpening] = useState<{ path: string; x: number; y: number } | null>(null);
+  const fileMenu = useFileMenu(setIgnoring, (path) => {
+    // El foco está en el «⋯» de la fila: la lista sale debajo.
+    const at = document.activeElement?.getBoundingClientRect();
+    setOpening({ path, x: at?.left ?? 0, y: at?.bottom ?? 0 });
+  });
   const staged = area === 'staged';
   const blocked = running !== null;
   return (
@@ -178,13 +169,32 @@ function Files({
         </Button>
       )}
       {ignoring && <IgnoreTracked {...ignoring} onClose={() => setIgnoring(null)} />}
+      {opening && (
+        <OpenInMenu
+          id={state.repo.id}
+          {...opening}
+          onError={() => say(t('git.openIn.failed'))}
+          onClose={() => setOpening(null)}
+        />
+      )}
     </>
   );
 }
 
-function CommitBox() {
+/** Al corregir se parte del mensaje que tenía; lo ya escrito no se pisa. */
+function amending(draft: Draft, lastMessage: string | null): Draft {
+  const [first = '', ...rest] = (lastMessage ?? '').split('\n');
+  return draft.subject === '' && draft.body === ''
+    ? { subject: first, body: rest.join('\n').trim(), amend: true }
+    : { ...draft, amend: true };
+}
+
+function CommitBox({ focusRef }: { focusRef: RefObject<boolean> }) {
   const { t } = useTranslation();
-  const { state, running, act, ask } = useGit();
+  const { state, running, act, commitAndPush, ask } = useGit();
+  const [mode, setMode] = useSessionState<'save' | 'push'>('git.commitMode', 'save');
+  // La plantilla y las personas se piden cuando se va a escribir.
+  const [writing, setWriting] = useState(false);
   const { repo, staged, truncated, author, signs, lastMessage, lastPushed, head, operation } =
     state;
   const [draft, setDraft] = useSessionState(draftKey(repo.id), EMPTY);
@@ -192,6 +202,9 @@ function CommitBox() {
   const bodyId = useId();
   const hintId = useId();
   const branch = repo.branch ?? t('git.commit.thisBranch');
+  const canPush = state.remotes.length > 0 && repo.branch !== null;
+  const unpublished = state.upstream === null;
+  const pushing = canPush && mode === 'push';
   const { subject, body, amend } = draft;
   // Al corregir, un mensaje vacío conserva el que había.
   const keeps = amend && subject.trim() === '' && body.trim() === '';
@@ -208,7 +221,14 @@ function CommitBox() {
       return;
     }
     const message = body.trim() === '' ? subject.trim() : `${subject.trim()}\n\n${body.trim()}`;
-    const run = () => void act({ kind: 'commit', message, amend, allowSecrets: false });
+    const commit = {
+      kind: 'commit',
+      message,
+      amend,
+      allowSecrets: false,
+      coAuthors: (draft.coAuthors ?? []).map((person) => person.id),
+    } as const;
+    const run = () => void (pushing ? commitAndPush(commit) : act(commit));
     if (amend && lastPushed) {
       ask({
         kind: 'confirm',
@@ -248,10 +268,18 @@ function CommitBox() {
         </span>
         <input
           id={subjectId}
+          // Se llega desde «Corregir el último commit»: a escribir.
+          ref={(input) => {
+            if (input && focusRef.current) {
+              focusRef.current = false;
+              input.focus();
+            }
+          }}
           className={field['input']}
           value={subject}
           placeholder={t('git.commit.placeholder')}
           autoComplete="off"
+          onFocus={() => setWriting(true)}
           onKeyDown={onKeyDown}
           onChange={(event) => setDraft({ ...draft, subject: event.target.value })}
         />
@@ -267,48 +295,91 @@ function CommitBox() {
           onChange={(event) => setDraft({ ...draft, body: event.target.value })}
         />
       </div>
-      <Checkbox
-        label={t('git.commit.amend')}
-        checked={amend}
-        disabled={head === null}
-        onChange={(next) => {
-          // Al corregir se parte del mensaje que tenía; al desmarcar sin haberlo tocado, se quita.
-          const [first = '', ...rest] = (lastMessage ?? '').split('\n');
-          if (next && subject === '' && body === '') {
-            setDraft({ subject: first, body: rest.join('\n').trim(), amend: true });
-          } else if (!next && subject === first) {
-            setDraft(EMPTY);
-          } else {
-            setDraft({ ...draft, amend: next });
-          }
-        }}
-      />
-      {amend && lastMessage === null && (
-        <p className={styles['hint']}>{t('git.commit.hiddenMessage')}</p>
-      )}
-      <ActionButton
-        variant="primary"
-        aria-describedby={hintId}
-        aria-keyshortcuts="Control+Enter"
-        blocked={!ready}
-        busy={running === 'commit'}
-        onClick={save}
-      >
-        {running === 'commit'
-          ? t('git.busy.commit')
-          : amend
-            ? t('git.commit.amendSave', { branch })
-            : staged.length === 0
-              ? t('git.commit.saveNone', { branch })
-              : truncated
-                ? t('git.commit.saveAll', { branch })
-                : t('git.commit.save', { count: staged.length, branch })}
-      </ActionButton>
+      <div className={styles['extras']}>
+        <CommitExtras
+          id={repo.id}
+          wanted={writing}
+          empty={subject.trim() === '' && body.trim() === ''}
+          chosen={draft.coAuthors ?? []}
+          onChosen={(coAuthors) => setDraft({ ...draft, coAuthors })}
+          onTemplate={(text) => {
+            const [first = '', ...rest] = text.split('\n');
+            setDraft({ ...draft, subject: first, body: rest.join('\n').trim() });
+          }}
+        />
+        <Checkbox
+          label={t('git.commit.amend')}
+          checked={amend}
+          disabled={head === null}
+          onChange={(next) => {
+            // Al desmarcar sin haber tocado el mensaje, se quita.
+            const [first = ''] = (lastMessage ?? '').split('\n');
+            if (next) {
+              setDraft(amending(draft, lastMessage));
+            } else {
+              setDraft(subject === first ? EMPTY : { ...draft, amend: false });
+            }
+          }}
+        />
+        {amend && lastMessage === null && (
+          <p className={styles['hint']}>{t('git.commit.hiddenMessage')}</p>
+        )}
+      </div>
+      <div className={styles['save']}>
+        <ActionButton
+          variant="primary"
+          aria-describedby={hintId}
+          aria-keyshortcuts="Control+Enter"
+          blocked={!ready}
+          busy={running === 'commit'}
+          onClick={save}
+        >
+          {running === 'commit'
+            ? t('git.busy.commit')
+            : pushing
+              ? t(
+                  unpublished
+                    ? 'git.commit.savePublish'
+                    : amend
+                      ? 'git.commit.amendPush'
+                      : 'git.commit.savePush',
+                  { branch },
+                )
+              : amend
+                ? t('git.commit.amendSave', { branch })
+                : staged.length === 0
+                  ? t('git.commit.saveNone', { branch })
+                  : truncated
+                    ? t('git.commit.saveAll', { branch })
+                    : t('git.commit.save', { count: staged.length, branch })}
+        </ActionButton>
+        {canPush && (
+          <Menu
+            label={t('git.commit.modes')}
+            items={[
+              {
+                label: t('git.commit.modeSave'),
+                checked: mode === 'save',
+                run: () => setMode('save'),
+              },
+              {
+                label: t(unpublished ? 'git.commit.modePublish' : 'git.commit.modePush'),
+                checked: mode === 'push',
+                run: () => setMode('push'),
+              },
+            ]}
+          >
+            <span className={styles['chevron']} aria-hidden="true" />
+          </Menu>
+        )}
+      </div>
       <p id={hintId} className={`${styles['hint']} ${styles['steady']}`}>
         {missing ? t(`git.commit.${missing}`) : t('git.commit.shortcut')}
         {author !== null && ` ${t(signs ? 'git.commit.signs' : 'git.commit.as', { author })}`}
       </p>
-      <Explain term="commit" />
+      <div className={styles['explain']}>
+        <Explain term="commit" />
+      </div>
     </div>
   );
 }
@@ -325,6 +396,22 @@ export function Changes({ selected }: { selected: FileChoice | null }) {
   const unstagedId = useId();
   const stagedId = useId();
   const clean = staged.length + unstaged.length + conflicts.length === 0;
+  const [draft, setDraft] = useSessionState(draftKey(state.repo.id), EMPTY);
+  const focusRef = useRef(false);
+
+  // Sin nada que guardar, el formulario sobra: se enseña qué queda por hacer.
+  if (clean && state.operation === null && !draft.amend) {
+    return (
+      <div className={styles['changes']}>
+        <CleanState
+          onAmend={() => {
+            focusRef.current = true;
+            setDraft(amending(draft, state.lastMessage));
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className={styles['changes']}>
@@ -421,7 +508,7 @@ export function Changes({ selected }: { selected: FileChoice | null }) {
         )}
         {truncated && <p className={styles['none']}>{t('git.changes.truncated')}</p>}
       </div>
-      <CommitBox />
+      <CommitBox focusRef={focusRef} />
     </div>
   );
 }

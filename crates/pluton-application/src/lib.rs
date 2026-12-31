@@ -23,6 +23,7 @@ mod pause;
 mod pc;
 pub mod ports;
 mod pulls;
+mod remote;
 mod repos;
 mod schedule;
 mod scope;
@@ -66,6 +67,7 @@ pub use notices::{AnnounceNews, Announcement, Conditions, Digest};
 pub use pc::ReadPc;
 pub use pluton_domain::log::{LogTail, StepLog};
 pub use pulls::{ListPullRequests, OpenPull};
+pub use remote::{ActOnGitHub, RemoteError, ReuseToken};
 pub use repos::{ListRepoHealth, RepoOverview};
 pub use schedule::{
     Activity, PassOutcome, Refresh, RefreshRequests, RefreshStep, Scheduler, SchedulerStatus,

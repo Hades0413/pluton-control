@@ -1,11 +1,13 @@
 //! «Git local»: los repositorios de este equipo, lo que se lee de ellos y lo que se les puede pedir. Sin disco ni
 //! procesos: el adaptador ejecuta `git` y aquí se entiende lo que contesta.
 
+pub mod extra;
 pub mod lockfiles;
 pub mod names;
 pub mod parse;
 pub mod problem;
 pub mod review;
+pub mod risks;
 pub mod tools;
 pub mod versions;
 
@@ -14,8 +16,8 @@ use std::path::PathBuf;
 use crate::detail::ChangedFile;
 pub use problem::GitProblem;
 pub use tools::{
-    Compare, ConflictFile, IgnoreScope, LostCommits, MergePreview, RebaseChoice, RebasePlan,
-    RebaseStep, Rewind, RewindMode, StepKind, UndoStep, Worktree,
+    CodeSearch, Compare, ConflictFile, IgnoreScope, LostCommits, MergePreview, RebaseChoice,
+    RebasePlan, RebaseStep, Rewind, RewindMode, StepKind, UndoStep, Worktree,
 };
 
 /// Archivos con cambios que se enseñan como mucho.
@@ -46,6 +48,8 @@ pub type GitResult<T> = Result<T, GitFailure>;
 pub struct StoredRepo {
     pub id: String,
     pub path: PathBuf,
+    /// El grupo elegido a mano: `None`, lo decide la ventana por el nombre; vacío, ninguno.
+    pub group: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,6 +78,8 @@ pub struct LocalRepo {
     pub id: String,
     pub name: String,
     pub folder: String,
+    /// Como en [`StoredRepo::group`].
+    pub group: Option<String>,
     pub summary: RepoSummary,
 }
 
@@ -195,6 +201,8 @@ pub struct State {
     pub id: String,
     pub name: String,
     pub folder: String,
+    /// Como en [`StoredRepo::group`].
+    pub group: Option<String>,
     pub repo: RepoState,
     pub undo: Option<UndoStep>,
     pub redo: Option<UndoStep>,
@@ -306,6 +314,8 @@ pub enum GitAction {
         message: String,
         amend: bool,
         allow_secrets: bool,
+        /// Los ids de [`extra::Person`].
+        co_authors: Vec<String>,
     },
     UndoCommit,
     CreateBranch {

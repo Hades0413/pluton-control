@@ -78,10 +78,10 @@ describe('pages', () => {
     const current = () => nav.querySelector('[aria-current]')?.textContent;
 
     fireEvent.keyDown(window, { key: '2', ctrlKey: true });
-    await waitFor(() => expect(current()).toBe('Repos'));
+    await waitFor(() => expect(current()).toBe('Pull requests'));
     // Sin Ctrl es un número que se escribe.
     fireEvent.keyDown(window, { key: '1' });
-    expect(current()).toBe('Repos');
+    expect(current()).toBe('Pull requests');
   });
 
   it('names a menu link on hover only when its text is hidden', async () => {
@@ -120,14 +120,14 @@ describe('pages', () => {
   it('covers every route with axe', () => {
     expect(ROUTES).toEqual([
       'today',
+      'pulls',
+      'ci',
       'repos',
       'git',
-      'ci',
-      'pulls',
+      'pc',
       'calendar',
       'trends',
       'assistant',
-      'pc',
       'guide',
       'settings',
     ]);

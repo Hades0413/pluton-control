@@ -1,5 +1,6 @@
 /** El único sitio donde se dice cómo están los datos, y desde donde se pueden pedir de nuevo. */
-import { lazy, Suspense, useEffect, useId, useState } from 'react';
+import { ready } from './ready';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DataStatus } from '../bindings/DataStatus';
 import { Age } from '../components/Age';
@@ -26,7 +27,7 @@ import {
 import { useAccounts, useDataStatus, useRefreshCore, useRepos, useSyncActivity } from './queries';
 
 // Solo se enseñan cuando algo falla: no van en la carga inicial.
-const Failures = lazy(async () => ({ default: (await import('./Failures')).Failures }));
+const Failures = ready(async () => (await import('./Failures')).Failures);
 
 const GLYPHS: Partial<Record<DataState, GlyphName>> = {
   offline: 'offline',
@@ -52,6 +53,23 @@ function Progress({ pending }: { pending: number }) {
         value={total - pending}
         aria-label={t('data.progressLabel')}
       />
+    </span>
+  );
+}
+
+/** Cuánto lleva una puesta al día larga. */
+function Catching({ done, total }: { done: number; total: number }) {
+  const { t, i18n } = useTranslation();
+  const share = new Intl.NumberFormat(i18n.language, { style: 'percent' }).format(done / total);
+  return (
+    <span className={styles['progressLine']}>
+      <progress
+        className={styles['progress']}
+        max={total}
+        value={done}
+        aria-label={t('data.catching')}
+      />
+      <span className={styles['share']}>{share}</span>
     </span>
   );
 }
@@ -87,9 +105,7 @@ function Explanation({ data, state }: { data: DataStatus; state: DataState }) {
   if (state === 'partial' && data.gaps.length > 0) {
     return <Gaps gaps={data.gaps} />;
   }
-  return state === 'requested' || state === 'never' || state === 'partial' ? (
-    <p>{t(`data.why.${state}`)}</p>
-  ) : null;
+  return state === 'never' || state === 'partial' ? <p>{t(`data.why.${state}`)}</p> : null;
 }
 
 function Bar({ data: latest }: { data: DataStatus }) {
@@ -104,6 +120,7 @@ function Bar({ data: latest }: { data: DataStatus }) {
   const reasonId = useId();
   const now = Math.floor(useNow() / 1000);
   const refreshing = activity?.refreshing === true;
+  const catching = activity !== undefined && activity.total > 0;
   const [previous, setPrevious] = useState<ReadonlySet<string> | null>(null);
   if (refreshing !== (previous !== null)) {
     setPrevious(refreshing ? failureMarks(latest.sources) : null);
@@ -111,7 +128,7 @@ function Bar({ data: latest }: { data: DataStatus }) {
   const data = previous
     ? { ...latest, sources: withoutFailures(latest.sources, previous) }
     : latest;
-  const state = dataState(data, now, refreshing);
+  const state = dataState(data, now, refreshing, catching);
   const failed = state === 'problem' || state === 'offline';
   // Sin conexión ya lo dice el estado: no se repite fuente por fuente.
   const lines = missingData(data.sources).filter(
@@ -127,7 +144,7 @@ function Bar({ data: latest }: { data: DataStatus }) {
       : 'neutral';
   const busy = state === 'requested' || state === 'updating' || activity?.syncing === true;
   const glyph = GLYPHS[state];
-  const reasoned = ['requested', 'never', 'stale', 'partial'].includes(state);
+  const reasoned = ['never', 'stale', 'partial'].includes(state);
   const foldable = reasoned || failed;
   useEffect(() => {
     if (ignored === null) {
@@ -147,7 +164,9 @@ function Bar({ data: latest }: { data: DataStatus }) {
       <div className={styles['row']}>
         {glyph ? <Glyph name={glyph} /> : <Planet spinning={busy} />}
         <div className={styles['line']}>
-          <strong role="status">{t(`data.state.${state}`)}</strong>
+          <strong role="status" title={state === 'requested' ? t('data.why.requested') : undefined}>
+            {t(`data.state.${state}`)}
+          </strong>
           {state === 'offline' && (
             <span className={styles['detail']}>
               {data.updatedAt === null ? (
@@ -160,14 +179,14 @@ function Bar({ data: latest }: { data: DataStatus }) {
               {t('data.why.offline')}
             </span>
           )}
-          {failed && lines.length > 0 && (
-            <Suspense>
-              <Failures lines={lines} rest={restUpToDate(data, now)} />
-            </Suspense>
+          {failed && lines.length > 0 && <Failures lines={lines} rest={restUpToDate(data, now)} />}
+          {catching && data.pendingRepos === 0 && (
+            <Catching done={activity.done} total={activity.total} />
           )}
           {!failed && data.updatedAt !== null && (
             <span>
-              {t('data.updated')} <Age at={data.updatedAt} />
+              {t(state === 'requested' ? 'data.before' : 'data.updated')}{' '}
+              <Age at={data.updatedAt} />
             </span>
           )}
           {/* En los demás estados el mensaje ya lo explica. */}

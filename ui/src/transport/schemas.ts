@@ -84,6 +84,20 @@ export const errorCodeSchema = z.enum([
   'entryFull',
   'exportPath',
   'exportFailed',
+  'remoteInvalid',
+  'remoteCredential',
+  'remoteForbidden',
+  'remoteNotReady',
+  'remoteBusy',
+  'remoteLabelLocked',
+  'remoteHeadMoved',
+  'remoteNotRecorded',
+  'remoteUncertain',
+  'remoteOwnPull',
+  'remoteAlreadyExists',
+  'remoteNothingToMerge',
+  'remoteRunState',
+  'remoteRejected',
   'internal',
 ]);
 
@@ -544,6 +558,7 @@ export const settingsSchema = contract<Settings>()(
         pageSize: z.number(),
         showHelp: z.boolean(),
         reviewDependencies: z.boolean(),
+        actOnLabeled: z.boolean(),
         startScreen: moduleId,
         moduleOrder: z.array(moduleId),
         hiddenModules: z.array(moduleId),
@@ -681,7 +696,7 @@ const diff = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('withheld'),
-    reason: z.enum(['secretsFile', 'binary', 'tooLarge', 'notSent']),
+    reason: z.enum(['secretsFile', 'binary', 'tooLarge', 'notSent', 'onlySpaces']),
   }),
 ]);
 
@@ -704,6 +719,7 @@ export const pullRequestSchema = contract<PullRequestDetail>()(
     draft: z.boolean(),
     baseBranch: z.string(),
     headBranch: z.string(),
+    headSha: z.string(),
     description: z.string(),
     descriptionTruncated: z.boolean(),
     additions: z.number(),
@@ -839,7 +855,12 @@ export const branchGraphSchema = contract<BranchGraph>()(
 );
 
 export const syncActivitySchema = contract<SyncActivity>()(
-  z.object({ syncing: z.boolean(), refreshing: z.boolean() }),
+  z.object({
+    syncing: z.boolean(),
+    refreshing: z.boolean(),
+    done: z.number(),
+    total: z.number(),
+  }),
 );
 
 export const syncRequestSchema = contract<SyncRequest>()(

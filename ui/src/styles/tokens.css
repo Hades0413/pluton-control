@@ -7,8 +7,10 @@
   --space-6: 1.5rem;
   --space-8: 2rem;
 
-  --font-ui: system-ui, sans-serif;
-  --font-mono: ui-monospace, 'DejaVu Sans Mono', monospace;
+  /* Un solo nombre, y genérico: WebKitGTK busca cada familia por cada tamaño y grosor (~15 ms con muchas fuentes
+     instaladas), y `system-ui` suele apuntar a una que no está: se buscaba dos veces para acabar en la misma letra. */
+  --font-ui: sans-serif;
+  --font-mono: monospace;
   --font-size-small: 0.8125rem;
   --font-size-body: 0.875rem;
   --font-size-heading: 1rem;
@@ -60,6 +62,7 @@
   --measure: 75ch;
   --column-width: 16rem;
   --field-width: 11rem;
+  --scope-name: 5rem;
   --bar-height: 0.375rem;
   --log-height: 20rem;
   /* Las medidas de los dibujos; las mismas que usa su código. */
@@ -96,6 +99,12 @@
   --git-picker: 22rem;
   --git-menu: 16rem;
   --git-tool: 9rem;
+  /* La vista de grupos: papel, ↑↓ y buscador; y los mínimos al ensanchar las zonas. */
+  --git-role: 7rem;
+  --git-num: 3rem;
+  --git-search: 28rem;
+  --git-refs-min: 10rem;
+  --git-side-min: 18rem;
 }
 
 :root[data-density='compact'] {

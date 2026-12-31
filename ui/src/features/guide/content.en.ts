@@ -39,20 +39,21 @@ export default function guide(t: TFunction): GuideSection[] {
       title: 'Getting started',
       blocks: [
         'Plutón Control answers one question: how are my repositories doing? A repository is the folder of a project on GitHub, with all its history.',
-        'With your token it only reads: it never merges, re-runs or changes anything through the GitHub API. For that, follow the “View on GitHub” link. In “Local Git” you can push your commits with git, and only when you ask.',
+        'It reads by itself. On GitHub it changes something only when you ask for it and confirm: merging or responding to a pull request, creating one, and re-running or cancelling a run. What was sent is kept in “Settings”, under “Done on GitHub”.',
         { heading: 'Connecting an account' },
         {
           steps: [
-            'On GitHub, create a “fine-grained” token for your user or organization and pick its repositories.',
-            'Give it the permissions below, all read-only. An organization may require an administrator to approve it.',
+            'On GitHub, create a classic token. The “Create the token on GitHub” button already ticks repo, workflow and read:org.',
+            'Give it an expiry: it can write to everything you can. If your organization uses SSO, authorize it there.',
             `In Settings, press “${t('accounts.connect')}”, type the owner and paste the token.`,
-            'Data arrives in batches. The first read takes a few minutes.',
+            'Data comes in little by little, active repositories first. The first read takes a couple of minutes.',
           ],
         },
-        'You need one token per user or organization. If your installation offers it, you can use “Connect with GitHub” instead of tokens.',
-        { heading: 'Token permissions and what they are for' },
+        'The same token works for your user and your organizations: after connecting the first one, the others are offered. If your installation offers it, you can use “Connect with GitHub” instead of tokens, but that way it only reads.',
+        { heading: 'If you only want to look' },
+        'Use one “fine-grained” token per user or organization, with these read-only permissions. It cannot act on GitHub.',
         { words: PERMISSIONS.map((name) => [name, WHY_PERMISSION[name]] as const) },
-        'No Administration and no write permission is needed. Without a permission, what depends on it shows as “No permission”, never as zero.',
+        'No Administration permission is needed. Without a permission, what depends on it shows as “No permission”, never as zero.',
         {
           go: 'settings',
           settings: 'accounts',
@@ -196,6 +197,26 @@ export default function guide(t: TFunction): GuideSection[] {
             'Right click on a commit to reorder commits from there (interactive rebase), compare it, copy it, revert it or go back to it. Ctrl and click marks several to copy them to your branch.',
             `On the files of a commit, “${t('git.detail.restore')}” brings that version back.`,
             `Under “${t('git.bar.more')}”, “${t('git.bar.lost')}” finds what was left without a branch.`,
+            `To find out when some code came in or went out, type it in the history search and press the button that shows below. With a right click, “${t('git.detail.patch')}” takes a commit to a file; “${t('git.bar.applyPatch')}” brings it in, not committed yet.`,
+          ],
+        },
+        { heading: 'Groups and branch cleanup' },
+        {
+          list: [
+            `In “${t('git.repo.all')}”, the repositories of one project show together (back, front, mobile…). It is worked out from the name and the folder; if it gets it wrong, use “${t('git.group.move')}” in the “⋯” menu or drag the row. Nothing moves on disk.`,
+            `With one open, the others of its group show at the top so you can jump between them (Alt + 1 to 9). “${t('git.group.fetch')}” checks all of them for news, one by one.`,
+            `“${t('git.group.update')}” fetches all of them and moves forward the ones with nothing of yours in the way; it says why it leaves the rest.`,
+            `“${t('git.prune.open')}” shows under the branches when one is already merged or was deleted on the remote. You choose which; “${t('git.bar.undo')}” brings them back one by one while the app stays open.`,
+          ],
+        },
+        { heading: 'Shortcuts for daily work' },
+        {
+          list: [
+            `“${t('git.openIn.button')}” opens the repository or a file in your editor or terminal (Ctrl + Shift + A and Ctrl + Ñ or Ctrl + \`).`,
+            `The arrow next to the save button keeps “${t('git.commit.modePush')}” on. Under the message you can add “${t('git.coauthors.button')}”.`,
+            `“${t('git.bar.pr')}” shows what your branch would bring to the main one and whether it would conflict, and opens GitHub to confirm.`,
+            `“${t('git.history.near')}” leaves only your branch and the main one in history. Mark a continuous stretch of commits to view them together.`,
+            `“${t('git.repo.create')}” creates an empty project from scratch.`,
           ],
         },
         { heading: 'When something goes wrong' },
@@ -282,7 +303,25 @@ export default function guide(t: TFunction): GuideSection[] {
           ).map(([group, tone, text]) => ({ tone, label: t(`pulls.group.${group}`), text })),
         },
         `You can see all, only “${t('pulls.people')}” or only “${t('pulls.bots')}” (opened by a program such as Dependabot), pick a repository or search by title, number, author or repository. Automatic ones updating the same library are grouped and say in how many repositories they are.`,
-        'Merging is done on GitHub: the app only reads. Passing checks do not mean it can be merged; opening the PR shows what GitHub says (conflicts, whether branch protection blocks it, whether it is behind the main branch) and the files it changes, with their diffs.',
+        'Passing checks do not mean it can be merged; opening the PR shows what GitHub says (conflicts, whether branch protection blocks it, whether it is behind the main branch) and the files it changes, with their diffs.',
+        { heading: 'Merging and responding' },
+        {
+          words: [
+            [
+              t('remote.merge.open'),
+              'Only possible if GitHub sees nothing in the way. You choose how, and exactly the commit you saw goes in: if the branch changes first, nothing is done.',
+            ],
+            [
+              t('remote.answer.open'),
+              'Approve, request changes or comment. You cannot approve your own.',
+            ],
+            [
+              t('remote.close.open'),
+              'Closed without merging. The branch stays and it can be reopened.',
+            ],
+          ],
+        },
+        'Each action is sent only once. If GitHub does not answer, you are told it is not known whether it was done: check there before repeating it.',
         { go: 'pulls' },
       ],
     },

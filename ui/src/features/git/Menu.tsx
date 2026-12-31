@@ -22,6 +22,8 @@ export interface MenuItem {
   run: () => void;
   disabled?: boolean;
   danger?: boolean;
+  /** Empieza un grupo: lleva una línea encima. */
+  separate?: boolean;
   /** Una opción que se marca y se desmarca. */
   checked?: boolean;
 }
@@ -119,6 +121,7 @@ function MenuList({ label, items, at, onClose, opener, note }: ListProps) {
           aria-checked={item.checked}
           tabIndex={-1}
           className={item.danger ? styles['danger'] : undefined}
+          data-separate={item.separate || undefined}
           disabled={item.disabled}
           onClick={() => {
             // Primero el foco al botón: lo que se abra después lo devolverá allí.

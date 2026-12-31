@@ -10,10 +10,12 @@ mod compare;
 mod conflict;
 mod copies;
 mod cut;
+mod extra;
 mod find;
 mod guard;
 mod lines;
 mod ops;
+mod patches;
 mod read;
 mod rebase;
 mod remote;
@@ -27,17 +29,18 @@ use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::{Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use pluton_application::ports::GitWorkspace;
+use pluton_domain::git::extra::{CommitHelp, ImagePair, ImageSource, PullPreview};
 use pluton_domain::git::lockfiles::Declared;
 use pluton_domain::git::problem::classify;
 use pluton_domain::git::review::{Review, ReviewScope};
 use pluton_domain::git::{
-    Area, Blame, Compare, ConflictFile, FileDiff, Found, GitAction, GitFailure, GitProblem,
-    GitResult, History, LocalCommitDetail, LostCommits, MergePreview, Operation, RebasePlan,
-    RepoState, RepoSummary, Rewind,
+    Area, Blame, CodeSearch, Compare, ConflictFile, FileDiff, Found, GitAction, GitFailure,
+    GitProblem, GitResult, History, LocalCommitDetail, LostCommits, MergePreview, Operation,
+    RebasePlan, RepoState, RepoSummary, Rewind,
 };
 use pluton_domain::mask;
 
@@ -67,13 +70,20 @@ const ALWAYS: [&str; 10] = [
     "color.ui=false",
 ];
 /// Para que las diferencias salgan siempre igual, sea cual sea la configuración.
-const DIFFS: [&str; 6] = [
+const DIFFS: [&str; 12] = [
     "-c",
     "diff.noprefix=false",
     "-c",
     "diff.mnemonicPrefix=false",
     "-c",
+    "diff.srcPrefix=a/",
+    "-c",
+    "diff.dstPrefix=b/",
+    "-c",
     "diff.suppressBlankEmpty=false",
+    // Si el archivo del orden no está, git no enseña ni un commit.
+    "-c",
+    "diff.orderFile=/dev/null",
 ];
 /// Mirando, tampoco *hooks* ni `gpg`.
 const READING: [&str; 4] = [
@@ -182,6 +192,8 @@ struct Call<'a> {
     cancel: Option<&'a AtomicBool>,
     max_output: usize,
     patient: bool,
+    /// Menos plazo que el de siempre, al mirar.
+    within: Duration,
     env: Vec<(&'static str, OsString)>,
 }
 
@@ -202,6 +214,7 @@ impl<'a> Call<'a> {
             cancel: None,
             max_output: MAX_OUTPUT,
             patient: false,
+            within: READ_TIMEOUT,
             env: Vec::new(),
         }
     }
@@ -240,6 +253,11 @@ impl<'a> Call<'a> {
         self
     }
 
+    fn within(mut self, limit: Duration) -> Self {
+        self.within = limit;
+        self
+    }
+
     fn cap(mut self, max: usize) -> Self {
         self.max_output = max;
         self
@@ -254,6 +272,10 @@ pub struct GitCli {
     reading: Gate,
     tips: Mutex<BTreeMap<PathBuf, read::Tip>>,
     refs: Mutex<BTreeMap<PathBuf, read::Listed>>,
+    /// No cambia mientras la aplicación está abierta; si aún no está instalado, se vuelve a preguntar.
+    version: OnceLock<String>,
+    /// La búsqueda en el código en marcha: otra nueva la corta.
+    searching: Mutex<Arc<AtomicBool>>,
 }
 
 impl GitCli {
@@ -272,6 +294,8 @@ impl GitCli {
             reading: Gate::default(),
             tips: Mutex::default(),
             refs: Mutex::default(),
+            version: OnceLock::new(),
+            searching: Mutex::default(),
         }
     }
 
@@ -299,7 +323,7 @@ impl GitCli {
                 mode,
                 max_output: call.max_output,
                 timeout: match mode {
-                    Mode::Read => READ_TIMEOUT.min(self.timeout),
+                    Mode::Read => call.within.min(self.timeout),
                     Mode::Write if call.patient => self.timeout * 6,
                     Mode::Write => self.timeout,
                 },
@@ -371,7 +395,7 @@ impl GitCli {
 
     /// Una sola llamada a `git config`; sin nada que encaje sale con 1.
     fn config(&self, repo: &Path) -> GitResult<RepoConfig> {
-        let pattern = r"^(filter\..*\.(clean|smudge|process|required)|remote\..*\.(url|pushurl|fetch)|remote\.pushdefault|branch\..*\.(remote|merge|pushremote)|commit\.gpgsign|merge\..*\.driver)$";
+        let pattern = r"^(filter\..*\.(clean|smudge|process|required)|remote\..*\.(url|pushurl|fetch)|remote\.pushdefault|branch\..*\.(remote|merge|pushremote)|commit\.gpgsign|(user|author)\.(name|email)|merge\..*\.driver)$";
         let output = self.look(Call::new(
             repo,
             ["config", "--show-scope", "-z", "--get-regexp", pattern],
@@ -458,8 +482,11 @@ impl GitCli {
 
     /// El nombre de la rama actual; `None` si no se está en ninguna.
     fn current_branch(&self, repo: &Path) -> GitResult<Option<String>> {
-        let output = self.look(Call::new(repo, ["symbolic-ref", "-q", "--short", "HEAD"]))?;
-        Ok(output.ok().then(|| output.line()))
+        // Entero: el corto de una rama que se llama como una etiqueta es `heads/…`.
+        let output = self.look(Call::new(repo, ["symbolic-ref", "-q", "HEAD"]))?;
+        let name = output.line();
+        let branch = name.strip_prefix("refs/heads/").filter(|_| output.ok());
+        Ok(branch.map(str::to_owned))
     }
 
     fn exists(&self, repo: &Path, revision: &str) -> GitResult<bool> {
@@ -494,13 +521,30 @@ impl GitCli {
     }
 }
 
+/// `git status` dice cuánto hay guardado aparte desde la 2.35; antes calla, y no es lo mismo que cero.
+fn says_stashes(version: &str) -> bool {
+    let mut numbers = version.split('.').map(|part| part.parse::<u32>().ok());
+    let major = numbers.next().flatten();
+    let minor = numbers.next().flatten();
+    major.zip(minor).is_some_and(|known| known >= (2, 35))
+}
+
+impl GitCli {
+    fn counts_stashes(&self) -> bool {
+        self.version().is_some_and(|version| says_stashes(&version))
+    }
+}
+
 impl GitWorkspace for GitCli {
     fn version(&self) -> Option<String> {
+        if let Some(known) = self.version.get() {
+            return Some(known.clone());
+        }
         let dir = Path::new("/");
         let output = self.look(Call::new(dir, ["--version"])).ok()?;
-        output
-            .ok()
-            .then(|| output.line().trim_start_matches("git version ").to_owned())
+        let line = output.ok().then(|| output.line())?;
+        let version = line.trim_start_matches("git version ").to_owned();
+        Some(self.version.get_or_init(|| version).clone())
     }
 
     fn summary(&self, repo: &Path) -> RepoSummary {
@@ -512,9 +556,15 @@ impl GitWorkspace for GitCli {
         self.read_state(repo)
     }
 
-    fn history(&self, repo: &Path, limit: u32, path: Option<&str>) -> GitResult<History> {
+    fn history(
+        &self,
+        repo: &Path,
+        limit: u32,
+        path: Option<&str>,
+        focused: bool,
+    ) -> GitResult<History> {
         Self::available(repo)?;
-        self.read_history(repo, limit, path)
+        self.read_history(repo, limit, path, focused)
     }
 
     fn commit(&self, repo: &Path, sha: &str) -> GitResult<LocalCommitDetail> {
@@ -522,9 +572,9 @@ impl GitWorkspace for GitCli {
         self.read_commit(repo, sha)
     }
 
-    fn diff(&self, repo: &Path, area: Area, path: &str) -> GitResult<FileDiff> {
+    fn diff(&self, repo: &Path, area: Area, path: &str, spaces: bool) -> GitResult<FileDiff> {
         Self::available(repo)?;
-        self.read_diff(repo, area, path)
+        self.read_diff(repo, area, path, spaces)
     }
 
     fn blame(&self, repo: &Path, path: &str) -> GitResult<Blame> {
@@ -560,14 +610,60 @@ impl GitWorkspace for GitCli {
         self.read_preview(repo, branch)
     }
 
-    fn compare(&self, repo: &Path, from: &str, to: Option<&str>) -> GitResult<Compare> {
+    fn compare(
+        &self,
+        repo: &Path,
+        from: &str,
+        to: Option<&str>,
+        spaces: bool,
+    ) -> GitResult<Compare> {
         self.itself(repo)?;
-        self.read_compare(repo, from, to)
+        self.read_compare(repo, from, to, spaces)
+    }
+
+    fn commit_help(&self, repo: &Path) -> GitResult<CommitHelp> {
+        self.itself(repo)?;
+        self.read_commit_help(repo)
+    }
+
+    fn pull_preview(&self, repo: &Path, base: &str) -> GitResult<PullPreview> {
+        self.itself(repo)?;
+        self.read_pull(repo, base)
+    }
+
+    fn images(
+        &self,
+        repo: &Path,
+        source: &ImageSource,
+        path: &str,
+        previous: Option<&str>,
+    ) -> GitResult<ImagePair> {
+        self.itself(repo)?;
+        self.read_images(repo, source, path, previous)
+    }
+
+    fn init(&self, target: &Path, cancel: &AtomicBool) -> GitResult<()> {
+        self.create(target, cancel)
     }
 
     fn lost_commits(&self, repo: &Path) -> GitResult<LostCommits> {
         self.itself(repo)?;
         self.read_lost(repo)
+    }
+
+    fn search_code(&self, repo: &Path, text: &str) -> GitResult<CodeSearch> {
+        self.itself(repo)?;
+        self.find_code(repo, text, patches::MAX_SEARCHED)
+    }
+
+    fn save_patch(&self, repo: &Path, sha: &str, folder: &Path) -> GitResult<String> {
+        self.itself(repo)?;
+        self.export_patch(repo, sha, folder)
+    }
+
+    fn apply_patch(&self, repo: &Path, file: &Path, cancel: &AtomicBool) -> GitResult<()> {
+        self.itself(repo)?;
+        self.import_patch(repo, file, cancel)
     }
 
     fn add_worktree(

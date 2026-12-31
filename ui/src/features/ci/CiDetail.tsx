@@ -34,7 +34,7 @@ export function RunDetail({ item, selection }: { item: CiRun; selection: Selecti
       selection={selection}
       title={title}
       context={name}
-      link={{ url: run.url, subject: `${name} ${title}` }}
+      link={{ url: run.url, subject: `${name} ${title}`, quiet: true }}
       why={why ? t(why) : undefined}
     >
       <RunPanel key={run.id} repoId={repo.id} runId={run.id} />

@@ -5,6 +5,7 @@ import { useSession } from '../../../app/session';
 import { draftKey, type Draft } from '../Changes';
 import { useGit } from '../context';
 import { announceRepo, GIT_COMMANDS, type GitCommand } from './bus';
+import { useOpenIn } from './openIn';
 import { useShortcuts, type ShortcutAction } from './shortcuts';
 import { usePull } from './usePull';
 import { useUndoStep } from './useUndoStep';
@@ -20,9 +21,10 @@ export function Commands({
 }) {
   const { t } = useTranslation();
   const session = useSession();
-  const { state, running, act, ask, say, openReview } = useGit();
+  const { state, running, act, ask, say, openReview, applyPatch } = useGit();
   const step = useUndoStep();
   const pull = usePull();
+  const openIn = useOpenIn();
   const { repo, head, upstream, remotes, operation, conflicts, unstaged, staged, branches } = state;
   const idle = running === null;
   const current = branches.find((branch) => branch.current);
@@ -37,6 +39,7 @@ export function Commands({
     undo: idle && state.undo !== null,
     redo: idle && state.redo !== null,
     review: true,
+    applyPatch: idle,
     lost: true,
     shortcuts: true,
   };
@@ -58,12 +61,21 @@ export function Commands({
     }
     const body = draft.body.trim();
     const message = body === '' ? draft.subject.trim() : `${draft.subject.trim()}\n\n${body}`;
-    await act({ kind: 'commit', message, amend: false, allowSecrets: false });
+    const coAuthors = (draft.coAuthors ?? []).map((person) => person.id);
+    await act({ kind: 'commit', message, amend: false, allowSecrets: false, coAuthors });
   };
 
   const run = (command: ShortcutAction): boolean => {
     if (editing && command !== 'shortcuts') {
       return false;
+    }
+    if (command === 'openEditor' || command === 'openTerminal') {
+      const kind = command === 'openEditor' ? 'editor' : 'terminal';
+      openIn.first(repo.id, kind).then(
+        (found) => found || say(t(`git.openIn.none.${kind}`)),
+        () => say(t('git.openIn.failed')),
+      );
+      return true;
     }
     if (command === 'stageCommit') {
       if (idle) {
@@ -98,6 +110,9 @@ export function Commands({
         return step.run(command);
       case 'review':
         openReview();
+        break;
+      case 'applyPatch':
+        void applyPatch();
         break;
       case 'lost':
         ask({ kind: 'lost' });

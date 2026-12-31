@@ -206,3 +206,37 @@
 .steady {
   min-height: 2lh;
 }
+
+/* Con poca altura, el sitio es para los archivos: la explicación sigue en la Guía. */
+@container side (max-height: 36rem) {
+  .explain {
+    display: none;
+  }
+}
+
+/* Guardar y, al lado, qué más hace el botón. */
+.save {
+  display: flex;
+  gap: var(--focus-width);
+}
+
+.save > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.chevron {
+  width: var(--check-mark-width);
+  height: var(--check-mark-width);
+  border: solid currentColor;
+  border-width: 0 var(--focus-width) var(--focus-width) 0;
+  transform: rotate(45deg);
+}
+
+/* Lo pequeño, en una sola fila: las listas de archivos necesitan la altura. */
+.extras {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}

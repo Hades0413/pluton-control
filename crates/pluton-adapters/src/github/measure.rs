@@ -481,6 +481,8 @@ async fn measures_an_hour_of_polling_200_unchanged_repositories() {
     let client = GitHubClient::with(Config {
         base: Box::leak(server.uri().into_boxed_str()),
         insecure: true,
+        // El reloj solo avanza entre pasadas: una espera dentro de una no acabaría. El turno tiene su prueba.
+        gap: Duration::ZERO,
         ..Config::default()
     })
     .unwrap();
@@ -542,8 +544,8 @@ async fn measures_an_hour_of_polling_200_unchanged_repositories() {
              body_bytes={bytes} cache_entries={entries} cache_weight={retained} elapsed={:?}",
             started.elapsed()
         );
-        // El límite secundario de GitHub es de 900 por minuto: debe quedar margen.
-        assert!(worst_minute < 700, "{phase}: {worst_minute}");
+        // El tope por minuto lo pone el turno, aquí apagado; lo que se mide es que no se pida de más.
+        assert!(total < 6_000, "{phase}: {total}");
         phases.push((counted, refused, retained));
     }
     assert_eq!(data.repos(&ctx).await.unwrap().len(), REPOS);

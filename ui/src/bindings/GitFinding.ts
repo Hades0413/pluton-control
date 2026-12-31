@@ -4,7 +4,7 @@ import type { Severity } from "./Severity";
 
 export type GitFinding = { kind: GitFindingKind, severity: Severity, path: string, line: number | null, 
 /**
- * El commit sin subir que lo añadió; `null` si es de la carpeta.
+ * El commit que lo añadió; `null` si es de la carpeta.
  */
 commit: string | null, 
 /**
@@ -12,6 +12,6 @@ commit: string | null,
  */
 onlyHistory: boolean, 
 /**
- * La acción, si se trata de una.
+ * La acción o la regla que saltó, si dice algo más que la clase.
  */
 detail: string | null, };

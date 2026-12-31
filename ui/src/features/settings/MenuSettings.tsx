@@ -86,6 +86,11 @@ export function MenuSettings() {
           );
         })}
       </ol>
+      {moduleOrder.length > 0 && (
+        <div>
+          <Button onClick={() => save({ key: 'moduleOrder', value: [] })}>{t('menu.reset')}</Button>
+        </div>
+      )}
       <p className="visually-hidden" role="status">
         {moved}
       </p>

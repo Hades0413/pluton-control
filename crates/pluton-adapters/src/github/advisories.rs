@@ -123,6 +123,7 @@ const fn ecosystem_name(ecosystem: PackageEcosystem) -> &'static str {
         PackageEcosystem::Composer => "composer",
         PackageEcosystem::Rubygems => "rubygems",
         PackageEcosystem::Nuget => "nuget",
+        PackageEcosystem::Pub => "pub",
     }
 }
 

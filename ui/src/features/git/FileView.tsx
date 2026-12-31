@@ -3,7 +3,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GitArea } from '../../bindings/GitArea';
+import { useSessionState } from '../../app/session';
 import { Button } from '../../components/Button';
+import { Checkbox } from '../../components/Checkbox';
+import { ImageDiff, isImage } from '../diff/image';
+import { IGNORE_SPACES } from '../diff/spaces';
 import { Loading } from '../../components/States';
 import { Tabs } from '../../components/Tabs';
 import { dateTime, shortDate } from '../../format/format';
@@ -38,12 +42,15 @@ function AreaDiff({
   const transport = useTransport();
   const { state, running, act } = useGit();
   const { id } = state.repo;
+  const [ignore, setIgnore] = useSessionState(IGNORE_SPACES, false);
   const query = useQuery({
-    queryKey: ['git', 'diff', id, area, path],
-    queryFn: () => transport.localDiff(id, area, path),
+    queryKey: ['git', 'diff', id, area, path, ignore],
+    queryFn: () => transport.localDiff(id, area, path, !ignore),
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: true,
+    // Al marcar la casilla no se vacía la vista (ni se pierde el foco) mientras llega; de otro archivo, nada.
+    placeholderData: (previous, before) => (before?.queryKey[4] === path ? previous : undefined),
   });
   if (query.isError) {
     return <GitError code={errorCode(query.error)} onRetry={() => void query.refetch()} />;
@@ -55,12 +62,30 @@ function AreaDiff({
   const staged = area === 'staged';
   const blocked = running !== null;
   const block = (index: number) => t('git.file.blockNumber', { number: index + 1 });
+  if (isImage(path) && file.diff.kind === 'withheld' && file.diff.reason !== 'secretsFile') {
+    return (
+      <div className={styles['scroll']}>
+        <ImageDiff
+          path={path}
+          // Bajo la clave de las diferencias: tras una acción se vuelven a pedir con ellas.
+          queryKey={['git', 'diff', id, area, path, 'images']}
+          load={() => transport.localImages(id, { kind: 'area', area }, path, file.previousPath)}
+        />
+      </div>
+    );
+  }
   return (
     <FileViewDiff
       diff={file.diff}
       path={path}
+      options={
+        <>
+          <Checkbox label={t('viewer.ignoreSpaces')} checked={ignore} onChange={setIgnore} />
+          {ignore && <span className={styles['meta']}>{t('viewer.ignoreSpacesBlocks')}</span>}
+        </>
+      }
       actions={
-        hunks.length === 0
+        hunks.length === 0 || ignore
           ? undefined
           : {
               staged,
@@ -147,6 +172,7 @@ function useDiscardBlock(path: string) {
 
 function CommitDiff({ path, sha }: { path: string; sha: string }) {
   const { t } = useTranslation();
+  const transport = useTransport();
   const { state } = useGit();
   const query = useLocalCommit(state.repo.id, sha);
   if (query.isError) {
@@ -156,7 +182,23 @@ function CommitDiff({ path, sha }: { path: string; sha: string }) {
     return <Loading />;
   }
   const file = query.data.files.find((each) => each.path === path);
-  return file ? <FileViewDiff diff={file.diff} path={path} /> : <Note>{t('git.file.gone')}</Note>;
+  if (!file) {
+    return <Note>{t('git.file.gone')}</Note>;
+  }
+  if (isImage(path) && file.diff.kind === 'withheld' && file.diff.reason !== 'secretsFile') {
+    return (
+      <div className={styles['scroll']}>
+        <ImageDiff
+          path={path}
+          queryKey={['git', 'commit-images', state.repo.id, sha, path]}
+          load={() =>
+            transport.localImages(state.repo.id, { kind: 'commit', sha }, path, file.previousPath)
+          }
+        />
+      </div>
+    );
+  }
+  return <FileViewDiff diff={file.diff} path={path} />;
 }
 
 function When({ at }: { at: number }) {

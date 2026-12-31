@@ -2,9 +2,11 @@
  * Las ramas, las etiquetas y lo guardado aparte. Cada fila: su nombre (la enseña en el historial; doble clic cambia de
  * rama) y un «⋯» con lo que se puede hacer, que también abre el botón derecho.
  */
-import { lazy, memo, Suspense, useRef, useState, type ReactNode } from 'react';
+import { ready } from '../../app/ready';
+import { memo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSessionState } from '../../app/session';
+import { Button } from '../../components/Button';
 import { DisclosureButton } from '../../components/Disclosure';
 import { Pager } from '../../components/Pager';
 import { usePage } from '../../components/pages';
@@ -16,14 +18,17 @@ import { Explain } from '../help/Help';
 import { useGit } from './context';
 import { GitIcon, type GitIconName } from './GitIcon';
 import { Menu, type MenuHandle, type MenuItem } from './Menu';
+import { prunable } from './prune';
 import styles from './Refs.module.css';
+import { treeRows, type RefRow } from './refTree';
 import { useBranchActions } from './tools/branchActions';
 import { useAncestors } from './tools/commitItems';
 import { hiddenNames } from './tools/graph';
 import { useHighlight } from './tools/highlight';
 import { useBranchView } from './tools/view';
 
-const Worktrees = lazy(async () => ({ default: (await import('./tools/Worktrees')).Worktrees }));
+const BranchStatus = ready(async () => (await import('./tools/BranchStatus')).BranchStatus);
+const Worktrees = ready(async () => (await import('./tools/Worktrees')).Worktrees);
 
 const PAGE = 100;
 
@@ -39,7 +44,18 @@ function Row({
   branch,
   tip,
   eye,
+  prefix = '',
+  depth = 0,
+  stacked = false,
+  extra,
 }: {
+  /** Botones propios de la fila, antes del ojo. */
+  extra?: ReactNode;
+  /** La carpeta en la que está: se lee, pero no se repite a la vista. */
+  prefix?: string;
+  depth?: number;
+  /** Lo de debajo, en otra línea (lo guardado aparte). */
+  stacked?: boolean;
   /** Para arrastrarla sobre otra. */
   branch?: string;
   /** La punta, para resaltar su línea en el historial. */
@@ -63,6 +79,7 @@ function Row({
   const dark = tip === undefined ? undefined : () => highlight.set(null);
   return (
     <li
+      ref={indent(depth)}
       className={styles['row']}
       data-current={current || undefined}
       data-hidden={eye?.hidden || undefined}
@@ -85,11 +102,15 @@ function Row({
         onDoubleClick={running === null ? onActivate : undefined}
       >
         <GitIcon name={icon} />
-        <span className={styles['text']}>
-          <span className={styles['label']}>{name}</span>
+        <span className={styles['text']} data-stacked={stacked || undefined}>
+          <span className={styles['label']}>
+            {prefix && <span className="visually-hidden">{prefix}</span>}
+            {name.slice(prefix.length)}
+          </span>
           {children && <span className={styles['meta']}>{children}</span>}
         </span>
       </button>
+      {extra}
       {eye && (
         <button
           type="button"
@@ -104,6 +125,21 @@ function Row({
       )}
       <Menu ref={menu} label={t('git.refs.actions', { name })} items={items} />
     </li>
+  );
+}
+
+/** La sangría por carpetas, sin atributos `style`. */
+const indent = (depth: number) => (element: HTMLElement | null) => {
+  element?.style.setProperty('--depth', String(depth));
+};
+
+/** Un estado de la rama en un icono; el texto va en la ayuda y para el lector de pantalla. */
+function Flag({ icon, text }: { icon: GitIconName; text: string }) {
+  return (
+    <span className={styles['flag']} data-flag={icon} title={text}>
+      <GitIcon name={icon} />
+      <span className="visually-hidden">{text}</span>
+    </span>
   );
 }
 
@@ -133,6 +169,12 @@ function When({ at }: { at: number }) {
   return <time title={dateTime(at, i18n.language)}>{text}</time>;
 }
 
+/** Dónde está una fila dentro de las carpetas. */
+interface Place {
+  prefix: string;
+  depth: number;
+}
+
 function Section<T>({
   id,
   title,
@@ -140,7 +182,9 @@ function Section<T>({
   empty,
   open: initially = true,
   searching,
+  nameOf,
   render,
+  after,
 }: {
   id: string;
   title: string;
@@ -148,12 +192,21 @@ function Section<T>({
   empty: string;
   open?: boolean;
   searching: boolean;
-  render: (item: T) => ReactNode;
+  /** Con nombre, las que comparten carpeta van juntas. */
+  nameOf?: (item: T) => string;
+  render: (item: T, place: Place) => ReactNode;
+  after?: ReactNode;
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useSessionState(`git.refs.${id}`, initially);
-  const { page, size, setPage, setSize } = usePage(`git.refs.${id}`, items.length);
+  const [closed, setClosed] = useSessionState<readonly string[]>(`git.refs.${id}.closed`, []);
+  // Buscando, las carpetas se abren: lo encontrado tiene que verse.
+  const rows: RefRow<T>[] = nameOf
+    ? treeRows(items, nameOf, (path) => searching || !closed.includes(path))
+    : items.map((item) => ({ kind: 'item', item, depth: 0, prefix: '' }));
+  const { page, size, setPage, setSize } = usePage(`git.refs.${id}`, rows.length);
   // Las etiquetas pueden ser cientos: se enseñan por páginas.
-  const paged = items.length > PAGE;
+  const paged = rows.length > PAGE;
   const first = paged ? page * size : 0;
   const shown = open || searching;
   if (searching && items.length === 0) {
@@ -171,17 +224,55 @@ function Section<T>({
           <p className={styles['empty']}>{empty}</p>
         ) : (
           <>
-            <ul>{items.slice(first, paged ? first + size : undefined).map(render)}</ul>
+            <ul>
+              {rows.slice(first, paged ? first + size : undefined).map((row) =>
+                row.kind === 'item' ? (
+                  render(row.item, row)
+                ) : (
+                  <li
+                    key={`/${row.path}`}
+                    ref={indent(row.depth)}
+                    className={`${styles['row']} ${styles['folder']}`}
+                  >
+                    <button
+                      type="button"
+                      className={styles['name']}
+                      aria-expanded={row.open}
+                      onClick={() =>
+                        setClosed(
+                          row.open
+                            ? [...closed, row.path]
+                            : closed.filter((path) => path !== row.path),
+                        )
+                      }
+                    >
+                      <GitIcon name="chevron" />
+                      <GitIcon name="folder" />
+                      <span className={styles['text']}>
+                        <span className={styles['label']}>{row.label}</span>
+                        <span className={styles['meta']}>
+                          <span aria-hidden="true">{row.count}</span>
+                          <span className="visually-hidden">
+                            {t('git.folder.count', { count: row.count })}
+                          </span>
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ),
+              )}
+            </ul>
             {paged && (
               <Pager
                 label={title}
-                total={items.length}
+                total={rows.length}
                 page={page}
                 size={size}
                 onPage={setPage}
                 onSize={setSize}
               />
             )}
+            {after}
           </>
         ))}
     </section>
@@ -268,7 +359,12 @@ export const Refs = memo(function Refs({ onShow }: { onShow: (sha: string) => vo
     const far = upstream !== null && !upstreamGone ? [removeRemote(upstream)] : [];
     const look: MenuItem[] = [{ label: t('git.refs.show'), run: () => show(name, sha) }];
     if (branch.current) {
-      return [...look, ...own, { ...viewItems(name)[1]! }, ...far];
+      const request: MenuItem = {
+        label: t('git.bar.pr'),
+        disabled: remotes.length === 0,
+        run: () => ask({ kind: 'pullPreview' }),
+      };
+      return [request, ...look, ...own, { ...viewItems(name)[1]! }, ...far];
     }
     const elsewhere = state.worktrees.some((tree) => tree.branch === name);
     return [
@@ -308,9 +404,10 @@ export const Refs = memo(function Refs({ onShow }: { onShow: (sha: string) => vo
     ];
   };
 
-  const local = (branch: (typeof branches)[number]) => (
+  const local = (branch: (typeof branches)[number], place?: Place) => (
     <Row
       key={branch.name}
+      {...place}
       name={branch.name}
       icon="branch"
       current={branch.current}
@@ -322,13 +419,19 @@ export const Refs = memo(function Refs({ onShow }: { onShow: (sha: string) => vo
         branch.current ? undefined : () => void act({ kind: 'switchBranch', name: branch.name })
       }
       items={branchItems(branch)}
+      extra={
+        branch.current &&
+        state.repo.github !== null && (
+          <BranchStatus github={state.repo.github} branch={branch.name} />
+        )
+      }
     >
       <Distance ahead={branch.ahead} behind={branch.behind} />
-      {branch.upstreamGone && <span>{t('git.refs.gone')}</span>}
+      {branch.upstreamGone && <Flag icon="gone" text={t('git.refs.gone')} />}
       {!branch.upstreamGone && branch.upstream === null && remotes.length > 0 && (
-        <span>{t('git.refs.unpublished')}</span>
+        <Flag icon="local" text={t('git.refs.unpublished')} />
       )}
-      {branch.merged && !branch.current && <span>{t('git.refs.merged')}</span>}
+      {branch.merged && !branch.current && <Flag icon="merged" text={t('git.refs.merged')} />}
     </Row>
   );
 
@@ -351,7 +454,7 @@ export const Refs = memo(function Refs({ onShow }: { onShow: (sha: string) => vo
         {own.length > 0 && (
           <section className={styles['section']}>
             <h3 className={styles['heading']}>{t('git.refs.current')}</h3>
-            <ul>{own.map(local)}</ul>
+            <ul>{own.map((branch) => local(branch))}</ul>
           </section>
         )}
         <Section
@@ -360,7 +463,18 @@ export const Refs = memo(function Refs({ onShow }: { onShow: (sha: string) => vo
           items={others}
           empty={t('git.refs.empty.local')}
           searching={searching}
+          nameOf={(branch) => branch.name}
           render={local}
+          after={
+            !searching &&
+            prunable(state).length > 0 && (
+              <div className={styles['prune']}>
+                <Button onClick={() => ask({ kind: 'cleanBranches' })}>
+                  {t('git.prune.open')}
+                </Button>
+              </div>
+            )
+          }
         />
         <Section
           id="remote"
@@ -368,9 +482,11 @@ export const Refs = memo(function Refs({ onShow }: { onShow: (sha: string) => vo
           items={far}
           empty={t('git.refs.empty.remote')}
           searching={searching}
-          render={({ name, sha }) => (
+          nameOf={({ name }) => name}
+          render={({ name, sha }, place) => (
             <Row
               key={name}
+              {...place}
               name={name}
               icon="branch"
               branch={name}
@@ -403,6 +519,7 @@ export const Refs = memo(function Refs({ onShow }: { onShow: (sha: string) => vo
               key={sha}
               name={message}
               icon="stash"
+              stacked
               onActivate={() => void act({ kind: 'stashApply', sha, remove: false })}
               items={[
                 {
@@ -471,11 +588,7 @@ export const Refs = memo(function Refs({ onShow }: { onShow: (sha: string) => vo
             />
           )}
         />
-        {state.worktrees.length > 0 && !searching && (
-          <Suspense>
-            <Worktrees />
-          </Suspense>
-        )}
+        {state.worktrees.length > 0 && !searching && <Worktrees />}
         <Explain term="branch" />
       </div>
     </div>

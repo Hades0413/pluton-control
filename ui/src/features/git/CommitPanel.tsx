@@ -1,11 +1,14 @@
 /** El commit elegido: qué dice, quién, qué archivos cambió y qué se puede hacer con él. */
+import { ready } from '../../app/ready';
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Age } from '../../components/Age';
 import { Button } from '../../components/Button';
 import { CopyButton } from '../../components/CopyButton';
 import { Loading } from '../../components/States';
 import { errorCode, useTransport } from '../../transport/transport';
+import { ChangesViewer, fromLocalCommit } from '../diff/viewer';
 import { GitError } from './Problem';
 import changes from './Changes.module.css';
 import styles from './CommitPanel.module.css';
@@ -14,6 +17,8 @@ import { FileRow } from './FileRows';
 import { GitIcon } from './GitIcon';
 import { Menu } from './Menu';
 import { useCommitItems } from './tools/commitItems';
+
+const OpenInMenu = ready(async () => (await import('./tools/OpenInMenu')).OpenInMenu);
 
 export function useLocalCommit(id: string, sha: string | null) {
   const transport = useTransport();
@@ -57,10 +62,12 @@ export function CommitPanel({
 }) {
   const { t } = useTranslation();
   const transport = useTransport();
-  const { state, running, act, ask, openFile, openCommit } = useGit();
+  const { state, running, act, ask, openFile, openCommit, say } = useGit();
   const items = useCommitItems();
   const query = useLocalCommit(state.repo.id, sha);
   const commit = query.data;
+  const [viewing, setViewing] = useState(false);
+  const [opening, setOpening] = useState<{ path: string; x: number; y: number } | null>(null);
   const blocked = running !== null || state.operation !== null;
   const changed = [...state.staged, ...state.unstaged];
   /** Vuelve a dejar un archivo como estaba en este commit; si tiene cambios, antes se avisa. */
@@ -113,6 +120,11 @@ export function CommitPanel({
             ))}
           </div>
           <div className={styles['actions']}>
+            {commit.files.length > 0 && (
+              <Button variant="primary" onClick={() => setViewing(true)}>
+                {t('git.detail.viewAll')}
+              </Button>
+            )}
             <Menu
               label={t('git.detail.actions')}
               items={items({ sha, message: commit.title, parents: commit.parents })}
@@ -148,6 +160,13 @@ export function CommitPanel({
                     label: t('git.changes.fileHistory'),
                     run: () => openFile({ path: file.path, source: { sha } }, 'history'),
                   },
+                  {
+                    label: t('git.openIn.button'),
+                    run: () => {
+                      const at = document.activeElement?.getBoundingClientRect();
+                      setOpening({ path: file.path, x: at?.left ?? 0, y: at?.bottom ?? 0 });
+                    },
+                  },
                   // Si aquí se borró, no hay versión que recuperar.
                   ...(file.status === 'removed'
                     ? []
@@ -168,6 +187,17 @@ export function CommitPanel({
             ))}
           </ul>
           {commit.moreFiles && <p className={styles['muted']}>{t('git.detail.moreFiles')}</p>}
+          {opening && (
+            <OpenInMenu
+              id={state.repo.id}
+              {...opening}
+              onError={() => say(t('git.openIn.failed'))}
+              onClose={() => setOpening(null)}
+            />
+          )}
+          {viewing && (
+            <ChangesViewer data={fromLocalCommit(commit)} onClose={() => setViewing(false)} />
+          )}
         </>
       )}
     </section>

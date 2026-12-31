@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react';
 import type { GitCommand } from './bus';
 
-export type ShortcutAction = GitCommand | 'stageCommit';
+export type ShortcutAction = GitCommand | 'stageCommit' | 'openEditor' | 'openTerminal';
 
 /** Para la hoja: qué hace y las teclas, por orden. */
 export const SHORTCUTS = [
@@ -16,6 +16,9 @@ export const SHORTCUTS = [
   ['mark', 'Ctrl', 'Click'],
   ['compare', 'Shift', 'Click'],
   ['search', '/'],
+  ['siblings', 'Alt', '1…9'],
+  ['openEditor', 'Ctrl', 'Shift', 'A'],
+  ['openTerminal', 'Ctrl', 'Ñ'],
   ['shortcuts', '?'],
 ] as const;
 
@@ -29,6 +32,13 @@ function actionFor(event: KeyboardEvent, typing: boolean): ShortcutAction | null
   // Guardar funciona también desde el mensaje: es donde se está.
   if (control && event.shiftKey && key === 'enter') {
     return 'stageCommit';
+  }
+  if (control && event.shiftKey && key === 'a') {
+    return 'openEditor';
+  }
+  // La tecla junto al 1 en un teclado inglés; en el español, la Ñ.
+  if (control && !event.shiftKey && (key === 'ñ' || key === '`' || event.code === 'Backquote')) {
+    return 'openTerminal';
   }
   if (typing) {
     return null;

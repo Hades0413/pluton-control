@@ -106,6 +106,7 @@ export function pullDetail(now: number): PullRequestDetail {
     draft: false,
     baseBranch: 'main',
     headBranch: 'deps/example-package-2.4.1',
+    headSha: 'a1b2c3d4e5f60718293a4b5c6d7e8f9001122334',
     description: 'Updates example-package to 2.4.1.',
     descriptionTruncated: false,
     additions: 12,

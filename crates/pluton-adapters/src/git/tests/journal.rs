@@ -15,12 +15,16 @@ impl LocalRepoStore for One {
         Ok(vec![StoredRepo {
             id: "r".to_owned(),
             path: self.0.clone(),
+            group: None,
         }])
     }
     fn add_local_repos(&self, _: &[PathBuf]) -> Result<(), DataError> {
         Ok(())
     }
     fn remove_local_repo(&self, _: &str) -> Result<(), DataError> {
+        Ok(())
+    }
+    fn group_local_repos(&self, _: &[String], _: Option<&str>) -> Result<(), DataError> {
         Ok(())
     }
 }
@@ -54,7 +58,13 @@ impl<'a> Desk<'a> {
     }
 
     pub(super) fn done(&self, action: &GitAction) {
-        assert_eq!(self.act(action), None);
+        // Si falla, que se lea qué contestó git.
+        if let Outcome::Failed {
+            problem, output, ..
+        } = self.app.act("r", action).unwrap()
+        {
+            panic!("{problem:?} {output:?}");
+        }
     }
 
     pub(super) fn undo(&self) -> Option<GitAction> {
@@ -157,6 +167,7 @@ fn every_step_is_undone_and_redone() {
         message: "b2".to_owned(),
         amend: true,
         allow_secrets: false,
+        co_authors: Vec::new(),
     };
     desk.round_trip(&amend, StepKind::Amend);
     desk.round_trip(&GitAction::UndoCommit, StepKind::UndoCommit);

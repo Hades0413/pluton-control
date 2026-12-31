@@ -66,6 +66,7 @@ fn amend() -> GitAction {
         message: String::new(),
         amend: true,
         allow_secrets: false,
+        co_authors: Vec::new(),
     }
 }
 
@@ -311,8 +312,11 @@ fn a_broken_inner_repository_never_acts_on_the_outer_one() {
                 .unwrap_err();
             assert_eq!(failure.problem, GitProblem::RepoUnavailable);
         }
-        world.git.diff(&inner, Area::Unstaged, "i.txt").unwrap_err();
-        world.git.history(&inner, 5, None).unwrap_err();
+        world
+            .git
+            .diff(&inner, Area::Unstaged, "i.txt", true)
+            .unwrap_err();
+        world.git.history(&inner, 5, None, false).unwrap_err();
         assert_eq!(world.git.find(&inner).paths.len(), 0);
     }
     assert_eq!(world.head(), head);
@@ -351,7 +355,7 @@ fn repeated(change: usize, line: &str, top: usize) -> String {
 }
 
 fn last_hunk(world: &World, area: Area) -> String {
-    let diff = world.git.diff(&world.repo, area, "j").unwrap();
+    let diff = world.git.diff(&world.repo, area, "j", true).unwrap();
     assert_eq!(diff.hunks.len(), 2);
     diff.hunks.last().unwrap().clone()
 }
@@ -768,7 +772,10 @@ fn a_file_called_dash_is_shown() {
     let world = World::seeded();
     world.write("-", "uno\ndos\n");
 
-    let diff = world.git.diff(&world.repo, Area::Unstaged, "-").unwrap();
+    let diff = world
+        .git
+        .diff(&world.repo, Area::Unstaged, "-", true)
+        .unwrap();
 
     assert_eq!(diff.file.additions, 2);
 }
@@ -997,7 +1004,7 @@ fn hunks_are_not_offered_behind_a_filter_of_the_repository() {
 
     let diff = world
         .git
-        .diff(&world.repo, Area::Unstaged, "f.txt")
+        .diff(&world.repo, Area::Unstaged, "f.txt", true)
         .unwrap();
 
     assert_eq!(diff.hunks.len(), 0);
@@ -1016,7 +1023,7 @@ fn hunks_of_a_name_with_a_stage_prefix_or_too_big_to_apply() {
     world.write("0:a.txt", "1\nX\n3\n");
     let diff = world
         .git
-        .diff(&world.repo, Area::Unstaged, "0:a.txt")
+        .diff(&world.repo, Area::Unstaged, "0:a.txt", true)
         .unwrap();
     world.done(GitAction::StageHunk {
         path: "0:a.txt".into(),
@@ -1027,7 +1034,10 @@ fn hunks_of_a_name_with_a_stage_prefix_or_too_big_to_apply() {
     let big = "linea de relleno 12345\n".repeat(400_000);
     world.commit_file("g", &big, "g");
     world.write("g", format!("X\n{big}"));
-    let diff = world.git.diff(&world.repo, Area::Unstaged, "g").unwrap();
+    let diff = world
+        .git
+        .diff(&world.repo, Area::Unstaged, "g", true)
+        .unwrap();
     assert_eq!(diff.hunks.len(), 0);
 }
 

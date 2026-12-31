@@ -1,23 +1,35 @@
 /* El hueco queda reservado mientras carga: el contenido no salta al llegar. Sin animación: nada se redibuja. */
 .loading {
-  display: grid;
-  align-content: start;
-  gap: var(--space-3);
   min-height: calc(var(--space-8) * 5);
   color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  /* Lo que llega enseguida no parpadea: aparece solo si de verdad hay que esperar. */
+  animation: appear 0s 150ms both;
 }
 
-.loading::before,
-.loading::after {
-  height: var(--space-8);
+/* La forma de lo que viene: filas, una debajo de otra, en un solo dibujo. */
+.loading::before {
+  --row: calc(var(--space-8) + var(--space-2));
+  display: block;
+  height: calc(var(--row) * 5);
+  margin-bottom: var(--space-2);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius);
-  background: var(--color-surface-raised);
+  background: repeating-linear-gradient(
+    var(--color-surface-raised) 0 calc(var(--row) - var(--border-width)),
+    var(--color-border) 0 var(--row)
+  );
   content: '';
 }
 
-.loading::after {
-  width: 60%;
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+
+  to {
+    visibility: visible;
+  }
 }
 
 .empty {

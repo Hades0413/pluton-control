@@ -38,7 +38,7 @@ same_variants!(GitProblem => GitProblemDto {
     GitMissing, RepoUnavailable, Invalid, Changed, NothingToCommit, NoAuthor, Secrets,
     SigningFailed, HookFailed, Conflicts, DirtyTree, BranchExists, BranchNotMerged, RemoteAhead,
     Diverged, NoRemote, AgentEmpty, AuthFailed, Network, Rejected, TimedOut, Cancelled, Locked,
-    IgnoredFiles, NotPossible, Failed
+    IgnoredFiles, NotPossible, PatchRejected, Failed
 });
 same_variants!(GitAreaDto => Area { Staged, Unstaged });
 same_variants!(PullModeDto => PullMode { FastForward, Merge, Rebase });
@@ -56,6 +56,7 @@ impl From<LocalRepo> for LocalRepoDto {
             id: repo.id,
             name: repo.name,
             folder: repo.folder,
+            group: repo.group,
             branch: summary.branch,
             ahead: summary.ahead,
             behind: summary.behind,
@@ -161,6 +162,7 @@ impl From<State> for GitStateDto {
                 id: state.id,
                 name: state.name,
                 folder: state.folder,
+                group: state.group,
                 summary: repo.summary,
             }
             .into(),
@@ -293,6 +295,10 @@ impl From<CloneOutcome> for CloneOutcomeDto {
 }
 
 impl From<GitActionDto> for GitAction {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "una rama por acción, sin lógica propia"
+    )]
     fn from(action: GitActionDto) -> Self {
         use GitActionDto as Dto;
         match action {
@@ -307,10 +313,12 @@ impl From<GitActionDto> for GitAction {
                 message,
                 amend,
                 allow_secrets,
+                co_authors,
             } => Self::Commit {
                 message,
                 amend,
                 allow_secrets,
+                co_authors,
             },
             Dto::UndoCommit => Self::UndoCommit,
             Dto::CreateBranch { name, from, switch } => Self::CreateBranch { name, from, switch },

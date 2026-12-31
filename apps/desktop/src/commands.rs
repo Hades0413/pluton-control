@@ -42,6 +42,10 @@ const MAX_REPO_NAME: usize = 100;
 const FONTS: Duration = Duration::from_secs(5);
 
 /// La única lista de órdenes que atiende la aplicación.
+#[expect(
+    clippy::too_many_lines,
+    reason = "es la lista de las órdenes, una por línea"
+)]
 pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         app_info,
@@ -102,6 +106,11 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         list_github_installations,
         connect_with_github,
         sign_out_github,
+        crate::remote::get_remote_powers,
+        crate::remote::act_on_github,
+        crate::remote::get_remote_history,
+        crate::remote::list_token_owners,
+        crate::remote::connect_same_token,
         crate::extras::get_trends,
         crate::extras::get_themes,
         crate::extras::import_theme,
@@ -122,6 +131,7 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         crate::git::find_local_repos,
         crate::git::add_local_repos,
         crate::git::remove_local_repo,
+        crate::git::group_local_repos,
         crate::git::clone_repo,
         crate::git::get_git_state,
         crate::git::get_local_history,
@@ -136,10 +146,19 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         crate::git::preview_merge,
         crate::git::compare_commits,
         crate::git::get_lost_commits,
+        crate::git::search_local_code,
+        crate::git::save_patch,
+        crate::git::apply_patch,
         crate::git::add_worktree,
         crate::git::open_worktree,
         crate::git::review_repo,
         crate::git::check_dependencies,
+        crate::git::list_local_apps,
+        crate::git::open_local_in,
+        crate::git::create_local_repo,
+        crate::git::get_commit_help,
+        crate::git::get_pull_preview,
+        crate::git::get_local_images,
     ]
 }
 
@@ -466,6 +485,8 @@ pub async fn get_sync_activity(session: App<'_>) -> Answer<SyncActivityDto> {
     Ok(SyncActivityDto {
         syncing: activity.syncing,
         refreshing: activity.refreshing,
+        done: activity.done,
+        total: activity.total,
     })
 }
 

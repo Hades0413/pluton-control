@@ -131,23 +131,25 @@ impl GitCli {
     /// Las consultas van de cuatro en cuatro como mucho.
     pub(super) fn read_state(&self, repo: &Path) -> GitResult<RepoState> {
         let config = self.config(repo)?;
-        let (status, refs, stashes, author) = thread::scope(|scope| {
-            let status = scope.spawn(|| self.status(repo, &config));
-            let refs = scope.spawn(|| self.refs(repo));
-            let stashes = scope.spawn(|| {
-                self.read(Call::new(
-                    repo,
-                    ["stash", "list", "-z", parse::STASH_FORMAT],
-                ))
+        let (status, refs, author) = thread::scope(|scope| {
+            let status = scope.spawn(|| {
+                let (status, _) = self.status(repo, &config)?;
+                // Casi nunca hay nada guardado aparte: se pregunta solo si git dice que sí.
+                let stashes = if status.stashes > 0 || !self.counts_stashes() {
+                    let args = ["stash", "list", "-z", parse::STASH_FORMAT];
+                    parse::stashes(&self.read(Call::new(repo, args))?.stdout)
+                } else {
+                    Vec::new()
+                };
+                Ok((status, stashes))
             });
-            let author = self.look(Call::new(repo, ["var", "GIT_AUTHOR_IDENT"]));
-            (joined(status), joined(refs), joined(stashes), author)
+            let refs = scope.spawn(|| self.refs(repo));
+            let author = self.author(repo, &config);
+            (joined(status), joined(refs), author)
         });
-        let (status, _) = status?;
+        let (status, stashes) = status?;
         let listed = refs?;
         let mut refs = parse::refs(&listed.stdout, MAX_REFS);
-        let stashes = parse::stashes(&stashes?.stdout);
-        let author = author?;
 
         let (last_message, last_pushed) = match &status.head {
             Some(head) => {
@@ -197,11 +199,7 @@ impl GitCli {
                     stash
                 })
                 .collect(),
-            // Sin el correo, como todo texto que sale.
-            author: author
-                .ok()
-                .then(|| author.line())
-                .and_then(|line| line.split_once(" <").map(|(name, _)| shown_name(name))),
+            author: author?,
             signs: config.is_true("commit.gpgsign"),
             last_message,
             last_pushed,
@@ -209,6 +207,33 @@ impl GitCli {
             worktrees: self.worktrees(repo).unwrap_or_default(),
             fetched_at,
         })
+    }
+
+    /// Con qué nombre se firmarían los commits, sin el correo, como todo texto que sale.
+    fn author(&self, repo: &Path, config: &RepoConfig) -> GitResult<Option<String>> {
+        let set = |field: &str| {
+            config
+                .get(&format!("author.{field}"))
+                .or_else(|| config.get(&format!("user.{field}")))
+        };
+        let inherited = self.env.iter().any(|(name, _)| {
+            ["GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "EMAIL"]
+                .iter()
+                .any(|known| name == known)
+        });
+        // Lo normal: está en los ajustes ya leídos. Lo demás (variables, nombres que git recorta) lo sabe git.
+        if !inherited
+            && let (Some(name), Some(mail)) = (set("name"), set("email"))
+            && !mail.trim().is_empty()
+            && name.starts_with(char::is_alphanumeric)
+            && name.ends_with(char::is_alphanumeric)
+            && !name.contains(|c: char| c.is_control() || matches!(c, '<' | '>'))
+        {
+            return Ok(Some(shown_name(name)));
+        }
+        let output = self.look(Call::new(repo, ["var", "GIT_AUTHOR_IDENT"]))?;
+        let line = output.ok().then(|| output.line());
+        Ok(line.and_then(|line| line.split_once(" <").map(|(name, _)| shown_name(name))))
     }
 
     /// Las referencias. La distancia de cada rama a la suya del remoto recorre la historia: mientras no se mueva
@@ -346,30 +371,64 @@ impl GitCli {
         Ok(!self.read(Call::new(repo, args))?.stdout.is_empty())
     }
 
+    /// La suya del remoto y la principal: lo que rodea a la rama actual.
+    fn nearby(&self, repo: &Path) -> GitResult<Vec<String>> {
+        let config = self.config(repo)?;
+        let branch = self.current_branch(repo)?;
+        let mut wanted = Vec::new();
+        if let Some(branch) = &branch {
+            let merge = config.get(&format!("branch.{branch}.merge"));
+            let remote = config.get(&format!("branch.{branch}.remote"));
+            if let (Some(merge), Some(remote)) = (merge, remote) {
+                // Lo escribe el repositorio y acaba en una orden: tal cual podría ser una opción de git.
+                if let Some(short) = merge.strip_prefix("refs/heads/") {
+                    wanted.push(if remote == "." {
+                        merge.to_owned()
+                    } else {
+                        format!("refs/remotes/{remote}/{short}")
+                    });
+                }
+            }
+        }
+        if let Some(remote) = config.remote_of(branch.as_deref()) {
+            wanted.push(format!("refs/remotes/{remote}/HEAD"));
+        }
+        wanted.extend(["main", "master", "develop"].map(|name| format!("refs/heads/{name}")));
+        let mut found = Vec::new();
+        for name in wanted {
+            if self.exists(repo, &name)? {
+                found.push(name);
+            }
+        }
+        Ok(found)
+    }
+
     pub(super) fn read_history(
         &self,
         repo: &Path,
         limit: u32,
         path: Option<&str>,
+        focused: bool,
     ) -> GitResult<History> {
         let head = self.head(repo)?;
         let count = format!("-n{}", u64::from(limit) + 1);
-        let mut args = vec![
-            "log",
-            "--topo-order",
-            "-z",
-            parse::LOG_FORMAT,
-            &count,
-            "--branches",
-            "--remotes",
-            "--tags",
-        ];
-        if head.is_some() {
-            args.push("HEAD");
-        }
+        let mut args = vec!["log", "--topo-order", "-z", parse::LOG_FORMAT, &count];
+        let nearby = if focused && head.is_some() {
+            self.nearby(repo)?
+        } else {
+            Vec::new()
+        };
         if path.is_some() {
             // Que los padres sean los de los commits que se enseñan.
             args.push("--parents");
+        }
+        if !(focused && head.is_some()) {
+            args.extend_from_slice(&["--branches", "--remotes", "--tags"]);
+        }
+        args.push("--end-of-options");
+        args.extend(nearby.iter().map(String::as_str));
+        if head.is_some() {
+            args.push("HEAD");
         }
         let call = if let Some(path) = path {
             Call::new(repo, args).paths([path])
@@ -421,7 +480,7 @@ impl GitCli {
                     branches: named("refs/heads/"),
                     remote_branches: named("refs/remotes/"),
                     tags: named("refs/tags/"),
-                    message: mask::free_text(&entry.message),
+                    message: mask::commit_message(&entry.message),
                     author: one_line(&entry.author),
                     sha: entry.sha,
                     parents: entry.parents,
@@ -461,8 +520,13 @@ impl GitCli {
             )
             .cap(MAX_COMMIT_PATCH),
         )?;
-        let (files, more_files) = changed_files(&raw.stdout, &patches.stdout, patches.truncated);
-        let message = mask::free_text(&entry.message);
+        let (files, more_files) = changed_files(
+            &raw.stdout,
+            &patches.stdout,
+            patches.truncated,
+            NoDiff::TooLarge,
+        );
+        let message = mask::commit_message(&entry.message);
         let (title, body) = message.split_once('\n').unwrap_or((&message, ""));
         let url = if self.pushed(repo, sha)? {
             let config = self.config(repo)?;
@@ -546,6 +610,7 @@ impl GitCli {
         config: &RepoConfig,
         area: Area,
         file: &GitFile,
+        spaces: bool,
     ) -> GitResult<RawDiff> {
         let mut args = vec![
             "diff",
@@ -556,6 +621,9 @@ impl GitCli {
             "--submodule=short",
             "--ignore-submodules=dirty",
         ];
+        if !spaces {
+            args.push("--ignore-all-space");
+        }
         // Con `./`, para que un archivo llamado `-` no sea la entrada estándar.
         let dotted = format!("./{}", file.path);
         let call = match file.status {
@@ -593,7 +661,13 @@ impl GitCli {
         })
     }
 
-    pub(super) fn read_diff(&self, repo: &Path, area: Area, path: &str) -> GitResult<FileDiff> {
+    pub(super) fn read_diff(
+        &self,
+        repo: &Path,
+        area: Area,
+        path: &str,
+        spaces: bool,
+    ) -> GitResult<FileDiff> {
         let config = self.config(repo)?;
         let file = self.listed(repo, &config, area, path)?;
         let status = match file.status {
@@ -610,7 +684,7 @@ impl GitCli {
                 truncated: false,
             }
         } else {
-            self.raw_diff(repo, &config, area, &file)?
+            self.raw_diff(repo, &config, area, &file, spaces)?
         };
         let section = parse::files(&raw.bytes).into_iter().next();
         let mut shown = changed_file(
@@ -618,10 +692,12 @@ impl GitCli {
             file.previous_path.as_deref(),
             status,
             section,
-            raw.truncated,
+            raw.truncated.then_some(NoDiff::TooLarge),
         );
         let mut hunks = Vec::new();
-        if file.status == FileState::Modified
+        // Sin los espacios, lo que se ve no es lo que se prepararía.
+        if spaces
+            && file.status == FileState::Modified
             && matches!(
                 shown.diff,
                 Diff::Lines {
@@ -766,24 +842,81 @@ fn summary_of(status: &Status, config: &RepoConfig) -> RepoSummary {
     }
 }
 
-/// Los archivos de una salida `--raw -z` con sus parches, en el mismo orden, y si sobraban.
-pub(super) fn changed_files(raw: &[u8], patches: &[u8], cut: bool) -> (Vec<ChangedFile>, bool) {
+/// Un nombre como lo escribe git en la cabecera de un parche, con `core.quotePath=false`.
+fn quoted(prefix: &str, path: &str) -> String {
+    if !path
+        .bytes()
+        .any(|byte| byte < 0x20 || matches!(byte, b'"' | b'\\' | 0x7f))
+    {
+        return format!("{prefix}{path}");
+    }
+    let mut out = format!("\"{prefix}");
+    for c in path.chars() {
+        match c {
+            '\u{7}' => out.push_str("\\a"),
+            '\u{8}' => out.push_str("\\b"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\u{b}' => out.push_str("\\v"),
+            '\u{c}' => out.push_str("\\f"),
+            '\r' => out.push_str("\\r"),
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            // Escribir en un `String` no falla.
+            c if c.is_ascii_control() => write!(out, "\\{:03o}", u32::from(c)).unwrap_or_default(),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Si el trozo es de este archivo, por su cabecera.
+fn belongs(section: &[u8], entry: &parse::RawEntry) -> bool {
+    let old = entry.previous_path.as_deref().unwrap_or(&entry.path);
+    let header = format!(
+        "diff --git {} {}\n",
+        quoted("a/", old),
+        quoted("b/", &entry.path)
+    );
+    // Lo que no es UTF-8 ocupa más ya leído que en sus bytes: con tantos como la cabecera sobra.
+    let start = &section[..section.len().min(header.len())];
+    String::from_utf8_lossy(start).starts_with(&header)
+}
+
+/// Los archivos de una salida `--raw -z` con sus parches y si sobraban. Cada trozo se busca por su nombre: sin los
+/// espacios, git no manda el de los archivos que solo cambian en eso, y contando se enseñaría el de otro. `missing`: por
+/// qué falta uno cuando la salida está entera.
+pub(super) fn changed_files(
+    raw: &[u8],
+    patches: &[u8],
+    cut: bool,
+    missing: NoDiff,
+) -> (Vec<ChangedFile>, bool) {
     let entries = parse::raw(raw);
     let mut sections = parse::files(patches);
     // Con la salida cortada, el último trozo está a medias: ni se tapa bien ni se enseña.
     if cut {
         sections.pop();
     }
-    let mut sections = sections.into_iter();
+    let mut sections = sections.into_iter().peekable();
+    let missing = if cut { NoDiff::TooLarge } else { missing };
     let more_files = entries.len() > MAX_COMMIT_FILES;
     let mut files: Vec<ChangedFile> = entries
         .into_iter()
         .take(MAX_COMMIT_FILES)
         .map(|entry| {
-            let mut section = sections.next();
-            // Un cambio de tipo son dos trozos: quitar y poner.
-            if entry.status == 'T' {
-                section = sections.next().or(section);
+            // Uno sin archivo en la lista (la carpeta cambió entre lecturas) no atasca a los demás.
+            let ahead = sections
+                .clone()
+                .position(|section| belongs(section, &entry));
+            if let Some(orphans @ 1..) = ahead {
+                sections.by_ref().take(orphans).for_each(drop);
+            }
+            // Un cambio de tipo son dos trozos: quitar y poner. Vale el último.
+            let mut section = None;
+            while let Some(own) = sections.next_if(|section| belongs(section, &entry)) {
+                section = Some(own);
             }
             let status = match entry.status {
                 'A' => FileStatus::Added,
@@ -798,7 +931,7 @@ pub(super) fn changed_files(raw: &[u8], patches: &[u8], cut: bool) -> (Vec<Chang
                 entry.previous_path.as_deref(),
                 status,
                 section,
-                section.is_none(),
+                section.is_none().then_some(missing),
             )
         })
         .collect();
@@ -828,7 +961,7 @@ fn changed_file(
     previous_path: Option<&str>,
     status: FileStatus,
     section: Option<&[u8]>,
-    too_large: bool,
+    withheld: Option<NoDiff>,
 ) -> ChangedFile {
     let parsed = section.map(parse::patch);
     let (additions, deletions) = parsed.as_ref().map_or((0, 0), parse::Patch::counts);
@@ -838,8 +971,8 @@ fn changed_file(
         .map(|(parsed, section)| String::from_utf8_lossy(parsed.body(section)).into_owned());
     let diff = if secret_file(path) || previous_path.is_some_and(secret_file) {
         Diff::Withheld(NoDiff::SecretsFile)
-    } else if too_large {
-        Diff::Withheld(NoDiff::TooLarge)
+    } else if let Some(reason) = withheld {
+        Diff::Withheld(reason)
     } else if parsed.is_some_and(|patch| patch.binary) {
         Diff::Withheld(NoDiff::Binary)
     } else {

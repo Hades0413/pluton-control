@@ -153,7 +153,7 @@ describe('file menu', () => {
 
     await user.click(screen.getByRole('button', { name: 'Acciones de README.md' }));
     await user.click(screen.getByRole('menuitem', { name: 'Ignorar este archivo…' }));
-    const dialog = screen.getByRole('dialog', { name: '¿Ignorar README.md?' });
+    const dialog = await screen.findByRole('dialog', { name: '¿Ignorar README.md?' });
     await user.click(within(dialog).getByRole('button', { name: 'Ignorar' }));
     expect(actions.at(-1)).toEqual({
       kind: 'ignore',

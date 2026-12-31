@@ -23,10 +23,11 @@ use pluton_domain::detail::{
     DependencyAlertDetail, PullRequestDetail, SecretAlertDetail, SecretCode,
 };
 use pluton_domain::expiry::Expiration;
+use pluton_domain::git::extra::{CommitHelp, ImagePair, ImageSource, PullPreview};
 use pluton_domain::git::lockfiles::Declared;
 use pluton_domain::git::review::{Advisory, Package as Dependency, Review, ReviewScope};
 use pluton_domain::git::{
-    Area, Blame, Compare, ConflictFile, FileDiff, Found, GitAction, GitResult, History,
+    Area, Blame, CodeSearch, Compare, ConflictFile, FileDiff, Found, GitAction, GitResult, History,
     LocalCommitDetail, LostCommits, MergePreview, RebasePlan, RepoState, RepoSummary, Rewind,
     StoredRepo,
 };
@@ -43,6 +44,7 @@ use pluton_domain::profile::RepoProfile;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::release::Package;
 use pluton_domain::release::{Release, UpdateRecord};
+use pluton_domain::remote::{ActionEntry, ActionOutcome, PullNow, RemoteAction, RemotePowers};
 use pluton_domain::repo::Repo;
 use pluton_domain::sync::{Resource, SyncError, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
@@ -106,6 +108,99 @@ pub trait IdentityProvider: Send + Sync {
         token: &SecretString,
         rules: &LabelRules,
     ) -> impl Future<Output = Result<Vec<Resource>, FetchError>> + Send;
+
+    /// A qué propietarios llega un mismo token: quien lo creó y sus organizaciones. Vacío si el token es de un solo
+    /// propietario (los *fine-grained* y los de la GitHub App).
+    fn owners(
+        &self,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<Vec<String>, FetchError>> + Send;
+}
+
+/// Por qué no salió una escritura en GitHub.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum WriteError {
+    /// No llegó a salir, o GitHub la rechazó por algo que no es de la acción (token, límite…).
+    #[error(transparent)]
+    Fetch(#[from] FetchError),
+    /// Se envió y no se sabe si se hizo. No se repite: podría hacerse dos veces.
+    #[error("the action was sent but its result is unknown")]
+    Uncertain,
+    /// GitHub dice que no se puede fusionar.
+    #[error("the pull request cannot be merged")]
+    NotMergeable,
+    #[error("the branch has moved")]
+    HeadMoved,
+    /// No se puede aprobar ni pedir cambios en un PR propio.
+    #[error("the pull request is your own")]
+    OwnPull,
+    #[error("there is already a pull request for that branch")]
+    AlreadyExists,
+    #[error("there is nothing to merge between those branches")]
+    NothingToMerge,
+    /// La ejecución ya terminó, sigue en marcha o es demasiado antigua.
+    #[error("the run does not admit that now")]
+    RunState,
+    #[error("GitHub rejected the action")]
+    Rejected,
+}
+
+/// Lo único que escribe en GitHub, y solo lo que cabe en [`RemoteAction`].
+pub trait RemoteWriter: Send + Sync {
+    fn powers(
+        &self,
+        repo: &Repo,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<RemotePowers, FetchError>> + Send;
+
+    /// El PR tal como está ahora: nunca de la caché.
+    fn pull_now(
+        &self,
+        repo: &Repo,
+        number: u32,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<PullNow, FetchError>> + Send;
+
+    /// El último commit de una rama tal como está ahora: nunca de la caché.
+    fn branch_now(
+        &self,
+        repo: &Repo,
+        branch: &str,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<String, FetchError>> + Send;
+
+    /// Lo envía una sola vez. Devuelve el número del PR creado.
+    fn act(
+        &self,
+        repo: &Repo,
+        action: &RemoteAction,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<Option<u32>, WriteError>> + Send;
+}
+
+/// El registro local de lo hecho en GitHub.
+pub trait RemoteJournal: Send + Sync {
+    /// Apunta una acción a punto de enviarse y devuelve su número. `entry.id` no cuenta.
+    ///
+    /// # Errors
+    ///
+    /// Si no se puede guardar.
+    fn begin(&self, entry: ActionEntry) -> Result<u64, DataError>;
+
+    /// Cómo acabó y, si no lo tenía, sobre qué número.
+    ///
+    /// # Errors
+    ///
+    /// Si no se puede guardar.
+    fn finish(&self, id: u64, outcome: ActionOutcome, target: Option<u64>)
+    -> Result<(), DataError>;
+
+    /// De la más antigua a la más reciente.
+    ///
+    /// # Errors
+    ///
+    /// Si no se puede leer.
+    fn entries(&self) -> Result<Vec<ActionEntry>, DataError>;
 }
 
 pub trait RepoSource: Send + Sync {
@@ -940,9 +1035,17 @@ pub trait GitWorkspace: Send + Sync {
     /// Un solo `git status`, sin ejecutar nada del repositorio.
     fn summary(&self, repo: &Path) -> RepoSummary;
     fn state(&self, repo: &Path) -> GitResult<RepoState>;
-    fn history(&self, repo: &Path, limit: u32, path: Option<&str>) -> GitResult<History>;
+    /// `focused`: solo la rama actual, la suya del remoto y la principal.
+    fn history(
+        &self,
+        repo: &Path,
+        limit: u32,
+        path: Option<&str>,
+        focused: bool,
+    ) -> GitResult<History>;
     fn commit(&self, repo: &Path, sha: &str) -> GitResult<LocalCommitDetail>;
-    fn diff(&self, repo: &Path, area: Area, path: &str) -> GitResult<FileDiff>;
+    /// Sin `spaces` no se cuentan los cambios que solo son de espacios.
+    fn diff(&self, repo: &Path, area: Area, path: &str, spaces: bool) -> GitResult<FileDiff>;
     fn blame(&self, repo: &Path, path: &str) -> GitResult<Blame>;
     /// Lo único que cambia algo. `cancel` corta la orden en marcha.
     fn act(&self, repo: &Path, action: &GitAction, cancel: &AtomicBool) -> GitResult<()>;
@@ -955,8 +1058,32 @@ pub trait GitWorkspace: Send + Sync {
     /// Sin tocar nada del repositorio.
     fn preview_merge(&self, repo: &Path, branch: &str) -> GitResult<MergePreview>;
     /// `to` en `None`: la carpeta de trabajo.
-    fn compare(&self, repo: &Path, from: &str, to: Option<&str>) -> GitResult<Compare>;
+    fn compare(
+        &self,
+        repo: &Path,
+        from: &str,
+        to: Option<&str>,
+        spaces: bool,
+    ) -> GitResult<Compare>;
+    fn commit_help(&self, repo: &Path) -> GitResult<CommitHelp>;
+    /// Cómo quedaría pedir que la rama actual se fusione en `base`.
+    fn pull_preview(&self, repo: &Path, base: &str) -> GitResult<PullPreview>;
+    fn images(
+        &self,
+        repo: &Path,
+        source: &ImageSource,
+        path: &str,
+        previous: Option<&str>,
+    ) -> GitResult<ImagePair>;
+    /// Un repositorio vacío en `target`, que no debe existir.
+    fn init(&self, target: &Path, cancel: &AtomicBool) -> GitResult<()>;
     fn lost_commits(&self, repo: &Path) -> GitResult<LostCommits>;
+    /// Los commits que añadieron o quitaron ese texto.
+    fn search_code(&self, repo: &Path, text: &str) -> GitResult<CodeSearch>;
+    /// Guarda el commit como parche en `folder`, sin pisar nada. Devuelve el nombre del archivo.
+    fn save_patch(&self, repo: &Path, sha: &str, folder: &Path) -> GitResult<String>;
+    /// Pone los cambios del parche en la carpeta de trabajo: entero o nada.
+    fn apply_patch(&self, repo: &Path, file: &Path, cancel: &AtomicBool) -> GitResult<()>;
     /// Crea en `parent` otra carpeta de trabajo con esa rama.
     fn add_worktree(
         &self,
@@ -1000,8 +1127,13 @@ pub trait AdvisorySource: Send + Sync {
     reason = "los errores son los tipos, ya descritos"
 )]
 pub trait LocalRepoStore: Send + Sync {
+    /// Los que caben en la lista.
+    const MAX: usize = 500;
+
     fn local_repos(&self) -> Result<Vec<StoredRepo>, DataError>;
     /// Añade las que no estén ya.
     fn add_local_repos(&self, paths: &[PathBuf]) -> Result<(), DataError>;
     fn remove_local_repo(&self, id: &str) -> Result<(), DataError>;
+    /// `None`: automático; vacío: ninguno.
+    fn group_local_repos(&self, ids: &[String], group: Option<&str>) -> Result<(), DataError>;
 }

@@ -52,6 +52,7 @@ import {
 } from './extras-schemas';
 import { gitTransport } from './git-tauri';
 import { planningTransport } from './planning';
+import { remoteTransport } from './remote';
 import { TransportError, type Transport } from './transport';
 
 const DATA_CHANGED = 'data-changed';
@@ -98,6 +99,7 @@ function subscribe(event: string, listener: () => void, now = true): () => void 
 export const tauriTransport: Transport = {
   ...planningTransport(call),
   ...gitTransport(call),
+  ...remoteTransport(call),
   appInfo: () => call('app_info', appInfoSchema),
   appStatus: () => call('get_app_status', appStatusSchema),
   today: () => call('get_today', todayReportSchema),

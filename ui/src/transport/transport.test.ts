@@ -23,6 +23,8 @@ import type { UpdateStatus } from '../bindings/UpdateStatus';
 import type { BranchGraph } from '../bindings/BranchGraph';
 import type { CommitDetail } from '../bindings/CommitDetail';
 import type { PullsReport } from '../bindings/PullsReport';
+import type { RemoteAction } from '../bindings/RemoteAction';
+import type { RemoteEntry } from '../bindings/RemoteEntry';
 import type { RepoOverview } from '../bindings/RepoOverview';
 import type { RunHistory } from '../bindings/RunHistory';
 import type { WorkflowFile } from '../bindings/WorkflowFile';
@@ -79,6 +81,10 @@ const operations: Record<string, (transport: Transport, args: Args) => Promise<u
   get_commit: (t, a) => t.commit(a['repoId']!, a['sha']!),
   list_pull_requests: (t) => t.pulls(),
   get_repo_overview: (t, a) => t.repoOverview(a['repoId']!),
+  get_remote_powers: (t, a) => t.remotePowers(a['repoId']!),
+  act_on_github: (t, a) =>
+    t.actOnGithub(a['repoId']!, (a as unknown as { action: RemoteAction }).action),
+  get_remote_history: (t) => t.remoteHistory(),
   check_update: (t, a) => t.checkUpdate(Boolean(a['force'])),
   postpone_items: (t, a) => {
     const { keys, how } = a as unknown as { keys: string[]; how: Postpone };
@@ -151,6 +157,7 @@ describe('fake transport', () => {
     commitDetail: answered<CommitDetail>('get_commit'),
     pullList: answered<PullsReport>('list_pull_requests'),
     repoOverview: answered<RepoOverview>('get_repo_overview'),
+    remoteHistory: answered<RemoteEntry[]>('get_remote_history'),
     updateStatus: answered<UpdateStatus>('check_update'),
     syncRequest: answered<SyncRequest>('sync_now'),
     trends: answered<Trends>('get_trends'),

@@ -1,5 +1,6 @@
 /** Las preguntas antes de algo delicado y los formularios cortos (rama, etiqueta, guardar aparte). */
-import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { ready } from '../../app/ready';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GitAction } from '../../bindings/GitAction';
 import type { ResetMode } from '../../bindings/ResetMode';
@@ -13,13 +14,13 @@ import { useGit } from './context';
 import styles from './Git.module.css';
 import type { Incoming } from './tools/PreviewDialog';
 
-const PreviewDialog = lazy(async () => ({
-  default: (await import('./tools/PreviewDialog')).PreviewDialog,
-}));
-const LostDialog = lazy(async () => ({ default: (await import('./tools/LostDialog')).LostDialog }));
-const ShortcutsDialog = lazy(async () => ({
-  default: (await import('./tools/ShortcutsDialog')).ShortcutsDialog,
-}));
+const PreviewDialog = ready(async () => (await import('./tools/PreviewDialog')).PreviewDialog);
+const CleanBranches = ready(async () => (await import('./CleanBranches')).CleanBranches);
+const PullPreview = ready(async () => (await import('./tools/PullPreview')).PullPreview);
+const LostDialog = ready(async () => (await import('./tools/LostDialog')).LostDialog);
+const ShortcutsDialog = ready(
+  async () => (await import('./tools/ShortcutsDialog')).ShortcutsDialog,
+);
 
 export type Ask =
   | { kind: 'confirm'; title: string; body: string; go: string; run: () => void }
@@ -29,6 +30,8 @@ export type Ask =
   | { kind: 'stash' }
   | { kind: 'reset'; sha: string; message: string; branch: string }
   | { kind: 'incoming'; mode: Incoming; branch: string; run: () => void }
+  | { kind: 'cleanBranches' }
+  | { kind: 'pullPreview' }
   | { kind: 'lost' }
   | { kind: 'shortcuts' };
 
@@ -272,33 +275,27 @@ export function Dialogs({
       return <Reset {...props} sha={ask.sha} message={ask.message} branch={ask.branch} />;
     case 'incoming':
       return (
-        <Suspense>
-          <PreviewDialog
-            state={state}
-            mode={ask.mode}
-            branch={ask.branch}
-            run={ask.run}
-            onClose={onClose}
-          />
-        </Suspense>
+        <PreviewDialog
+          state={state}
+          mode={ask.mode}
+          branch={ask.branch}
+          run={ask.run}
+          onClose={onClose}
+        />
       );
+    case 'cleanBranches':
+      return <CleanBranches onClose={onClose} />;
+    case 'pullPreview':
+      return <PullPreview onClose={onClose} />;
     case 'lost':
       return (
-        <Suspense>
-          <LostDialog
-            id={state.repo.id}
-            onClose={onClose}
-            onBranch={(sha) =>
-              onAsk?.({ kind: 'newBranch', from: sha, fromLabel: sha.slice(0, 7) })
-            }
-          />
-        </Suspense>
+        <LostDialog
+          id={state.repo.id}
+          onClose={onClose}
+          onBranch={(sha) => onAsk?.({ kind: 'newBranch', from: sha, fromLabel: sha.slice(0, 7) })}
+        />
       );
     case 'shortcuts':
-      return (
-        <Suspense>
-          <ShortcutsDialog onClose={onClose} />
-        </Suspense>
-      );
+      return <ShortcutsDialog onClose={onClose} />;
   }
 }

@@ -1,6 +1,7 @@
 /** Piezas comunes de los contenidos del panel: una misma anatomía para todos los detalles. */
+import { ready } from '../../app/ready';
 import type { UseQueryResult } from '@tanstack/react-query';
-import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button';
 import { CopyButton } from '../../components/CopyButton';
@@ -187,20 +188,19 @@ export function Folded({ children }: { children: ReactNode }) {
   );
 }
 
-// El intérprete de Markdown va en su propio trozo: mientras llega se ve el texto tal cual.
-const Markdown = lazy(() => import('./Markdown'));
-
 export function Plain({ text }: { text: string }) {
   return <p className={styles['prose']}>{text}</p>;
 }
 
+// El intérprete de Markdown va en su propio trozo: mientras llega se ve el texto tal cual.
+const Markdown = ready<{ text: string; breaks: boolean }>(
+  async () => (await import('./Markdown')).default,
+  Plain,
+);
+
 /** Texto de terceros con formato (Markdown y el HTML de Dependabot), pintado de forma segura. */
 export function Prose({ text, breaks = false }: { text: string; breaks?: boolean }) {
-  return (
-    <Suspense fallback={<Plain text={text} />}>
-      <Markdown text={text} breaks={breaks} />
-    </Suspense>
-  );
+  return <Markdown text={text} breaks={breaks} />;
 }
 
 /** El permiso de solo lectura que pide cada detalle. */
@@ -222,7 +222,8 @@ export function Loaded<T>({
   children: (data: T) => ReactNode;
 }) {
   const { t } = useTranslation();
-  if (query.isError) {
+  // Con algo ya leído, un fallo al actualizar no lo quita: lo que se estaba escribiendo se perdería.
+  if (query.isError && query.data === undefined) {
     const code = errorCode(query.error);
     const retry = () => void query.refetch();
     if (code === 'notFound' || code === 'sourceUnavailable') {
@@ -238,5 +239,14 @@ export function Loaded<T>({
       <ErrorState code={code} onRetry={retry} />
     );
   }
-  return query.data === undefined ? <Loading /> : children(query.data);
+  return query.data === undefined ? (
+    <Loading />
+  ) : (
+    <>
+      {query.isError && (
+        <ErrorState code={errorCode(query.error)} onRetry={() => void query.refetch()} />
+      )}
+      {children(query.data)}
+    </>
+  );
 }

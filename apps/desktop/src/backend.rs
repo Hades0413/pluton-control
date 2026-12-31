@@ -9,12 +9,13 @@ use crate::assistant::{AssistantBackend, Chat};
 use crate::extras::TrendsBackend;
 use crate::github_app::{GitHubAppBackend, Login};
 use crate::planning::{AuditState, PlanningBackend};
+use crate::remote::RemoteBackend;
 use crate::update::UpdateBackend;
 use pluton_application::ports::{
     AdvisorySource, AlertSource, AuditSource, AuditStore, CiSource, Clock, ConfigRepository,
     DataRepository, DeploymentSource, DetailSource, FetchError, IdentityProvider, InsightSource,
-    InstallationSource, PackageSource, PlanningStore, PullRequestSource, ReleaseSource, RepoSource,
-    SecretError, SecretStore, TriageStore, UpdateStore,
+    InstallationSource, PackageSource, PlanningStore, PullRequestSource, ReleaseSource,
+    RemoteWriter, RepoSource, SecretError, SecretStore, TriageStore, UpdateStore,
 };
 use pluton_application::{
     AnnounceNews, Announcement, AppError, CheckDependencies, CheckForUpdate, CloneSource,
@@ -55,6 +56,7 @@ pub trait Ports: 'static {
         + PackageSource
         + InstallationSource
         + AuditSource
+        + RemoteWriter
         + AdvisorySource;
     type Secrets: SecretStore;
     type Data: DataRepository + UpdateStore + AuditStore;
@@ -91,7 +93,14 @@ pub type Reply<'a, T> = Pin<Box<dyn Future<Output = Result<T, ErrorCodeDto>> + S
 
 /// Lo que las órdenes piden al núcleo, sin saber con qué adaptadores.
 pub trait Backend:
-    AssistantBackend + GitHubAppBackend + PlanningBackend + TrendsBackend + UpdateBackend + Send + Sync
+    AssistantBackend
+    + GitHubAppBackend
+    + PlanningBackend
+    + RemoteBackend
+    + TrendsBackend
+    + UpdateBackend
+    + Send
+    + Sync
 {
     fn cache_recreated(&self) -> bool;
     fn now(&self) -> Timestamp;

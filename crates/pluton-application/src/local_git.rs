@@ -14,14 +14,16 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use pluton_domain::commit::is_commit_sha;
+use pluton_domain::git::extra::{CommitHelp, ImagePair, ImageSource, PullPreview};
 use pluton_domain::git::lockfiles::Declared;
 use pluton_domain::git::names::{is_ref_name, is_repo_path};
 use pluton_domain::git::review::{DependencyReport, Review, ReviewScope};
 use pluton_domain::git::versions::vulnerabilities;
 use pluton_domain::git::{
-    Area, Blame, CloneOutcome, Compare, ConflictFile, FileDiff, FoundRepo, FoundRepos, GitAction,
-    GitFailure, GitProblem, History, LocalCommitDetail, LocalRepo, LocalRepos, LostCommits,
-    MAX_HISTORY, MergePreview, Outcome, RebasePlan, State, StoredRepo, folder_name, shown_folder,
+    Area, Blame, CloneOutcome, CodeSearch, Compare, ConflictFile, FileDiff, FoundRepo, FoundRepos,
+    GitAction, GitFailure, GitProblem, History, LocalCommitDetail, LocalRepo, LocalRepos,
+    LostCommits, MAX_HISTORY, MergePreview, Outcome, RebasePlan, RepoSummary, State, StoredRepo,
+    folder_name, shown_folder,
 };
 use pluton_domain::id::RepoId;
 
@@ -35,6 +37,10 @@ use crate::scope;
 
 /// Repositorios que se miran a la vez al listar.
 const PARALLEL: usize = 4;
+/// El turno de crear un repositorio, que aún no tiene id.
+const CREATING: &str = "new";
+/// Letras del nombre de un grupo.
+const MAX_GROUP: usize = 40;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum LocalGitError {
@@ -98,6 +104,8 @@ struct Memory {
     searches: u64,
     /// Lo hallado en la última búsqueda, por id.
     found: HashMap<String, PathBuf>,
+    /// Lo último que se supo de cada uno, por carpeta.
+    seen: HashMap<PathBuf, RepoSummary>,
 }
 
 /// Los cerrojos son cortos y protegen datos sustituibles: envenenados, se siguen usando.
@@ -162,12 +170,41 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
             id: repo.id.clone(),
             name: folder_name(&repo.path),
             folder: shown_folder(&repo.path, self.home.as_deref()),
+            group: repo.group.clone(),
             summary: self.workspace.summary(&repo.path),
         }
     }
 
-    /// Todos los de la lista, de cuatro en cuatro como mucho.
+    /// Con lo que ya se sabía de él, si se sabía algo.
+    fn remembered(&self, repo: &StoredRepo) -> LocalRepo {
+        let known = lock(&self.memory).seen.get(&repo.path).cloned();
+        match known {
+            Some(summary) => LocalRepo {
+                id: repo.id.clone(),
+                name: folder_name(&repo.path),
+                folder: shown_folder(&repo.path, self.home.as_deref()),
+                group: repo.group.clone(),
+                summary,
+            },
+            None => self.summarise(repo),
+        }
+    }
+
+    /// Todos los de la lista, mirados ahora.
     pub fn list(&self) -> Result<LocalRepos, LocalGitError> {
+        self.listed(Self::summarise)
+    }
+
+    /// Tras cambiar solo la lista (grupos, añadir, quitar): los que no se han tocado valen como estaban.
+    fn relisted(&self) -> Result<LocalRepos, LocalGitError> {
+        self.listed(Self::remembered)
+    }
+
+    /// De cuatro en cuatro como mucho.
+    fn listed(
+        &self,
+        look: impl Fn(&Self, &StoredRepo) -> LocalRepo + Sync,
+    ) -> Result<LocalRepos, LocalGitError> {
         let stored = self.stored()?;
         let git_version = self.workspace.version();
         if git_version.is_none() {
@@ -184,7 +221,7 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
                     loop {
                         let at = next.fetch_add(1, Ordering::Relaxed);
                         let Some(repo) = stored.get(at) else { break };
-                        let summary = self.summarise(repo);
+                        let summary = look(self, repo);
                         lock(&done).push((at, summary));
                     }
                 });
@@ -192,6 +229,10 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
         });
         let mut done = done.into_inner().unwrap_or_else(PoisonError::into_inner);
         done.sort_by_key(|(at, _)| *at);
+        lock(&self.memory).seen = done
+            .iter()
+            .map(|(at, repo)| (stored[*at].path.clone(), repo.summary.clone()))
+            .collect();
         Ok(LocalRepos {
             git_version,
             repos: done.into_iter().map(|(_, repo)| repo).collect(),
@@ -248,7 +289,7 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
         self.store
             .add_local_repos(&paths)
             .map_err(|_| LocalGitError::Store)?;
-        self.list()
+        self.relisted()
     }
 
     /// Solo de la lista: en el disco no se toca nada.
@@ -256,15 +297,33 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
         self.store
             .remove_local_repo(id)
             .map_err(|_| LocalGitError::Store)?;
-        self.list()
+        self.relisted()
+    }
+
+    /// Pone varios en un grupo. `None` vuelve al automático y un texto vacío los deja sin ninguno.
+    pub fn group(&self, ids: &[String], group: Option<&str>) -> Result<LocalRepos, LocalGitError> {
+        let group = group.map(str::trim);
+        if group.is_some_and(|name| {
+            name.chars().count() > MAX_GROUP || name.chars().any(char::is_control)
+        }) {
+            return Err(LocalGitError::Git(GitProblem::Invalid));
+        }
+        self.store
+            .group_local_repos(ids, group)
+            .map_err(|_| LocalGitError::Store)?;
+        self.relisted()
     }
 
     fn read_state(&self, repo: &StoredRepo) -> Result<State, GitFailure> {
         let state = self.workspace.state(&repo.path)?;
+        lock(&self.memory)
+            .seen
+            .insert(repo.path.clone(), state.summary.clone());
         Ok(State {
             id: repo.id.clone(),
             name: folder_name(&repo.path),
             folder: shown_folder(&repo.path, self.home.as_deref()),
+            group: repo.group.clone(),
             repo: state,
             undo: None,
             redo: None,
@@ -296,13 +355,14 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
         id: &str,
         limit: u32,
         path: Option<&str>,
+        focused: bool,
     ) -> Result<History, LocalGitError> {
         let repo = self.repo(id)?;
         if path.is_some_and(|path| !is_repo_path(path)) {
             return Err(LocalGitError::Git(GitProblem::Invalid));
         }
         let limit = limit.clamp(1, MAX_HISTORY);
-        Ok(self.workspace.history(&repo.path, limit, path)?)
+        Ok(self.workspace.history(&repo.path, limit, path, focused)?)
     }
 
     pub fn commit(&self, id: &str, sha: &str) -> Result<LocalCommitDetail, LocalGitError> {
@@ -313,12 +373,18 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
         Ok(self.workspace.commit(&repo.path, sha)?)
     }
 
-    pub fn diff(&self, id: &str, area: Area, path: &str) -> Result<FileDiff, LocalGitError> {
+    pub fn diff(
+        &self,
+        id: &str,
+        area: Area,
+        path: &str,
+        spaces: bool,
+    ) -> Result<FileDiff, LocalGitError> {
         let repo = self.repo(id)?;
         if !is_repo_path(path) {
             return Err(LocalGitError::Git(GitProblem::Invalid));
         }
-        Ok(self.workspace.diff(&repo.path, area, path)?)
+        Ok(self.workspace.diff(&repo.path, area, path, spaces)?)
     }
 
     pub fn blame(&self, id: &str, path: &str) -> Result<Blame, LocalGitError> {
@@ -428,12 +494,57 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
         id: &str,
         from: &str,
         to: Option<&str>,
+        spaces: bool,
     ) -> Result<Compare, LocalGitError> {
         let repo = self.repo(id)?;
         if !is_commit_sha(from) || to.is_some_and(|to| !is_commit_sha(to)) {
             return Err(LocalGitError::Git(GitProblem::Invalid));
         }
-        Ok(self.workspace.compare(&repo.path, from, to)?)
+        Ok(self.workspace.compare(&repo.path, from, to, spaces)?)
+    }
+
+    pub fn commit_help(&self, id: &str) -> Result<CommitHelp, LocalGitError> {
+        let repo = self.repo(id)?;
+        Ok(self.workspace.commit_help(&repo.path)?)
+    }
+
+    pub fn pull_preview(&self, id: &str, base: &str) -> Result<PullPreview, LocalGitError> {
+        let repo = self.repo(id)?;
+        if !is_ref_name(base) {
+            return Err(LocalGitError::Git(GitProblem::Invalid));
+        }
+        Ok(self.workspace.pull_preview(&repo.path, base)?)
+    }
+
+    pub fn images(
+        &self,
+        id: &str,
+        source: &ImageSource,
+        path: &str,
+        previous: Option<&str>,
+    ) -> Result<ImagePair, LocalGitError> {
+        let repo = self.repo(id)?;
+        let known = match source {
+            ImageSource::Area(_) => true,
+            ImageSource::Commit(sha) => is_commit_sha(sha),
+        };
+        if !known || !is_repo_path(path) || previous.is_some_and(|path| !is_repo_path(path)) {
+            return Err(LocalGitError::Git(GitProblem::Invalid));
+        }
+        Ok(self.workspace.images(&repo.path, source, path, previous)?)
+    }
+
+    /// Un archivo del repositorio, para abrirlo en otro programa: normal, que exista y que no lleve fuera.
+    pub fn file(&self, id: &str, path: &str) -> Result<PathBuf, LocalGitError> {
+        let folder = self.folder(id)?;
+        if !is_repo_path(path) {
+            return Err(LocalGitError::Git(GitProblem::Invalid));
+        }
+        let file = folder.join(path);
+        match (file.canonicalize(), folder.canonicalize()) {
+            (Ok(real), Ok(folder)) if real.starts_with(&folder) && real.is_file() => Ok(file),
+            _ => Err(LocalGitError::NotFound),
+        }
     }
 
     /// Sin turno: solo mira.
@@ -454,6 +565,62 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
     }
 
     /// `parent` en `None`: se cerró el selector.
+    /// Una línea de código, de 2 a 200 letras.
+    pub fn search_code(&self, id: &str, text: &str) -> Result<CodeSearch, LocalGitError> {
+        let repo = self.repo(id)?;
+        let text = text.trim();
+        if !(2..=200).contains(&text.chars().count()) || text.contains(char::is_control) {
+            return Err(LocalGitError::Git(GitProblem::Invalid));
+        }
+        Ok(self.workspace.search_code(&repo.path, text)?)
+    }
+
+    /// El nombre del archivo guardado; `None` si no se ha elegido carpeta.
+    pub fn save_patch(
+        &self,
+        id: &str,
+        sha: &str,
+        folder: Option<&Path>,
+    ) -> Result<Option<String>, LocalGitError> {
+        let repo = self.repo(id)?;
+        if !is_commit_sha(sha) {
+            return Err(LocalGitError::Git(GitProblem::Invalid));
+        }
+        Ok(folder
+            .map(|folder| self.workspace.save_patch(&repo.path, sha, folder))
+            .transpose()?)
+    }
+
+    /// `file` en `None`: se ha cerrado el selector.
+    pub fn apply_patch(&self, id: &str, file: Option<&Path>) -> Result<Outcome, LocalGitError> {
+        let repo = self.repo(id)?;
+        let Some(file) = file else {
+            return Ok(self.outcome(&repo, Err(GitProblem::Cancelled.into())));
+        };
+        let Some(turn) = self.turn(id) else {
+            return Ok(self.outcome(&repo, Err(GitProblem::Locked.into())));
+        };
+        let done = self.workspace.apply_patch(&repo.path, file, &turn.cancel);
+        Ok(self.outcome(&repo, done))
+    }
+
+    fn outcome(&self, repo: &StoredRepo, done: Result<(), GitFailure>) -> Outcome {
+        let state = self.read_state(repo).ok().map(|state| self.offered(state));
+        match (done, state) {
+            (Ok(()), Some(state)) => Outcome::Done(state),
+            (Ok(()), None) => Outcome::Failed {
+                problem: GitProblem::Failed,
+                output: None,
+                state: None,
+            },
+            (Err(failure), state) => Outcome::Failed {
+                problem: failure.problem,
+                output: failure.output,
+                state,
+            },
+        }
+    }
+
     pub fn add_worktree(
         &self,
         id: &str,
@@ -461,22 +628,7 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
         parent: Option<&Path>,
     ) -> Result<Outcome, LocalGitError> {
         let repo = self.repo(id)?;
-        let outcome = |done: Result<(), GitFailure>| {
-            let state = self.read_state(&repo).ok().map(|state| self.offered(state));
-            match (done, state) {
-                (Ok(()), Some(state)) => Outcome::Done(state),
-                (Ok(()), None) => Outcome::Failed {
-                    problem: GitProblem::Failed,
-                    output: None,
-                    state: None,
-                },
-                (Err(failure), state) => Outcome::Failed {
-                    problem: failure.problem,
-                    output: failure.output,
-                    state,
-                },
-            }
-        };
+        let outcome = |done| self.outcome(&repo, done);
         if !is_ref_name(branch) {
             return Ok(outcome(Err(GitProblem::Invalid.into())));
         }
@@ -514,6 +666,32 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
         }
     }
 
+    /// Crea un repositorio vacío en `parent/name` y lo añade. `parent` en `None`: se cerró el selector.
+    pub fn create(&self, name: &str, parent: Option<&Path>) -> CloneOutcome {
+        let failed = |failure: GitFailure| CloneOutcome::Failed {
+            problem: failure.problem,
+            output: failure.output,
+        };
+        let Some(parent) = parent else {
+            return CloneOutcome::NoFolder;
+        };
+        let name = name.trim();
+        if name.contains('/') || !is_ref_name(name) {
+            return failed(GitProblem::Invalid.into());
+        }
+        let Some(turn) = self.turn(CREATING) else {
+            return failed(GitProblem::Locked.into());
+        };
+        let target = parent.join(name);
+        if !self.fits(&target) {
+            return failed(GitProblem::NotPossible.into());
+        }
+        match self.workspace.init(&target, &turn.cancel) {
+            Ok(()) => self.keep(&target),
+            Err(failure) => failed(failure),
+        }
+    }
+
     /// Clona `owner/name` dentro de `parent` (`None` si se cerró el selector) y lo añade. Se corta con
     /// [`Self::cancel`] y el id del repositorio de GitHub.
     pub fn clone_repo(
@@ -546,24 +724,34 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
             format!("https://github.com/{owner}/{name}.git")
         };
         let target = parent.join(name);
+        if !self.fits(&target) {
+            return failed(GitProblem::NotPossible.into());
+        }
         if let Err(failure) = self.workspace.clone_into(&url, &target, &turn.cancel) {
             return failed(failure);
         }
-        if self
-            .store
-            .add_local_repos(std::slice::from_ref(&target))
-            .is_err()
-        {
-            return failed(GitProblem::Failed.into());
-        }
-        match self
-            .stored()
+        self.keep(&target)
+    }
+
+    /// Si se podrá apuntar: se mira antes, para no dejar en el disco algo que luego no sale en la lista.
+    fn fits(&self, target: &Path) -> bool {
+        target.to_str().is_some() && self.stored().is_ok_and(|repos| repos.len() < S::MAX)
+    }
+
+    /// Lo recién creado, a la lista.
+    fn keep(&self, target: &Path) -> CloneOutcome {
+        let added = self.store.add_local_repos(&[target.to_owned()]).is_ok();
+        self.stored()
             .ok()
+            .filter(|_| added)
             .and_then(|repos| repos.into_iter().find(|repo| repo.path == target))
-        {
-            Some(repo) => CloneOutcome::Done(self.summarise(&repo)),
-            None => failed(GitProblem::Failed.into()),
-        }
+            .map_or(
+                CloneOutcome::Failed {
+                    problem: GitProblem::Failed,
+                    output: None,
+                },
+                |repo| CloneOutcome::Done(self.summarise(&repo)),
+            )
     }
 }
 

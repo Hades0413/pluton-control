@@ -2,6 +2,8 @@
 
 use std::fs;
 
+use pluton_application::ports::GitWorkspace;
+
 use super::{World, script};
 
 fn merged(world: &World, name: &str) -> bool {
@@ -70,6 +72,8 @@ fn a_quiet_repository_costs_fewer_processes() {
         world.state();
         fs::read_to_string(&log).unwrap()
     };
+    // La versión se pregunta una vez en la vida de la aplicación.
+    world.git.version();
     let first = calls();
     let second = calls();
     assert!(first.contains("--merged="), "{first}");

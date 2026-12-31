@@ -1,0 +1,421 @@
+.all {
+  display: grid;
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* El resumen es a la vez el filtro. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--focus-width);
+  padding: var(--focus-width);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+}
+
+.filters > button {
+  min-height: var(--target-size);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.filters > button:hover {
+  background: var(--color-hover);
+  color: var(--color-text-strong);
+}
+
+.filters > button[aria-pressed='true'] {
+  background: var(--color-selected);
+  box-shadow: inset 0 calc(-1 * var(--focus-width)) 0 var(--color-accent);
+  color: var(--color-text-strong);
+  font-weight: 700;
+}
+
+.search {
+  flex: 1 1 var(--field-width);
+  max-width: var(--git-search);
+}
+
+.add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+.group {
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+  /* Los textos solo para lectores de dentro no alargan la página. */
+  position: relative;
+}
+
+.group[data-drop] {
+  outline: var(--focus-width) dashed var(--color-accent);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+}
+
+.head h2 {
+  min-width: 0;
+  font-size: var(--font-size-heading);
+}
+
+.head h2 > button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-size);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-strong);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.head h2 svg {
+  flex: none;
+  color: var(--color-text-muted);
+  transition: transform 120ms;
+}
+
+.head button[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .head h2 svg {
+    transition: none;
+  }
+}
+
+.sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+.spacer {
+  width: var(--control-height);
+}
+
+.rows {
+  list-style: none;
+}
+
+/* La misma rejilla en todos los grupos: cada dato cae a la misma altura. */
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'role name menu'
+    'folder folder folder'
+    'branch branch branch'
+    'state state state';
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.row:hover {
+  background: var(--color-hover);
+}
+
+.role {
+  grid-area: role;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.title {
+  grid-area: name;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Por encima del botón que cubre la fila. */
+.risk {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  min-height: var(--target-size);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.name {
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--target-size);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-strong);
+  font: inherit;
+  font-weight: 700;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+/* Pulsar en cualquier sitio de la fila la abre; el menú queda por encima. */
+.name::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.name:hover {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
+.folder,
+.branch {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder {
+  grid-area: folder;
+}
+
+.branch {
+  grid-area: branch;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text);
+}
+
+.branch > svg {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.branch > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.state {
+  grid-area: state;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.changes {
+  color: var(--color-text-muted);
+}
+
+.changes[data-tone='warning'] {
+  color: var(--color-warning);
+  font-weight: 700;
+}
+
+.changes[data-tone='danger'] {
+  color: var(--color-danger);
+  font-weight: 700;
+}
+
+.ahead,
+.behind {
+  color: var(--color-text-strong);
+}
+
+.ahead[data-zero],
+.behind[data-zero] {
+  color: var(--color-text-muted);
+}
+
+.problem {
+  grid-area: state;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-warning);
+  font-size: var(--font-size-small);
+}
+
+.menu {
+  position: relative;
+  grid-area: menu;
+  justify-self: end;
+}
+
+@container (min-width: 36rem) {
+  .row {
+    grid-template-columns: var(--git-role) minmax(0, 1fr) minmax(0, 1fr) var(--control-height);
+    grid-template-areas:
+      'role name branch menu'
+      '. folder state menu';
+    column-gap: var(--space-3);
+  }
+}
+
+@container (min-width: 60rem) {
+  .row {
+    grid-template-columns:
+      var(--git-role) minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 1.4fr) var(--col-short)
+      var(--git-num) var(--git-num) var(--control-height);
+    grid-template-areas: 'role name folder branch changes ahead behind menu';
+    min-height: var(--git-row);
+  }
+
+  .state {
+    display: contents;
+  }
+
+  .changes {
+    grid-area: changes;
+    justify-self: end;
+    font-size: var(--font-size-small);
+  }
+
+  .ahead {
+    grid-area: ahead;
+    justify-self: end;
+    font-size: var(--font-size-small);
+  }
+
+  .behind {
+    grid-area: behind;
+    justify-self: end;
+    font-size: var(--font-size-small);
+  }
+
+  .problem {
+    grid-area: branch / branch / behind / behind;
+  }
+}
+
+.progress {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-top: var(--border-width) solid var(--color-border);
+  background: var(--color-accent-soft);
+}
+
+.progress[data-failed] {
+  background: var(--color-danger-soft);
+}
+
+.progressLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.left ul {
+  list-style: none;
+}
+
+.left button {
+  padding: 0;
+  min-height: var(--target-size);
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.failures {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.failures li {
+  display: grid;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.nothing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-text-muted);
+}
+
+.note {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.ghost {
+  position: fixed;
+  z-index: 10;
+  margin: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-width) solid var(--color-accent);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+  color: var(--color-text-strong);
+  pointer-events: none;
+}

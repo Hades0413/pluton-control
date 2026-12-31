@@ -62,10 +62,52 @@ export function fakeReview(scope: GitReviewScope): GitReview {
       onlyHistory: false,
       detail: 'ejemplo/accion@v2',
     },
+    {
+      kind: 'hardcodedPassword',
+      severity: 'high',
+      path: 'servicios/informes/ajustes.py',
+      line: 18,
+      commit: null,
+      onlyHistory: false,
+      detail: 'password',
+    },
+    {
+      kind: 'codeInjection',
+      severity: 'high',
+      path: 'src/pagos/consultas.ts',
+      line: 41,
+      commit: null,
+      onlyHistory: false,
+      detail: 'SQL',
+    },
+    {
+      kind: 'unsafeContainer',
+      severity: 'medium',
+      path: 'Dockerfile',
+      line: 1,
+      commit: null,
+      onlyHistory: false,
+      detail: 'root',
+    },
+  ];
+  const published: GitReview['findings'] = [
+    {
+      kind: 'leakedSecret',
+      severity: 'critical',
+      path: 'scripts/copia.sh',
+      line: 9,
+      commit: fakeSha(5),
+      onlyHistory: true,
+      detail: null,
+    },
   ];
   return {
-    commits: 2,
-    findings: scope === 'all' ? [...outgoing, ...rest] : outgoing,
+    commits: scope === 'history' ? 128 : 2,
+    findings: {
+      outgoing,
+      all: [...outgoing, ...rest],
+      history: [...outgoing, ...published, ...rest],
+    }[scope],
     more: 0,
     complete: true,
     lockfiles: [

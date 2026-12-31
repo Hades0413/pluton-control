@@ -17,6 +17,10 @@ import type { GitSample } from './git-samples';
 import type { Transport } from './transport';
 import { TransportError } from './transport';
 
+/** Un punto: basta para probar que se pinta. */
+const SAMPLE_PIXEL =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
 export interface GitFakeData {
   /** Sin dato, los repositorios de ejemplo. */
   git?: GitSample;
@@ -651,6 +655,15 @@ export function createGitFake(data: () => GitFakeData, answer: Answer): GitTrans
         sample().repos = sample().repos.filter((each) => each.repo.id !== id);
         return list();
       }),
+    groupLocalRepos: (ids, group) =>
+      answer('groupLocalRepos', () => {
+        for (const each of sample().repos) {
+          if (ids.includes(each.repo.id)) {
+            each.repo.group = group;
+          }
+        }
+        return list();
+      }),
     cloneRepo: (repoId) =>
       answer('cloneRepo', () => {
         const known = gitSample().repos[2]!;
@@ -669,9 +682,10 @@ export function createGitFake(data: () => GitFakeData, answer: Answer): GitTrans
           ? { kind: 'failed', problem: 'repoUnavailable', output: null, state: null }
           : { kind: 'done', state: snapshot(entry) };
       }),
-    localHistory: (id, limit, path) =>
+    localHistory: (id, limit, path, focused = false) =>
       answer('localHistory', () => {
-        const all = find(id).history;
+        const whole = find(id).history;
+        const all = focused ? whole.filter((commit) => commit.parents.length < 2) : whole;
         const commits = path === null ? all : all.filter((_, index) => index % 7 === 0);
         return { commits: commits.slice(0, limit), truncated: commits.length > limit };
       }),
@@ -683,7 +697,7 @@ export function createGitFake(data: () => GitFakeData, answer: Answer): GitTrans
         return {
           sha,
           parents: commit.parents,
-          title: commit.message,
+          title: commit.message.split('\n')[0]!,
           body: 'El redondeo se hacía en cada línea y el total podía desviarse un céntimo.',
           author: commit.author,
           date: commit.date,
@@ -694,14 +708,17 @@ export function createGitFake(data: () => GitFakeData, answer: Answer): GitTrans
           url: entry.repo.github ? `https://github.com/${entry.repo.github}/commit/${sha}` : null,
         };
       }),
-    localDiff: (id, area, path) =>
+    localDiff: (id, area, path, spaces = true) =>
       answer('localDiff', () => {
         const entry = find(id);
         const known = entry.files.find((each) => each.path === path) ?? notFound();
         const hunks = known[area];
         return {
           file: changedOf(entry, path, hunks),
-          hunks: known.sensitive || known.status === 'untracked' ? [] : hunks.map((one) => one.id),
+          hunks:
+            !spaces || known.sensitive || known.status === 'untracked'
+              ? []
+              : hunks.map((one) => one.id),
         };
       }),
     blame: (id, path) =>
@@ -741,6 +758,18 @@ export function createGitFake(data: () => GitFakeData, answer: Answer): GitTrans
     reviewRepo: (_, scope) => answer('reviewRepo', () => fakeReview(scope)),
     checkDependencies: () => answer('checkDependencies', fakeDependencies),
     lostCommits: () => answer('lostCommits', () => fakeLost(Math.floor(Date.now() / 1000))),
+    searchLocalCode: (id, text) =>
+      answer('searchLocalCode', () => {
+        const commits = find(id).history;
+        return {
+          shas: commits.filter((_, at) => at % 3 === text.length % 3).map(({ sha }) => sha),
+          searched: commits.length,
+          complete: true,
+        };
+      }),
+    savePatch: () => answer('savePatch', () => 'suma-el-iva-al-total.patch'),
+    applyPatch: (id) =>
+      answer('applyPatch', (): GitOutcome => ({ kind: 'done', state: snapshot(find(id)) })),
     addWorktree: (id, branch) =>
       answer('addWorktree', (): GitOutcome => {
         const entry = find(id);
@@ -784,5 +813,61 @@ export function createGitFake(data: () => GitFakeData, answer: Answer): GitTrans
       }),
     cancelGit: () => answer('cancelGit', () => undefined),
     openLocalFolder: () => answer('openLocalFolder', () => undefined),
+    localApps: () =>
+      answer('localApps', () => [
+        { id: 'code', name: 'Visual Studio Code', kind: 'editor' as const },
+        { id: 'zed', name: 'Zed', kind: 'editor' as const },
+        { id: 'gnome-terminal', name: 'Terminal de GNOME', kind: 'terminal' as const },
+      ]),
+    openLocalIn: () => answer('openLocalIn', () => undefined),
+    createLocalRepo: (name) =>
+      answer('createLocalRepo', () => {
+        const known = gitSample().repos[2]!;
+        const entry = {
+          ...known,
+          history: [],
+          files: [],
+          repo: { ...known.repo, id: `local-${made++}`, name, folder: `~/proyectos/${name}` },
+        };
+        sample().repos.push(entry);
+        return { kind: 'done' as const, repo: summary(entry) };
+      }),
+    commitHelp: () =>
+      answer('commitHelp', () => ({
+        template: null,
+        people: [
+          { id: 'p1', name: 'Bruno Ejemplo' },
+          { id: 'p2', name: 'Carla Ejemplo' },
+        ],
+      })),
+    pullPreview: (id, base) =>
+      answer('pullPreview', () => {
+        const entry = find(id);
+        const commits = entry.history.slice(0, 3);
+        const branch = current(entry)?.name ?? 'main';
+        return {
+          start: entry.history[3]?.sha ?? commits[0]!.sha,
+          head: commits[0]!.sha,
+          commits: commits.map((commit) => ({
+            sha: commit.sha,
+            title: commit.message.split('\n')[0]!,
+          })),
+          moreCommits: false,
+          merge: { ...fakePreview(base), own: commits.length },
+          target: entry.repo.github
+            ? {
+                branch,
+                base: base.replace('origin/', ''),
+                inSync: true,
+                url: `https://github.com/${entry.repo.github}/compare/${base.replace('origin/', '')}...${branch}?expand=1`,
+              }
+            : null,
+        };
+      }),
+    localImages: () =>
+      answer('localImages', () => ({
+        before: { kind: 'image' as const, mime: 'image/png', data: SAMPLE_PIXEL },
+        after: { kind: 'image' as const, mime: 'image/png', data: SAMPLE_PIXEL },
+      })),
   };
 }

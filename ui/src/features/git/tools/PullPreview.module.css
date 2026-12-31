@@ -1,0 +1,65 @@
+.muted {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.merge {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.merge ul {
+  max-height: calc(var(--control-height) * 3);
+  overflow: auto;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.warn {
+  color: var(--color-warning);
+  font-weight: 700;
+}
+
+.heading {
+  font-size: var(--font-size-heading);
+}
+
+.commits {
+  max-height: var(--fold-height);
+  overflow: auto;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  list-style: none;
+}
+
+.commits li {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.commits li + li {
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.commits code {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.existing {
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-accent);
+  border-radius: var(--radius);
+  background: var(--color-accent-soft);
+}
+
+.commits li {
+  flex-wrap: wrap;
+  row-gap: 0;
+}

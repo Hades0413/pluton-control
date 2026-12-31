@@ -381,3 +381,53 @@ describe('local git tools', () => {
     expect(actions).toEqual([]);
   });
 });
+
+describe('code search and patches', () => {
+  it('finds commits by the code they touched and goes back to messages', async () => {
+    const { user, transport } = await open();
+    const asked: string[] = [];
+    const wanted = rows()[4]!.dataset['sha']!;
+    transport.searchLocalCode = (_, text) => {
+      asked.push(text);
+      return Promise.resolve({ shas: [wanted, 'f'.repeat(40)], searched: 10, complete: false });
+    };
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar un cambio' }), 'total(');
+    expect(asked).toEqual([]);
+    await user.click(button('Buscar «total(» en el código'));
+    await waitFor(() => expect(status()).toContain('2 commits añadieron o quitaron «total(».'));
+    expect(status()).toContain('1 está en ramas que ahora no se ven.');
+    expect(status()).toContain('Solo ha dado tiempo a mirar los 10 más recientes.');
+    expect(status()).toContain('1 de 1');
+    expect(asked).toEqual(['total(']);
+    expect(await accessibilityProblems()).toEqual([]);
+    await user.click(button('Buscar por mensaje'));
+    expect(button('Buscar «total(» en el código')).toBeTruthy();
+  }, 60_000);
+
+  it('saves a commit as a patch and says how it is called', async () => {
+    const { user } = await open();
+    fireEvent.contextMenu(row(2));
+    await user.click(menuItem('Guardar como parche…'));
+    await waitFor(() => expect(status()).toContain('Guardado como suma-el-iva-al-total.patch.'));
+  });
+
+  it('applies a patch, says when it does not fit and ignores a closed picker', async () => {
+    const { user, transport } = await open();
+    const applies = transport.applyPatch.bind(transport);
+    const apply = async () => {
+      await user.click(button('Más'));
+      await user.click(menuItem('Aplicar un parche…'));
+    };
+    transport.applyPatch = () =>
+      Promise.resolve({ kind: 'failed', problem: 'cancelled', output: null, state: null });
+    await apply();
+    expect(screen.queryByRole('alert')).toBeNull();
+    transport.applyPatch = () =>
+      Promise.resolve({ kind: 'failed', problem: 'patchRejected', output: 'x', state: null });
+    await apply();
+    expect(await screen.findByText('El parche no encaja con lo que tienes.')).toBeTruthy();
+    transport.applyPatch = applies;
+    await apply();
+    await waitFor(() => expect(status()).toContain('Parche aplicado'));
+  });
+});

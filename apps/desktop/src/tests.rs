@@ -20,6 +20,7 @@ use fakes::{
     FakeClock, FakeConfig, FakeGitHub, FakeSecrets, Remote, SENTINEL, World, critical, job, leaked,
     repo, run, success,
 };
+use pluton_adapters::desktop_bus::Pick;
 use pluton_adapters::{
     Autostart, FontFamilies, GitCli, LocalConfig, LocalPackages, LocalState, SqliteRepository,
     config_dir,
@@ -425,6 +426,7 @@ struct App {
 /// Lo que «elige» la persona en el selector: una carpeta de prueba con el mismo nombre en cada aplicación.
 fn chosen_folder(
     _title: &'static str,
+    _what: Pick,
 ) -> Pin<Box<dyn Future<Output = Result<Option<PathBuf>, ()>> + Send>> {
     let folder = CHOSEN.lock().unwrap().clone();
     Box::pin(async move { Ok(folder) })
@@ -588,6 +590,17 @@ fn item_cases() -> Vec<(&'static str, Value)> {
         ("list_pull_requests", json!({})),
         ("get_repo_overview", json!({ "repoId": "10" })),
         ("get_repo_overview", json!({ "repoId": "999" })),
+        ("get_remote_powers", json!({ "repoId": "10" })),
+        ("get_remote_powers", json!({ "repoId": "999" })),
+        (
+            "act_on_github",
+            json!({ "repoId": "10", "action": { "kind": "close", "number": 7 } }),
+        ),
+        (
+            "act_on_github",
+            json!({ "repoId": "10", "action": { "kind": "comment", "number": 7, "body": "" } }),
+        ),
+        ("get_remote_history", json!({})),
         ("check_update", json!({ "force": false })),
         (
             "postpone_items",
@@ -1394,11 +1407,26 @@ fn advanced_git_commands(app: &App, id: &Value) {
         ("preview_merge", json!({ "id": id, "branch": "--x" })),
         (
             "compare_commits",
-            json!({ "id": id, "from": "HEAD", "to": null }),
+            json!({ "id": id, "from": "HEAD", "to": null, "spaces": true }),
         ),
     ] {
         assert_eq!(app.code(command, &args), "invalidId", "{command}");
     }
+    assert_eq!(
+        app.code("search_local_code", &json!({ "id": id, "text": "x" })),
+        "invalidId"
+    );
+    let found = app
+        .call("search_local_code", &json!({ "id": id, "text": "total(" }))
+        .unwrap();
+    assert_eq!(found["shas"], json!([]));
+    assert_eq!(
+        app.code("save_patch", &json!({ "id": id, "sha": "--output=x" })),
+        "invalidId"
+    );
+    // Lo «elegido» es una carpeta, no un parche: no se aplica nada.
+    let patch = app.call("apply_patch", &json!({ "id": id })).unwrap();
+    assert_eq!(patch["kind"], "failed");
     let tree = app
         .call("add_worktree", &json!({ "id": id, "branch": "none" }))
         .unwrap();
@@ -1453,6 +1481,65 @@ fn review_commands(app: &App, id: &Value, folder: &Path) {
     }
 }
 
+/// Lo que rodea al commit: ni rutas de fuera ni programas que no sean de la lista.
+fn around_the_commit(app: &App, id: &Value) {
+    let help = app.call("get_commit_help", &json!({ "id": id })).unwrap();
+    assert_eq!(help, json!({ "template": null, "people": [] }));
+    let images = |source: Value, path: &str| {
+        let args = json!({ "id": id, "source": source, "path": path, "previous": null });
+        app.call("get_local_images", &args)
+    };
+    let staged = json!({ "kind": "area", "area": "staged" });
+    assert_eq!(
+        images(staged.clone(), "a.txt").unwrap(),
+        json!({ "before": { "kind": "missing" }, "after": { "kind": "other" } })
+    );
+    assert!(images(staged, "../a.txt").is_err());
+    assert!(images(json!({ "kind": "commit", "sha": "--all" }), "a.txt").is_err());
+    for (command, args, code) in [
+        (
+            "get_pull_preview",
+            json!({ "id": id, "base": "--x" }),
+            "invalidId",
+        ),
+        (
+            "get_pull_preview",
+            json!({ "id": "../x", "base": "main" }),
+            "notFound",
+        ),
+        (
+            "open_local_in",
+            json!({ "id": id, "app": "sh", "path": null }),
+            "openLinkFailed",
+        ),
+        (
+            "open_local_in",
+            json!({ "id": id, "app": "code", "path": "../../etc/passwd" }),
+            "invalidId",
+        ),
+        (
+            "open_local_in",
+            json!({ "id": id, "app": "code", "path": "no-esta.txt" }),
+            "notFound",
+        ),
+    ] {
+        assert_eq!(app.code(command, &args), code, "{command} {args}");
+    }
+    assert!(app.call("list_local_apps", &json!({})).unwrap().is_array());
+    // La carpeta de prueba no es un repositorio, así que se puede crear uno dentro.
+    let made = app
+        .call("create_local_repo", &json!({ "name": "nuevo" }))
+        .unwrap();
+    assert_eq!(made["kind"], "done", "{made}");
+    assert_eq!(made["repo"]["name"], "nuevo");
+    let again = app
+        .call("create_local_repo", &json!({ "name": "nuevo" }))
+        .unwrap();
+    assert_eq!(again["problem"], "notPossible");
+    app.call("remove_local_repo", &json!({ "id": made["repo"]["id"] }))
+        .unwrap();
+}
+
 /// El recorrido de «Git local» por las órdenes: la ventana solo manda ids.
 #[test]
 fn the_local_git_commands_work_by_id_only() {
@@ -1501,20 +1588,21 @@ fn the_local_git_commands_work_by_id_only() {
     let diff = app
         .call(
             "get_local_diff",
-            &json!({ "id": id, "area": "staged", "path": "a.txt" }),
+            &json!({ "id": id, "area": "staged", "path": "a.txt", "spaces": true }),
         )
         .unwrap();
     assert_eq!(diff["file"]["additions"], 1);
     let history = app
         .call(
             "get_local_history",
-            &json!({ "id": id, "limit": 10, "path": null }),
+            &json!({ "id": id, "limit": 10, "path": null, "focused": true }),
         )
         .unwrap();
     assert_eq!(history["commits"], json!([]));
     app.call("cancel_git", &json!({ "id": id })).unwrap();
     advanced_git_commands(&app, &id);
     review_commands(&app, &id, &code.join("app"));
+    around_the_commit(&app, &id);
     app.call("open_local_folder", &json!({ "id": id })).unwrap();
     assert!(
         OPENED
@@ -1551,4 +1639,35 @@ fn the_local_git_commands_work_by_id_only() {
         .call("clone_repo", &json!({ "repoId": "10", "ssh": true }))
         .unwrap();
     assert_eq!(clone["kind"], "noFolder");
+}
+
+#[test]
+fn an_action_on_github_goes_through_its_closed_list() {
+    let app = app();
+    let sent = || app.core.github.0.lock().unwrap().acted.len();
+    let act = |action: Value| json!({ "repoId": "10", "action": action });
+
+    let answer = app.call(
+        "act_on_github",
+        &act(json!({ "kind": "comment", "number": 7, "body": "Hola" })),
+    );
+    assert_eq!(answer.unwrap(), json!({ "created": null }));
+    assert_eq!(sent(), 1);
+    let history = app.call("get_remote_history", &json!({})).unwrap();
+    assert_eq!(history[0]["kind"], "comment");
+    assert_eq!(history[0]["outcome"], "done");
+    assert!(!history.to_string().contains("Hola"));
+
+    // Ni acciones, ni campos, ni identificadores fuera de la lista.
+    for wrong in [
+        json!({ "kind": "deleteBranch", "branch": "main" }),
+        json!({ "kind": "close", "number": 7, "url": "https://api.github.com/" }),
+        json!({ "kind": "cancel", "runId": "../../x" }),
+        json!({ "kind": "cancel", "runId": "+5" }),
+    ] {
+        assert!(app.call("act_on_github", &act(wrong)).is_err());
+    }
+    let empty = act(json!({ "kind": "comment", "number": 7, "body": " " }));
+    assert_eq!(app.code("act_on_github", &empty), "remoteInvalid");
+    assert_eq!(sent(), 1);
 }

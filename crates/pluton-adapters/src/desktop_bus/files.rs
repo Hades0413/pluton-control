@@ -1,4 +1,4 @@
-//! El selector de carpetas del escritorio (portal `FileChooser`): la persona elige y la ventana no ve rutas.
+//! El selector de carpetas y archivos del escritorio (portal `FileChooser`): la persona elige y la ventana no ve rutas.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -49,12 +49,19 @@ fn local_path(uri: &str) -> Option<PathBuf> {
     (!bytes.contains(&0)).then(|| PathBuf::from(OsString::from_vec(bytes)))
 }
 
+/// Qué se elige.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pick {
+    Folder,
+    File,
+}
+
 /// Abre el selector; `Ok(None)` si se cierra sin elegir.
 ///
 /// # Errors
 ///
 /// Si el portal no está o no contesta.
-pub async fn pick_folder(bus: &Connection, title: &str) -> Result<Option<PathBuf>, NoPicker> {
+pub async fn pick(bus: &Connection, title: &str, what: Pick) -> Result<Option<PathBuf>, NoPicker> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let token = format!(
         "pluton{}_{}",
@@ -79,7 +86,7 @@ pub async fn pick_folder(bus: &Connection, title: &str) -> Result<Option<PathBuf
             .map_err(|_| NoPicker)?;
         let options = HashMap::from([
             ("handle_token", Variant::from(token.as_str())),
-            ("directory", Variant::from(true)),
+            ("directory", Variant::from(what == Pick::Folder)),
             ("modal", Variant::from(true)),
         ]);
         let handle: zbus::OwnedObjectPath = chooser

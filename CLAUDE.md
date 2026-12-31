@@ -9,7 +9,8 @@ empresas o de clientes; pruebas y ejemplos con datos ficticios.
 - Arquitectura hexagonal: `pluton-domain` ← `pluton-application` sin Tauri; adaptadores en `pluton-adapters`; DTO en
   `pluton-contract` (los tipos de `ui/src/bindings` se generan, no se editan).
 - Cada comando Tauri nuevo: `invoke_handler`, `apps/desktop/build.rs` y la capability. CSP sin relajar.
-- Solo `GET` a la API de GitHub; el token solo en el llavero. «Git local» usa el `git` del sistema con las credenciales
-  de la persona: remotos solo a petición, y nunca `--no-verify`, `--no-gpg-sign`, `push --force` ni `reset --hard`.
+- API de GitHub: leer con `GET`; escribir solo con la lista cerrada de `RemoteAction` (`github/write.rs`), tras confirmarlo
+  la persona, apuntado antes de enviar y sin reintentos; nunca `DELETE`. El token, solo en el llavero. «Git local» usa el
+  `git` del sistema con las credenciales de la persona: remotos solo a petición, y nunca `--no-verify`, `--no-gpg-sign`, `push --force` ni `reset --hard`.
 - Excepciones de `deny.toml`: solo con aprobación y fecha de revisión.
 - Órdenes de comprobación: ver `CONTRIBUTING.md`.

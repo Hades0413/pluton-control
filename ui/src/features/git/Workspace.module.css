@@ -74,11 +74,12 @@
 /* Medio: los cambios siempre a la vista; al lado, el historial o las ramas. */
 @container (min-width: 44rem) {
   .panes {
-    grid-template-columns: minmax(0, 1fr) var(--git-side);
+    grid-template-columns: minmax(0, 1fr) var(--pane-side, var(--git-side));
   }
 
   .panes > .side {
     display: block;
+    container: side / size;
     grid-column: 2;
     grid-row: 1;
   }
@@ -112,7 +113,9 @@
   }
 
   .panes {
-    grid-template-columns: var(--git-refs) minmax(0, 1fr) var(--git-side);
+    grid-template-columns:
+      var(--pane-refs, var(--git-refs)) minmax(0, 1fr)
+      var(--pane-side, var(--git-side));
   }
 
   .panes[data-tab] > .refs {
@@ -133,7 +136,9 @@
 /* Sobra sitio: los nombres de rama largos se leen enteros. */
 @container (min-width: 90rem) {
   .panes {
-    grid-template-columns: calc(var(--git-refs) * 1.4) minmax(0, 1fr) var(--git-side);
+    grid-template-columns:
+      var(--pane-refs, calc(var(--git-refs) * 1.4)) minmax(0, 1fr)
+      var(--pane-side, var(--git-side));
   }
 }
 

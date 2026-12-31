@@ -109,7 +109,7 @@ describe('one main message about the data', () => {
     const { transport } = open(value);
     await screen.findByText(/Faltan las ejecuciones/);
 
-    transport.data.syncActivity = { syncing: true, refreshing: true };
+    transport.data.syncActivity = { syncing: true, refreshing: true, done: 0, total: 0 };
     transport.emitSyncChanged();
 
     await waitFor(() => expect(screen.queryByText(/Faltan las ejecuciones/)).toBeNull());

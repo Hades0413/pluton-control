@@ -19,7 +19,12 @@
     "pc": "This PC",
     "calendar": "Expiries",
     "pulls": "Pull requests",
-    "guide": "Guide"
+    "guide": "Guide",
+    "group": {
+      "github": "On GitHub",
+      "local": "On this computer",
+      "follow": "Follow-up"
+    }
   },
   "state": {
     "loading": "Loading…",
@@ -41,6 +46,8 @@
     },
     "progress": "{{done}} of {{total}} repositories read",
     "progressLabel": "Repositories read",
+    "catching": "Data read",
+    "before": "Older data from",
     "state": {
       "requested": "Updating",
       "offline": "Offline",
@@ -52,9 +59,9 @@
       "partial": "Incomplete data"
     },
     "why": {
-      "requested": "Asked GitHub. Data arrives in batches over a few minutes.",
+      "requested": "New data keeps coming in, active repositories first. You can keep using the app.",
       "offline": "It retries by itself in about 5 minutes.",
-      "never": "The first read takes a few minutes.",
+      "never": "The first read takes a couple of minutes.",
       "staleSource": "Furthest behind: {{resource}} of {{owner}}.",
       "stale": "The app only reads while it is open or in the tray.",
       "partial": "Something is still unread: not seeing it here does not mean it is fine."
@@ -162,7 +169,21 @@
     "entryCredential": "Not saved: something looks like a key or token. Remove it and just say what it is for.",
     "entryFull": "No room for more expiries. Delete one you no longer use.",
     "exportPath": "That path cannot be used. Start with / or ~/, end in .ics and use an existing folder.",
-    "exportFailed": "The file could not be written. Check permissions and free space."
+    "exportFailed": "The file could not be written. Check permissions and free space.",
+    "remoteInvalid": "Something is missing or GitHub does not accept a value. Check it and try again.",
+    "remoteCredential": "The text seems to contain a key or token. It was not sent: remove it first.",
+    "remoteForbidden": "GitHub does not let you do this: the token lacks permission or you cannot write to this repository.",
+    "remoteNotReady": "GitHub does not allow merging it now: it has conflicts, needs a review or some check is not passing.",
+    "remoteHeadMoved": "It has changed since you opened it: it has new commits or another target branch. Nothing was done; look at what is new and try again.",
+    "remoteNotRecorded": "The action could not be recorded on this computer, so it was not sent. Check the free space.",
+    "remoteUncertain": "GitHub did not answer and it is not known whether it was done. Check on GitHub before repeating it.",
+    "remoteOwnPull": "GitHub does not let you approve or request changes on your own pull request. You can comment.",
+    "remoteAlreadyExists": "There is already an open pull request from this branch.",
+    "remoteNothingToMerge": "There is nothing to merge between those two branches.",
+    "remoteRunState": "That run no longer allows this action: it may have finished, still be running or be too old.",
+    "remoteRejected": "GitHub did not accept the action. Open it on GitHub to see why.",
+    "remoteLabelLocked": "This is a work or client repository. To act on them, turn it on in Settings, under “Labels and exclusions”.",
+    "remoteBusy": "Another action is being sent. Wait for it to finish."
   },
   "syncError": {
     "network": "No network",
@@ -555,14 +576,25 @@
     "owner": "Owner",
     "ownerHint": "GitHub user or organization.",
     "token": "Token",
-    "tokenHint": "Fine-grained and read-only. It is stored in the system keyring.",
+    "tokenHint": "A classic one works for all your accounts. It is stored in the system keyring.",
     "disconnect": "Disconnect",
     "disconnectOf": "Disconnect {{owner}}",
     "disconnectTitle": "Disconnect {{owner}}?",
     "disconnectWarning": "Its token is removed from the keyring and its data from the cache.",
     "expires": "Expires",
     "createToken": "Create the token on GitHub",
-    "permissions": "Permissions it needs, all read-only:"
+    "permissions": "When you create it, these permissions are already ticked:",
+    "classicWarning": "This token can write to everything you can: give it an expiry and do not share it. The application only changes something on GitHub when you confirm it, and records it in Settings.",
+    "scope": {
+      "repo": "See your repositories and their alerts, and act on their pull requests and runs.",
+      "workflow": "Merge changes that touch CI workflows.",
+      "org": "Know which organizations you belong to."
+    },
+    "readOnly": {
+      "title": "I prefer a token that only reads",
+      "about": "With a read-only fine-grained token you see everything but cannot act on GitHub. You need one per user or organization, with these read permissions:",
+      "create": "Create a read-only token"
+    }
   },
   "access": {
     "granted": "Access granted",
@@ -670,10 +702,10 @@
   },
   "onboarding": {
     "title": "Connect your first account",
-    "intro": "Plutón Control only reads. The token is kept in the system keyring.",
-    "create": "On GitHub, create a fine-grained token for your user or organization, with access to its repositories.",
-    "permissions": "Give it these permissions, all read-only:",
-    "paste": "Paste it here. Data arrives in batches over a few minutes."
+    "intro": "With a single token you see your repositories and act on them. It is stored in the system keyring.",
+    "create": "Create a classic token on GitHub. It works for your user and your organizations.",
+    "permissions": "Check that it has these permissions:",
+    "paste": "Paste it here. Data comes in over a couple of minutes."
   },
   "tray": {
     "status": {
@@ -905,7 +937,6 @@
       "noDescription": "No description.",
       "files_one": "{{count}} file",
       "files_other": "{{count}} files",
-      "readOnly": "It is merged on GitHub: this app only reads.",
       "verdict": {
         "merged": "Already merged",
         "closed": "Closed without merging",
@@ -1106,7 +1137,9 @@
     "include": "Remove exclusion",
     "includeOf": "Remove exclusion: {{name}}",
     "local": "On this computer",
-    "excludeRepoOf": "Exclude repository {{name}}"
+    "excludeRepoOf": "Exclude repository {{name}}",
+    "act": "Act on GitHub in work and client repositories too",
+    "actWhy": "When off, nothing with those labels can be merged, answered or re-run from here: it avoids an unintended change in what is not only yours."
   },
   "noticeSettings": {
     "title": "Desktop notifications",
@@ -1203,7 +1236,7 @@
     "runQueued": "It will not start until a runner able to run it is free.",
     "deployments": "Which version is published in each environment.",
     "dependabotOff": "Without it, no flaw in their libraries will show up here even if there is one.",
-    "accounts": "Everything is read from these accounts. It only reads: nothing changes on GitHub.",
+    "accounts": "Everything is read from these accounts. On GitHub, something changes only if you ask for it and confirm.",
     "sync": "When each source last answered and, if it fails, what to do.",
     "ciPull": "The checks of a Dependabot PR are failing: better not to merge it like this, and the library is unchanged.",
     "note": "One summary per week in a file of yours, to look back or share.",
@@ -1562,7 +1595,7 @@
     "useToken": "Use a token (advanced)",
     "signInAgain": "Sign in with GitHub again",
     "newCode": "Get another code",
-    "onboarding": "Plutón Control only reads. Authorize it on GitHub and choose which accounts to see; you can also use a token if you prefer.",
+    "onboarding": "Authorize Plutón Control on GitHub and choose which accounts to see. This way it only reads; to act on GitHub from here, use a classic token.",
     "code": {
       "open": "Open {{address}} in your browser.",
       "openAction": "Open GitHub",
@@ -1633,7 +1666,8 @@
     "up": "Move {{name}} up",
     "down": "Move {{name}} down",
     "moved": "{{name}}: position {{position}} of {{total}}.",
-    "start": "Start screen"
+    "start": "Start screen",
+    "reset": "Restore the default order"
   },
   "palette": {
     "open": "Go to…",
@@ -2072,7 +2106,8 @@
       "secretsFile": "This kind of file usually holds keys.",
       "binary": "It is not a text file.",
       "tooLarge": "It is too large to show here.",
-      "notSent": "GitHub does not send its differences."
+      "notSent": "GitHub does not send its differences.",
+      "onlySpaces": "Only spaces change."
     }
   },
   "pulls": {
@@ -2285,7 +2320,9 @@
         "notTrusted": "Git does not trust this folder: it belongs to another user.",
         "unreadable": "The folder cannot be read."
       },
-      "gone": "Restore the folder or remove it from the list. Removing it deletes nothing from disk."
+      "gone": "Restore the folder or remove it from the list. Removing it deletes nothing from disk.",
+      "create": "New repository",
+      "addShort": "Add"
     },
     "empty": {
       "title": "Work with your repositories without leaving the app",
@@ -2330,7 +2367,17 @@
       "behind": "To pull",
       "open": "Open {{name}}",
       "remove": "Remove {{name}} from the list",
-      "note": "The “to push” and “to pull” numbers are from the last time the app talked to GitHub."
+      "note": "The “to push” and “to pull” numbers are from the last time the app talked to GitHub.",
+      "filters": "Filter repositories",
+      "filter": {
+        "all": "All {{count}}",
+        "changed": "Changed {{count}}",
+        "ahead": "To push {{count}}",
+        "behind": "To pull {{count}}"
+      },
+      "search": "Name, folder, branch or group",
+      "nothing": "No repository matches.",
+      "reset": "Show all"
     },
     "tabs": {
       "label": "Parts of the repository",
@@ -2372,7 +2419,10 @@
       "lost": "Recover lost commits…",
       "shortcuts": "Keyboard shortcuts",
       "review": "Review",
-      "reviewHint": "Looks for keys, sensitive files and flawed dependencies before pushing."
+      "reviewHint": "Looks for keys, risky code, sensitive files and flawed dependencies before pushing.",
+      "pr": "Request merge…",
+      "prHint": "See what your branch would bring to the main one before opening the pull request.",
+      "applyPatch": "Apply a patch…"
     },
     "busy": {
       "fetch": "Fetching…",
@@ -2427,7 +2477,8 @@
       "cherryPickMany": "Commits copied to your branch.",
       "restoreFile": "File restored: review it and commit.",
       "deleteRemoteBranch": "Remote branch deleted.",
-      "removeWorktree": "Worktree removed."
+      "removeWorktree": "Worktree removed.",
+      "applyPatch": "Patch applied: review the changes and commit them."
     },
     "undoDiscard": "Undo (get the changes back)",
     "problem": {
@@ -2537,6 +2588,10 @@
       "failed": {
         "title": "Git could not do it.",
         "todo": "See what git said."
+      },
+      "patchRejected": {
+        "title": "The patch does not fit what you have.",
+        "todo": "Nothing was touched. It usually means it is already applied or was made on another version: switch to that branch or update it and try again."
       }
     },
     "fix": {
@@ -2670,7 +2725,29 @@
       "picked_other": "{{count}} commits marked",
       "pickAll": "Copy to {{branch}} (cherry-pick)",
       "unmark": "Clear marks",
-      "commitMenu": "Actions for commit {{sha}}"
+      "commitMenu": "Actions for commit {{sha}}",
+      "near": "Nearby",
+      "nearWhy": "Only the current branch, its remote copy and the main one.",
+      "allBranches": "All branches",
+      "together": {
+        "go": "View the {{count}} together",
+        "gap": "To view them together, mark a continuous stretch of one branch.",
+        "root": "To view them together, the stretch cannot include the first commit."
+      },
+      "code": {
+        "go": "Search “{{text}}” in the code",
+        "hint": "Finds the commits that added or removed that text, ignoring case. A merge may show up even if it only joins branches that touch it.",
+        "looking": "Searching the code of the commits…",
+        "failed": "The search failed. Use one line of 2 to 200 letters and try again.",
+        "found_zero": "No commit added or removed “{{text}}”.",
+        "found_one": "{{count}} commit added or removed “{{text}}”.",
+        "found_other": "{{count}} commits added or removed “{{text}}”.",
+        "unseen_one": "{{count}} is on branches not shown now.",
+        "unseen_other": "{{count}} are on branches not shown now.",
+        "partial_one": "There was only time to look at {{count}}.",
+        "partial_other": "There was only time to look at the {{count}} most recent.",
+        "back": "Search by message"
+      }
     },
     "changes": {
       "title": "Changes",
@@ -2727,11 +2804,20 @@
       "signs": "Will be signed as {{author}}.",
       "as": "As {{author}}.",
       "hiddenMessage": "The previous message is not shown because it contained a credential. Leave it empty to keep it, or write a new one.",
-      "shortcut": "Ctrl+Enter to commit",
+      "shortcut": "Ctrl+Enter to commit.",
       "duringOperation": "To save, resolve the conflicts and press “Continue”.",
       "thisBranch": "the current branch",
       "stagedOnly": "Everything staged. Check the commit title and save it.",
-      "saveAll": "Commit everything staged to {{branch}}"
+      "saveAll": "Commit everything staged to {{branch}}",
+      "modes": "What saving does",
+      "modeSave": "Commit",
+      "modePush": "Commit and push",
+      "modePublish": "Commit and publish the branch",
+      "savePush": "Commit and push {{branch}}",
+      "savePublish": "Commit and publish {{branch}}",
+      "amendPush": "Amend and push {{branch}}",
+      "savedNotPushed": "Saved here; it could not be pushed.",
+      "template": "Use the repository template"
     },
     "palette": {
       "open": "Local Git: {{name}}",
@@ -2747,7 +2833,8 @@
         "redo": "Redo",
         "lost": "Recover lost commits",
         "shortcuts": "Local git shortcuts",
-        "review": "Security review"
+        "review": "Security review",
+        "applyPatch": "Apply a patch"
       }
     },
     "error": {
@@ -2774,7 +2861,9 @@
       "rebaseHere": "Interactive rebase from here (reorder commits)",
       "compareFolder": "Compare with the folder",
       "compareWith": "Compare with another commit…",
-      "restore": "Restore it as it was here"
+      "restore": "Restore it as it was here",
+      "viewAll": "View the changes",
+      "patch": "Save as patch…"
     },
     "file": {
       "label": "File {{path}}",
@@ -2976,18 +3065,20 @@
         "Shift": "Shift",
         "Enter": "Enter",
         "Click": "click"
-      }
+      },
+      "siblings": "Jump between the repositories of the group",
+      "openEditor": "Open in the editor",
+      "openTerminal": "Open in the terminal"
     },
     "close": "Close",
     "review": {
       "title": "Security review",
-      "all": "Check the whole repository",
       "again": "Check again",
       "before": "Before pushing",
       "workflows": "GitHub Actions workflows",
       "nothingBefore": "No keys or sensitive files were seen in what was checked.",
       "noWorkflows": "No workflow warnings were seen in what was checked.",
-      "noWorkflowsNew": "No warnings in what you are about to push. Tick “Check the whole repository” to look at every workflow.",
+      "noWorkflowsNew": "No warnings in what you are about to push. Choose “The whole repository” to look at every workflow.",
       "unchecked": "Dependencies could not be checked.",
       "fix": "Fix it",
       "held": {
@@ -3017,7 +3108,9 @@
         "incomplete": "Something could not be fully read (a very large file, for instance): not showing up here does not mean it is not there.",
         "unasked": "Dependencies have not been checked yet.",
         "limits": "It looks for known patterns: it does not guarantee there is nothing else.",
-        "unread": "Some dependencies cannot be checked."
+        "unread": "Some dependencies cannot be checked.",
+        "history_one": "{{count}} commit was checked, including what is already pushed.",
+        "history_other": "{{count}} commits were checked, including what is already pushed."
       },
       "severity": {
         "critical": "Critical",
@@ -3081,6 +3174,90 @@
             "Replace the tag with the full commit id and leave the version in a comment.",
             "Let Dependabot propose the updates."
           ]
+        },
+        "leakedSecret": {
+          "title": "Key that was already pushed",
+          "why": "Even if it was deleted later it is still in the commits: anyone with access to, or a copy of, the repository can read it.",
+          "steps": [
+            "Treat it as lost: change the key in the service that issued it and check whether someone used it.",
+            "Only then, if you want, clean the history. Cleaning without changing it does not protect you."
+          ]
+        },
+        "leakedFile": {
+          "title": "Key file that was already pushed",
+          "why": "Whatever it held is in the pushed commits, even if the file is gone.",
+          "steps": [
+            "Open the commit and see which keys it had.",
+            "Change them all in their services and add the file to .gitignore."
+          ]
+        },
+        "scriptInjection": {
+          "title": "A workflow runs text anyone can write",
+          "why": "The title, body or branch is copied as is into the command: whoever writes it can slip in their own.",
+          "steps": ["Pass the value through a variable in “env:” and use it quoted: \"$TITLE\"."]
+        },
+        "hardcodedPassword": {
+          "title": "Password written by hand",
+          "why": "Anyone with the code can see it, and it cannot be changed without editing the code.",
+          "steps": [
+            "Read it from an environment variable or a secrets manager.",
+            "If it is real and you already committed it, change it: it is in the history."
+          ]
+        },
+        "insecureTls": {
+          "title": "The other end is not verified",
+          "why": "With the certificate unchecked, someone in between can read or change what is sent.",
+          "steps": [
+            "Remove that setting.",
+            "If the server uses its own certificate, add its authority instead of turning the check off."
+          ]
+        },
+        "codeInjection": {
+          "title": "Data inside a query or a command",
+          "why": "If the value comes from outside, it can change what the query does or run something else.",
+          "steps": [
+            "In SQL, use parameters instead of joining text.",
+            "In commands, pass the arguments as a list and without a shell.",
+            "To read YAML or objects from outside, use the safe loader."
+          ]
+        },
+        "unsafeHtml": {
+          "title": "HTML that goes in uncleaned",
+          "why": "If someone else writes the text, it can carry a program that runs in the browser of whoever sees it.",
+          "steps": [
+            "Show it as text if you do not need formatting.",
+            "If you do, clean it first with a sanitising library."
+          ]
+        },
+        "openSettings": {
+          "title": "Open or development setting",
+          "why": "In production it gives anyone more access or information than it should.",
+          "steps": [
+            "Keep it closed by default and open it only in development.",
+            "If it is a network or origin permission, list the specific places."
+          ]
+        },
+        "weakCrypto": {
+          "title": "Cipher or randomness that no longer protects",
+          "why": "It can be broken or guessed with ordinary means.",
+          "steps": [
+            "For passwords use Argon2 or bcrypt; for digests, SHA-256 or better.",
+            "For keys and codes, use your language’s secure generator.",
+            "If it only compares files, there is no risk."
+          ]
+        },
+        "unsafeContainer": {
+          "title": "Container with too much power",
+          "why": "If someone gets into it, reaching the machine that hosts it is easier.",
+          "steps": [
+            "Create an unprivileged user and end the Dockerfile with “USER”.",
+            "Avoid “privileged” and mounting the Docker socket."
+          ]
+        },
+        "unpinnedImage": {
+          "title": "Image without a version",
+          "why": "Each build can bring something different without warning.",
+          "steps": ["Set a specific version and, if you can, its digest (@sha256:…)."]
         }
       },
       "dependencies": {
@@ -3115,7 +3292,388 @@
       "copy": "Copy command",
       "folder": "In the {{folder}} folder",
       "run": "The app does not run it. If it keeps showing up, another package brings it in: update that one.",
-      "requirements": "Change the version in {{file}} too: {{pin}}"
+      "requirements": "Change the version in {{file}} too: {{pin}}",
+      "scope": {
+        "label": "Check",
+        "outgoing": "What I am about to push",
+        "all": "The whole repository",
+        "history": "Everything and the pushed history"
+      },
+      "published": "Already pushed at some point",
+      "nothingPublished": "No keys were seen in the pushed commits that were checked.",
+      "code": "Code and containers",
+      "codeAbout": "These are warnings, not certainties: open them and decide. Each file is checked as it is in your folder, leaving out tests, documentation, examples, and generated or third-party code. To silence one you have reviewed, write pluton:ignore on its line or in a comment just above.",
+      "noCode": "No risky patterns were seen in what was checked."
+    },
+    "role": {
+      "backend": "Back",
+      "frontend": "Front",
+      "mobile": "Mobile",
+      "desktop": "Desktop",
+      "admin": "Admin",
+      "data": "Data",
+      "infra": "Infra",
+      "docs": "Docs",
+      "other": "Other"
+    },
+    "group": {
+      "none": "No group",
+      "auto": "Automatic",
+      "new": "New group…",
+      "move": "Move to group…",
+      "moveOf": "Group of {{name}}",
+      "moveNote": "Automatic: decided by the name and the folder.",
+      "siblings": "{{name}} repositories",
+      "repos_one": "{{count}} repository",
+      "repos_other": "{{count}} repositories",
+      "conflicts_one": "{{count}} in conflict",
+      "conflicts_other": "{{count}} in conflict",
+      "rename": "Rename group",
+      "renameItem": "Rename…",
+      "renameGo": "Rename",
+      "newTitle": "New group",
+      "create": "Create group",
+      "name": "Group name",
+      "nameHint": "Up to 40 characters. It only changes how they are shown here: nothing moves on disk.",
+      "dissolve": "Ungroup",
+      "fetch": "Fetch all",
+      "fetchOf": "Fetch all of {{name}}",
+      "fetchHint": "See what is new on each remote, without touching your files.",
+      "fetching": "Fetching {{index}} of {{total}}: {{name}}",
+      "fetched_one": "Fetched: {{done}} of {{count}}.",
+      "fetched_other": "Fetched: {{done}} of {{count}}.",
+      "stoppedKey": "Stopped: without the SSH key the others would fail too.",
+      "stopped": "Cancelled.",
+      "cancel": "Cancel",
+      "update": "Bring up to date",
+      "updateHint": "Fetches the repositories you see and moves their branch forward when nothing of yours is in the way. The rest stay as they are.",
+      "advanced_one": "{{count}} branch moved forward.",
+      "advanced_other": "{{count}} branches moved forward.",
+      "leftTitle": "With news, but left alone:",
+      "left": {
+        "changed": "has unsaved changes.",
+        "diverged": "has its own unpushed commits: merge or rebase it.",
+        "busy": "has something half done."
+      },
+      "advanced_zero": "No branch to move forward."
+    },
+    "clean": {
+      "title": "Everything saved",
+      "on": "On branch {{branch}}, nothing pending.",
+      "detached": "Not on a branch, nothing pending.",
+      "last": "Last commit",
+      "lastOpen": "See the last commit",
+      "empty": "There are no commits yet. Change or add files and they will show up here.",
+      "ahead_one": "{{count}} commit not pushed: it only exists on this computer.",
+      "ahead_other": "{{count}} commits not pushed: they only exist on this computer.",
+      "behind_one": "{{count}} new commit on the remote, not pulled.",
+      "behind_other": "{{count}} new commits on the remote, not pulled.",
+      "publish": "This branch is not on the remote: publish it to keep a copy outside this computer.",
+      "synced": "Up to date with the remote (as of the last check).",
+      "noRemote": "This repository has no remote: everything lives only on this computer.",
+      "push_one": "Push {{count}} commit",
+      "push_other": "Push {{count}} commits",
+      "pull_one": "Pull {{count}} commit",
+      "pull_other": "Pull {{count}} commits",
+      "publishGo": "Publish branch",
+      "amend": "Amend the last commit"
+    },
+    "prune": {
+      "all": "Select all",
+      "open": "Clean up branches…",
+      "title": "Clean up branches",
+      "about": "Deletes branches on this computer that are no longer needed: merged ones and those deleted on the remote. The remote is not touched.",
+      "undo": "If you get it wrong, “Undo” brings them back one by one (up to the last 20) while the app stays open and nothing else changes the repository.",
+      "merged": "Merged",
+      "gone": "Deleted on the remote",
+      "lastAt": "last commit {{date}}",
+      "warn": "It has commits that are not in {{branch}}: if you delete it, they may be lost.",
+      "go_one": "Delete {{count}} branch",
+      "go_other": "Delete {{count}} branches",
+      "goNone": "Select a branch",
+      "unsafe_one": "{{count}} of the selected has commits that are not in {{branch}}.",
+      "unsafe_other": "{{count}} of the selected have commits that are not in {{branch}}.",
+      "busy": "Deleting {{index}} of {{total}}…",
+      "done_one": "{{count}} branch deleted.",
+      "done_other": "{{count}} branches deleted.",
+      "failed": "Could not delete: {{names}}.",
+      "close": "Close"
+    },
+    "split": {
+      "refs": "Width of branches",
+      "side": "Width of changes"
+    },
+    "folder": {
+      "count_one": "{{count}} branch",
+      "count_other": "{{count}} branches"
+    },
+    "create": {
+      "title": "New repository",
+      "about": "Creates an empty folder with git inside, to start keeping the history of a project. Then you choose where to put it.",
+      "name": "Name",
+      "go": "Choose folder and create",
+      "notPossible": "There is already something with that name there, or the folder is inside another repository. Try another name or folder.",
+      "invalid": "That name is not valid for a folder."
+    },
+    "openIn": {
+      "button": "Open in…",
+      "editor": "Editor: {{name}}",
+      "terminal": "Terminal: {{name}}",
+      "nothing": "No known editor or terminal was found.",
+      "failed": "It could not be opened.",
+      "none": {
+        "editor": "No known editor was found.",
+        "terminal": "No known terminal was found."
+      }
+    },
+    "coauthors": {
+      "button": "Co-authors",
+      "why": "So it is on record who else made this change.",
+      "chosen": "Chosen co-authors",
+      "remove": "Remove {{name}}",
+      "search": "Search people",
+      "none": "Nobody matches in the latest commits."
+    },
+    "request": {
+      "title": "Request merge of {{branch}}",
+      "about": "A pull request asks for the work on your branch to go into another. This shows what it would bring; looking changes nothing.",
+      "base": "Merge into",
+      "noBase": "There is no other branch to merge into.",
+      "noClash": "It would not conflict with {{base}}.",
+      "behind_one": "{{base}} has {{count}} commit your branch does not.",
+      "behind_other": "{{base}} has {{count}} commits your branch does not.",
+      "commits_one": "{{count}} commit",
+      "commits_other": "{{count}} commits",
+      "nothing": "Your branch has nothing that {{base}} does not already have.",
+      "more": "There are more commits than shown.",
+      "files_one": "View {{count}} changed file",
+      "files_other": "View {{count}} changed files",
+      "changes": "{{branch}} against {{base}}",
+      "existing": "There is already an open pull request from this branch: #{{number}}, {{title}}",
+      "see": "See #{{number}}",
+      "confirm": "This repository does not belong to a connected account: you write the title and confirm on GitHub.",
+      "publishFirst": "Publish the branch first: GitHub can only compare what is there.",
+      "open": "Open on GitHub",
+      "update": "Update my branch from {{base}}",
+      "onMain": "You are on {{branch}}. A merge is usually requested from another branch; if that is what you want, choose the target.",
+      "choose": "Choose a branch",
+      "confirmHere": "Write the title and create it here, or do it on GitHub.",
+      "outOfSync": "What you have on this computer is not what is on GitHub: push or pull the changes and look again.",
+      "pushFirst": "Push changes"
+    },
+    "branchStatus": {
+      "ok": "Latest check: passing",
+      "failed": "Latest check: failing",
+      "running": "Checking now",
+      "other": "Latest check: no result",
+      "pull": "See pull request #{{number}}"
+    },
+    "reviewAll": {
+      "close": "Close",
+      "title": "Security of your repositories",
+      "go": "Check security",
+      "hint": "Looks for keys, risky code and unsafe workflows in the repositories you see. All on this computer.",
+      "looking": "Checking {{index}} of {{total}}: {{name}}",
+      "done_one": "{{count}} repository checked.",
+      "done_other": "{{count}} repositories checked.",
+      "critical_one": "{{count}} critical",
+      "critical_other": "{{count}} critical",
+      "high_one": "{{count}} high",
+      "high_other": "{{count}} high",
+      "other_one": "{{count}} more warning",
+      "other_other": "{{count}} more warnings",
+      "partial": "Could not be fully checked",
+      "failed": "Could not be checked",
+      "clean_one": "Nothing was seen in {{count}} repository.",
+      "clean_other": "Nothing was seen in {{count}} repositories.",
+      "limits": "Dependencies are checked inside each repository, because that asks GitHub. It looks for known patterns: it does not guarantee there is nothing else.",
+      "copy": "Copy summary",
+      "nothing": "nothing seen",
+      "lastSeen": "Critical and high in the last review of this session. Click to see them.",
+      "risks_one": "{{count}} risk",
+      "risks_other": "{{count}} risks",
+      "riskOf": "in {{name}}: open its review",
+      "halfway": "Stopped before the end: some repositories were not looked at."
+    },
+    "patch": {
+      "saved": "Saved as {{file}}.",
+      "notSaved": "The patch could not be saved. Check that you can write to that folder and that the commit changes some file."
     }
+  },
+  "viewer": {
+    "moreFilesLocal": "There are more files than the ones shown.",
+    "ignoreSpaces": "Ignore whitespace",
+    "ignoreSpacesBlocks": "Blocks cannot be staged like this: it only changes what you see.",
+    "image": {
+      "mode": "How to compare the image",
+      "sides": "Side by side",
+      "swipe": "Swipe",
+      "onion": "Onion skin",
+      "swipeRange": "Swipe: before on the left, now on the right",
+      "onionRange": "How much of the new one shows",
+      "size": "{{width}} × {{height}} pixels",
+      "missing": "Not in this version.",
+      "tooBig": "Too large to show.",
+      "other": "Not an image that can be shown."
+    },
+    "title": "View changes",
+    "open": "View changes",
+    "close": "Close",
+    "back": "Back",
+    "previous": "Previous change",
+    "next": "Next change",
+    "position": "{{at}} of {{total}}",
+    "copySha": "Copy the change identifier",
+    "parents_one": "Comes from",
+    "parents_other": "Joins",
+    "openParent": "Open change {{sha}}, which this one comes from",
+    "moreMessage": "Show the whole message",
+    "lessMessage": "Fold the message",
+    "files_one": "{{formatted}} file changed",
+    "files_other": "{{formatted}} files changed",
+    "tree": "Files",
+    "treeToggle": "File list",
+    "filter": "Filter files",
+    "noFiles": "No file matches.",
+    "search": "Search the code",
+    "noMatches": "No matches",
+    "matchesMany": "{{at}} of more than {{total}}",
+    "previousMatch": "Previous match",
+    "nextMatch": "Next match",
+    "layout": "Columns",
+    "split": "Two columns",
+    "unified": "One column",
+    "wrap": "Wrap lines",
+    "foldAll": "Fold all",
+    "unfoldAll": "Unfold all",
+    "copyPath": "Copy the path of {{path}}",
+    "large": "Very large file: its differences are folded.",
+    "showLarge": "Show differences",
+    "noLines": "No line changed.",
+    "moreLines_one": "Show {{count}} more line",
+    "moreLines_other": "Show {{count}} more lines",
+    "empty": "This change touches no file.",
+    "moreFiles": "There are more files: see the rest on GitHub.",
+    "allInGraph": "See all in the graph"
+  },
+  "remote": {
+    "label": "Actions on GitHub",
+    "sending": "Sending…",
+    "readOnlyToken": "This account’s token only reads. To act from here, connect it with a classic token.",
+    "changeToken": "Go to Settings",
+    "noPush": "You do not have write access to this repository.",
+    "merge": {
+      "open": "Merge…",
+      "title": "Merge #{{number}}",
+      "go": "Merge into {{base}}",
+      "body": "{{head}} goes into {{base}}, up to commit {{sha}}. If the branch changes first, it is not merged.",
+      "method": "How to merge"
+    },
+    "method": {
+      "merge": "Merge commit",
+      "squash": "Single commit (squash)",
+      "rebase": "Commits one by one (rebase)"
+    },
+    "methodWhy": {
+      "merge": "Keeps every commit and adds one that joins them.",
+      "squash": "Puts all the commits into one: a shorter history.",
+      "rebase": "Places each commit on top of the target branch, with no joining commit."
+    },
+    "answer": {
+      "open": "Respond…",
+      "title": "Respond to #{{number}}",
+      "what": "Response",
+      "approve": "Approve",
+      "requestChanges": "Request changes",
+      "comment": "Comment only",
+      "optional": "Comment (optional)",
+      "text": "Comment",
+      "public": "Anyone who can see {{name}} will see it.",
+      "go": {
+        "approve": "Approve",
+        "requestChanges": "Request changes",
+        "comment": "Comment"
+      },
+      "commit": "On commit {{sha}}."
+    },
+    "close": {
+      "open": "Close…",
+      "title": "Close #{{number}} without merging?",
+      "go": "Close without merging",
+      "body": "Its changes do not go in. The branch stays and it can be reopened."
+    },
+    "reopen": {
+      "open": "Reopen…",
+      "title": "Reopen #{{number}}?",
+      "go": "Reopen",
+      "body": "It returns to the open list, with its comments."
+    },
+    "create": {
+      "open": "Create here",
+      "name": "Title",
+      "body": "Description (optional)",
+      "draft": "Create as draft",
+      "go": "Create into {{base}}",
+      "done": "Pull request #{{number}} created into {{base}}."
+    },
+    "run": {
+      "failed": {
+        "open": "Re-run failed…",
+        "title": "Re-run what failed?",
+        "go": "Re-run failed",
+        "body": "Only the failed jobs of “{{workflow}}” run again, on {{branch}}. It uses Actions minutes."
+      },
+      "all": {
+        "open": "Re-run all…",
+        "title": "Re-run everything?",
+        "go": "Re-run all",
+        "body": "The whole of “{{workflow}}” runs again, on {{branch}}. If it publishes or deploys something, it will do so again."
+      },
+      "cancel": {
+        "open": "Cancel run…",
+        "title": "Cancel the run?",
+        "go": "Cancel run",
+        "body": "“{{workflow}}” stops, on {{branch}}. What it has already done is not undone."
+      }
+    },
+    "done": {
+      "merge": "Merged.",
+      "approve": "Approved.",
+      "requestChanges": "Changes requested.",
+      "comment": "Comment sent.",
+      "close": "Closed without merging.",
+      "reopen": "Reopened.",
+      "create": "Pull request created.",
+      "rerun": "Re-run requested. It takes a few seconds to start.",
+      "cancel": "Cancellation requested. It may take a moment to stop."
+    },
+    "kind": {
+      "merge": "Merge",
+      "approve": "Approve",
+      "requestChanges": "Request changes",
+      "comment": "Comment",
+      "close": "Close",
+      "reopen": "Reopen",
+      "create": "Create pull request",
+      "rerun": "Re-run CI",
+      "cancel": "Cancel CI"
+    },
+    "outcome": {
+      "done": "Done",
+      "refused": "Refused",
+      "uncertain": "Unconfirmed",
+      "notSent": "Not sent"
+    },
+    "history": {
+      "title": "Done on GitHub",
+      "why": "Every action sent from here. It is kept only on this computer, without the texts you write.",
+      "empty": "You have not done anything on GitHub from here yet."
+    },
+    "owners": {
+      "about": "This token also reaches other accounts. Connect them without pasting it again:",
+      "connect": "Connect {{owner}}",
+      "done": "{{owner}} connected"
+    },
+    "labelLocked": "This is a work or client repository: acting on them is off."
   }
 }

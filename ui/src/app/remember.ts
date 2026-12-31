@@ -16,6 +16,7 @@ export const DEFAULT_INTERFACE: InterfacePreferences = {
   pageSize: 25,
   showHelp: true,
   reviewDependencies: false,
+  actOnLabeled: false,
   startScreen: 'today',
   moduleOrder: [],
   hiddenModules: [],
@@ -30,6 +31,7 @@ export type InterfaceChange = Extract<
       | 'pageSize'
       | 'showHelp'
       | 'reviewDependencies'
+      | 'actOnLabeled'
       | 'startScreen'
       | 'moduleOrder'
       | 'hiddenModules'
@@ -44,6 +46,32 @@ export const canHide = (module: Module) => module !== 'today' && module !== 'set
 export const orderedModules = (order: readonly Module[]): Module[] => [
   ...new Set<Module>([...order, ...ROUTES]),
 ];
+
+/** A qué grupo del menú pertenece cada sección. «Hoy», la guía y los ajustes van sueltos. */
+const GROUPS: Partial<Record<Module, 'github' | 'local' | 'follow'>> = {
+  pulls: 'github',
+  ci: 'github',
+  repos: 'github',
+  git: 'local',
+  pc: 'local',
+  calendar: 'follow',
+  trends: 'follow',
+  assistant: 'follow',
+};
+
+/**
+ * Qué secciones empiezan un grupo con título. Si la persona las ha ordenado de modo que un grupo queda partido, ningún
+ * título: diría algo que no es.
+ */
+export function groupStarts(modules: readonly Module[]) {
+  const starts = modules.flatMap((module, at) => {
+    const group = GROUPS[module];
+    const before = modules[at - 1];
+    return group && group !== (before && GROUPS[before]) ? [{ module, group }] : [];
+  });
+  const split = new Set(starts.map(({ group }) => group)).size < starts.length;
+  return new Map(split ? [] : starts.map(({ module, group }) => [module, group] as const));
+}
 
 export function useInterface(): InterfacePreferences {
   return useSettings().data?.preferences.interface ?? DEFAULT_INTERFACE;

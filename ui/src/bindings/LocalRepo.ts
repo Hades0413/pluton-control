@@ -11,6 +11,10 @@ id: string, name: string,
  */
 folder: string, 
 /**
+ * El grupo elegido a mano: `null`, automático por el nombre; vacío, ninguno.
+ */
+group: string | null, 
+/**
  * `null` si no está en ninguna rama.
  */
 branch: string | null, ahead: number, behind: number, 

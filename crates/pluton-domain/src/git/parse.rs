@@ -33,6 +33,8 @@ pub struct Status {
     pub unstaged: Vec<GitFile>,
     pub conflicts: Vec<GitFile>,
     pub changed: u32,
+    /// Cuántos cambios guardados aparte hay.
+    pub stashes: u32,
     pub truncated: bool,
 }
 
@@ -123,6 +125,7 @@ fn header(line: &str, found: &mut Status) {
     match key {
         "branch.oid" if value != "(initial)" => found.head = Some(value.to_owned()),
         "branch.head" if value != "(detached)" => found.branch = Some(value.to_owned()),
+        "stash" => found.stashes = value.parse().unwrap_or(0),
         "branch.upstream" => found.upstream = Some(value.to_owned()),
         "branch.ab" => {
             let mut parts = value.split(' ');
@@ -567,6 +570,7 @@ mod tests {
         assert_eq!(found.head.as_deref(), Some(hash.as_str()));
         assert_eq!(found.branch.as_deref(), Some("main"));
         assert_eq!((found.ahead, found.behind, found.changed), (2, 1, 4));
+        assert_eq!(found.stashes, 1);
         assert_eq!(found.staged.len(), 2);
         assert_eq!(found.staged[0].path, "with space.txt");
         assert_eq!(found.staged[1].previous_path.as_deref(), Some("old name"));

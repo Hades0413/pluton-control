@@ -28,12 +28,27 @@ describe('«Actualizar ahora»', () => {
     const sync = await button();
     expect(sync.disabled).toBe(false);
 
-    transport.data.syncActivity = { syncing: true, refreshing: true };
+    transport.data.syncActivity = { syncing: true, refreshing: true, done: 0, total: 0 };
     transport.emitSyncChanged();
     await waitFor(() => expect(sync.disabled).toBe(true));
 
-    transport.data.syncActivity = { syncing: false, refreshing: false };
+    transport.data.syncActivity = { syncing: false, refreshing: false, done: 0, total: 0 };
     transport.emitSyncChanged();
     await waitFor(() => expect(sync.disabled).toBe(false));
+  });
+
+  it('shows how far a long catch up has got, even if nobody asked for it', async () => {
+    const transport = createFakeTransport(fakeData());
+    renderApp(transport);
+    await button();
+    transport.data.syncActivity = { syncing: true, refreshing: false, done: 339, total: 565 };
+    transport.emitSyncChanged();
+
+    const bar = await screen.findByRole<HTMLProgressElement>('progressbar', {
+      name: 'Datos leídos',
+    });
+    expect([bar.value, bar.max]).toEqual([339, 565]);
+    expect(screen.getByText('60 %')).toBeDefined();
+    expect(screen.getByText('Actualizando')).toBeDefined();
   });
 });

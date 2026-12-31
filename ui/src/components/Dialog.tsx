@@ -5,14 +5,23 @@ import styles from './Dialog.module.css';
 export function Dialog({
   title,
   onClose,
+  busy = false,
   wide = false,
+  full = false,
+  actions,
   children,
   'data-palette': palette = false,
 }: {
   title: string;
   onClose: () => void;
+  /** Algo se está enviando: no se cierra a medias, ni con Escape. */
+  busy?: boolean;
   /** Para leer texto largo. */
   wide?: boolean;
+  /** Casi toda la ventana, con la cabecera fija; lo de dentro reparte el alto. */
+  full?: boolean;
+  /** Con `full`: lo que va a la derecha del título. */
+  actions?: ReactNode;
   /** Ctrl+K la cierra; los demás diálogos no dejan abrirla encima. */
   'data-palette'?: boolean;
   children: ReactNode;
@@ -39,18 +48,39 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className={`${styles['dialog']} ${wide ? styles['wide'] : ''}`}
+      className={`${styles['dialog']} ${wide ? styles['wide'] : ''} ${full ? styles['full'] : ''}`}
       aria-labelledby={titleId}
       data-palette={palette ? '' : undefined}
       // Un `close` atrasado de un diálogo que se ha vuelto a abrir no cuenta.
+      onCancel={(event) => {
+        if (busy) {
+          event.preventDefault();
+        }
+      }}
       onClose={(event) => {
-        if (!event.currentTarget.open) {
+        const dialog = event.currentTarget;
+        if (dialog.open) {
+          return;
+        }
+        // Algunos motores cierran con un segundo Escape aunque se les diga que no.
+        if (busy) {
+          dialog.showModal();
+        } else {
           onClose();
         }
       }}
     >
       <div className={styles['content']}>
-        <h2 id={titleId}>{title}</h2>
+        {full ? (
+          <div className={styles['head']}>
+            <h2 id={titleId} tabIndex={-1} data-autofocus="">
+              {title}
+            </h2>
+            {actions}
+          </div>
+        ) : (
+          <h2 id={titleId}>{title}</h2>
+        )}
         {children}
       </div>
     </dialog>

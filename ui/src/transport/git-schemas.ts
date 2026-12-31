@@ -2,12 +2,16 @@
 import { z } from 'zod/mini';
 import type { Blame } from '../bindings/Blame';
 import type { CloneOutcome } from '../bindings/CloneOutcome';
+import type { CodeSearch } from '../bindings/CodeSearch';
+import type { CommitHelp } from '../bindings/CommitHelp';
 import type { ConflictFile } from '../bindings/ConflictFile';
 import type { FoundRepos } from '../bindings/FoundRepos';
 import type { GitCompare } from '../bindings/GitCompare';
 import type { GitDependencyReport } from '../bindings/GitDependencyReport';
+import type { GitImages } from '../bindings/GitImages';
 import type { GitOutcome } from '../bindings/GitOutcome';
 import type { GitReview } from '../bindings/GitReview';
+import type { LocalApp } from '../bindings/LocalApp';
 import type { LocalCommitDetail } from '../bindings/LocalCommitDetail';
 import type { LocalFileDiff } from '../bindings/LocalFileDiff';
 import type { LocalHistory } from '../bindings/LocalHistory';
@@ -15,6 +19,7 @@ import type { LocalRepo } from '../bindings/LocalRepo';
 import type { LocalRepos } from '../bindings/LocalRepos';
 import type { LostCommits } from '../bindings/LostCommits';
 import type { MergePreview } from '../bindings/MergePreview';
+import type { PullPreview } from '../bindings/PullPreview';
 import type { RebasePlan } from '../bindings/RebasePlan';
 import { changedFile, contract } from './schemas';
 
@@ -32,6 +37,7 @@ const localRepo = z.object({
   changed: count,
   conflicts: count,
   github: z.nullable(z.string()),
+  group: z.nullable(z.string()),
   problem: z.nullable(z.enum(['missing', 'notARepo', 'notTrusted', 'unreadable'])),
 });
 
@@ -65,6 +71,7 @@ const problem = z.enum([
   'dirtyTree',
   'ignoredFiles',
   'notPossible',
+  'patchRejected',
   'branchExists',
   'branchNotMerged',
   'remoteAhead',
@@ -276,13 +283,59 @@ export const conflictFileSchema = contract<ConflictFile>()(
   }),
 );
 
-export const mergePreviewSchema = contract<MergePreview>()(
-  z.object({ known: z.boolean(), incoming: count, own: count, conflicts: strings }),
+const mergePreview = z.object({
+  known: z.boolean(),
+  incoming: count,
+  own: count,
+  conflicts: strings,
+});
+
+export const mergePreviewSchema = contract<MergePreview>()(mergePreview);
+
+export const pullPreviewSchema = contract<PullPreview>()(
+  z.object({
+    start: z.string(),
+    head: z.string(),
+    commits: z.array(z.object({ sha: z.string(), title: z.string() })),
+    moreCommits: z.boolean(),
+    merge: mergePreview,
+    target: z.nullable(
+      z.object({ branch: z.string(), base: z.string(), inSync: z.boolean(), url: z.string() }),
+    ),
+  }),
+);
+
+export const commitHelpSchema = contract<CommitHelp>()(
+  z.object({
+    template: z.nullable(z.string()),
+    people: z.array(z.object({ id: z.string(), name: z.string() })),
+  }),
+);
+
+export const localAppsSchema = contract<LocalApp[]>()(
+  z.array(z.object({ id: z.string(), name: z.string(), kind: z.enum(['editor', 'terminal']) })),
+);
+
+const imageSide = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('missing') }),
+  z.object({ kind: z.literal('other') }),
+  z.object({ kind: z.literal('tooBig') }),
+  z.object({ kind: z.literal('image'), mime: z.string(), data: z.string() }),
+]);
+
+export const gitImagesSchema = contract<GitImages>()(
+  z.object({ before: imageSide, after: imageSide }),
 );
 
 export const gitCompareSchema = contract<GitCompare>()(
   z.object({ files: z.array(changedFile), moreFiles: z.boolean(), ahead: count, behind: count }),
 );
+
+export const codeSearchSchema = contract<CodeSearch>()(
+  z.object({ shas: strings, searched: count, complete: z.boolean() }),
+);
+
+export const patchNameSchema = z.nullable(z.string());
 
 export const lostCommitsSchema = contract<LostCommits>()(
   z.object({
@@ -294,7 +347,7 @@ export const lostCommitsSchema = contract<LostCommits>()(
 );
 
 const severity = z.enum(['low', 'medium', 'high', 'critical']);
-const ecosystem = z.enum(['npm', 'rust', 'pip', 'go', 'composer', 'rubygems', 'nuget']);
+const ecosystem = z.enum(['npm', 'rust', 'pip', 'go', 'composer', 'rubygems', 'nuget', 'pub']);
 
 export const gitReviewSchema = contract<GitReview>()(
   z.object({
@@ -307,6 +360,17 @@ export const gitReviewSchema = contract<GitReview>()(
           'untrustedCode',
           'broadPermissions',
           'unpinnedAction',
+          'leakedSecret',
+          'leakedFile',
+          'scriptInjection',
+          'hardcodedPassword',
+          'insecureTls',
+          'codeInjection',
+          'unsafeHtml',
+          'openSettings',
+          'weakCrypto',
+          'unsafeContainer',
+          'unpinnedImage',
         ]),
         severity,
         path: z.string(),

@@ -2827,7 +2827,7 @@ dependencies = [
 
 [[package]]
 name = "pluton-adapters"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "jiff",
  "keyring-core",
@@ -2856,8 +2856,9 @@ dependencies = [
 
 [[package]]
 name = "pluton-application"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
+ "futures-util",
  "pluton-domain",
  "secrecy",
  "thiserror 2.0.24",
@@ -2866,7 +2867,7 @@ dependencies = [
 
 [[package]]
 name = "pluton-cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "clap",
  "pluton-adapters",
@@ -2884,7 +2885,7 @@ dependencies = [
 
 [[package]]
 name = "pluton-contract"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "pluton-application",
  "pluton-domain",
@@ -2895,7 +2896,7 @@ dependencies = [
 
 [[package]]
 name = "pluton-desktop"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "glib",
@@ -2916,7 +2917,7 @@ dependencies = [
 
 [[package]]
 name = "pluton-domain"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "semver",
  "serde_json",

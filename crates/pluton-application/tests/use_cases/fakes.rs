@@ -17,8 +17,9 @@ use pluton_application::ports::{
     CiSource, Clock, ConfigError, ConfigRepository, DataError, DataRepository, DeploymentSource,
     DetailSource, ExpirationStore, FetchError, Identity, IdentityProvider, InsightSource,
     NoticeStore, PackageSource, Planning, PlanningStore, PullRequestSource, ReleaseSource,
-    RepoDataState, RepoDataStatus, RepoFailure, RepoResource, RepoSource, RepoUpdate, RunActivity,
-    SecretError, SecretStore, TriageStore, UpdateStore,
+    RemoteJournal, RemoteWriter, RepoDataState, RepoDataStatus, RepoFailure, RepoResource,
+    RepoSource, RepoUpdate, RunActivity, SecretError, SecretStore, TriageStore, UpdateStore,
+    WriteError,
 };
 use pluton_application::{
     AppError, ConnectAccount, ConnectedAccount, Context, DisconnectAccount, GetRunDetail,
@@ -49,6 +50,9 @@ use pluton_domain::profile::RepoProfile;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::release::Package;
 use pluton_domain::release::{Release, UpdateRecord};
+use pluton_domain::remote::{
+    ActionEntry, ActionOutcome, MergeMethod, PullNow, RemoteAction, RemotePowers, TokenWrites,
+};
 use pluton_domain::repo::{Repo, Visibility};
 use pluton_domain::sync::{Resource, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
@@ -178,6 +182,8 @@ pub struct Remote {
     pub deployments: Vec<Deployment>,
     pub jobs: Vec<Job>,
     pub errors: HashMap<(RepoId, RepoResource), FetchError>,
+    /// Lo que tarda GitHub en contestar cada dato.
+    pub latency: std::time::Duration,
     /// La lista de repositorios no responde nunca.
     pub hang: bool,
     pub jobs_error: Option<FetchError>,
@@ -213,6 +219,30 @@ pub struct Remote {
     /// Sin dato, «ya no existe».
     pub commit_detail: Option<CommitDetail>,
     pub profile: Option<RepoProfile>,
+    /// El PR al ir a tocarlo; sin él, uno listo para fusionar.
+    pub pull_now: Option<PullNow>,
+    /// El último commit de cualquier rama; sin él, [`HEAD`].
+    pub branch_now: Option<String>,
+    pub powers: Option<RemotePowers>,
+    /// Lo que se ha enviado a GitHub.
+    pub acted: Vec<RemoteAction>,
+    pub act_error: Option<WriteError>,
+    /// A quién llega el token.
+    pub owners: Vec<String>,
+}
+
+/// El último commit del PR de las pruebas.
+pub const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
+
+pub fn ready_pull() -> PullNow {
+    PullNow {
+        base: "main".to_owned(),
+        head: HEAD.to_owned(),
+        state: PullState::Open,
+        draft: false,
+        mergeable: Mergeable::Yes,
+        merge_state: MergeState::Clean,
+    }
 }
 
 #[derive(Default)]
@@ -221,7 +251,13 @@ pub struct FakeGitHub(pub Mutex<Remote>);
 impl FakeGitHub {
     /// Se queda sin responder, una sola vez, si la prueba lo pidió.
     async fn stall(&self, repo: &Repo, resource: RepoResource) {
-        let stalled = lock(&self.0).stall.remove(&(repo.id, resource));
+        let (stalled, latency) = {
+            let mut remote = lock(&self.0);
+            (remote.stall.remove(&(repo.id, resource)), remote.latency)
+        };
+        if !latency.is_zero() {
+            tokio::time::sleep(latency).await;
+        }
         if stalled {
             std::future::pending::<()>().await;
         }
@@ -283,6 +319,56 @@ impl IdentityProvider for FakeGitHub {
         match remote.readable_error {
             Some(error) => Err(error),
             None => Ok(vec![Resource::Repos, Resource::Runs]),
+        }
+    }
+
+    async fn owners(&self, token: &SecretString) -> Result<Vec<String>, FetchError> {
+        Ok(self.asked("owners".to_owned(), token).owners.clone())
+    }
+}
+
+impl RemoteWriter for FakeGitHub {
+    async fn powers(&self, repo: &Repo, token: &SecretString) -> Result<RemotePowers, FetchError> {
+        let remote = self.asked(format!("powers:{}", repo.name), token);
+        Ok(remote.powers.clone().unwrap_or(RemotePowers {
+            label_locked: false,
+            token: TokenWrites::Yes,
+            push: true,
+            methods: vec![MergeMethod::Squash, MergeMethod::Merge],
+        }))
+    }
+
+    async fn pull_now(
+        &self,
+        repo: &Repo,
+        number: u32,
+        token: &SecretString,
+    ) -> Result<PullNow, FetchError> {
+        let remote = self.asked(format!("pull_now:{}#{number}", repo.name), token);
+        Ok(remote.pull_now.clone().unwrap_or_else(ready_pull))
+    }
+
+    async fn branch_now(
+        &self,
+        repo: &Repo,
+        branch: &str,
+        token: &SecretString,
+    ) -> Result<String, FetchError> {
+        let remote = self.asked(format!("branch_now:{}/{branch}", repo.name), token);
+        Ok(remote.branch_now.clone().unwrap_or_else(|| HEAD.to_owned()))
+    }
+
+    async fn act(
+        &self,
+        repo: &Repo,
+        action: &RemoteAction,
+        token: &SecretString,
+    ) -> Result<Option<u32>, WriteError> {
+        let mut remote = self.asked(format!("act:{}", repo.name), token);
+        remote.acted.push(action.clone());
+        match remote.act_error {
+            Some(error) => Err(error),
+            None => Ok(matches!(action, RemoteAction::Create { .. }).then_some(12)),
         }
     }
 }
@@ -1162,6 +1248,7 @@ pub struct FakeLocal {
     pub broken: Mutex<bool>,
     pub expirations: Mutex<Vec<Expiration>>,
     pub planning: Mutex<Planning>,
+    pub actions: Mutex<Vec<ActionEntry>>,
 }
 
 impl FakeLocal {
@@ -1186,6 +1273,35 @@ impl TriageStore for FakeLocal {
     ) -> Result<T, DataError> {
         self.check()?;
         Ok(change(&mut lock(&self.triage)))
+    }
+}
+
+impl RemoteJournal for FakeLocal {
+    fn begin(&self, mut entry: ActionEntry) -> Result<u64, DataError> {
+        self.check()?;
+        let mut actions = lock(&self.actions);
+        entry.id = actions.len() as u64 + 1;
+        actions.push(entry);
+        Ok(actions.len() as u64)
+    }
+
+    fn finish(
+        &self,
+        id: u64,
+        outcome: ActionOutcome,
+        target: Option<u64>,
+    ) -> Result<(), DataError> {
+        self.check()?;
+        if let Some(found) = lock(&self.actions).iter_mut().find(|entry| entry.id == id) {
+            found.outcome = outcome;
+            found.target = found.target.or(target);
+        }
+        Ok(())
+    }
+
+    fn entries(&self) -> Result<Vec<ActionEntry>, DataError> {
+        self.check()?;
+        Ok(lock(&self.actions).clone())
     }
 }
 

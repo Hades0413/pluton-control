@@ -1,5 +1,6 @@
-/** «Git local»: los repositorios de este equipo. Uno abierto, todos en una tabla, o cómo empezar. */
-import { lazy, Suspense, useState } from 'react';
+/** «Git local»: los repositorios de este equipo. Uno abierto, todos por grupos, o cómo empezar. */
+import { ready } from '../../app/ready';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSessionState } from '../../app/session';
 import type { LocalRepo } from '../../bindings/LocalRepo';
@@ -10,6 +11,7 @@ import { Select } from '../../components/Select';
 import { errorCode, useTransport, type TransportErrorCode } from '../../transport/transport';
 import { GitError } from './Problem';
 import { useAddRepos } from './AddRepos';
+import { groupRepos } from './groups';
 import { GitIcon } from './GitIcon';
 import styles from './GitPage.module.css';
 import { Menu } from './Menu';
@@ -17,7 +19,8 @@ import { REPO_KEY, useLocalRepos, useStoreRepos } from './queries';
 import { TitleAside } from './TitleAside';
 import { Workspace } from './Workspace';
 
-const AllRepos = lazy(async () => ({ default: (await import('./AllRepos')).AllRepos }));
+const Siblings = ready(async () => (await import('./Siblings')).Siblings);
+const AllRepos = ready(async () => (await import('./AllRepos')).AllRepos);
 
 function useOptionText() {
   const { t } = useTranslation();
@@ -74,6 +77,7 @@ function Repos({ repos }: { repos: readonly LocalRepo[] }) {
               {t('git.repo.find')}
             </Button>
             <Button onClick={add.clone}>{t('git.repo.clone')}</Button>
+            <Button onClick={add.create}>{t('git.repo.create')}</Button>
           </div>
           <p className={styles['muted']}>{t('git.empty.safe')}</p>
         </section>
@@ -82,13 +86,25 @@ function Repos({ repos }: { repos: readonly LocalRepo[] }) {
     );
   }
 
+  const groups = groupRepos(repos);
+  const family = groups.find(
+    (group) => group.key !== '' && group.repos.some(({ repo }) => repo.id === selected),
+  );
+  const option = (repo: LocalRepo) => [repo.id, text(repo)] as const;
+  const options = groups.some((group) => group.key !== '')
+    ? groups.map((group) => ({
+        label: group.name || t('git.group.none'),
+        options: group.repos.map(({ repo }) => option(repo)),
+      }))
+    : repos.map(option);
+
   const picker = (
     <div className={styles['picker']}>
       <Select
         label={t('git.repo.label')}
         hideLabel
         value={selected}
-        options={[['', t('git.repo.all')], ...repos.map((repo) => [repo.id, text(repo)] as const)]}
+        options={[['', t('git.repo.all')] as const, ...options]}
         onChange={setSelected}
       />
       <Menu
@@ -96,12 +112,14 @@ function Repos({ repos }: { repos: readonly LocalRepo[] }) {
         items={[
           { label: t('git.repo.find'), run: add.find },
           { label: t('git.repo.clone'), run: add.clone },
+          { label: t('git.repo.create'), run: add.create },
           ...(selected
             ? [{ label: t('git.repo.remove'), danger: true, run: () => remove(selected) }]
             : []),
         ]}
       >
         <GitIcon name="plus" />
+        {!selected && t('git.repo.addShort')}
       </Menu>
     </div>
   );
@@ -110,12 +128,13 @@ function Repos({ repos }: { repos: readonly LocalRepo[] }) {
     <>
       <TitleAside>{picker}</TitleAside>
       {broken && <GitError code={broken} />}
+      {family && family.repos.length > 1 && (
+        <Siblings group={family} current={selected} onOpen={setSelected} />
+      )}
       {selected ? (
         <Workspace key={selected} id={selected} onRemove={() => remove(selected)} />
       ) : (
-        <Suspense>
-          <AllRepos repos={repos} onOpen={setSelected} onRemove={remove} />
-        </Suspense>
+        <AllRepos repos={repos} onOpen={setSelected} onRemove={remove} />
       )}
       {add.dialogs}
     </>

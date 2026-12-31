@@ -19,6 +19,17 @@
   min-width: 0;
 }
 
+/* Las flechas, junto a su caja si cabe lo que se escribe. */
+@container (min-width: 23rem) {
+  .searchRow > :first-child {
+    flex-wrap: nowrap;
+  }
+
+  .searchRow > :first-child > :first-child {
+    flex: 1 1 0;
+  }
+}
+
 /* Sin avisos, la fila de en medio no ocupa nada. */
 .banners {
   display: grid;
@@ -36,6 +47,10 @@
   border: var(--border-width) solid var(--color-accent);
   border-radius: var(--radius);
   background: var(--color-accent-soft);
+}
+
+.offer {
+  display: flex;
 }
 
 .scroll {
@@ -95,13 +110,20 @@
   min-width: 0;
 }
 
+/* Base 0: es el mensaje quien cede el sitio, nunca se monta nada encima. */
 .message {
   grid-area: message;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   color: var(--color-text-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.rest {
+  margin-inline-start: var(--space-2);
+  color: var(--color-text-muted);
 }
 
 .refs {
@@ -111,14 +133,16 @@
   gap: var(--space-1);
   min-width: 0;
   max-width: 55%;
+  overflow: hidden;
 }
 
 .ref {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  flex: 0 1 auto;
   /* Ni en estrecho se queda en dos letras. */
-  min-width: var(--col-sha);
+  min-width: var(--space-8);
   justify-content: center;
   padding: 0 var(--space-1);
   border: var(--border-width) solid var(--lane);
@@ -148,6 +172,7 @@
 }
 
 .refName {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -195,11 +220,6 @@
 
 /* En estrecho, solo la primera rama; las demás se cuentan en el detalle. */
 @container (max-width: 36rem) {
-  /* La rama no se encoge por debajo de lo suyo: si no, se monta sobre el mensaje. */
-  .refs {
-    flex-shrink: 0;
-  }
-
   .ref ~ .ref,
   .more[data-fit='wide'] {
     display: none;
@@ -277,4 +297,21 @@
 
 .ref[data-drop] {
   outline: var(--focus-width) dashed var(--color-accent);
+}
+
+.searchRow > button[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-selected);
+  color: var(--color-text-strong);
+}
+
+/* Sin sitio, el icono basta: el nombre se sigue leyendo. */
+@container (max-width: 40rem) {
+  .nearLabel {
+    position: absolute;
+    width: var(--border-width);
+    height: var(--border-width);
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
