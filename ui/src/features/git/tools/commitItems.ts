@@ -35,23 +35,6 @@ export function useCommitItems() {
     const base = parents[0];
     return [
       {
-        label: t('git.detail.rebaseHere'),
-        disabled: blocked || base === undefined || !ancestors.has(sha),
-        run: () => openRebase(base!),
-      },
-      { label: t('git.detail.compareFolder'), run: () => openCompare(sha, null) },
-      { label: t('git.detail.compareWith'), run: () => compareFrom(sha) },
-      {
-        label: t('git.detail.copy'),
-        run: () =>
-          void Promise.resolve()
-            .then(() => navigator.clipboard.writeText(sha))
-            .then(
-              () => say(t('copy.copied')),
-              () => say(t('copy.copyFailed')),
-            ),
-      },
-      {
         label: t('git.detail.branch'),
         disabled: running !== null,
         run: () => ask({ kind: 'newBranch', from: sha, fromLabel: sha.slice(0, 7) }),
@@ -62,19 +45,15 @@ export function useCommitItems() {
         run: () => ask({ kind: 'tag', sha }),
       },
       {
-        label: t('git.detail.patch'),
-        // Una mezcla no tiene parche propio.
-        disabled: parents.length > 1,
-        run: () =>
-          void transport.savePatch(state.repo.id, sha).then(
-            (file) => file !== null && say(t('git.patch.saved', { file })),
-            () => say(t('git.patch.notSaved')),
-          ),
-      },
-      {
         label: t('git.detail.cherryPick', { branch }),
         disabled: blocked || sha === state.head,
         run: () => void act({ kind: 'cherryPick', sha }),
+      },
+      {
+        separate: true,
+        label: t('git.detail.rebaseHere'),
+        disabled: blocked || base === undefined || !ancestors.has(sha),
+        run: () => openRebase(base!),
       },
       {
         label: t('git.detail.revert'),
@@ -86,6 +65,29 @@ export function useCommitItems() {
         danger: true,
         disabled: blocked || sha === state.head,
         run: () => ask({ kind: 'reset', sha, message, branch }),
+      },
+      { separate: true, label: t('git.detail.compareFolder'), run: () => openCompare(sha, null) },
+      { label: t('git.detail.compareWith'), run: () => compareFrom(sha) },
+      {
+        separate: true,
+        label: t('git.detail.copy'),
+        run: () =>
+          void Promise.resolve()
+            .then(() => navigator.clipboard.writeText(sha))
+            .then(
+              () => say(t('copy.copied')),
+              () => say(t('copy.copyFailed')),
+            ),
+      },
+      {
+        label: t('git.detail.patch'),
+        // Una mezcla no tiene parche propio.
+        disabled: parents.length > 1,
+        run: () =>
+          void transport.savePatch(state.repo.id, sha).then(
+            (file) => file !== null && say(t('git.patch.saved', { file })),
+            () => say(t('git.patch.notSaved')),
+          ),
       },
     ];
   };

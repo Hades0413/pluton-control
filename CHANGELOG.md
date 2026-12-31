@@ -7,6 +7,18 @@ versiones según [SemVer](https://semver.org/lang/es/).
 
 ### Qué puedes hacer
 
+- **Actuar en GitHub sin abrir el navegador**: fusionar un _pull request_, aprobarlo, pedir cambios, comentarlo, cerrarlo
+  o reabrirlo; crear uno desde «Git local», y relanzar o cancelar una ejecución. Cada acción se confirma, se envía una
+  sola vez y queda en «Ajustes → Lo hecho en GitHub». Solo se fusiona si GitHub no ve impedimentos, y solo el commit y la
+  rama de destino que has visto: si algo cambia mientras tanto, no se envía. En los repositorios con etiqueta «trabajo» o
+  «cliente» viene apagado; se activa en «Ajustes → Etiquetas y exclusiones».
+- **Arranca antes y ocupa menos memoria**: la letra se buscaba dos veces por cada tamaño, y la memoria libre se devuelve
+  antes al sistema.
+- **Un solo token para todo**: uno clásico vale para tu usuario y tus organizaciones, y tras conectarlo se ofrecen las
+  demás cuentas a las que llega. Los de solo lectura siguen valiendo, para solo mirar.
+- **Menú ordenado por grupos**: «En GitHub», «En tu equipo» y «Seguimiento». Si ya lo habías ordenado a tu gusto se
+  respeta, y en Ajustes se puede volver al orden de fábrica. Ctrl+1…9 sigue el orden nuevo.
+- «Ajustes», la barra de «Git local» y los menús de cada commit y repositorio, agrupados por lo que se quiere hacer.
 - **Ver un commit entero sin salir de la aplicación**: desde «Últimos cambios», el grafo, un _pull request_ o
   «Git local», con el árbol de archivos, las diferencias en dos columnas o una, buscar dentro del código y pasar al
   commit anterior o siguiente. «Ver en GitHub» sigue estando.
@@ -54,6 +66,11 @@ versiones según [SemVer](https://semver.org/lang/es/).
 - Los buscadores ya no enseñan dos aspas para borrar.
 - En el historial, las etiquetas de rama ya no tapan el mensaje, y el mensaje completo no abre un aviso enorme.
 - Los nombres de quienes firman un commit ya no salen tapados como si fueran datos delicados.
+
+### Más ligera
+
+- La primera pantalla y los paneles ya no esperan 300 ms entre una pieza y la siguiente.
+- Usa menos memoria: la que sobra vuelve antes al sistema.
 
 ## [0.3.0] - 2026-12-30
 

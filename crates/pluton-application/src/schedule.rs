@@ -78,6 +78,9 @@ pub enum Refresh {
 #[derive(Debug, Default)]
 struct Control {
     wake: Notify,
+    /// Repositorios que acaban de cambiar porque la persona ha hecho algo en ellos.
+    touched: Mutex<HashSet<RepoId>>,
+    nudge: Notify,
     accepted: Mutex<Option<Instant>>,
     activity: watch::Sender<SyncActivity>,
 }
@@ -105,6 +108,12 @@ impl RefreshRequests {
         self.update(|activity| activity.refreshing = true);
         self.0.wake.notify_one();
         Refresh::Accepted
+    }
+
+    /// Vuelve a leer ya un solo repositorio, sin esperar a su turno ni pedir todo lo demás.
+    pub fn touch(&self, repo: RepoId) {
+        lock(&self.0.touched).insert(repo);
+        self.0.nudge.notify_one();
     }
 
     #[must_use]
@@ -256,6 +265,8 @@ pub struct Scheduler<'a, I, G, S, D, C, K> {
     pauses: Arc<Mutex<Pauses>>,
     live: LiveRuns,
     requests: RefreshRequests,
+    /// Lo que hay que volver a leer porque la persona acaba de cambiarlo.
+    touched: HashSet<(RepoId, RepoResource)>,
     /// Lo confirmado antes de este momento toca ya.
     forced: Option<Timestamp>,
     /// Queda por atender un «actualizar ahora».
@@ -292,6 +303,7 @@ where
             pauses: Arc::default(),
             live: LiveRuns::default(),
             requests: RefreshRequests::default(),
+            touched: HashSet::new(),
             forced: None,
             serving: false,
             catching: None,
@@ -366,6 +378,7 @@ where
             tokio::select! {
                 () = tokio::time::sleep(wait) => {}
                 () = requests.0.wake.notified() => self.force(),
+                () = requests.0.nudge.notified() => {}
                 changed = visible.changed() => if changed.is_err() {
                     return;
                 },
@@ -629,6 +642,7 @@ where
             if let Some(&account) = plan.accounts.get(&repo)
                 && !limited.contains(&account)
             {
+                self.touched.remove(&(repo, resource));
                 let failed = matches!(outcome, PassOutcome::TimedOut | PassOutcome::Failed(_))
                     || failed.contains(&(account, resource.into()));
                 self.attempts
@@ -644,7 +658,18 @@ where
         }
     }
 
+    /// Lo tocado por la persona cuenta como nunca leído hasta que se lea.
+    fn take_touched(&mut self) {
+        for repo in lock(&self.requests.0.touched).drain() {
+            for resource in [RepoResource::Runs, RepoResource::PullRequests] {
+                self.attempts.remove(&(repo, resource));
+                self.touched.insert((repo, resource));
+            }
+        }
+    }
+
     async fn plan(&mut self, now: Timestamp, visible: bool) -> Result<Plan, AppError> {
+        self.take_touched();
         let data = self.sync.data;
         let rules = self.sync.config.label_rules(&self.ctx).await?;
         let mut accounts = scope::accounts(data, &self.ctx).await?;
@@ -724,9 +749,11 @@ where
                 let forced = self
                     .forced
                     .is_some_and(|at| last.is_none_or(|last| last < at));
-                if allowed && (forced || is_due(last, now, period)) {
+                let touched = self.touched.contains(&key);
+                if allowed && (forced || touched || is_due(last, now, period)) {
                     let is_runs = resource == RepoResource::Runs;
                     let order = (
+                        !touched,
                         !(is_runs && level == Activity::Running),
                         level == Activity::Resting,
                         !is_runs,

@@ -1,11 +1,12 @@
 /** Añadir repositorios: buscarlos en una carpeta del equipo, clonar uno de GitHub o crear uno vacío. */
-import { lazy, Suspense, useState } from 'react';
+import { ready } from '../../app/ready';
+import { useState } from 'react';
 import type { FoundRepos } from '../../bindings/FoundRepos';
 import { errorCode, useTransport, type TransportErrorCode } from '../../transport/transport';
 
-const Found = lazy(async () => ({ default: (await import('./AddDialogs')).Found }));
-const Clone = lazy(async () => ({ default: (await import('./AddDialogs')).Clone }));
-const Create = lazy(async () => ({ default: (await import('./AddDialogs')).Create }));
+const Found = ready(async () => (await import('./AddDialogs')).Found);
+const Clone = ready(async () => (await import('./AddDialogs')).Clone);
+const Create = ready(async () => (await import('./AddDialogs')).Create);
 
 type Step =
   | { kind: 'searching' }
@@ -41,11 +42,11 @@ export function useAddRepos(onAdded: (id: string) => void) {
     clone: () => setDialog('clone'),
     create: () => setDialog('create'),
     dialogs: (
-      <Suspense>
+      <>
         {finder.step && <Found onFind={finder} onClose={() => finder.set(null)} />}
         {dialog === 'clone' && <Clone onClose={() => setDialog(null)} onCloned={added} />}
         {dialog === 'create' && <Create onClose={() => setDialog(null)} onCreated={added} />}
-      </Suspense>
+      </>
     ),
   };
 }

@@ -1,6 +1,7 @@
 /** El commit elegido: qué dice, quién, qué archivos cambió y qué se puede hacer con él. */
+import { ready } from '../../app/ready';
 import { useQuery } from '@tanstack/react-query';
-import { lazy, Suspense, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Age } from '../../components/Age';
 import { Button } from '../../components/Button';
@@ -17,9 +18,7 @@ import { GitIcon } from './GitIcon';
 import { Menu } from './Menu';
 import { useCommitItems } from './tools/commitItems';
 
-const OpenInMenu = lazy(async () => ({
-  default: (await import('./tools/OpenInMenu')).OpenInMenu,
-}));
+const OpenInMenu = ready(async () => (await import('./tools/OpenInMenu')).OpenInMenu);
 
 export function useLocalCommit(id: string, sha: string | null) {
   const transport = useTransport();
@@ -189,14 +188,12 @@ export function CommitPanel({
           </ul>
           {commit.moreFiles && <p className={styles['muted']}>{t('git.detail.moreFiles')}</p>}
           {opening && (
-            <Suspense>
-              <OpenInMenu
-                id={state.repo.id}
-                {...opening}
-                onError={() => say(t('git.openIn.failed'))}
-                onClose={() => setOpening(null)}
-              />
-            </Suspense>
+            <OpenInMenu
+              id={state.repo.id}
+              {...opening}
+              onError={() => say(t('git.openIn.failed'))}
+              onClose={() => setOpening(null)}
+            />
           )}
           {viewing && (
             <ChangesViewer data={fromLocalCommit(commit)} onClose={() => setViewing(false)} />

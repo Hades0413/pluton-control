@@ -3,6 +3,7 @@ import { useSession } from '../../app/session';
 import type { InboxItem } from '../../bindings/InboxItem';
 import type { Priority } from '../../bindings/Priority';
 import { DetailPanel, GonePanel } from '../detail/DetailPanel';
+import { useKept } from '../detail/hold';
 import { ItemDetail, useItemHeading } from '../detail/ItemDetail';
 import type { Selection } from '../detail/selection';
 import { LazyChoices } from './lazy';
@@ -44,11 +45,12 @@ export function TodayDetail({
   found: { item: InboxItem; priority: Priority } | undefined;
   selection: Selection;
 }) {
+  const shown = useKept(found, selection.selected);
   if (selection.selected === null) {
     return null;
   }
-  return found ? (
-    <ItemPanel {...found} selection={selection} />
+  return shown ? (
+    <ItemPanel {...shown} selection={selection} />
   ) : (
     <GonePanel selection={selection} />
   );

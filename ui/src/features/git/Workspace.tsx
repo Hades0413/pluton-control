@@ -2,16 +2,7 @@
  * Un repositorio abierto: acciones arriba, avisos, y tres zonas (ramas, historial o archivo, y cambios o commit). Si no
  * caben las tres, se ven por pestañas. Aquí se actúa: una sola acción a la vez, y lo que devuelve es el estado nuevo.
  */
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ready } from '../../app/ready';
 import { useSessionState } from '../../app/session';
@@ -36,27 +27,19 @@ import { useFill } from './useFill';
 import styles from './Workspace.module.css';
 
 // Lo que solo se usa al abrir algo va aparte: la pantalla arranca con lo que se ve.
-const BranchDrag = lazy(async () => ({
-  default: (await import('./tools/BranchDrag')).BranchDrag,
-}));
+const BranchDrag = ready(async () => (await import('./tools/BranchDrag')).BranchDrag);
 // Lo que se abre con un clic: se trae ya pintado el repositorio, y al pulsar no hay que esperar.
 const CommitPanel = ready(async () => (await import('./CommitPanel')).CommitPanel);
 const Splitter = ready(async () => (await import('./Splitter')).Splitter);
 const Dialogs = ready(async () => (await import('./Dialogs')).Dialogs);
 const FileView = ready(async () => (await import('./FileView')).FileView);
-const Operation = lazy(async () => ({ default: (await import('./Operation')).Operation }));
-const Problem = lazy(async () => ({ default: (await import('./ProblemBanner')).Problem }));
-const Commands = lazy(async () => ({ default: (await import('./tools/Commands')).Commands }));
-const CompareView = lazy(async () => ({
-  default: (await import('./tools/CompareView')).CompareView,
-}));
-const RebaseView = lazy(async () => ({
-  default: (await import('./rebase/RebaseView')).RebaseView,
-}));
+const Operation = ready(async () => (await import('./Operation')).Operation);
+const Problem = ready(async () => (await import('./ProblemBanner')).Problem);
+const Commands = ready(async () => (await import('./tools/Commands')).Commands);
+const CompareView = ready(async () => (await import('./tools/CompareView')).CompareView);
+const RebaseView = ready(async () => (await import('./rebase/RebaseView')).RebaseView);
 const ReviewView = ready(async () => (await import('./review/ReviewView')).ReviewView);
-const ConflictView = lazy(async () => ({
-  default: (await import('./conflict/ConflictView')).ConflictView,
-}));
+const ConflictView = ready(async () => (await import('./conflict/ConflictView')).ConflictView);
 
 type Tab = 'changes' | 'history' | 'refs';
 
@@ -274,15 +257,9 @@ function Open({
         <div className={styles['root']}>
           <Toolbar onCancel={() => void transport.cancelGit(id).catch(() => undefined)} />
           {(state.operation !== null || state.conflicts.length > 0) && (
-            <Suspense>
-              <Operation compact={overlay?.kind === 'conflict'} />
-            </Suspense>
+            <Operation compact={overlay?.kind === 'conflict'} />
           )}
-          {failure && (
-            <Suspense>
-              <Problem failure={failure} onClose={dismiss} />
-            </Suspense>
-          )}
+          {failure && <Problem failure={failure} onClose={dismiss} />}
           {broken && <GitError code={broken} />}
           {/* Siempre presente y en la línea del título: se anuncia sin mover nada. */}
           <TitleAside>
@@ -362,38 +339,30 @@ function Open({
                   onSelect={select}
                 />
               </div>
-              {file && (
-                <Suspense fallback={<Loading />}>
-                  <FileView file={file} view={view} onView={setView} onClose={closeFile} />
-                </Suspense>
-              )}
-              {overlay && !(overlay.kind === 'review' && file) && (
-                <Suspense fallback={<Loading />}>
-                  {overlay.kind === 'compare' ? (
-                    <CompareView from={overlay.from} to={overlay.to} onClose={closeFile} />
-                  ) : overlay.kind === 'rebase' ? (
-                    <RebaseView key={overlay.base} base={overlay.base} onClose={closeFile} />
-                  ) : overlay.kind === 'conflict' ? (
-                    <ConflictView key={overlay.path} path={overlay.path} onClose={closeFile} />
-                  ) : (
-                    <ReviewView held={overlay.held} onClose={closeFile} />
-                  )}
-                </Suspense>
-              )}
+              {file && <FileView file={file} view={view} onView={setView} onClose={closeFile} />}
+              {overlay &&
+                !(overlay.kind === 'review' && file) &&
+                (overlay.kind === 'compare' ? (
+                  <CompareView from={overlay.from} to={overlay.to} onClose={closeFile} />
+                ) : overlay.kind === 'rebase' ? (
+                  <RebaseView key={overlay.base} base={overlay.base} onClose={closeFile} />
+                ) : overlay.kind === 'conflict' ? (
+                  <ConflictView key={overlay.path} path={overlay.path} onClose={closeFile} />
+                ) : (
+                  <ReviewView held={overlay.held} onClose={closeFile} />
+                ))}
             </div>
             <div className={styles['side']} data-pane="side">
               {current ? (
-                <Suspense fallback={<Loading />}>
-                  <CommitPanel
-                    key={current}
-                    sha={current}
-                    selected={file}
-                    onBack={() => {
-                      setPicked(CHANGES);
-                      setFile(null);
-                    }}
-                  />
-                </Suspense>
+                <CommitPanel
+                  key={current}
+                  sha={current}
+                  selected={file}
+                  onBack={() => {
+                    setPicked(CHANGES);
+                    setFile(null);
+                  }}
+                />
               ) : (
                 <>
                   <h2 className="visually-hidden">{t('git.changes.title')}</h2>
@@ -401,27 +370,19 @@ function Open({
                 </>
               )}
             </div>
-            <Suspense>
-              <Splitter pane="refs" />
-              {!whole && <Splitter pane="side" />}
-            </Suspense>
+            <Splitter pane="refs" />
+            {!whole && <Splitter pane="side" />}
           </div>
         </div>
-        <Suspense>
-          <Commands editing={editing} onChanges={showChanges} />
-        </Suspense>
-        <Suspense>
-          <BranchDrag area={panes} />
-        </Suspense>
+        <Commands editing={editing} onChanges={showChanges} />
+        <BranchDrag area={panes} />
         {ask && (
-          <Suspense>
-            <Dialogs
-              ask={ask}
-              onAsk={setAsk}
-              onClose={() => setAsk(null)}
-              act={(action) => void act(action)}
-            />
-          </Suspense>
+          <Dialogs
+            ask={ask}
+            onAsk={setAsk}
+            onClose={() => setAsk(null)}
+            act={(action) => void act(action)}
+          />
         )}
       </HighlightContext>
     </GitContext>

@@ -40,6 +40,11 @@
   list-style: none;
 }
 
+/* El título de un grupo: solo donde hay sitio para leerlo. */
+.group {
+  display: none;
+}
+
 /* Estrecho: solo la sección puesta lleva su nombre a la vista; así ninguno se parte. */
 .nav li {
   flex: 1 1 0;
@@ -186,6 +191,17 @@
     flex: none;
   }
 
+  /* En columna cada enlace mide lo suyo: con título encima, el alto completo se saldría. */
+  .link {
+    height: auto;
+  }
+
+  /* Sin sitio para el título, una línea separa los grupos. */
+  .nav li:has(> .group) {
+    padding-block-start: var(--space-1);
+    border-block-start: var(--border-width) solid var(--color-border);
+  }
+
   /* Lo que se usa de vez en cuando, al pie. */
   .nav li[data-tail] {
     margin-block-start: auto;
@@ -215,6 +231,18 @@
   .brand {
     justify-content: flex-start;
     padding-inline: var(--space-4);
+  }
+
+  .nav li:has(> .group) {
+    padding-block-start: var(--space-3);
+    border-block-start: 0;
+  }
+
+  .group {
+    display: block;
+    padding: 0 var(--space-4) var(--space-1);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-small);
   }
 
   .brandName {

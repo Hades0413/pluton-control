@@ -46,7 +46,8 @@ export function DetailPanel({
   title: string;
   /** De qué repositorio es y qué clase de aviso. */
   context?: ReactNode;
-  link?: { url: string; subject: string; label?: string } | null;
+  /** `quiet`: lo que se puede hacer aquí va antes que salir a GitHub. */
+  link?: { url: string; subject: string; label?: string; quiet?: boolean } | null;
   /** Por qué importa lo que se está viendo. */
   why?: string | undefined;
   children: ReactNode;
@@ -153,7 +154,7 @@ export function DetailPanel({
                 url={link.url}
                 subject={link.subject}
                 {...(link.label === undefined ? {} : { label: link.label })}
-                primary
+                primary={!link.quiet}
               />
             </div>
           )}

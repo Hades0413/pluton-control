@@ -74,6 +74,28 @@
   font-size: var(--font-size-small);
 }
 
+.scopes {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+/* El permiso y, al lado, para qué sirve; lo largo baja sin meterse debajo del nombre. */
+.scopes > div {
+  display: grid;
+  grid-template-columns: minmax(var(--scope-name), max-content) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.scopes dt {
+  justify-self: start;
+}
+
+.scopes dd {
+  margin: 0;
+}
+
 .form {
   display: grid;
   gap: var(--space-4);

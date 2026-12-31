@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppearance } from './appearance';
 import { useInputMode } from './inputMode';
@@ -16,7 +16,7 @@ import styles from './App.module.css';
 import { ErrorBoundary } from './ErrorBoundary';
 import { DataNotice } from './pieces';
 import { useAppStatus, useAssistant, useDataSync, useSettings } from './queries';
-import { canHide, orderedModules, useInterface } from './remember';
+import { canHide, groupStarts, orderedModules, useInterface } from './remember';
 import { ready } from './ready';
 import { openToday, restoredSession, takeScreen, useRelease } from './release';
 import { href, useRoute, type Route } from './router';
@@ -24,9 +24,7 @@ import { SessionContext, useSession } from './session';
 
 // «Hoy» es la primera pantalla; las demás, en su propio archivo, que se pide al acercarse a su enlace. Tampoco hacen
 // falta para pintarla la barra de estado ni el aviso de configuración rota.
-const ConfigBlocked = lazy(async () => ({
-  default: (await import('./ConfigBlocked')).ConfigBlocked,
-}));
+const ConfigBlocked = ready(async () => (await import('./ConfigBlocked')).ConfigBlocked);
 const PAGES = {
   today: TodayPage,
   repos: ready(async () => (await import('../features/audit/ReposHub')).ReposHub),
@@ -116,6 +114,7 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
   );
   // «Guía» y «Ajustes» no son de cada día: si van al final, bajan al pie del menú.
   const daily = routes.findLastIndex((each) => each !== 'guide' && each !== 'settings');
+  const starts = groupStarts(routes);
   const tail = daily < routes.length - 1 ? daily + 1 : -1;
   useNumberKeys(routes);
   useOpenFromNotice();
@@ -165,6 +164,9 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
             <ul className={styles['nav']}>
               {routes.map((each, at) => (
                 <li key={each} data-tail={at === tail || undefined}>
+                  {starts.has(each) && (
+                    <span className={styles['group']}>{t(`nav.group.${starts.get(each)!}`)}</span>
+                  )}
                   <a
                     className={styles['link']}
                     href={href(each)}
@@ -186,11 +188,7 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
           </nav>
         </header>
         <section className={styles['top']} aria-label={t('data.barLabel')}>
-          {!blocked && (
-            <Suspense>
-              <DataNotice />
-            </Suspense>
-          )}
+          {!blocked && <DataNotice />}
           {scoped && !blocked && <OwnerSelect />}
           <PaletteHost />
         </section>
@@ -212,13 +210,11 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
                 <UpdateBanner />
                 {scoped && !blocked && <OwnerNotice />}
                 <ErrorBoundary key={route}>
-                  <Suspense fallback={<Loading />}>
-                    {blocked ? (
-                      <ConfigBlocked problem={blocked} dir={settings?.configDir ?? null} />
-                    ) : (
-                      <Page />
-                    )}
-                  </Suspense>
+                  {blocked ? (
+                    <ConfigBlocked problem={blocked} dir={settings?.configDir ?? null} />
+                  ) : (
+                    <Page />
+                  )}
                 </ErrorBoundary>
               </main>
             </div>

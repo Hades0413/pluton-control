@@ -6,14 +6,14 @@ import { useSyncExternalStore } from 'react';
 
 export const ROUTES = [
   'today',
+  'pulls',
+  'ci',
   'repos',
   'git',
-  'ci',
-  'pulls',
+  'pc',
   'calendar',
   'trends',
   'assistant',
-  'pc',
   'guide',
   'settings',
 ] as const;

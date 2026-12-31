@@ -377,6 +377,8 @@ pub struct PullRequestDetailDto {
     pub draft: bool,
     pub base_branch: String,
     pub head_branch: String,
+    /// El último commit de la rama: lo que se fusiona o se aprueba.
+    pub head_sha: String,
     pub description: String,
     pub description_truncated: bool,
     pub additions: u32,
@@ -408,6 +410,7 @@ impl PullRequestDetailDto {
             draft: detail.draft,
             base_branch: detail.base_branch,
             head_branch: detail.head_branch,
+            head_sha: detail.head_sha,
             description: detail.description,
             description_truncated: detail.description_truncated,
             additions: detail.additions,

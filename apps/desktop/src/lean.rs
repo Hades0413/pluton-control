@@ -1,5 +1,5 @@
 //! Dibujar sin la tarjeta gráfica: para listas y texto no aporta, y sus bibliotecas ocupan casi la mitad de la memoria
-//! de la aplicación. Medido: de 335 a 180 MB, con la misma fluidez.
+//! de la aplicación. Medido: de 335 a 180 MB, con la misma fluidez. Y repartir la memoria en menos montones.
 
 use std::env;
 use std::ffi::{OsStr, OsString};
@@ -13,6 +13,13 @@ const NO_GPU: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
 const EGL_VENDORS: &str = "__EGL_VENDOR_LIBRARY_FILENAMES";
 /// El de Mesa, que sabe dibujar sin gráfica. Si no está, no se toca: sin ningún EGL la ventana no abre.
 const MESA: &str = "/usr/share/glvnd/egl_vendor.d/50_mesa.json";
+/// glibc aparta hasta ocho montones de memoria por núcleo, y lo libre de cada uno no sirve a los demás; aquí se trabaja
+/// poco a la vez y bastan dos. Además, lo que sobra se devuelve al sistema en cuanto pasa de 128 KiB. Medido: unos 4 MB
+/// menos, con el mismo arranque.
+const HEAPS: [(&str, &str); 2] = [
+    ("MALLOC_ARENA_MAX", "2"),
+    ("MALLOC_TRIM_THRESHOLD_", "131072"),
+];
 /// Con `1`, se usa la gráfica como antes.
 const KEEP_GPU: &str = "PLUTON_GPU";
 /// Qué se añadió, para no pasárselo a los programas que se abran desde aquí.
@@ -23,14 +30,18 @@ fn missing(
     set: impl Fn(&str) -> Option<OsString>,
     mesa: bool,
 ) -> Vec<(&'static str, &'static str)> {
-    if set(ADDED).is_some() || set(KEEP_GPU).is_some_and(|value| value == "1") {
+    if set(ADDED).is_some() {
         return Vec::new();
     }
+    let mut add: Vec<_> = HEAPS
+        .into_iter()
+        .filter(|(name, _)| set(name).is_none())
+        .collect();
     // Quien elige cómo dibuja WebKit también decide con qué.
-    if set(NO_GPU).is_some() {
-        return Vec::new();
+    if set(KEEP_GPU).is_some_and(|value| value == "1") || set(NO_GPU).is_some() {
+        return add;
     }
-    let mut add = vec![(NO_GPU, "1")];
+    add.push((NO_GPU, "1"));
     if mesa && set(EGL_VENDORS).is_none() && set("__EGL_VENDOR_LIBRARY_DIRS").is_none() {
         add.push((EGL_VENDORS, MESA));
     }
@@ -38,8 +49,8 @@ fn missing(
 }
 
 /// Se vuelve a ejecutar a sí misma, en el mismo proceso, con los ajustes puestos: cambiar el entorno propio ya en
-/// marcha no es seguro. Si no se puede, se sigue con la gráfica.
-pub fn restart_without_gpu() {
+/// marcha no es seguro. Si no se puede, se sigue como estaba.
+pub fn restart_lean() {
     let add = missing(|name| env::var_os(name), Path::new(MESA).is_file());
     if add.is_empty() {
         return;
@@ -53,10 +64,10 @@ pub fn restart_without_gpu() {
         .envs(add)
         .env(ADDED, names.join(","))
         .exec();
-    tracing::warn!(kind = %error.kind(), "the window will use the graphics card");
+    tracing::warn!(kind = %error.kind(), "the application will use more memory");
 }
 
-/// Es solo para esta ventana: un navegador abierto desde aquí sí quiere la gráfica.
+/// Es solo para esta aplicación: un navegador abierto desde aquí sí quiere la gráfica.
 pub fn is_ours(name: &OsStr) -> bool {
     ours(name, env::var_os(ADDED).as_deref())
 }
@@ -66,9 +77,13 @@ fn ours(name: &OsStr, added: Option<&OsStr>) -> bool {
         return false;
     };
     name == ADDED
-        || [NO_GPU, EGL_VENDORS]
-            .iter()
-            .any(|each| name == *each && added.split(',').any(|other| other == *each))
+        || name
+            .to_str()
+            .is_some_and(|name| added.split(',').any(|each| each == name) && is_known(name))
+}
+
+fn is_known(name: &str) -> bool {
+    name == NO_GPU || name == EGL_VENDORS || HEAPS.iter().any(|(each, _)| name == *each)
 }
 
 #[cfg(test)]
@@ -85,7 +100,27 @@ mod tests {
         missing(find, mesa)
             .into_iter()
             .map(|(name, _)| name)
+            .filter(|name| !name.starts_with("MALLOC_"))
             .collect()
+    }
+
+    #[test]
+    fn the_heaps_are_limited_also_with_the_graphics_card_unless_already_decided() {
+        let heaps = |set: &[(&str, &str)]| {
+            let find = |name: &str| {
+                set.iter()
+                    .find(|(each, _)| *each == name)
+                    .map(|(_, value)| OsString::from(value))
+            };
+            missing(find, true)
+                .into_iter()
+                .filter(|(name, _)| name.starts_with("MALLOC_"))
+                .count()
+        };
+        assert_eq!(heaps(&[]), 2);
+        assert_eq!(heaps(&[(KEEP_GPU, "1")]), 2);
+        assert_eq!(heaps(&[("MALLOC_ARENA_MAX", "8")]), 1);
+        assert_eq!(heaps(&[(ADDED, "")]), 0);
     }
 
     #[test]
@@ -119,5 +154,7 @@ mod tests {
         assert!(!is(EGL_VENDORS, Some(NO_GPU)));
         assert!(!is(NO_GPU, None));
         assert!(!is("PATH", Some("PATH")));
+        assert!(is("MALLOC_ARENA_MAX", Some("MALLOC_ARENA_MAX")));
+        assert!(!is("MALLOC_ARENA_MAX", Some(NO_GPU)));
     }
 }

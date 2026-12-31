@@ -1006,3 +1006,21 @@ async fn one_that_never_answers_does_not_hold_back_the_others() {
         .count();
     assert_eq!(alerts, 11);
 }
+
+#[tokio::test(start_paused = true)]
+async fn what_the_person_changed_is_read_again_alone_and_at_once() {
+    let rig = Rig::new(connected(5));
+    let scheduler = rig.scheduler();
+    let requests = scheduler.refresh_requests();
+    let (_window, visible) = watch::channel(true);
+    let (status, _) = watch::channel(SchedulerStatus::default());
+    let task = tokio::spawn(scheduler.run(visible, status));
+    wait(30).await;
+    rig.forget_calls();
+
+    requests.touch(RepoId(102));
+    wait(2).await;
+
+    assert_eq!(item_calls(&rig), ["PullRequests:repo-2", "Runs:repo-2"]);
+    task.abort();
+}

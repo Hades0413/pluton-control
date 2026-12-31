@@ -20,6 +20,7 @@ use pluton_domain::release::{
     MAX_NOTES, Package as ReleasePackage, Release, SUMS_NAME, sha256_hex, tag_version,
 };
 use pluton_domain::repo::Repo;
+use pluton_domain::sync::SyncError;
 use pluton_domain::text::plain;
 use pluton_domain::time::Timestamp;
 use secrecy::SecretString;
@@ -40,7 +41,9 @@ const RELEASE_MAX_AGE: Duration = Duration::from_mins(1);
 const APP_OWNER: &str = "Hades0413";
 const APP_REPO: &str = "pluton-control";
 const HIDE_SECRET: (&str, &str) = ("hide_secret", "true");
-const PAGE: (&str, &str) = ("per_page", "100");
+/// Veces que se relee un PR en el que no dejan de subir commits.
+const MAX_PULL_TRIES: u32 = 3;
+pub(super) const PAGE: (&str, &str) = ("per_page", "100");
 /// Un archivo más grande no se descarga entero ni se enseña.
 const MAX_FILE: usize = 512 * 1024;
 const MAX_COMMIT: usize = 256 * 1024;
@@ -175,13 +178,13 @@ struct Signature {
 }
 
 #[derive(Deserialize)]
-struct Pull {
+pub(super) struct Pull {
     number: u32,
     title: String,
     user: Option<super::dto::Login>,
     state: Option<String>,
     #[serde(default)]
-    draft: bool,
+    pub(super) draft: bool,
     #[serde(default)]
     merged: bool,
     body: Option<String>,
@@ -191,19 +194,19 @@ struct Pull {
     deletions: u32,
     #[serde(default)]
     changed_files: u32,
-    head: super::dto::Head,
-    base: Base,
-    mergeable: Option<bool>,
-    mergeable_state: Option<String>,
+    pub(super) head: super::dto::Head,
+    pub(super) base: Base,
+    pub(super) mergeable: Option<bool>,
+    pub(super) mergeable_state: Option<String>,
     created_at: Option<String>,
     updated_at: Option<String>,
     html_url: String,
 }
 
 #[derive(Deserialize)]
-struct Base {
+pub(super) struct Base {
     #[serde(rename = "ref")]
-    branch: String,
+    pub(super) branch: String,
 }
 
 #[derive(Deserialize)]
@@ -528,6 +531,14 @@ fn computing(pull: &Pull) -> bool {
     pull.mergeable.is_none() && pull.state.as_deref() == Some("open")
 }
 
+pub(super) fn pull_state(raw: &Pull) -> PullState {
+    match raw.state.as_deref() {
+        _ if raw.merged => PullState::Merged,
+        Some("closed") => PullState::Closed,
+        _ => PullState::Open,
+    }
+}
+
 fn pull_detail(
     raw: &Pull,
     files: &[File],
@@ -539,11 +550,7 @@ fn pull_detail(
         number: raw.number,
         title: line(&raw.title),
         author: line(&login(raw.user.as_ref())),
-        state: match raw.state.as_deref() {
-            _ if raw.merged => PullState::Merged,
-            Some("closed") => PullState::Closed,
-            _ => PullState::Open,
-        },
+        state: pull_state(raw),
         draft: raw.draft,
         base_branch: line(&raw.base.branch),
         head_branch: line(&raw.head.branch),
@@ -555,21 +562,8 @@ fn pull_detail(
         changed_files: raw.changed_files,
         files: changed_files(files),
         more_files,
-        mergeable: match raw.mergeable {
-            Some(true) => Mergeable::Yes,
-            Some(false) => Mergeable::No,
-            None => Mergeable::Unknown,
-        },
-        merge_state: match raw.mergeable_state.as_deref() {
-            Some("clean") => MergeState::Clean,
-            Some("dirty") => MergeState::Dirty,
-            Some("blocked") => MergeState::Blocked,
-            Some("behind") => MergeState::Behind,
-            Some("unstable") => MergeState::Unstable,
-            Some("draft") => MergeState::Draft,
-            Some("has_hooks") => MergeState::HasHooks,
-            _ => MergeState::Unknown,
-        },
+        mergeable: Mergeable::from_github(raw.mergeable),
+        merge_state: MergeState::from_github(raw.mergeable_state.as_deref()),
         created_at: moment(raw.created_at.as_deref()),
         updated_at: moment(raw.updated_at.as_deref()),
         url: link(&raw.html_url)?,
@@ -726,15 +720,37 @@ impl DetailSource for GitHubClient {
         token: &SecretString,
     ) -> Result<PullRequestDetail, FetchError> {
         let number = number.to_string();
-        let url = self.repo_url(repo, &["pulls", &number], &[])?;
+        let about = self.repo_url(repo, &["pulls", &number], &[])?;
+        let listing = self.repo_url(repo, &["pulls", &number, "files"], &[PAGE])?;
         let session = self.transport.session(token)?;
-        let pull = session
-            .fetch_single::<Pull>(url, Target::Lookup, MAX_AGE, computing)
-            .await?;
-        let url = self.repo_url(repo, &["pulls", &number, "files"], &[PAGE])?;
-        let files = session
-            .fetch_single::<Vec<File>>(url, Target::Lookup, MAX_AGE, |_| false)
-            .await?;
+        let read =
+            || session.fetch_single::<Pull>(about.clone(), Target::Lookup, MAX_AGE, computing);
+        let mut pull = read().await?;
+        let mut tries = 0;
+        let files = loop {
+            // Los archivos y el commit van juntos: si el PR se ha vuelto a leer, los guardados pueden ser de otro commit.
+            if !pull.unchanged {
+                session.expire(&listing);
+            }
+            let files = session
+                .fetch_single::<Vec<File>>(listing.clone(), Target::Lookup, MAX_AGE, |_| false)
+                .await?;
+            if files.unchanged {
+                break files;
+            }
+            // Y al revés: han podido subir algo entre una lectura y la otra. Si no, GitHub contesta «sin cambios».
+            session.expire(&about);
+            let again = read().await?;
+            let same = again.data.head.sha == pull.data.head.sha;
+            pull = again;
+            if same {
+                break files;
+            }
+            tries += 1;
+            if tries == MAX_PULL_TRIES {
+                return Err(FetchError::Failed(SyncError::InvalidResponse));
+            }
+        };
         let more = files.next.is_some() || pull.data.changed_files as usize > files.data.len();
         pull_detail(&pull.data, &files.data, more)
     }

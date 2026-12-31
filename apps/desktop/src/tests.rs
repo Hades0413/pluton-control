@@ -590,6 +590,17 @@ fn item_cases() -> Vec<(&'static str, Value)> {
         ("list_pull_requests", json!({})),
         ("get_repo_overview", json!({ "repoId": "10" })),
         ("get_repo_overview", json!({ "repoId": "999" })),
+        ("get_remote_powers", json!({ "repoId": "10" })),
+        ("get_remote_powers", json!({ "repoId": "999" })),
+        (
+            "act_on_github",
+            json!({ "repoId": "10", "action": { "kind": "close", "number": 7 } }),
+        ),
+        (
+            "act_on_github",
+            json!({ "repoId": "10", "action": { "kind": "comment", "number": 7, "body": "" } }),
+        ),
+        ("get_remote_history", json!({})),
         ("check_update", json!({ "force": false })),
         (
             "postpone_items",
@@ -1628,4 +1639,35 @@ fn the_local_git_commands_work_by_id_only() {
         .call("clone_repo", &json!({ "repoId": "10", "ssh": true }))
         .unwrap();
     assert_eq!(clone["kind"], "noFolder");
+}
+
+#[test]
+fn an_action_on_github_goes_through_its_closed_list() {
+    let app = app();
+    let sent = || app.core.github.0.lock().unwrap().acted.len();
+    let act = |action: Value| json!({ "repoId": "10", "action": action });
+
+    let answer = app.call(
+        "act_on_github",
+        &act(json!({ "kind": "comment", "number": 7, "body": "Hola" })),
+    );
+    assert_eq!(answer.unwrap(), json!({ "created": null }));
+    assert_eq!(sent(), 1);
+    let history = app.call("get_remote_history", &json!({})).unwrap();
+    assert_eq!(history[0]["kind"], "comment");
+    assert_eq!(history[0]["outcome"], "done");
+    assert!(!history.to_string().contains("Hola"));
+
+    // Ni acciones, ni campos, ni identificadores fuera de la lista.
+    for wrong in [
+        json!({ "kind": "deleteBranch", "branch": "main" }),
+        json!({ "kind": "close", "number": 7, "url": "https://api.github.com/" }),
+        json!({ "kind": "cancel", "runId": "../../x" }),
+        json!({ "kind": "cancel", "runId": "+5" }),
+    ] {
+        assert!(app.call("act_on_github", &act(wrong)).is_err());
+    }
+    let empty = act(json!({ "kind": "comment", "number": 7, "body": " " }));
+    assert_eq!(app.code("act_on_github", &empty), "remoteInvalid");
+    assert_eq!(sent(), 1);
 }

@@ -1,5 +1,6 @@
-/** Lo de cada día en una fila: el término de git y, al lado, qué hace. */
-import { lazy, Suspense, useState } from 'react';
+/** Lo de cada día en una fila y en tres grupos: con GitHub, en tu rama y revisar. */
+import { ready } from '../../app/ready';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Age } from '../../components/Age';
 import { Button } from '../../components/Button';
@@ -12,9 +13,7 @@ import { TitleAside } from './TitleAside';
 import { usePull } from './tools/usePull';
 import { useUndoStep } from './tools/useUndoStep';
 
-const OpenInMenu = lazy(async () => ({
-  default: (await import('./tools/OpenInMenu')).OpenInMenu,
-}));
+const OpenInMenu = ready(async () => (await import('./tools/OpenInMenu')).OpenInMenu);
 
 /** «Subir (push)»: en estrecho, la palabra de git sobra a la vista, pero se sigue leyendo en la ayuda del botón. */
 function Name({ label }: { label: string }) {
@@ -176,6 +175,14 @@ export function Toolbar({ onCancel }: { onCancel: () => void }) {
               <span className={styles['chevron']} aria-hidden="true" />
             </Menu>
           </span>
+          <Tool
+            icon="request"
+            label={t('git.bar.pr')}
+            hint={t('git.bar.prHint')}
+            compact
+            blocked={!current || noRemote || head === null}
+            onClick={() => ask({ kind: 'pullPreview' })}
+          />
           {remote && <ActionButton onClick={onCancel}>{t('git.bar.cancel')}</ActionButton>}
         </span>
         <span className={styles['cluster']}>
@@ -215,14 +222,8 @@ export function Toolbar({ onCancel }: { onCancel: () => void }) {
               onClick={() => step.run(kind)}
             />
           ))}
-          <Tool
-            icon="request"
-            label={t('git.bar.pr')}
-            hint={t('git.bar.prHint')}
-            compact
-            blocked={!current || noRemote || head === null}
-            onClick={() => ask({ kind: 'pullPreview' })}
-          />
+        </span>
+        <span className={styles['cluster']}>
           <Tool
             icon="shield"
             label={t('git.bar.review')}
@@ -234,19 +235,23 @@ export function Toolbar({ onCancel }: { onCancel: () => void }) {
             <Menu
               label={t('git.bar.more')}
               items={[
-                { label: t('git.review.title'), run: openReview },
                 {
                   label: t('git.bar.undoCommit'),
                   disabled: blocked || head === null,
                   run: dropCommit,
                 },
+                { label: t('git.bar.lost'), run: () => ask({ kind: 'lost' }) },
                 {
                   label: t('git.bar.applyPatch'),
                   disabled: blocked,
+                  separate: true,
                   run: () => void applyPatch(),
                 },
-                { label: t('git.bar.lost'), run: () => ask({ kind: 'lost' }) },
-                { label: t('git.bar.shortcuts'), run: () => ask({ kind: 'shortcuts' }) },
+                {
+                  label: t('git.bar.shortcuts'),
+                  separate: true,
+                  run: () => ask({ kind: 'shortcuts' }),
+                },
               ]}
             >
               {t('git.bar.more')}
@@ -270,16 +275,14 @@ export function Toolbar({ onCancel }: { onCancel: () => void }) {
               {t('git.openIn.button')}
             </Button>
             {opening && (
-              <Suspense>
-                <OpenInMenu
-                  id={repo.id}
-                  path={null}
-                  folder
-                  {...opening}
-                  onError={() => say(t('git.openIn.failed'))}
-                  onClose={() => setOpening(null)}
-                />
-              </Suspense>
+              <OpenInMenu
+                id={repo.id}
+                path={null}
+                folder
+                {...opening}
+                onError={() => say(t('git.openIn.failed'))}
+                onClose={() => setOpening(null)}
+              />
             )}
             {!noRemote && (
               <span className={styles['fetched']}>

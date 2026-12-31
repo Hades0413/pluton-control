@@ -4,11 +4,15 @@
   box-sizing: border-box;
 }
 
+/* Desde la raíz: si no, se busca también la letra por defecto del navegador, que no se usa. */
+html {
+  font-family: var(--font-ui);
+}
+
 body {
   margin: 0;
   background: var(--color-surface);
   color: var(--color-text);
-  font-family: var(--font-ui);
   font-size: var(--font-size-body);
   line-height: var(--line-height);
 }

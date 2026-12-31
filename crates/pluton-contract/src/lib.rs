@@ -47,6 +47,7 @@ mod insight;
 mod overview;
 mod planning;
 mod pull_request;
+mod remote;
 mod repo;
 mod report;
 mod settings;
@@ -118,6 +119,10 @@ pub use planning::{
     OutcomeDto, RepoAuditDto, RuleLevelDto, RuleSummaryDto, UnknownReasonDto,
 };
 pub use pull_request::PullRequestDto;
+pub use remote::{
+    MergeMethodDto, RemoteActionDto, RemoteActionKindDto, RemoteDoneDto, RemoteEntryDto,
+    RemoteOutcomeDto, RemotePowersDto, TokenWritesDto,
+};
 pub use repo::{
     AlertCountsDto, AvailabilityDto, CiStatusDto, LabelDto, LabelPolicyDto, RepoDto,
     RepoFreshnessDto, RepoHealthDto, VisibilityDto,

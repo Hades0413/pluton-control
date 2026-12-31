@@ -54,8 +54,8 @@ export function applyAppearance(
   // Todo está en `rem`: escalar la raíz escala el resto en proporción.
   root.style.fontSize = `${(preferences.fontSize * 100) / BASE_FONT_SIZE}%`;
   for (const [token, name, fallback] of [
-    ['--font-ui', preferences.fontUi, 'system-ui, sans-serif'],
-    ['--font-mono', preferences.fontMono, 'ui-monospace, monospace'],
+    ['--font-ui', preferences.fontUi, 'sans-serif'],
+    ['--font-mono', preferences.fontMono, 'monospace'],
   ] as const) {
     if (name === null) {
       root.style.removeProperty(token);

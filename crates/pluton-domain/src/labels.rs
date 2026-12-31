@@ -27,7 +27,7 @@ impl Scope {
     }
 }
 
-/// Qué implican las etiquetas. Sin etiquetas, las escrituras tampoco existen en el MVP.
+/// Qué implican las etiquetas. Sin etiquetas, basta con confirmar cada acción.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct LabelPolicy {
     pub read_only: bool,

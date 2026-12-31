@@ -24,6 +24,7 @@ import { Toolbar } from '../../components/Toolbar';
 import { useTransport } from '../../transport/transport';
 import { CI_TONES } from '../graph/CiState';
 import { DetailPanel, GonePanel } from '../detail/DetailPanel';
+import { useKept } from '../detail/hold';
 import { PullDetail } from '../detail/PullDetail';
 import { useSelection, type Selection } from '../detail/selection';
 import { useOwner } from '../owner/scope';
@@ -113,7 +114,14 @@ function PackageRow({
   );
 }
 
-function Panel({ found, selection }: { found: PullItem | undefined; selection: Selection }) {
+function Panel({
+  found: listed,
+  selection,
+}: {
+  found: PullItem | undefined;
+  selection: Selection;
+}) {
+  const found = useKept(listed, selection.selected);
   if (selection.selected === null) {
     return null;
   }
@@ -126,7 +134,7 @@ function Panel({ found, selection }: { found: PullItem | undefined; selection: S
       selection={selection}
       title={found.title}
       context={`${name} #${found.number}`}
-      link={{ url: found.url, subject: `${name} #${found.number}` }}
+      link={{ url: found.url, subject: `${name} #${found.number}`, quiet: true }}
     >
       <PullDetail key={pullKey(found)} item={found} />
     </DetailPanel>

@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ConnectedAccount } from '../../bindings/ConnectedAccount';
@@ -11,6 +12,7 @@ import type { GitHubApp } from '../../bindings/GitHubApp';
 import { CodeStep } from '../github/CodeStep';
 import { Installations } from '../github/Installations';
 import { useDeviceFlow } from '../github/useDeviceFlow';
+import { TokenOwners } from '../remote/TokenOwners';
 import { errorCode, useTransport, type TransportErrorCode } from '../../transport/transport';
 import styles from './Accounts.module.css';
 import { Permissions } from './Permissions';
@@ -31,6 +33,7 @@ const focusOnMount = (button: HTMLButtonElement | null) => button?.focus();
 function TokenForm({ notice, onClose }: { notice: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const transport = useTransport();
+  const client = useQueryClient();
   const [state, setState] = useState<State>({ status: 'editing' });
 
   const submit = (event: SyntheticEvent<HTMLFormElement>) => {
@@ -45,7 +48,11 @@ function TokenForm({ notice, onClose }: { notice: boolean; onClose: () => void }
     token.value = '';
     setState({ status: 'sending' });
     sent.then(
-      (result) => setState({ status: 'connected', result }),
+      (result) => {
+        setState({ status: 'connected', result });
+        // Con otro token se puede hacer otra cosa.
+        void client.invalidateQueries({ queryKey: ['remote', 'powers'] });
+      },
       (error: unknown) => setState({ status: 'failed', code: errorCode(error) }),
     );
   };
@@ -62,6 +69,7 @@ function TokenForm({ notice, onClose }: { notice: boolean; onClose: () => void }
             })}
           </p>
         )}
+        <TokenOwners accountId={state.result.account.id} />
         <DialogActions>
           <Button variant="primary" ref={focusOnMount} onClick={onClose}>
             {t('actions.close')}

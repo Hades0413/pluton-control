@@ -5,6 +5,7 @@ import styles from './Dialog.module.css';
 export function Dialog({
   title,
   onClose,
+  busy = false,
   wide = false,
   full = false,
   actions,
@@ -13,6 +14,8 @@ export function Dialog({
 }: {
   title: string;
   onClose: () => void;
+  /** Algo se está enviando: no se cierra a medias, ni con Escape. */
+  busy?: boolean;
   /** Para leer texto largo. */
   wide?: boolean;
   /** Casi toda la ventana, con la cabecera fija; lo de dentro reparte el alto. */
@@ -49,8 +52,20 @@ export function Dialog({
       aria-labelledby={titleId}
       data-palette={palette ? '' : undefined}
       // Un `close` atrasado de un diálogo que se ha vuelto a abrir no cuenta.
+      onCancel={(event) => {
+        if (busy) {
+          event.preventDefault();
+        }
+      }}
       onClose={(event) => {
-        if (!event.currentTarget.open) {
+        const dialog = event.currentTarget;
+        if (dialog.open) {
+          return;
+        }
+        // Algunos motores cierran con un segundo Escape aunque se les diga que no.
+        if (busy) {
+          dialog.showModal();
+        } else {
           onClose();
         }
       }}

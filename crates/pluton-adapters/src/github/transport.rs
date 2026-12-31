@@ -1,6 +1,7 @@
-//! Lo único que habla con la red, y solo sabe `GET`: [`Session::fetch`] y [`Session::fetch_all`] para la API y
-//! [`Session::fetch_log`] para los registros y [`Session::fetch_private`] para lo que no puede quedar guardado. El método
-//! está fijado en [`Transport::get`].
+//! Lo único que habla con la red. Leer es siempre `GET` ([`Transport::get`]): [`Session::fetch`] y [`Session::fetch_all`]
+//! para la API, [`Session::fetch_log`] para los registros, [`Session::fetch_private`] para lo que no puede quedar guardado
+//! y [`Session::fetch_now`] para lo que tiene que ser de ahora mismo. Escribir es solo [`Session::change`], que nunca se
+//! repite y solo usa `super::write`.
 
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
@@ -8,13 +9,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use pluton_application::ports::FetchError;
+use pluton_application::ports::{FetchError, WriteError};
 use pluton_domain::log::LogTail;
 use pluton_domain::sync::SyncError;
 use pluton_domain::time::Timestamp;
 use reqwest::header::{
-    ACCEPT, AUTHORIZATION, ETAG, HeaderMap, HeaderName, HeaderValue, IF_NONE_MATCH, LINK, LOCATION,
-    RETRY_AFTER,
+    ACCEPT, AUTHORIZATION, CONTENT_TYPE, ETAG, HeaderMap, HeaderName, HeaderValue, IF_NONE_MATCH,
+    LINK, LOCATION, RETRY_AFTER,
 };
 use reqwest::redirect::Policy;
 use reqwest::{Client, Method, RequestBuilder, Response, StatusCode, Url};
@@ -34,6 +35,8 @@ const API_VERSION: (HeaderName, HeaderValue) = (
     HeaderValue::from_static("2022-11-28"),
 );
 const EXPIRATION: &str = "github-authentication-token-expiration";
+/// Los permisos de un token clásico; los demás no la traen, o la traen vacía.
+const SCOPES: &str = "x-oauth-scopes";
 const REMAINING: &str = "x-ratelimit-remaining";
 const RESET: &str = "x-ratelimit-reset";
 /// Peticiones simultáneas como mucho: las 4 de la sincronización y sitio para lo que se abra mientras.
@@ -133,8 +136,39 @@ pub(super) struct Transport {
     warned_expiry: AtomicBool,
 }
 
+/// Cómo se escribe. Falta `DELETE` a propósito.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Verb {
+    Post,
+    Put,
+    Patch,
+}
+
+/// Los motivos de un error de GitHub, en minúsculas. Solo sus textos: el cuerpo trae también la dirección de la
+/// documentación, que nombra la operación y confundiría.
+fn reasons(received: &[u8]) -> String {
+    let Ok(error) = serde_json::from_slice::<serde_json::Value>(received) else {
+        return String::new();
+    };
+    let listed = error["errors"].as_array().into_iter().flatten();
+    std::iter::once(&error)
+        .chain(listed)
+        .filter_map(|each| each["message"].as_str().or_else(|| each.as_str()))
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_lowercase()
+}
+
+/// Una escritura que GitHub rechazó. El texto, en minúsculas y solo para clasificarla.
+pub(super) struct Refused {
+    pub(super) status: u16,
+    pub(super) message: String,
+}
+
 /// Un token listo para usar.
 pub(super) struct Session<'a> {
+    /// Un token clásico: GitHub dice qué permisos tiene.
+    classic: bool,
     app_user: bool,
     transport: &'a Transport,
     fingerprint: u64,
@@ -295,6 +329,7 @@ impl Transport {
         Ok(Session {
             // Los tokens de usuario de una GitHub App empiezan así.
             app_user: token.expose_secret().starts_with("ghu_"),
+            classic: token.expose_secret().starts_with("ghp_"),
             transport: self,
             fingerprint: self.hasher.hash_one(token.expose_secret()),
             authorization: Some(authorization),
@@ -305,13 +340,14 @@ impl Transport {
     pub(super) fn anonymous(&self) -> Session<'_> {
         Session {
             app_user: false,
+            classic: false,
             transport: self,
             fingerprint: self.hasher.hash_one(""),
             authorization: None,
         }
     }
 
-    /// La única petición que existe en el cliente.
+    /// La única lectura que existe en el cliente.
     fn get(client: &Client, url: Url) -> RequestBuilder {
         client.request(Method::GET, url)
     }
@@ -467,13 +503,7 @@ impl Session<'_> {
         next.duration_since(now).saturating_sub(gap * BURST)
     }
 
-    /// Envía una petición a la API y respeta lo que diga de sus límites.
-    async fn send(
-        &self,
-        url: Url,
-        accept: &'static str,
-        etag: Option<&HeaderValue>,
-    ) -> Result<Response, FetchError> {
+    async fn wait_turn(&self) -> Result<(), FetchError> {
         self.check_limit()?;
         let wait = self.turn();
         if !wait.is_zero() {
@@ -481,12 +511,128 @@ impl Session<'_> {
             // Mientras tanto otra puede haber topado con el límite.
             self.check_limit()?;
         }
-        let mut request = Transport::get(&self.transport.api, url)
+        Ok(())
+    }
+
+    fn signed(&self, request: RequestBuilder, accept: &'static str) -> RequestBuilder {
+        let request = request
             .header(ACCEPT, accept)
             .header(API_VERSION.0, API_VERSION.1);
-        if let Some(authorization) = &self.authorization {
-            request = request.header(AUTHORIZATION, authorization.clone());
+        match &self.authorization {
+            Some(authorization) => request.header(AUTHORIZATION, authorization.clone()),
+            None => request,
         }
+    }
+
+    /// Si es un rechazo por límite, deja de pedir el tiempo que toque.
+    fn is_limited(&self, status: StatusCode, headers: &HeaderMap, message: &str) -> bool {
+        let retry_after = header(headers, RETRY_AFTER.as_str())
+            .and_then(|value| value.parse().ok())
+            .map(Duration::from_secs);
+        let exhausted = header(headers, REMAINING) == Some("0");
+        let limited = status == StatusCode::TOO_MANY_REQUESTS
+            || (status == StatusCode::FORBIDDEN
+                && (retry_after.is_some()
+                    || exhausted
+                    || message.contains("rate limit")
+                    || message.contains("abuse detection")));
+        if limited {
+            let reset = exhausted.then(|| until_reset(headers)).flatten();
+            let wait = retry_after.or(reset).unwrap_or(SECONDARY_WAIT);
+            self.block(wait.max(MIN_LIMIT_WAIT));
+        }
+        limited
+    }
+
+    /// Una lectura de ahora mismo, sin la caché ni para leer ni para guardar, y los permisos del token si es clásico.
+    pub(super) async fn fetch_now<T: DeserializeOwned>(
+        &self,
+        url: Url,
+    ) -> Result<(T, Option<Vec<String>>), FetchError> {
+        let transport = self.transport;
+        let _permit = transport.permits.acquire().await.map_err(|_| invalid())?;
+        let response = self.send(url, JSON, None).await?;
+        if response.status() != StatusCode::OK {
+            return Err(self.refusal(response, Target::Lookup).await);
+        }
+        let scopes: Vec<String> = header(response.headers(), SCOPES)
+            .unwrap_or_default()
+            .split(',')
+            .map(|scope| scope.trim().to_owned())
+            .filter(|scope| !scope.is_empty())
+            .collect();
+        let bytes = body(response, transport.config.max_response).await?;
+        let data = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+        Ok((data, (self.classic || !scopes.is_empty()).then_some(scopes)))
+    }
+
+    /// Escribe en GitHub, **una sola vez**: una escritura que se queda sin respuesta puede haberse hecho, y repetirla la
+    /// haría dos veces. El rechazo vuelve dentro del `Ok`, para que lo interprete quien sabe qué pidió.
+    pub(super) async fn change(
+        &self,
+        verb: Verb,
+        url: Url,
+        content: &serde_json::Value,
+    ) -> Result<Result<Vec<u8>, Refused>, WriteError> {
+        let transport = self.transport;
+        let _permit = transport.permits.acquire().await.map_err(|_| invalid())?;
+        self.wait_turn().await?;
+        let method = match verb {
+            Verb::Post => Method::POST,
+            Verb::Put => Method::PUT,
+            Verb::Patch => Method::PATCH,
+        };
+        let request = self
+            .signed(transport.api.request(method, url), JSON)
+            .header(CONTENT_TYPE, "application/json")
+            .body(content.to_string());
+        let response = request.send().await.map_err(|error| {
+            // Sin llegar a conectar no salió nada; después, no se sabe.
+            if error.is_connect() || error.is_builder() {
+                WriteError::Fetch(network(error))
+            } else {
+                WriteError::Uncertain
+            }
+        })?;
+        let status = response.status();
+        let headers = response.headers().clone();
+        let received = body(response, MAX_ERROR_BODY).await;
+        if status.is_success() {
+            // Hecho está, aunque no se pueda leer lo que contesta.
+            return Ok(Ok(received.unwrap_or_default()));
+        }
+        // Un error del servidor puede llegar después de haberlo hecho.
+        if status.is_server_error() {
+            return Err(WriteError::Uncertain);
+        }
+        let received = received.unwrap_or_default();
+        let whole = String::from_utf8_lossy(&received).to_ascii_lowercase();
+        if self.is_limited(status, &headers, &whole) {
+            return Err(failed(SyncError::RateLimited).into());
+        }
+        if status == StatusCode::UNAUTHORIZED {
+            return Err(failed(SyncError::Unauthorized).into());
+        }
+        Ok(Err(Refused {
+            status: status.as_u16(),
+            message: reasons(&received),
+        }))
+    }
+
+    /// Si GitHub dice qué permisos tiene el token.
+    pub(super) fn is_classic(&self) -> bool {
+        self.classic
+    }
+
+    /// Envía una lectura a la API y respeta lo que diga de sus límites.
+    async fn send(
+        &self,
+        url: Url,
+        accept: &'static str,
+        etag: Option<&HeaderValue>,
+    ) -> Result<Response, FetchError> {
+        self.wait_turn().await?;
+        let mut request = self.signed(Transport::get(&self.transport.api, url), accept);
         if let Some(etag) = etag {
             request = request.header(IF_NONE_MATCH, etag.clone());
         }
@@ -524,20 +670,7 @@ impl Session<'_> {
             .and_then(|bytes| serde_json::from_slice::<ErrorBody>(bytes).ok())
             .map_or_default(|error| error.message.to_ascii_lowercase());
 
-        let retry_after = header(&headers, RETRY_AFTER.as_str())
-            .and_then(|value| value.parse().ok())
-            .map(Duration::from_secs);
-        let exhausted = header(&headers, REMAINING) == Some("0");
-        let limited = status == StatusCode::TOO_MANY_REQUESTS
-            || (status == StatusCode::FORBIDDEN
-                && (retry_after.is_some()
-                    || exhausted
-                    || message.contains("rate limit")
-                    || message.contains("abuse detection")));
-        if limited {
-            let reset = exhausted.then(|| until_reset(&headers)).flatten();
-            let wait = retry_after.or(reset).unwrap_or(SECONDARY_WAIT);
-            self.block(wait.max(MIN_LIMIT_WAIT));
+        if self.is_limited(status, &headers, &message) {
             return failed(SyncError::RateLimited);
         }
         let feature_off = FEATURE_OFF.iter().any(|text| message.contains(text));

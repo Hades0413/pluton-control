@@ -38,7 +38,7 @@
     "license": "AGPL-3.0-or-later",
     "category": "DeveloperTool",
     "shortDescription": "Centro de mando de tus repositorios de GitHub",
-    "longDescription": "Salud de los repositorios, alertas de seguridad y CI/CD de tus cuentas de GitHub en una\nsola bandeja priorizada. Solo lee; los tokens se guardan en el llavero del sistema.\nIncluye la orden de terminal pluton.",
+    "longDescription": "Salud de los repositorios, alertas de seguridad y CI/CD de tus cuentas de GitHub en una\nsola bandeja priorizada. Fusiona, responde y relanza sin abrir el navegador; los tokens se guardan en el llavero del sistema.\nIncluye la orden de terminal pluton.",
     "icon": [
       "icons/32x32.png",
       "icons/48x48.png",

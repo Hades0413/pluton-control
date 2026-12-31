@@ -13,6 +13,7 @@ mod live;
 mod notices;
 mod owners;
 mod planning;
+mod remote;
 mod schedule;
 mod sync;
 mod updates;

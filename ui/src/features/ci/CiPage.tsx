@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { ready } from '../../app/ready';
 import { useTranslation } from 'react-i18next';
 import { useCi } from '../../app/queries';
 import { useInterface } from '../../app/remember';
@@ -7,7 +7,6 @@ import type { CiRun } from '../../bindings/CiRun';
 import type { RepoDeployments } from '../../bindings/RepoDeployments';
 import { showIndex } from '../../components/pages';
 import { QueryView } from '../../components/QueryView';
-import { Loading } from '../../components/States';
 import { Glyph } from '../../components/Icon';
 import { Tabs } from '../../components/Tabs';
 import { GonePanel } from '../detail/DetailPanel';
@@ -24,9 +23,7 @@ import { Runs, SUMMARY_CARDS, useRunGroups } from './Runs';
 import { CI_VIEW_KEY, CI_VIEWS, type CiView } from './views';
 
 // El grafo solo se carga si se abre su pestaña.
-const BranchesTab = lazy(async () => ({
-  default: (await import('../graph/BranchesTab')).BranchesTab,
-}));
+const BranchesTab = ready(async () => (await import('../graph/BranchesTab')).BranchesTab);
 
 function Ci({
   runs,
@@ -101,30 +98,32 @@ function Ci({
         {updates > 0 && `, ${t('ci.summary.dependabot', { count: updates })}`}
       </p>
       {/* El resumen con cifras es también el filtro: pulsar la puesta lo quita. */}
-      <div className={styles['cards']} role="group" aria-label={t('filters.quickLabel')}>
-        {SUMMARY_CARDS.map(({ filter, glyph }) => {
-          const pressed = view === 'runs' && groups.filter === filter;
-          return (
-            <button
-              key={filter}
-              type="button"
-              className={styles['card']}
-              data-tone={groups.counts[filter] > 0 ? filter : undefined}
-              aria-pressed={pressed}
-              onClick={() => {
-                if (view !== 'runs') {
-                  session.forget('detail.ci');
-                  setView('runs');
-                }
-                groups.setFilter(pressed ? 'all' : filter);
-              }}
-            >
-              <Glyph name={glyph} />
-              <span>{t(`ci.filter.${filter}`)}</span>
-              <span className={styles['figure']}>{groups.counts[filter]}</span>
-            </button>
-          );
-        })}
+      <div className={styles['overview']}>
+        <div className={styles['cards']} role="group" aria-label={t('filters.quickLabel')}>
+          {SUMMARY_CARDS.map(({ filter, glyph }) => {
+            const pressed = view === 'runs' && groups.filter === filter;
+            return (
+              <button
+                key={filter}
+                type="button"
+                className={styles['card']}
+                data-tone={groups.counts[filter] > 0 ? filter : undefined}
+                aria-pressed={pressed}
+                onClick={() => {
+                  if (view !== 'runs') {
+                    session.forget('detail.ci');
+                    setView('runs');
+                  }
+                  groups.setFilter(pressed ? 'all' : filter);
+                }}
+              >
+                <Glyph name={glyph} />
+                <span>{t(`ci.filter.${filter}`)}</span>
+                <span className={styles['figure']}>{groups.counts[filter]}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
       <Tabs
         label={t('ci.views.label')}
@@ -137,11 +136,7 @@ function Ci({
       />
       {view === 'runs' && <Runs total={runs.length} view={groups} row={row} />}
       {view === 'deployments' && <Deployments deployments={deployments} selection={selection} />}
-      {view === 'branches' && (
-        <Suspense fallback={<Loading />}>
-          <BranchesTab runs={runs} />
-        </Suspense>
-      )}
+      {view === 'branches' && <BranchesTab runs={runs} />}
       {shownRun && <RunDetail item={shownRun} selection={selection} />}
       {shownDeployment && <DeploymentDetail {...shownDeployment} selection={selection} />}
       {view !== 'branches' && selection.selected !== null && !shownRun && !shownDeployment && (

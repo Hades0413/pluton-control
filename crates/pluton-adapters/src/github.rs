@@ -1,4 +1,5 @@
-//! Cliente de la API REST de GitHub. Solo lee: la única forma de salir a la red es [`transport`], que solo sabe `GET`.
+//! Cliente de la API REST de GitHub. La única forma de salir a la red es [`transport`]: lee con `GET` y solo escribe lo
+//! que [`write`] sabe componer, la lista cerrada de `RemoteAction`.
 //!
 //! Los errores son las enumeraciones de la aplicación: ninguno lleva texto de GitHub, direcciones ni el token.
 //!
@@ -18,6 +19,7 @@ mod sources;
 mod time;
 mod transport;
 mod workflow;
+mod write;
 
 // «Git local» tapa lo del disco con las mismas reglas que lo de GitHub.
 #[cfg(unix)]
@@ -39,6 +41,8 @@ mod insight_tests;
 mod measure;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod write_tests;
 
 use std::time::Duration;
 

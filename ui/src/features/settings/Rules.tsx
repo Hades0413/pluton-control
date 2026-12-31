@@ -2,8 +2,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAccounts, useSettings, useStoreSettings } from '../../app/queries';
+import { useInterface, useRemember } from '../../app/remember';
 import type { Scope } from '../../bindings/Scope';
 import { Button } from '../../components/Button';
+import { Checkbox } from '../../components/Checkbox';
 import { List } from '../../components/List';
 import { Row } from '../../components/Row';
 import { ErrorState } from '../../components/States';
@@ -57,6 +59,9 @@ export function Rules() {
   const { t } = useTranslation();
   const rules = useSettings().data?.labelRules;
   const accounts = useAccounts().data?.accounts ?? [];
+  const { actOnLabeled } = useInterface();
+  const remember = useRemember();
+  const [failure, setFailure] = useState<TransportErrorCode | null>(null);
   if (!rules) {
     return null;
   }
@@ -81,6 +86,18 @@ export function Rules() {
           )}
         </List>
       )}
+      <Checkbox
+        label={t('rules.act')}
+        checked={actOnLabeled}
+        onChange={(value) => {
+          setFailure(null);
+          remember({ key: 'actOnLabeled', value }).catch((error: unknown) =>
+            setFailure(errorCode(error)),
+          );
+        }}
+      />
+      <p className={styles['muted']}>{t('rules.actWhy')}</p>
+      {failure && <ErrorState code={failure} />}
       <Excluded excluded={rules.excluded} />
     </section>
   );
