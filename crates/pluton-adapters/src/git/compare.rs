@@ -122,33 +122,45 @@ impl GitCli {
         }
         let config = self.config(repo)?;
         // Lo crudo y los parches de una sola vez: así cada trozo es de su archivo aunque algo cambie mientras tanto.
-        let mut args = vec![
-            "diff",
-            "--patch-with-raw",
-            "-z",
-            "-M",
-            "-U3",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--submodule=short",
-            "--ignore-submodules=dirty",
-        ];
-        if !spaces {
-            args.push("--ignore-all-space");
-        }
-        args.push(from);
-        args.extend(to);
-        args.push("--");
-        let output = self.read(
-            Call::new(repo, args)
-                .with(&config.neutral)
-                .cap(MAX_COMMIT_PATCH),
-        )?;
+        let diff = |how: &[&str]| {
+            let mut args = vec![
+                "diff",
+                "-z",
+                "-M",
+                "-U3",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--submodule=short",
+                "--ignore-submodules=dirty",
+            ];
+            args.extend_from_slice(how);
+            args.push(from);
+            args.extend(to);
+            args.push("--");
+            self.read(
+                Call::new(repo, args)
+                    .with(&config.neutral)
+                    .cap(MAX_COMMIT_PATCH),
+            )
+        };
+        let output = if spaces {
+            diff(&["--patch-with-raw"])?
+        } else {
+            diff(&["--patch-with-raw", "--ignore-all-space"])?
+        };
         let split = output.stdout.windows(2).position(|pair| pair == [0, 0]);
         let (raw, patches) = match split {
             Some(at) => (&output.stdout[..=at], &output.stdout[at + 2..]),
             None => (&output.stdout[..], &[][..]),
         };
+        // Un git reciente ni nombra lo que solo cambia en espacios: la lista entera se pide aparte.
+        let listed = if spaces {
+            None
+        } else {
+            Some(diff(&["--raw"])?)
+        };
+        let raw = listed.as_ref().map_or(raw, |listed| &listed.stdout[..]);
+        let truncated = output.truncated || listed.as_ref().is_some_and(|listed| listed.truncated);
         // Con conflictos los trozos no van uno por archivo: se podría enseñar el de otro.
         if parse::raw(raw).iter().any(|entry| entry.status == 'U') {
             return refused(GitProblem::NotPossible);
@@ -156,7 +168,7 @@ impl GitCli {
         let (files, more_files) = changed_files(
             raw,
             patches,
-            output.truncated,
+            truncated,
             if spaces {
                 NoDiff::TooLarge
             } else {
