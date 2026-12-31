@@ -16,7 +16,7 @@ use zbus::{OwnedVariant, Variant};
 
 mod files;
 
-pub use files::{NoPicker, pick_folder};
+pub use files::{NoPicker, Pick, pick};
 
 const TIMEOUT: Duration = Duration::from_secs(1);
 

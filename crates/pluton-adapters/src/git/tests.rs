@@ -322,6 +322,7 @@ fn reading_runs_nothing_that_the_repository_declares() {
     world.git.compare(&world.repo, &sha, None, true).unwrap();
     world.git.preview_merge(&world.repo, "main").unwrap();
     world.git.lost_commits(&world.repo).unwrap();
+    world.git.search_code(&world.repo, "x").unwrap();
     world.git.rebase_plan(&world.repo, &sha).unwrap();
 
     assert!(
@@ -1465,6 +1466,7 @@ mod history_tools;
 mod interrupted;
 mod journal;
 mod line_tools;
+mod patches;
 mod polling;
 mod rebasing;
 mod regressions;

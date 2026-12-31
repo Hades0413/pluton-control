@@ -29,6 +29,8 @@ pub enum GitProblem {
     IgnoredFiles,
     /// Git no puede hacerlo sin perder o romper algo.
     NotPossible,
+    /// El parche no encaja con lo que hay en la carpeta.
+    PatchRejected,
     Failed,
 }
 

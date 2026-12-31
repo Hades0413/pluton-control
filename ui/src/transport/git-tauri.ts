@@ -44,6 +44,11 @@ export function gitTransport(call: Call): GitTransport {
       call('compare_commits', (await schemas()).gitCompareSchema, { id, from, to, spaces }),
     lostCommits: async (id) =>
       call('get_lost_commits', (await schemas()).lostCommitsSchema, { id }),
+    searchLocalCode: async (id, text) =>
+      call('search_local_code', (await schemas()).codeSearchSchema, { id, text }),
+    savePatch: async (id, sha) =>
+      call('save_patch', (await schemas()).patchNameSchema, { id, sha }),
+    applyPatch: async (id) => call('apply_patch', (await schemas()).gitOutcomeSchema, { id }),
     addWorktree: async (id, branch) =>
       call('add_worktree', (await schemas()).gitOutcomeSchema, { id, branch }),
     openWorktree: async (id, worktree) =>

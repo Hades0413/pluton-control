@@ -15,6 +15,7 @@ mod find;
 mod guard;
 mod lines;
 mod ops;
+mod patches;
 mod read;
 mod rebase;
 mod remote;
@@ -28,7 +29,7 @@ use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use pluton_application::ports::GitWorkspace;
@@ -37,9 +38,9 @@ use pluton_domain::git::lockfiles::Declared;
 use pluton_domain::git::problem::classify;
 use pluton_domain::git::review::{Review, ReviewScope};
 use pluton_domain::git::{
-    Area, Blame, Compare, ConflictFile, FileDiff, Found, GitAction, GitFailure, GitProblem,
-    GitResult, History, LocalCommitDetail, LostCommits, MergePreview, Operation, RebasePlan,
-    RepoState, RepoSummary, Rewind,
+    Area, Blame, CodeSearch, Compare, ConflictFile, FileDiff, Found, GitAction, GitFailure,
+    GitProblem, GitResult, History, LocalCommitDetail, LostCommits, MergePreview, Operation,
+    RebasePlan, RepoState, RepoSummary, Rewind,
 };
 use pluton_domain::mask;
 
@@ -69,7 +70,7 @@ const ALWAYS: [&str; 10] = [
     "color.ui=false",
 ];
 /// Para que las diferencias salgan siempre igual, sea cual sea la configuración.
-const DIFFS: [&str; 10] = [
+const DIFFS: [&str; 12] = [
     "-c",
     "diff.noprefix=false",
     "-c",
@@ -80,6 +81,9 @@ const DIFFS: [&str; 10] = [
     "diff.dstPrefix=b/",
     "-c",
     "diff.suppressBlankEmpty=false",
+    // Si el archivo del orden no está, git no enseña ni un commit.
+    "-c",
+    "diff.orderFile=/dev/null",
 ];
 /// Mirando, tampoco *hooks* ni `gpg`.
 const READING: [&str; 4] = [
@@ -188,6 +192,8 @@ struct Call<'a> {
     cancel: Option<&'a AtomicBool>,
     max_output: usize,
     patient: bool,
+    /// Menos plazo que el de siempre, al mirar.
+    within: Duration,
     env: Vec<(&'static str, OsString)>,
 }
 
@@ -208,6 +214,7 @@ impl<'a> Call<'a> {
             cancel: None,
             max_output: MAX_OUTPUT,
             patient: false,
+            within: READ_TIMEOUT,
             env: Vec::new(),
         }
     }
@@ -246,6 +253,11 @@ impl<'a> Call<'a> {
         self
     }
 
+    fn within(mut self, limit: Duration) -> Self {
+        self.within = limit;
+        self
+    }
+
     fn cap(mut self, max: usize) -> Self {
         self.max_output = max;
         self
@@ -262,6 +274,8 @@ pub struct GitCli {
     refs: Mutex<BTreeMap<PathBuf, read::Listed>>,
     /// No cambia mientras la aplicación está abierta; si aún no está instalado, se vuelve a preguntar.
     version: OnceLock<String>,
+    /// La búsqueda en el código en marcha: otra nueva la corta.
+    searching: Mutex<Arc<AtomicBool>>,
 }
 
 impl GitCli {
@@ -281,6 +295,7 @@ impl GitCli {
             tips: Mutex::default(),
             refs: Mutex::default(),
             version: OnceLock::new(),
+            searching: Mutex::default(),
         }
     }
 
@@ -308,7 +323,7 @@ impl GitCli {
                 mode,
                 max_output: call.max_output,
                 timeout: match mode {
-                    Mode::Read => READ_TIMEOUT.min(self.timeout),
+                    Mode::Read => call.within.min(self.timeout),
                     Mode::Write if call.patient => self.timeout * 6,
                     Mode::Write => self.timeout,
                 },
@@ -634,6 +649,21 @@ impl GitWorkspace for GitCli {
     fn lost_commits(&self, repo: &Path) -> GitResult<LostCommits> {
         self.itself(repo)?;
         self.read_lost(repo)
+    }
+
+    fn search_code(&self, repo: &Path, text: &str) -> GitResult<CodeSearch> {
+        self.itself(repo)?;
+        self.find_code(repo, text, patches::MAX_SEARCHED)
+    }
+
+    fn save_patch(&self, repo: &Path, sha: &str, folder: &Path) -> GitResult<String> {
+        self.itself(repo)?;
+        self.export_patch(repo, sha, folder)
+    }
+
+    fn apply_patch(&self, repo: &Path, file: &Path, cancel: &AtomicBool) -> GitResult<()> {
+        self.itself(repo)?;
+        self.import_patch(repo, file, cancel)
     }
 
     fn add_worktree(

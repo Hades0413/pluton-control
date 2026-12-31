@@ -107,7 +107,7 @@ const signatures = new WeakMap<GitState, string>();
  * La historia solo se vuelve a pedir si cambia algún sha. Es un resumen (cyrb53, 53 bits) y no el texto: con cientos de
  * ramas serían decenas de kB que se recorren cada vez que se pinta.
  */
-function signature(state: GitState): string {
+export function signature(state: GitState): string {
   const known = signatures.get(state);
   if (known !== undefined) {
     return known;

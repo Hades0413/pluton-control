@@ -24,6 +24,8 @@ export interface ReviewRun {
   /** El que se está mirando; `null` al terminar. */
   current: { index: number; total: number; name: string } | null;
   stopped: boolean;
+  /** Se ha cerrado el resumen: el resultado sigue en cada fila. */
+  closed?: boolean;
 }
 
 /** Con qué se pide que un repositorio se abra por su revisión. */
@@ -54,6 +56,9 @@ export const byUrgency = (a: Reviewed, b: Reviewed) =>
   a.name.localeCompare(b.name);
 
 const KEY = 'git.reviewAll';
+/** Lo último que se vio de cada uno: revisar unos pocos no borra lo de los demás. */
+const SEEN = 'git.reviewSeen';
+const NOTHING: Readonly<Record<string, Reviewed>> = {};
 /** Lo último que se pidió: parar no corta lo que ya se está leyendo, y otra revisión espera a que acabe. */
 let last: Promise<unknown> = Promise.resolve();
 
@@ -61,6 +66,7 @@ export function useReviewAll() {
   const transport = useTransport();
   const session = useSession();
   const [kept] = useSessionState<ReviewRun | null>(KEY, null);
+  const [seen] = useSessionState(SEEN, NOTHING);
   const [live, setLive] = useState<ReviewRun | null>(null);
   const running = useRef<{ results: readonly Reviewed[] } | null>(null);
   // Al salir de la pantalla no sigue; lo visto hasta ahí se conserva.
@@ -111,6 +117,11 @@ export function useReviewAll() {
         return;
       }
       now.results = [...now.results, result];
+      const known = session.get(SEEN) as typeof NOTHING | undefined;
+      // Si ahora no se ha podido mirar, lo de antes sigue valiendo.
+      if (result.failed === null) {
+        session.set(SEEN, { ...known, [repo.id]: result });
+      }
     }
     running.current = null;
     setLive(null);
@@ -119,6 +130,7 @@ export function useReviewAll() {
 
   return {
     run: live ?? kept,
+    seen,
     start: (repos: readonly LocalRepo[]) => void start(repos),
     stop: () => {
       const now = running.current;
@@ -128,6 +140,6 @@ export function useReviewAll() {
         session.set(KEY, { results: now.results, current: null, stopped: true });
       }
     },
-    dismiss: () => session.set(KEY, null),
+    dismiss: () => kept && session.set(KEY, { ...kept, closed: true }),
   };
 }

@@ -186,6 +186,17 @@ pub struct LostCommits {
     pub truncated: bool,
 }
 
+/// En qué commits entró o salió un código.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeSearch {
+    /// El más reciente primero.
+    pub shas: Vec<String>,
+    /// Commits en los que se ha mirado.
+    pub searched: u32,
+    /// Ha dado tiempo a mirarlos todos.
+    pub complete: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IgnoreScope {
     File,

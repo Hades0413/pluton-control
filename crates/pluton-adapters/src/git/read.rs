@@ -906,6 +906,13 @@ pub(super) fn changed_files(
         .into_iter()
         .take(MAX_COMMIT_FILES)
         .map(|entry| {
+            // Uno sin archivo en la lista (la carpeta cambió entre lecturas) no atasca a los demás.
+            let ahead = sections
+                .clone()
+                .position(|section| belongs(section, &entry));
+            if let Some(orphans @ 1..) = ahead {
+                sections.by_ref().take(orphans).for_each(drop);
+            }
             // Un cambio de tipo son dos trozos: quitar y poner. Vale el último.
             let mut section = None;
             while let Some(own) = sections.next_if(|section| belongs(section, &entry)) {

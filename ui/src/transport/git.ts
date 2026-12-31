@@ -1,6 +1,7 @@
 /** «Git local»: los repositorios de este equipo. Forma parte de `Transport`. */
 import type { Blame } from '../bindings/Blame';
 import type { CloneOutcome } from '../bindings/CloneOutcome';
+import type { CodeSearch } from '../bindings/CodeSearch';
 import type { CommitHelp } from '../bindings/CommitHelp';
 import type { ConflictFile } from '../bindings/ConflictFile';
 import type { FoundRepos } from '../bindings/FoundRepos';
@@ -62,6 +63,12 @@ export interface GitTransport {
     spaces?: boolean,
   ): Promise<GitCompare>;
   lostCommits(id: string): Promise<LostCommits>;
+  /** En qué commits entró o salió ese texto. Puede tardar unos segundos. */
+  searchLocalCode(id: string, text: string): Promise<CodeSearch>;
+  /** Pide en qué carpeta y guarda el commit como parche. Contesta el nombre del archivo; `null` si se cierra. */
+  savePatch(id: string, sha: string): Promise<string | null>;
+  /** Pide un parche y pone sus cambios en la carpeta, sin commit. Cerrar el selector responde `cancelled`. */
+  applyPatch(id: string): Promise<GitOutcome>;
   /** Pide dónde y crea otra carpeta de trabajo con esa rama local. Cerrar el selector responde `cancelled`. */
   addWorktree(id: string, branch: string): Promise<GitOutcome>;
   /** Añade esa carpeta de trabajo a la lista (si no estaba) y devuelve su repositorio. */

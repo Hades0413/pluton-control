@@ -1,6 +1,7 @@
 /** El resultado de revisar todos: qué repositorio mirar primero, y un botón que lleva a su revisión. */
 import { useTranslation } from 'react-i18next';
 import { Badge } from '../../../components/Badge';
+import { CopyButton } from '../../../components/CopyButton';
 import { Button } from '../../../components/Button';
 import styles from './ReviewAll.module.css';
 import { byUrgency, type ReviewRun, type Reviewed } from './reviewAll';
@@ -23,6 +24,23 @@ export function ReviewAll({
   const { current, results, stopped } = run;
   const shown = results.filter((each) => !clean(each)).sort(byUrgency);
   const good = results.length - shown.length;
+  /** Solo nombres y números: se puede pegar en cualquier sitio. */
+  const summary = () => {
+    const lines = [...results].sort(byUrgency).map((each) => {
+      const said =
+        each.failed !== null
+          ? [t('git.reviewAll.failed')]
+          : [
+              each.critical > 0 && t('git.reviewAll.critical', { count: each.critical }),
+              each.high > 0 && t('git.reviewAll.high', { count: each.high }),
+              each.other > 0 && t('git.reviewAll.other', { count: each.other }),
+              each.partial && t('git.reviewAll.partial'),
+            ].filter(Boolean);
+      return `- ${each.name}: ${said.join(', ') || t('git.reviewAll.nothing')}`;
+    });
+    const notes = [stopped && t('git.reviewAll.halfway'), t('git.reviewAll.limits')];
+    return [...lines, '', ...notes.filter(Boolean)].join('\n');
+  };
   return (
     <section className={styles['panel']} aria-label={t('git.reviewAll.title')}>
       <div className={styles['head']}>
@@ -33,6 +51,9 @@ export function ReviewAll({
             : t('git.reviewAll.done', { count: results.length })}
           {stopped && ` ${t('git.group.stopped')}`}
         </p>
+        {!current && results.length > 0 && (
+          <CopyButton text={summary()} label={t('git.reviewAll.copy')} />
+        )}
         <Button onClick={current ? onStop : onClose}>
           {t(current ? 'git.group.cancel' : 'git.reviewAll.close')}
         </Button>

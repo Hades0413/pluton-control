@@ -16,8 +16,8 @@ use std::path::PathBuf;
 use crate::detail::ChangedFile;
 pub use problem::GitProblem;
 pub use tools::{
-    Compare, ConflictFile, IgnoreScope, LostCommits, MergePreview, RebaseChoice, RebasePlan,
-    RebaseStep, Rewind, RewindMode, StepKind, UndoStep, Worktree,
+    CodeSearch, Compare, ConflictFile, IgnoreScope, LostCommits, MergePreview, RebaseChoice,
+    RebasePlan, RebaseStep, Rewind, RewindMode, StepKind, UndoStep, Worktree,
 };
 
 /// Archivos con cambios que se enseñan como mucho.

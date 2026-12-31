@@ -20,10 +20,10 @@ use pluton_domain::git::names::{is_ref_name, is_repo_path};
 use pluton_domain::git::review::{DependencyReport, Review, ReviewScope};
 use pluton_domain::git::versions::vulnerabilities;
 use pluton_domain::git::{
-    Area, Blame, CloneOutcome, Compare, ConflictFile, FileDiff, FoundRepo, FoundRepos, GitAction,
-    GitFailure, GitProblem, History, LocalCommitDetail, LocalRepo, LocalRepos, LostCommits,
-    MAX_HISTORY, MergePreview, Outcome, RebasePlan, RepoSummary, State, StoredRepo, folder_name,
-    shown_folder,
+    Area, Blame, CloneOutcome, CodeSearch, Compare, ConflictFile, FileDiff, FoundRepo, FoundRepos,
+    GitAction, GitFailure, GitProblem, History, LocalCommitDetail, LocalRepo, LocalRepos,
+    LostCommits, MAX_HISTORY, MergePreview, Outcome, RebasePlan, RepoSummary, State, StoredRepo,
+    folder_name, shown_folder,
 };
 use pluton_domain::id::RepoId;
 
@@ -565,6 +565,62 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
     }
 
     /// `parent` en `None`: se cerró el selector.
+    /// Una línea de código, de 2 a 200 letras.
+    pub fn search_code(&self, id: &str, text: &str) -> Result<CodeSearch, LocalGitError> {
+        let repo = self.repo(id)?;
+        let text = text.trim();
+        if !(2..=200).contains(&text.chars().count()) || text.contains(char::is_control) {
+            return Err(LocalGitError::Git(GitProblem::Invalid));
+        }
+        Ok(self.workspace.search_code(&repo.path, text)?)
+    }
+
+    /// El nombre del archivo guardado; `None` si no se ha elegido carpeta.
+    pub fn save_patch(
+        &self,
+        id: &str,
+        sha: &str,
+        folder: Option<&Path>,
+    ) -> Result<Option<String>, LocalGitError> {
+        let repo = self.repo(id)?;
+        if !is_commit_sha(sha) {
+            return Err(LocalGitError::Git(GitProblem::Invalid));
+        }
+        Ok(folder
+            .map(|folder| self.workspace.save_patch(&repo.path, sha, folder))
+            .transpose()?)
+    }
+
+    /// `file` en `None`: se ha cerrado el selector.
+    pub fn apply_patch(&self, id: &str, file: Option<&Path>) -> Result<Outcome, LocalGitError> {
+        let repo = self.repo(id)?;
+        let Some(file) = file else {
+            return Ok(self.outcome(&repo, Err(GitProblem::Cancelled.into())));
+        };
+        let Some(turn) = self.turn(id) else {
+            return Ok(self.outcome(&repo, Err(GitProblem::Locked.into())));
+        };
+        let done = self.workspace.apply_patch(&repo.path, file, &turn.cancel);
+        Ok(self.outcome(&repo, done))
+    }
+
+    fn outcome(&self, repo: &StoredRepo, done: Result<(), GitFailure>) -> Outcome {
+        let state = self.read_state(repo).ok().map(|state| self.offered(state));
+        match (done, state) {
+            (Ok(()), Some(state)) => Outcome::Done(state),
+            (Ok(()), None) => Outcome::Failed {
+                problem: GitProblem::Failed,
+                output: None,
+                state: None,
+            },
+            (Err(failure), state) => Outcome::Failed {
+                problem: failure.problem,
+                output: failure.output,
+                state,
+            },
+        }
+    }
+
     pub fn add_worktree(
         &self,
         id: &str,
@@ -572,22 +628,7 @@ impl<W: GitWorkspace, S: LocalRepoStore> LocalGit<W, S> {
         parent: Option<&Path>,
     ) -> Result<Outcome, LocalGitError> {
         let repo = self.repo(id)?;
-        let outcome = |done: Result<(), GitFailure>| {
-            let state = self.read_state(&repo).ok().map(|state| self.offered(state));
-            match (done, state) {
-                (Ok(()), Some(state)) => Outcome::Done(state),
-                (Ok(()), None) => Outcome::Failed {
-                    problem: GitProblem::Failed,
-                    output: None,
-                    state: None,
-                },
-                (Err(failure), state) => Outcome::Failed {
-                    problem: failure.problem,
-                    output: failure.output,
-                    state,
-                },
-            }
-        };
+        let outcome = |done| self.outcome(&repo, done);
         if !is_ref_name(branch) {
             return Ok(outcome(Err(GitProblem::Invalid.into())));
         }

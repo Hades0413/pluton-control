@@ -128,11 +128,16 @@ fn language(path: &str) -> Option<Language> {
     })
 }
 
+/// El lenguaje de lo que se revisa. Un flujo de GitHub se ejecuta siempre, se llame como se llame.
+fn reviewed(path: &str) -> Option<Language> {
+    language(path).filter(|language| *language == Language::Workflow || !foreign(path))
+}
+
 /// Si merece la pena leer el archivo.
 #[must_use]
 pub fn readable(path: &str) -> bool {
     let path = path.to_ascii_lowercase();
-    language(&path).is_some() && !foreign(&path)
+    reviewed(&path).is_some()
 }
 
 fn comment(line: &str, language: Language) -> bool {
@@ -185,7 +190,7 @@ fn any(text: &str, marks: &[&'static str]) -> Option<&'static str> {
 #[must_use]
 pub fn risks(path: &str, text: &str) -> Vec<Risk> {
     let path = path.to_ascii_lowercase();
-    let Some(language) = language(&path).filter(|_| !foreign(&path)) else {
+    let Some(language) = reviewed(&path) else {
         return Vec::new();
     };
     let mut found = Vec::new();
@@ -242,7 +247,19 @@ struct Outward {
 
 impl Outward {
     fn inside(&mut self, lower: &str) -> bool {
-        let about = lower.contains("egress") || lower.contains("route");
+        // Lo que da nombre al bloque o al ajuste: un nombre propio como `router` no cuenta.
+        let mut words = lower
+            .split(|c: char| c.is_whitespace() || matches!(c, '"' | '=' | '{'))
+            .filter(|word| !word.is_empty());
+        let subject = match words.next().unwrap_or_default() {
+            "resource" | "data" | "dynamic" | "variable" | "module" => words.next(),
+            word => Some(word),
+        };
+        let about = subject.is_some_and(|subject| {
+            subject
+                .split(['_', '-', '.'])
+                .any(|part| matches!(part, "egress" | "route" | "routes"))
+        });
         if self.depth == 0 && !about {
             return false;
         }
@@ -1004,6 +1021,20 @@ mod tests {
                 "a.rs",
                 "sqlx::query(&format!(\"SELECT * FROM t WHERE id = {id}\"))".to_owned(),
                 K::CodeInjection,
+            ),
+            // Un flujo se ejecuta aunque parezca de pruebas.
+            (
+                ".github/workflows/docker_test.yml",
+                "on: issues\njobs:\n  a:\n    steps:\n      - run: echo ${{ github.event.issue.title }}"
+                    .to_owned(),
+                K::ScriptInjection,
+            ),
+            // «router» no es una ruta.
+            (
+                "a.tf",
+                "resource \"aws_security_group\" \"router\" {\n  ingress {\n    cidr_blocks = [\"0.0.0.0/0\"]\n  }\n}"
+                    .to_owned(),
+                K::OpenSettings,
             ),
             ("a.js", "box.innerHTML += name".to_owned(), K::UnsafeHtml),
             (

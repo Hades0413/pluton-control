@@ -20,6 +20,7 @@ use fakes::{
     FakeClock, FakeConfig, FakeGitHub, FakeSecrets, Remote, SENTINEL, World, critical, job, leaked,
     repo, run, success,
 };
+use pluton_adapters::desktop_bus::Pick;
 use pluton_adapters::{
     Autostart, FontFamilies, GitCli, LocalConfig, LocalPackages, LocalState, SqliteRepository,
     config_dir,
@@ -425,6 +426,7 @@ struct App {
 /// Lo que «elige» la persona en el selector: una carpeta de prueba con el mismo nombre en cada aplicación.
 fn chosen_folder(
     _title: &'static str,
+    _what: Pick,
 ) -> Pin<Box<dyn Future<Output = Result<Option<PathBuf>, ()>> + Send>> {
     let folder = CHOSEN.lock().unwrap().clone();
     Box::pin(async move { Ok(folder) })
@@ -1399,6 +1401,21 @@ fn advanced_git_commands(app: &App, id: &Value) {
     ] {
         assert_eq!(app.code(command, &args), "invalidId", "{command}");
     }
+    assert_eq!(
+        app.code("search_local_code", &json!({ "id": id, "text": "x" })),
+        "invalidId"
+    );
+    let found = app
+        .call("search_local_code", &json!({ "id": id, "text": "total(" }))
+        .unwrap();
+    assert_eq!(found["shas"], json!([]));
+    assert_eq!(
+        app.code("save_patch", &json!({ "id": id, "sha": "--output=x" })),
+        "invalidId"
+    );
+    // Lo «elegido» es una carpeta, no un parche: no se aplica nada.
+    let patch = app.call("apply_patch", &json!({ "id": id })).unwrap();
+    assert_eq!(patch["kind"], "failed");
     let tree = app
         .call("add_worktree", &json!({ "id": id, "branch": "none" }))
         .unwrap();

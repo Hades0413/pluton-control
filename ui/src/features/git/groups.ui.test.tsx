@@ -118,6 +118,33 @@ describe('local git by groups', () => {
     ]);
   });
 
+  it('brings everything up to date, but only where nothing of the person is in the way', async () => {
+    const { user, actions } = await start(({ repos }) => {
+      const set = (at: number, ahead: number, behind: number, clean: boolean) => {
+        const entry = repos[at]!;
+        Object.assign(
+          entry.state.branches.find((each) => each.current)!,
+          { ahead, behind },
+        );
+        if (clean) {
+          entry.files = [];
+        }
+      };
+      set(0, 0, 2, true);
+      set(1, 0, 1, false);
+      set(2, 1, 1, true);
+    });
+    await user.click(screen.getByRole('button', { name: 'Poner al día' }));
+    const left = await screen.findByText('Con novedades, pero sin tocar:');
+    const said = left.parentElement!.textContent;
+    expect(said).toContain('aurora-frontend tiene cambios sin guardar.');
+    expect(said).toContain('aurora-movil tiene commits propios sin subir');
+    expect(actions.filter(([, { kind }]) => kind !== 'fetch')).toEqual([
+      ['local-1', { kind: 'pull', mode: 'fastForward', anyKey: false }],
+    ]);
+    expect(await accessibilityProblems()).toEqual([]);
+  }, 60_000);
+
   it('stops after the first one if the SSH key is missing', async () => {
     const { user, actions } = await start((sample) => {
       sample.agentEmpty = true;

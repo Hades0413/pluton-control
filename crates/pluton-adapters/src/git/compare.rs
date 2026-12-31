@@ -109,7 +109,23 @@ impl GitCli {
         })
     }
 
+    /// Si la carpeta cambia justo mientras se lee, se prueba otra vez.
     pub(super) fn read_compare(
+        &self,
+        repo: &Path,
+        from: &str,
+        to: Option<&str>,
+        spaces: bool,
+    ) -> GitResult<Compare> {
+        match self.compare_once(repo, from, to, spaces) {
+            Err(failure) if failure.problem == GitProblem::Changed => {
+                self.compare_once(repo, from, to, spaces)
+            }
+            done => done,
+        }
+    }
+
+    fn compare_once(
         &self,
         repo: &Path,
         from: &str,
@@ -143,6 +159,10 @@ impl GitCli {
                     .cap(MAX_COMMIT_PATCH),
             )
         };
+        // La carpeta puede cambiar entre lecturas: sin la misma lista antes y después, no se sabe de quién es cada trozo.
+        let before = (!spaces && to.is_none())
+            .then(|| diff(&["--raw"]))
+            .transpose()?;
         let output = if spaces {
             diff(&["--patch-with-raw"])?
         } else {
@@ -159,6 +179,11 @@ impl GitCli {
         } else {
             Some(diff(&["--raw"])?)
         };
+        if let (Some(before), Some(listed)) = (&before, &listed)
+            && before.stdout != listed.stdout
+        {
+            return refused(GitProblem::Changed);
+        }
         let raw = listed.as_ref().map_or(raw, |listed| &listed.stdout[..]);
         let truncated = output.truncated || listed.as_ref().is_some_and(|listed| listed.truncated);
         // Con conflictos los trozos no van uno por archivo: se podría enseñar el de otro.

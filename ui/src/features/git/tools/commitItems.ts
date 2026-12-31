@@ -1,6 +1,7 @@
 /** Lo que se puede hacer con un commit: lo mismo desde su detalle y desde el botón derecho en el historial. */
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useTransport } from '../../../transport/transport';
 import { useGit } from '../context';
 import type { MenuItem } from '../Menu';
 import { useHistory } from '../queries';
@@ -25,6 +26,7 @@ export function useAncestors(): ReadonlySet<string> {
 export function useCommitItems() {
   const { t } = useTranslation();
   const { state, running, act, ask, openRebase, openCompare, compareFrom, say } = useGit();
+  const transport = useTransport();
   const ancestors = useAncestors();
   const branch = state.repo.branch ?? t('git.commit.thisBranch');
   const blocked = running !== null || state.operation !== null;
@@ -58,6 +60,16 @@ export function useCommitItems() {
         label: t('git.detail.tag'),
         disabled: running !== null,
         run: () => ask({ kind: 'tag', sha }),
+      },
+      {
+        label: t('git.detail.patch'),
+        // Una mezcla no tiene parche propio.
+        disabled: parents.length > 1,
+        run: () =>
+          void transport.savePatch(state.repo.id, sha).then(
+            (file) => file !== null && say(t('git.patch.saved', { file })),
+            () => say(t('git.patch.notSaved')),
+          ),
       },
       {
         label: t('git.detail.cherryPick', { branch }),

@@ -24,7 +24,12 @@ versiones según [SemVer](https://semver.org/lang/es/).
 - **Los datos se actualizan bastante antes** tras tener la aplicación cerrada: se leen varios repositorios a la vez,
   primero los activos, y la cabecera dice cuánto falta en lugar de «hace 7 horas».
 - Mirar si hay novedades en un repositorio lanza menos veces `git`, y agrupar o quitar uno no vuelve a leer los demás.
-
+- **«Poner al día»**: trae lo nuevo de todos los repositorios que ves y avanza su rama, solo si no tienes nada propio de
+  por medio. De los demás dice por qué no los ha tocado.
+- **Buscar en el código de los commits**: escribe un texto en el buscador del historial y pulsa «Buscar en el código»
+  para ver qué commits lo añadieron o lo quitaron.
+- **Parches**: guardar un commit como archivo y aplicar uno que te pasen. Si no encaja, o falla a medias, todo queda como
+  estaba.
 - «Git local» más claro: un solo botón «Añadir», más sitio para buscar y toda la fila abre el repositorio. «Guía» y
   «Ajustes» bajan al pie del menú.
 
@@ -36,7 +41,9 @@ versiones según [SemVer](https://semver.org/lang/es/).
   ya revisado.
 - **Claves que ya se subieron**: a petición, busca también en el historial que ya está en el remoto.
 - **«Revisar seguridad»** mira de una vez todos los repositorios de «Git local» y dice por cuál empezar. Todo en tu
-  equipo, sin red.
+  equipo, sin red. Cada fila recuerda sus riesgos, y el resumen se puede copiar: lleva nombres y números, nunca lo
+  encontrado.
+- Los flujos de GitHub se revisan aunque su nombre parezca de pruebas.
 - Las dependencias de Flutter y Dart (`pubspec.lock`) también se comprueban.
 - Las peticiones a GitHub se cuentan una a una y nunca pasan de su límite por minuto.
 - Una imagen descomunal ya no se intenta pintar, y la plantilla de commit de un repositorio no puede enseñar
@@ -44,6 +51,7 @@ versiones según [SemVer](https://semver.org/lang/es/).
 
 ### Corregido
 
+- Los buscadores ya no enseñan dos aspas para borrar.
 - En el historial, las etiquetas de rama ya no tapan el mensaje, y el mensaje completo no abre un aviso enorme.
 - Los nombres de quienes firman un commit ya no salen tapados como si fueran datos delicados.
 

@@ -11,9 +11,9 @@ use pluton_domain::git::review::{
     Advisory, AffectedRange, Package, PackageEcosystem, Review, ReviewScope,
 };
 use pluton_domain::git::{
-    Area, Blame, CloneOutcome, Compare, ConflictFile, FileDiff, Found, GitAction, GitProblem,
-    GitResult, History, LocalCommitDetail, LostCommits, MergePreview, Outcome, RebasePlan,
-    RepoState, RepoSummary, Rewind, StoredRepo,
+    Area, Blame, CloneOutcome, CodeSearch, Compare, ConflictFile, FileDiff, Found, GitAction,
+    GitProblem, GitResult, History, LocalCommitDetail, LostCommits, MergePreview, Outcome,
+    RebasePlan, RepoState, RepoSummary, Rewind, StoredRepo,
 };
 
 use super::{CheckDependencies, LocalGit, LocalGitError};
@@ -113,6 +113,19 @@ impl GitWorkspace for Fake {
     }
     fn lost_commits(&self, _: &Path) -> GitResult<LostCommits> {
         Err(GitProblem::Changed.into())
+    }
+    fn search_code(&self, _: &Path, _: &str) -> GitResult<CodeSearch> {
+        Ok(CodeSearch {
+            shas: Vec::new(),
+            searched: 1,
+            complete: true,
+        })
+    }
+    fn save_patch(&self, _: &Path, _: &str, _: &Path) -> GitResult<String> {
+        Ok("a.patch".to_owned())
+    }
+    fn apply_patch(&self, _: &Path, _: &Path, _: &AtomicBool) -> GitResult<()> {
+        Ok(())
     }
     fn add_worktree(&self, _: &Path, _: &str, _: &Path, _: &AtomicBool) -> GitResult<()> {
         Ok(())
@@ -453,4 +466,20 @@ fn grouping_and_removing_look_at_no_repository_again() {
     // Pedirla sí mira todos.
     git.list().unwrap();
     assert_eq!(looked(), 7);
+}
+
+#[test]
+fn code_and_patches_are_checked_before_reaching_git() {
+    let git = git(Fake::default());
+    git.store
+        .add_local_repos(&[PathBuf::from("/srv/app")])
+        .unwrap();
+    let invalid = || LocalGitError::Git(GitProblem::Invalid);
+    for bad in ["", "a", "  a ", "a\nb", &"x".repeat(201)] {
+        assert_eq!(git.search_code("r1", bad), Err(invalid()), "{bad:?}");
+    }
+    assert!(git.search_code("r1", "total(").is_ok());
+    assert_eq!(git.save_patch("r1", "HEAD", None), Err(invalid()));
+    // Cerrar el selector no es un fallo.
+    assert_eq!(git.save_patch("r1", &"a".repeat(40), None), Ok(None));
 }

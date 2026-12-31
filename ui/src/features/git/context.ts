@@ -37,6 +37,8 @@ export interface GitRepo {
   compareFrom: (sha: string) => void;
   /** Crea otra carpeta de trabajo con esa rama. */
   addWorktree: (branch: string) => Promise<boolean>;
+  /** Elegir un parche y poner sus cambios en la carpeta. */
+  applyPatch: () => Promise<void>;
   /** Lo anuncia junto al título, también a los lectores de pantalla. */
   say: (message: string) => void;
 }

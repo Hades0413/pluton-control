@@ -12,6 +12,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { LocalCommit } from '../../bindings/LocalCommit';
@@ -21,7 +22,7 @@ import { dateTime, shortDate } from '../../format/format';
 import { useNowText } from '../../format/now';
 import { useSessionState } from '../../app/session';
 import { fold } from '../../format/text';
-import { errorCode } from '../../transport/transport';
+import { errorCode, useTransport } from '../../transport/transport';
 import { CommitSearch } from '../graph/CommitSearch';
 import { GraphDrawing, laneClass } from '../graph/GraphDrawing';
 import { assignLanes, type LaneRow } from '../graph/lanes';
@@ -37,8 +38,10 @@ import { firstParentRun } from './tools/range';
 import { hiddenNames, lineOf, narrowed, visibleCommits } from './tools/graph';
 import { useHighlightedTip } from './tools/highlight';
 import { COLUMNS, useBranchView, useColumns } from './tools/view';
-import { focusedKey, HISTORY_LIMIT, useHistory } from './queries';
+import { focusedKey, HISTORY_LIMIT, signature, useHistory } from './queries';
 import { gap, useVirtual } from './useVirtual';
+
+const searchBox = () => document.querySelector<HTMLElement>('input[aria-keyshortcuts="/"]');
 
 /** La fila de los cambios sin guardar. */
 export const CHANGES = '';
@@ -231,6 +234,7 @@ export const History = memo(function History({
 }) {
   const { t } = useTranslation();
   const { state, running, act, openCompare } = useGit();
+  const transport = useTransport();
   const query = useHistory(state);
   const [focused, setFocused] = useSessionState(focusedKey(state.repo.id), false);
   const all = query.data?.commits;
@@ -266,12 +270,26 @@ export const History = memo(function History({
   const wanted = fold(useDeferredValue(search).trim());
   const [at, setAt] = useState(0);
   const byAuthor = AUTHOR_FILTER.test(wanted);
+  // El texto que se ha pedido buscar en el código; al escribir otra cosa, se vuelve a buscar por mensaje.
+  const [code, setCode] = useState<string | null>(null);
+  const coded = useQuery({
+    queryKey: ['git', 'code', repo.id, signature(state), code],
+    queryFn: () => transport.searchLocalCode(repo.id, code!),
+    enabled: code !== null,
+    staleTime: 60_000,
+  });
+  const inCode = useMemo(
+    () => (code === null ? null : new Set(coded.data?.shas)),
+    [code, coded.data],
+  );
   const found = useMemo(
     () =>
       wanted === ''
         ? []
-        : (commits ?? []).flatMap((commit, index) => (matching(commit, wanted) ? [index] : [])),
-    [commits, wanted],
+        : inCode !== null
+          ? (commits ?? []).flatMap((commit, index) => (inCode.has(commit.sha) ? [index] : []))
+          : (commits ?? []).flatMap((commit, index) => (matching(commit, wanted) ? [index] : [])),
+    [commits, wanted, inCode],
   );
   const matches = useMemo(() => new Set(found), [found]);
   const step = Math.min(at, Math.max(0, found.length - 1));
@@ -424,7 +442,7 @@ export const History = memo(function History({
           focusable={stop === index}
           match={matches.has(at)}
           marked={marked.has(commit.sha)}
-          dim={line ? !line.has(commit.sha) : byAuthor && !matches.has(at)}
+          dim={line ? !line.has(commit.sha) : (byAuthor || code !== null) && !matches.has(at)}
           hidden={hidden}
           quiet={menu !== null}
           onSelect={choose}
@@ -437,9 +455,52 @@ export const History = memo(function History({
   const picks = (commits ?? []).filter(({ sha }) => marked.has(sha)).reverse();
   const together = picks.length > 1 ? firstParentRun(picks) : null;
   const menuCommit = menu && commits?.find(({ sha }) => sha === menu.sha);
+  const searchable = search.trim().length >= 2 && !byAuthor;
   const banner =
-    comparing !== null || picks.length > 0 || focused || narrowed(view) ? (
+    searchable || comparing !== null || picks.length > 0 || focused || narrowed(view) ? (
       <div className={styles['banners']}>
+        {searchable && code === null && (
+          <p className={styles['offer']}>
+            <Button
+              title={t('git.history.code.hint')}
+              onClick={() => {
+                setCode(search.trim());
+                setAt(0);
+                // Este botón desaparece: desde la caja, Intro recorre lo encontrado.
+                searchBox()?.focus();
+              }}
+            >
+              {t('git.history.code.go', { text: search.trim() })}
+            </Button>
+          </p>
+        )}
+        {searchable && code !== null && (
+          <p className={styles['banner']} role="status">
+            {coded.isFetching ? (
+              t('git.history.code.looking')
+            ) : coded.isError ? (
+              t('git.history.code.failed')
+            ) : (
+              <>
+                <span>
+                  {t('git.history.code.found', { count: coded.data?.shas.length ?? 0, text: code })}
+                  {(coded.data?.shas.length ?? 0) > found.length &&
+                    ` ${t('git.history.code.unseen', { count: coded.data!.shas.length - found.length })}`}
+                  {coded.data?.complete === false &&
+                    ` ${t('git.history.code.partial', { count: coded.data.searched })}`}
+                </span>
+                <Button
+                  onClick={() => {
+                    setCode(null);
+                    searchBox()?.focus();
+                  }}
+                >
+                  {t('git.history.code.back')}
+                </Button>
+              </>
+            )}
+          </p>
+        )}
         {comparing !== null && (
           <p className={styles['banner']}>
             <span>{t('git.compare.picking', { sha: comparing.slice(0, 7) })}</span>
@@ -502,6 +563,7 @@ export const History = memo(function History({
           total={found.length}
           onChange={(value) => {
             setSearch(value);
+            setCode(null);
             setAt(0);
             const text = fold(value.trim());
             const index = commits.findIndex((commit) => matching(commit, text));

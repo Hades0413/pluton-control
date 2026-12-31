@@ -96,9 +96,9 @@ pub use git_review::{
     GitReviewScopeDto, GitVulnerabilityDto, PackageEcosystemDto,
 };
 pub use git_tools::{
-    ConflictBlockDto, ConflictFileDto, ConflictPieceDto, GitCompareDto, GitStepDto, GitUndoDto,
-    GitWorktreeDto, IgnoreScopeDto, LostCommitDto, LostCommitsDto, MergePreviewDto, RebaseBlockDto,
-    RebaseChoiceDto, RebaseCommitDto, RebasePlanDto, RebaseStepDto,
+    CodeSearchDto, ConflictBlockDto, ConflictFileDto, ConflictPieceDto, GitCompareDto, GitStepDto,
+    GitUndoDto, GitWorktreeDto, IgnoreScopeDto, LostCommitDto, LostCommitsDto, MergePreviewDto,
+    RebaseBlockDto, RebaseChoiceDto, RebaseCommitDto, RebasePlanDto, RebaseStepDto,
 };
 pub use inbox::{
     IconColorDto, InboxItemDto, PostponeDto, PostponedItemDto, PriorityCountDto, PriorityDto,

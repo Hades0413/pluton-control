@@ -86,7 +86,7 @@ pub fn git() -> GitDesk {
             state,
             home,
         ),
-        crate::git::pick_folder,
+        crate::git::pick,
         crate::desktop::open_in_browser,
     )
 }

@@ -758,6 +758,18 @@ export function createGitFake(data: () => GitFakeData, answer: Answer): GitTrans
     reviewRepo: (_, scope) => answer('reviewRepo', () => fakeReview(scope)),
     checkDependencies: () => answer('checkDependencies', fakeDependencies),
     lostCommits: () => answer('lostCommits', () => fakeLost(Math.floor(Date.now() / 1000))),
+    searchLocalCode: (id, text) =>
+      answer('searchLocalCode', () => {
+        const commits = find(id).history;
+        return {
+          shas: commits.filter((_, at) => at % 3 === text.length % 3).map(({ sha }) => sha),
+          searched: commits.length,
+          complete: true,
+        };
+      }),
+    savePatch: () => answer('savePatch', () => 'suma-el-iva-al-total.patch'),
+    applyPatch: (id) =>
+      answer('applyPatch', (): GitOutcome => ({ kind: 'done', state: snapshot(find(id)) })),
     addWorktree: (id, branch) =>
       answer('addWorktree', (): GitOutcome => {
         const entry = find(id);

@@ -577,7 +577,7 @@ async fn the_folder_picker_answers_the_chosen_folder_or_nothing() {
             .unwrap();
         service.request_name(PORTAL).await.unwrap();
 
-        let picked = super::pick_folder(&bus.connect().await, "Elige").await;
+        let picked = super::pick(&bus.connect().await, "Elige", super::Pick::Folder).await;
 
         assert_eq!(picked, Ok(expected.map(std::path::PathBuf::from)));
     }
@@ -587,7 +587,7 @@ async fn the_folder_picker_answers_the_chosen_folder_or_nothing() {
 async fn without_portal_there_is_no_folder_picker() {
     let bus = Bus::start();
 
-    let picked = super::pick_folder(&bus.connect().await, "Elige").await;
+    let picked = super::pick(&bus.connect().await, "Elige", super::Pick::Folder).await;
 
     assert_eq!(picked, Err(super::NoPicker));
 }
