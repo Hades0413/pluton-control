@@ -3,9 +3,7 @@
  * sitio y, si se puede actuar, elegir líneas sueltas en el margen. Todo el texto es de terceros: se pinta como texto.
  */
 import {
-  memo,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -16,16 +14,13 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useSessionState } from '../../app/session';
 import type { Diff } from '../../bindings/Diff';
-import type { DiffHunk } from '../../bindings/DiffHunk';
-import type { DiffLine } from '../../bindings/DiffLine';
 import { Button } from '../../components/Button';
 import { Checkbox } from '../../components/Checkbox';
 import base from '../diff/Diff.module.css';
 import { ActionButton } from './Action';
+import { DiffTable, visibleLines } from '../diff/DiffTable';
 import styles from './FileViewDiff.module.css';
-import { marks, pairs, type Mark } from './FileViewDiff.model';
 
-const SIGN = { added: '+', removed: '−', context: '' } as const;
 /** Ancho, en letras de la interfaz, a partir del cual caben dos columnas. */
 const SPLIT_FROM = 44;
 /** Líneas que se pintan de una vez: 5000 de golpe congelan la ventana. */
@@ -46,163 +41,6 @@ interface Selection {
   hunk: number;
   lines: ReadonlySet<number>;
   anchor: number;
-}
-
-function Text({ text, mark }: { text: string; mark: Mark | undefined }) {
-  if (!mark) {
-    return text;
-  }
-  return (
-    <>
-      {text.slice(0, mark[0])}
-      <mark className={styles['mark']}>{text.slice(...mark)}</mark>
-      {text.slice(mark[1])}
-    </>
-  );
-}
-
-interface SideProps {
-  line: DiffLine | null;
-  hunk: number;
-  index: number;
-  mark: Mark | undefined;
-  /** `null`: aquí no se eligen líneas. */
-  picked: boolean | null;
-  tabbable: boolean;
-}
-
-/** El signo de una línea cambiada; cuando se puede actuar, es además la casilla para elegirla. */
-function Sign({ line, hunk, index, picked, tabbable }: SideProps & { line: DiffLine }) {
-  const { t } = useTranslation();
-  if (line.kind === 'context') {
-    return <td className={base['sign']} />;
-  }
-  if (picked === null) {
-    return (
-      <td className={base['sign']}>
-        <span aria-hidden="true">{SIGN[line.kind]}</span>
-        <span className="visually-hidden">{t(`diff.${line.kind}`)}</span>
-      </td>
-    );
-  }
-  return (
-    <td className={`${base['sign']} ${styles['pickCell']}`}>
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={picked}
-        aria-label={t(`git.lines.pick.${line.kind}`, { number: line.new ?? line.old })}
-        tabIndex={tabbable ? 0 : -1}
-        className={styles['pick']}
-        data-pick=""
-        data-hunk={hunk}
-        data-line={index}
-      >
-        <span aria-hidden="true">{SIGN[line.kind]}</span>
-      </button>
-    </td>
-  );
-}
-
-const Unified = memo(function Unified(props: SideProps & { line: DiffLine }) {
-  const { line, hunk, index, mark, picked } = props;
-  // El número también elige, con el ratón; con el teclado basta la casilla.
-  const pick = picked === null || line.kind === 'context' ? undefined : '';
-  return (
-    <tr className={base[line.kind]} data-picked={picked || undefined}>
-      <td className={base['number']} data-pick={pick} data-hunk={hunk} data-line={index}>
-        {line.old}
-      </td>
-      <td className={base['number']} data-pick={pick} data-hunk={hunk} data-line={index}>
-        {line.new}
-      </td>
-      <Sign {...props} />
-      <td className={base['text']}>
-        <Text text={line.text} mark={mark} />
-      </td>
-    </tr>
-  );
-});
-
-function Half(props: SideProps & { side: 'old' | 'new' }) {
-  const { line, hunk, index, mark, picked, side } = props;
-  if (!line) {
-    return <td colSpan={3} className={styles['blank']} />;
-  }
-  const tone = line.kind === 'context' ? '' : styles[line.kind];
-  return (
-    <>
-      <td
-        className={`${base['number']} ${tone}`}
-        data-pick={picked === null || line.kind === 'context' ? undefined : ''}
-        data-hunk={hunk}
-        data-line={index}
-      >
-        {line[side]}
-      </td>
-      <Sign {...props} line={line} />
-      <td className={`${base['text']} ${tone}`} data-picked={picked || undefined}>
-        <Text text={line.text} mark={mark} />
-      </td>
-    </>
-  );
-}
-
-const Split = memo(function Split({ left, right }: { left: SideProps; right: SideProps }) {
-  return (
-    <tr>
-      <Half {...left} side="old" />
-      <Half {...right} side="new" />
-    </tr>
-  );
-});
-
-function Hunk({
-  hunk,
-  visible,
-  number,
-  split,
-  actions,
-  selected,
-  focused,
-}: {
-  hunk: DiffHunk;
-  /** Cuántas de sus líneas se pintan. */
-  visible: number;
-  number: number;
-  split: boolean;
-  actions: DiffActions | undefined;
-  selected: ReadonlySet<number> | null;
-  /** Qué línea de este bloque recibe el tabulador; `null` si es de otro. */
-  focused: number | null;
-}) {
-  // El principio del bloque: los índices siguen siendo los suyos.
-  const lines = useMemo(() => hunk.lines.slice(0, visible), [hunk, visible]);
-  const changed = useMemo(() => marks(lines), [lines]);
-  const rows = useMemo(() => (split ? pairs(lines) : null), [lines, split]);
-  const side = (index: number | null): SideProps => ({
-    line: index === null ? null : lines[index]!,
-    hunk: number,
-    index: index ?? -1,
-    mark: index === null ? undefined : changed.get(index),
-    picked: actions && index !== null ? (selected?.has(index) ?? false) : null,
-    tabbable: index !== null && focused === index,
-  });
-  return (
-    <tbody>
-      <tr className={base['hunk']}>
-        <td colSpan={split ? 6 : 4}>
-          {actions && <span className={base['action']}>{actions.hunk(number)}</span>}
-          {hunk.header}
-        </td>
-      </tr>
-      {rows
-        ? rows.map(({ left, right }, at) => (
-            <Split key={at} left={side(left)} right={side(right)} />
-          ))
-        : lines.map((line, index) => <Unified key={index} {...side(index)} line={line} />)}
-    </tbody>
-  );
 }
 
 /** Si caben dos columnas: se mide la propia zona, no la ventana. */
@@ -233,10 +71,13 @@ export function FileViewDiff({
   diff,
   path,
   actions,
+  options,
 }: {
   diff: Diff;
   path: string;
   actions?: DiffActions | undefined;
+  /** Más opciones, delante de las de la vista. */
+  options?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [wrap, setWrap] = useSessionState('git.diff.wrap', false);
@@ -251,9 +92,12 @@ export function FileViewDiff({
 
   if (diff.kind === 'withheld') {
     return (
-      <p className={base['withheld']}>
-        <strong>{t('diff.hidden')}</strong> {t(`diff.withheld.${diff.reason}`)}
-      </p>
+      <>
+        {options && <div className={styles['options']}>{options}</div>}
+        <p className={base['withheld']}>
+          <strong>{t('diff.hidden')}</strong> {t(`diff.withheld.${diff.reason}`)}
+        </p>
+      </>
     );
   }
 
@@ -361,19 +205,7 @@ export function FileViewDiff({
   };
 
   const count = current?.lines.size ?? 0;
-  // Cuántas líneas de cada bloque entran en lo que se pinta.
-  const shown: number[] = [];
-  let left = limit;
-  for (const { lines } of diff.hunks) {
-    if (left <= 0) {
-      break;
-    }
-    shown.push(Math.min(left, lines.length));
-    left -= lines.length;
-  }
-  const hidden =
-    diff.hunks.reduce((total, { lines }) => total + lines.length, 0) -
-    shown.reduce((total, lines) => total + lines, 0);
+  const { shown, hidden } = visibleLines(diff.hunks, limit);
   const more = () => setLimit(limit + PAGE);
   return (
     <div ref={box} className={styles['box']}>
@@ -385,6 +217,7 @@ export function FileViewDiff({
           onChange={setWrap}
         />
         {wide && <Checkbox label={t('git.lines.split')} checked={columns} onChange={setColumns} />}
+        {options}
         {actions && <span className={styles['hint']}>{t('git.lines.hint')}</span>}
       </div>
       <div
@@ -402,46 +235,17 @@ export function FileViewDiff({
             : undefined
         }
       >
-        <table
+        <DiffTable
           ref={table}
-          className={`${base['table']} ${styles['table']}`}
-          data-wrap={wrap || split || undefined}
-          data-split={split || undefined}
-          data-pickable={actions ? '' : undefined}
+          hunks={diff.hunks}
+          shown={shown}
+          split={split}
+          wrap={wrap}
+          actions={actions}
+          selected={current}
+          tabStop={tabStop}
           {...handlers}
-        >
-          {split && (
-            <colgroup>
-              {['old', 'new'].flatMap((side) => [
-                <col key={`${side}-n`} className={styles['colNumber']} />,
-                <col key={`${side}-s`} className={styles['colSign']} />,
-                <col key={`${side}-t`} />,
-              ])}
-            </colgroup>
-          )}
-          <thead className="visually-hidden">
-            <tr>
-              {(split
-                ? ['old', 'kind', 'text', 'new', 'kind', 'text']
-                : ['old', 'new', 'kind', 'text']
-              ).map((column, at) => (
-                <th key={at}>{t(`diff.${column as 'old' | 'new' | 'kind' | 'text'}`)}</th>
-              ))}
-            </tr>
-          </thead>
-          {shown.map((visible, index) => (
-            <Hunk
-              key={index}
-              hunk={diff.hunks[index]!}
-              visible={visible}
-              number={index}
-              split={split}
-              actions={actions}
-              selected={current?.hunk === index ? current.lines : null}
-              focused={tabStop.hunk === index ? tabStop.line : null}
-            />
-          ))}
-        </table>
+        />
         {hidden > 0 && (
           <div className={styles['more']}>
             <Button onClick={more}>{t('git.lines.more', { count: hidden })}</Button>

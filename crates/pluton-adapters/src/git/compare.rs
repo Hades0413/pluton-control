@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use pluton_domain::diff::NoDiff;
 use pluton_domain::git::parse;
 use pluton_domain::git::tools::LostCommit;
 use pluton_domain::git::{Compare, GitProblem, GitResult, LostCommits, MergePreview};
@@ -113,6 +114,7 @@ impl GitCli {
         repo: &Path,
         from: &str,
         to: Option<&str>,
+        spaces: bool,
     ) -> GitResult<Compare> {
         self.commit_exists(repo, from)?;
         if let Some(to) = to {
@@ -130,8 +132,11 @@ impl GitCli {
             "--no-textconv",
             "--submodule=short",
             "--ignore-submodules=dirty",
-            from,
         ];
+        if !spaces {
+            args.push("--ignore-all-space");
+        }
+        args.push(from);
         args.extend(to);
         args.push("--");
         let output = self.read(
@@ -148,7 +153,16 @@ impl GitCli {
         if parse::raw(raw).iter().any(|entry| entry.status == 'U') {
             return refused(GitProblem::NotPossible);
         }
-        let (files, more_files) = changed_files(raw, patches, output.truncated);
+        let (files, more_files) = changed_files(
+            raw,
+            patches,
+            output.truncated,
+            if spaces {
+                NoDiff::TooLarge
+            } else {
+                NoDiff::OnlySpaces
+            },
+        );
         let (behind, ahead) = self.counts(repo, from, to.unwrap_or("HEAD"))?;
         Ok(Compare {
             files,
@@ -217,7 +231,7 @@ impl GitCli {
             commits: entries
                 .into_iter()
                 .map(|entry| LostCommit {
-                    message: mask::free_text(&entry.message).trim_end().to_owned(),
+                    message: mask::commit_message(&entry.message).trim_end().to_owned(),
                     author: one_line(&entry.author),
                     sha: entry.sha,
                     date: entry.date,

@@ -265,7 +265,7 @@ impl From<SecretCode> for SecretCodeDto {
 }
 
 mirror_enum!(DiffLineKindDto as "DiffLineKind" from DiffLineKind { Added, Removed, Context });
-mirror_enum!(NoDiffDto as "NoDiff" from NoDiff { SecretsFile, Binary, TooLarge, NotSent });
+mirror_enum!(NoDiffDto as "NoDiff" from NoDiff { SecretsFile, Binary, TooLarge, NotSent, OnlySpaces });
 
 #[derive(Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export, rename = "DiffLine")]

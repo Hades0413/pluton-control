@@ -147,7 +147,7 @@ impl GitCli {
             return refused(GitProblem::NotPossible);
         }
         let file = self.listed(repo, config, area, path)?;
-        let raw = self.raw_diff(repo, config, area, &file)?;
+        let raw = self.raw_diff(repo, config, area, &file, true)?;
         let found = parse::files(&raw.bytes)
             .into_iter()
             .next()

@@ -257,7 +257,7 @@ pub fn compare(ecosystem: PackageEcosystem, a: &str, b: &str) -> Option<Ordering
         E::Composer => composer(&a)?.cmp(&composer(&b)?),
         E::Rubygems => gem_order(&gem(&a)?, &gem(&b)?),
         E::Nuget => semantic(&a, true)?.cmp(&semantic(&b, true)?),
-        E::Npm | E::Rust | E::Go => semantic(&a, false)?.cmp(&semantic(&b, false)?),
+        E::Npm | E::Rust | E::Go | E::Pub => semantic(&a, false)?.cmp(&semantic(&b, false)?),
     })
 }
 

@@ -578,3 +578,139 @@ fn files_that_git_does_not_look_at_are_not_taken_for_clean() {
         assert!(!review(&world, ReviewScope::All).complete, "{flag}");
     }
 }
+
+/// Lo de la carpeta con «todo»; antes de subir, solo lo de los archivos que tocan esos commits.
+#[test]
+fn risky_code_is_found_in_what_changes_and_in_the_whole_repository() {
+    let world = World::seeded();
+    let value = format!("Qw7{}!", "z9".repeat(4));
+    world.commit_file("src/old.py", "requests.get(u, verify=False)\n", "old");
+    world.with_remote();
+    world.commit_file(
+        "src/new.ts",
+        &format!("const x = 1;\nconst password = '{value}';\n"),
+        "new",
+    );
+    world.commit_file("Dockerfile", "FROM node:26\nUSER app\n", "image");
+    world.commit_file("tests/new.ts", "eval(req.body)\n", "test");
+
+    let outgoing = review(&world, ReviewScope::Outgoing);
+    let written = FindingKind::HardcodedPassword;
+    assert_eq!(found(&outgoing), [(written, "src/new.ts", Some(2), false)]);
+    assert_eq!(outgoing.findings[0].detail.as_deref(), Some("password"));
+    assert!(!format!("{outgoing:?}").contains(&value));
+
+    let all = review(&world, ReviewScope::All);
+    assert_eq!(
+        found(&all),
+        [
+            (written, "src/new.ts", Some(2), false),
+            (FindingKind::InsecureTls, "src/old.py", Some(1), false)
+        ]
+    );
+    // Avisa, pero no para la subida: puede ser una falsa alarma.
+    world.done(push(false));
+}
+
+#[test]
+fn a_symlink_out_of_the_repository_is_not_read() {
+    let world = World::seeded();
+    let outside = world.root.join("outside.py");
+    fs::write(&outside, "requests.get(u, verify=False)\n").unwrap();
+    std::os::unix::fs::symlink(&outside, world.repo.join("link.py")).unwrap();
+    world.run(&["add", "link.py"]);
+
+    assert_eq!(found(&review(&world, ReviewScope::All)), []);
+}
+
+#[test]
+fn the_published_history_tells_what_was_uploaded_even_if_it_was_deleted_later() {
+    let world = World::seeded();
+    let key = token("ghp_");
+    let sha = world.commit_file("src/a.txt", &format!("{key}\n"), "add");
+    world.commit_file(".env", "A=1\n", "env");
+    world.commit_file("src/a.txt", "clean\n", "clean");
+    world.run(&["rm", "-q", ".env"]);
+    world.run(&["commit", "-qm", "gone"]);
+    world.with_remote();
+
+    assert_eq!(found(&review(&world, ReviewScope::All)), []);
+    let history = review(&world, ReviewScope::History);
+
+    assert_eq!(
+        found(&history),
+        [
+            (FindingKind::LeakedSecret, "src/a.txt", Some(1), true),
+            (FindingKind::LeakedFile, ".env", None, true)
+        ]
+    );
+    assert_eq!(history.findings[0].commit.as_deref(), Some(sha.as_str()));
+    assert!(history.complete);
+    assert!(!format!("{history:?}").contains(&key));
+}
+
+/// Con miles de avisos de código, la clave y el `.env` siguen saliendo, y se dice que falta algo.
+#[test]
+fn a_noisy_repository_does_not_hide_its_keys() {
+    let world = World::seeded();
+    let key = token("ghp_");
+    for at in 0..45 {
+        let noisy = "requests.get(u, verify=False)\n".repeat(50);
+        fs::write(world.repo.join(format!("a{at}.py")), noisy).unwrap();
+    }
+    fs::write(world.repo.join("zz.txt"), format!("{key}\n")).unwrap();
+    fs::write(world.repo.join(".env"), "A=1\n").unwrap();
+    world.run(&["add", "-f", "."]);
+    world.run(&["commit", "-q", "-m", "all"]);
+    world.with_remote();
+
+    for (scope, kinds) in [
+        (
+            ReviewScope::All,
+            vec![FindingKind::Secret, FindingKind::SensitiveFile],
+        ),
+        (
+            ReviewScope::History,
+            vec![
+                FindingKind::Secret,
+                FindingKind::LeakedSecret,
+                FindingKind::SensitiveFile,
+                FindingKind::LeakedFile,
+            ],
+        ),
+    ] {
+        let review = review(&world, scope);
+        let first: Vec<_> = review
+            .findings
+            .iter()
+            .take(kinds.len())
+            .map(|each| each.kind)
+            .collect();
+        for kind in &kinds {
+            assert!(first.contains(kind), "{scope:?} {kind:?}");
+        }
+        assert!(review.more > 0 && !review.complete);
+    }
+}
+
+#[test]
+fn a_huge_source_is_not_taken_for_clean() {
+    let world = World::seeded();
+    world.commit_file("big.py", &"x = 1\n".repeat(200_000), "big");
+    assert!(!review(&world, ReviewScope::All).complete);
+}
+
+#[test]
+fn an_old_git_is_asked_for_what_is_put_aside() {
+    use super::super::says_stashes;
+    for (version, says) in [
+        ("2.31.1", false),
+        ("2.34.8", false),
+        ("2.35.0", true),
+        ("2.50.1 (Apple Git-155)", true),
+        ("3.0.0", true),
+        ("raro", false),
+    ] {
+        assert_eq!(says_stashes(version), says, "{version}");
+    }
+}

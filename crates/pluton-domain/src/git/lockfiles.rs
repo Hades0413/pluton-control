@@ -135,6 +135,7 @@ fn valid_name(ecosystem: PackageEcosystem, name: &str) -> bool {
             None => plain(name, b"-._~"),
         },
         E::Rust => plain(name, b"-_"),
+        E::Pub => plain(name, b"_"),
         E::Pip | E::Rubygems | E::Nuget => plain(name, b"-._"),
         E::Composer => name
             .split_once('/')
@@ -371,6 +372,7 @@ pub enum Format {
     Composer,
     Gemfile,
     Nuget,
+    Pub,
 }
 
 impl Format {
@@ -385,6 +387,7 @@ impl Format {
             Self::Composer => E::Composer,
             Self::Gemfile => E::Rubygems,
             Self::Nuget => E::Nuget,
+            Self::Pub => E::Pub,
         }
     }
 }
@@ -425,11 +428,13 @@ pub fn kind_of(path: &str) -> Option<Kind> {
         "composer.lock" => Kind::Lock(Format::Composer),
         "Gemfile.lock" => Kind::Lock(Format::Gemfile),
         "packages.lock.json" => Kind::Lock(Format::Nuget),
+        "pubspec.lock" => Kind::Lock(Format::Pub),
         "package.json" => Kind::Manifest(E::Npm),
         "Cargo.toml" => Kind::Manifest(E::Rust),
         "pyproject.toml" | "Pipfile" | "setup.py" => Kind::Manifest(E::Pip),
         "composer.json" => Kind::Manifest(E::Composer),
         "Gemfile" => Kind::Manifest(E::Rubygems),
+        "pubspec.yaml" => Kind::Manifest(E::Pub),
         "bun.lock" | "bun.lockb" | "pdm.lock" => Kind::Unsupported,
         _ if lower.ends_with(".csproj") || lower.ends_with(".fsproj") => Kind::Manifest(E::Nuget),
         _ if text.is_some_and(|stem| {
@@ -470,7 +475,7 @@ pub fn declares_dependencies(path: &str, bytes: &[u8]) -> bool {
                 })
             })
         }
-        "Cargo.toml" | "pyproject.toml" => text.contains("dependencies"),
+        "Cargo.toml" | "pyproject.toml" | "pubspec.yaml" => text.contains("dependencies"),
         _ if name.ends_with("proj") => text.contains("PackageReference"),
         _ => true,
     }
@@ -499,6 +504,7 @@ pub fn read(format: Format, bytes: &[u8], registries: &Registries) -> Option<Con
         Format::Composer => composer(text, &mut found),
         Format::Gemfile => gemfile(text, &mut found),
         Format::Nuget => nuget(text, registries, &mut found),
+        Format::Pub => pub_lock(text, &mut found),
     };
     done.map(|()| found)
 }
@@ -585,6 +591,67 @@ fn pnpm_key(key: &str, old: bool) -> (&str, &str) {
         Some(at) => (&key[..at + skip], &key[at + skip + 1..]),
         None => (key, ""),
     }
+}
+
+/// `pubspec.lock`: solo lo que viene de pub.dev; lo de git, una ruta u otro servidor se cuenta y no se pregunta.
+fn pub_lock(text: &str, found: &mut Contents) -> Option<()> {
+    #[derive(Default)]
+    struct Entry<'a> {
+        name: &'a str,
+        version: &'a str,
+        hosted: bool,
+        public: bool,
+        sdk: bool,
+    }
+    let mut inside = false;
+    let mut entry: Option<Entry<'_>> = None;
+    let close = |entry: Option<Entry<'_>>, found: &mut Contents| {
+        // Lo que trae el propio Flutter no es un paquete.
+        if let Some(entry) = entry.filter(|entry| !entry.sdk) {
+            found.add(entry.name, entry.version, entry.hosted && entry.public);
+        }
+    };
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let indent = mask::indent(line);
+        if indent == 0 {
+            close(entry.take(), found);
+            if trimmed == "packages:" {
+                inside = true;
+            } else if inside {
+                return Some(());
+            }
+        } else if inside && indent == 2 {
+            close(entry.take(), found);
+            entry = trimmed.strip_suffix(':').map(|name| Entry {
+                name: unquoted(name),
+                ..Entry::default()
+            });
+        } else if let Some(entry) = &mut entry
+            && let Some((key, value)) = trimmed.split_once(':')
+        {
+            let value = unquoted(value);
+            match key {
+                "source" => {
+                    entry.hosted = value == "hosted";
+                    entry.sdk = value == "sdk";
+                }
+                "url" => {
+                    entry.public = matches!(
+                        value.trim_end_matches('/'),
+                        "https://pub.dev" | "https://pub.dartlang.org"
+                    );
+                }
+                "version" => entry.version = value,
+                _ => {}
+            }
+        }
+    }
+    close(entry, found);
+    inside.then_some(())
 }
 
 fn pnpm(text: &str, registries: &Registries, found: &mut Contents) -> Option<()> {
@@ -1387,5 +1454,32 @@ mod tests {
             "Cargo.toml",
             b"[package]\nname = \"a\"\n"
         ));
+    }
+
+    #[test]
+    fn pub_asks_only_for_what_comes_from_the_public_site() {
+        let hosted = |name: &str, url: &str| {
+            format!(
+                "  {name}:\n    dependency: \"direct main\"\n    description:\n      name: {name}\n      sha256: abc\n      url: \"{url}\"\n    source: hosted\n    version: \"1.2.3\"\n"
+            )
+        };
+        let text = [
+            "# Generated by pub\npackages:\n".to_owned(),
+            hosted("http", "https://pub.dev"),
+            hosted("own_kit", "https://pub.example.test"),
+            "  side:\n    dependency: \"direct main\"\n    description:\n      path: \"../side\"\n    source: path\n    version: \"0.0.1\"\n".to_owned(),
+            "  flutter:\n    dependency: \"direct main\"\n    description: flutter\n    source: sdk\n    version: \"0.0.0\"\n".to_owned(),
+            "sdks:\n  dart: \">=3.0.0\"\n".to_owned(),
+        ]
+        .concat();
+
+        let found = read(Format::Pub, text.as_bytes(), &Registries::default()).unwrap();
+
+        let names: Vec<_> = found.packages.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["http"]);
+        assert_eq!(found.skipped.len(), 2);
+        assert!(!found.partial);
+        assert_eq!(kind_of("app/pubspec.lock"), Some(Kind::Lock(Format::Pub)));
+        assert!(read(Format::Pub, b"nothing here", &Registries::default()).is_none());
     }
 }

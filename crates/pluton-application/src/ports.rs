@@ -23,6 +23,7 @@ use pluton_domain::detail::{
     DependencyAlertDetail, PullRequestDetail, SecretAlertDetail, SecretCode,
 };
 use pluton_domain::expiry::Expiration;
+use pluton_domain::git::extra::{CommitHelp, ImagePair, ImageSource, PullPreview};
 use pluton_domain::git::lockfiles::Declared;
 use pluton_domain::git::review::{Advisory, Package as Dependency, Review, ReviewScope};
 use pluton_domain::git::{
@@ -940,9 +941,17 @@ pub trait GitWorkspace: Send + Sync {
     /// Un solo `git status`, sin ejecutar nada del repositorio.
     fn summary(&self, repo: &Path) -> RepoSummary;
     fn state(&self, repo: &Path) -> GitResult<RepoState>;
-    fn history(&self, repo: &Path, limit: u32, path: Option<&str>) -> GitResult<History>;
+    /// `focused`: solo la rama actual, la suya del remoto y la principal.
+    fn history(
+        &self,
+        repo: &Path,
+        limit: u32,
+        path: Option<&str>,
+        focused: bool,
+    ) -> GitResult<History>;
     fn commit(&self, repo: &Path, sha: &str) -> GitResult<LocalCommitDetail>;
-    fn diff(&self, repo: &Path, area: Area, path: &str) -> GitResult<FileDiff>;
+    /// Sin `spaces` no se cuentan los cambios que solo son de espacios.
+    fn diff(&self, repo: &Path, area: Area, path: &str, spaces: bool) -> GitResult<FileDiff>;
     fn blame(&self, repo: &Path, path: &str) -> GitResult<Blame>;
     /// Lo único que cambia algo. `cancel` corta la orden en marcha.
     fn act(&self, repo: &Path, action: &GitAction, cancel: &AtomicBool) -> GitResult<()>;
@@ -955,7 +964,25 @@ pub trait GitWorkspace: Send + Sync {
     /// Sin tocar nada del repositorio.
     fn preview_merge(&self, repo: &Path, branch: &str) -> GitResult<MergePreview>;
     /// `to` en `None`: la carpeta de trabajo.
-    fn compare(&self, repo: &Path, from: &str, to: Option<&str>) -> GitResult<Compare>;
+    fn compare(
+        &self,
+        repo: &Path,
+        from: &str,
+        to: Option<&str>,
+        spaces: bool,
+    ) -> GitResult<Compare>;
+    fn commit_help(&self, repo: &Path) -> GitResult<CommitHelp>;
+    /// Cómo quedaría pedir que la rama actual se fusione en `base`.
+    fn pull_preview(&self, repo: &Path, base: &str) -> GitResult<PullPreview>;
+    fn images(
+        &self,
+        repo: &Path,
+        source: &ImageSource,
+        path: &str,
+        previous: Option<&str>,
+    ) -> GitResult<ImagePair>;
+    /// Un repositorio vacío en `target`, que no debe existir.
+    fn init(&self, target: &Path, cancel: &AtomicBool) -> GitResult<()>;
     fn lost_commits(&self, repo: &Path) -> GitResult<LostCommits>;
     /// Crea en `parent` otra carpeta de trabajo con esa rama.
     fn add_worktree(
@@ -1000,8 +1027,13 @@ pub trait AdvisorySource: Send + Sync {
     reason = "los errores son los tipos, ya descritos"
 )]
 pub trait LocalRepoStore: Send + Sync {
+    /// Los que caben en la lista.
+    const MAX: usize = 500;
+
     fn local_repos(&self) -> Result<Vec<StoredRepo>, DataError>;
     /// Añade las que no estén ya.
     fn add_local_repos(&self, paths: &[PathBuf]) -> Result<(), DataError>;
     fn remove_local_repo(&self, id: &str) -> Result<(), DataError>;
+    /// `None`: automático; vacío: ninguno.
+    fn group_local_repos(&self, ids: &[String], group: Option<&str>) -> Result<(), DataError>;
 }

@@ -84,6 +84,7 @@
     "allow-find-local-repos",
     "allow-add-local-repos",
     "allow-remove-local-repo",
+    "allow-group-local-repos",
     "allow-clone-repo",
     "allow-get-git-state",
     "allow-get-local-history",
@@ -101,6 +102,12 @@
     "allow-add-worktree",
     "allow-open-worktree",
     "allow-review-repo",
-    "allow-check-dependencies"
+    "allow-check-dependencies",
+    "allow-list-local-apps",
+    "allow-open-local-in",
+    "allow-create-local-repo",
+    "allow-get-commit-help",
+    "allow-get-pull-preview",
+    "allow-get-local-images"
   ]
 }

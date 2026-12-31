@@ -9,11 +9,13 @@ import { useInterface, useRemember } from '../../../app/remember';
 import { useSessionState } from '../../../app/session';
 import type { GitDependencyReport } from '../../../bindings/GitDependencyReport';
 import type { GitFinding } from '../../../bindings/GitFinding';
+import type { GitReviewScope } from '../../../bindings/GitReviewScope';
 import type { GitReview } from '../../../bindings/GitReview';
 import type { Severity } from '../../../bindings/Severity';
 import { Badge, type Tone } from '../../../components/Badge';
 import { Button } from '../../../components/Button';
 import { Checkbox } from '../../../components/Checkbox';
+import { Select } from '../../../components/Select';
 import { CopyButton } from '../../../components/CopyButton';
 import { OpenLink } from '../../../components/OpenLink';
 import { Loading } from '../../../components/States';
@@ -24,8 +26,19 @@ import { GitIcon } from '../GitIcon';
 import { GitError } from '../Problem';
 import type { Held } from '../tools/useActions';
 import { dependenciesKey, stopsPush } from './gate';
-import { byPackage, cards, isBlocker, updates, type Affected, type Card } from './model';
+import {
+  areaOf,
+  byPackage,
+  cards,
+  isBlocker,
+  updates,
+  type Affected,
+  type Area,
+  type Card,
+} from './model';
 import styles from './ReviewView.module.css';
+
+const SCOPES: readonly GitReviewScope[] = ['outgoing', 'all', 'history'];
 
 const TONES: Record<Severity, Tone> = {
   critical: 'danger',
@@ -278,10 +291,12 @@ function Dependencies({
 
 function Summary({
   review,
+  scope,
   report,
   held,
 }: {
   review: GitReview;
+  scope: GitReviewScope;
   report: GitDependencyReport | undefined;
   held: Held | undefined;
 }) {
@@ -297,7 +312,11 @@ function Summary({
     held?.reason !== 'partial';
   // Parada por una clave que aquí no se ve: no se puede decir que no haya nada.
   const unseen = held?.reason === 'secrets' && found === 0;
-  const tone: Tone = blockers > 0 || unseen ? 'danger' : whole ? 'ok' : 'warning';
+  // Nada impide subir, pero hay algo grave que mirar: no se pinta de verde.
+  const grave = review.findings.some(
+    ({ severity }) => severity === 'critical' || severity === 'high',
+  );
+  const tone: Tone = blockers > 0 || unseen ? 'danger' : whole && !grave ? 'ok' : 'warning';
   return (
     <div className={styles['summary']} data-tone={tone} role="status">
       <p className={styles['verdict']}>
@@ -310,7 +329,11 @@ function Summary({
         </Badge>
       </p>
       {unseen && held.output && <pre className={styles['output']}>{held.output}</pre>}
-      <p>{t('git.review.summary.commits', { count: review.commits })}</p>
+      <p>
+        {t(scope === 'history' ? 'git.review.summary.history' : 'git.review.summary.commits', {
+          count: review.commits,
+        })}
+      </p>
       {notices > 0 && <p>{t('git.review.summary.notices', { count: notices })}</p>}
       {review.more > 0 && <p>{t('git.review.summary.more', { count: review.more })}</p>}
       {!review.complete && <p>{t('git.review.summary.incomplete')}</p>}
@@ -328,9 +351,9 @@ export function ReviewView({ held, onClose }: { held?: Held | undefined; onClose
   const { id } = state.repo;
   const title = useRef<HTMLHeadingElement>(null);
   const root = useRef<HTMLElement>(null);
-  const [all, setAll] = useSessionState(`git.review.all.${id}`, false);
+  const [chosen, setChosen] = useSessionState<GitReviewScope>(`git.review.scope.${id}`, 'outgoing');
   // Con la subida parada se enseña justo lo que iba a subir.
-  const scope = all && !held ? 'all' : 'outgoing';
+  const scope = held ? 'outgoing' : chosen;
   const query = useQuery({
     queryKey: ['git', 'review', id, scope, state.head],
     queryFn: () => transport.reviewRepo(id, scope),
@@ -347,8 +370,14 @@ export function ReviewView({ held, onClose }: { held?: Held | undefined; onClose
   }, [held]);
   const review = query.data;
   const report = dependencies.data;
-  const before = cards(review?.findings.filter(isBlocker) ?? []);
-  const workflows = cards(review?.findings.filter((each) => !isBlocker(each)) ?? []);
+  const found = (area: Area) =>
+    cards(review?.findings.filter((each) => areaOf(each) === area) ?? []).map((card) => (
+      <FindingCard key={`${card.kind} ${card.onlyHistory}`} card={card} />
+    ));
+  const before = found('before');
+  const published = found('published');
+  const code = found('code');
+  const workflows = found('workflows');
 
   const serious = report?.vulnerabilities.some(stopsPush) ?? false;
   // Adónde lleva «Arreglarlo»; sin nada que enseñar, no se ofrece.
@@ -385,7 +414,15 @@ export function ReviewView({ held, onClose }: { held?: Held | undefined; onClose
         <h2 ref={title} tabIndex={-1} className={styles['heading']}>
           {t('git.review.title')}
         </h2>
-        {!held && <Checkbox label={t('git.review.all')} checked={all} onChange={setAll} />}
+        {!held && (
+          <Select
+            label={t('git.review.scope.label')}
+            hideLabel
+            value={chosen}
+            options={SCOPES.map((each) => [each, t(`git.review.scope.${each}`)] as const)}
+            onChange={setChosen}
+          />
+        )}
         <ActionButton busy={query.isFetching} onClick={() => void query.refetch()}>
           {t('git.review.again')}
         </ActionButton>
@@ -415,12 +452,21 @@ export function ReviewView({ held, onClose }: { held?: Held | undefined; onClose
         <Loading />
       ) : (
         <>
-          <Summary review={review} report={report} held={held} />
+          <Summary review={review} scope={scope} report={report} held={held} />
           <Section title={t('git.review.before')}>
             {before.length === 0 && <p>{t('git.review.nothingBefore')}</p>}
-            {before.map((card) => (
-              <FindingCard key={`${card.kind} ${card.onlyHistory}`} card={card} />
-            ))}
+            {before}
+          </Section>
+          {scope === 'history' && (
+            <Section title={t('git.review.published')}>
+              {published.length === 0 && <p>{t('git.review.nothingPublished')}</p>}
+              {published}
+            </Section>
+          )}
+          <Section title={t('git.review.code')}>
+            <p className={styles['muted']}>{t('git.review.codeAbout')}</p>
+            {code.length === 0 && <p>{t('git.review.noCode')}</p>}
+            {code}
           </Section>
           <Dependencies
             review={review}
@@ -431,11 +477,11 @@ export function ReviewView({ held, onClose }: { held?: Held | undefined; onClose
           />
           <Section title={t('git.review.workflows')}>
             {workflows.length === 0 && (
-              <p>{t(scope === 'all' ? 'git.review.noWorkflows' : 'git.review.noWorkflowsNew')}</p>
+              <p>
+                {t(scope === 'outgoing' ? 'git.review.noWorkflowsNew' : 'git.review.noWorkflows')}
+              </p>
             )}
-            {workflows.map((card) => (
-              <FindingCard key={`${card.kind} ${card.onlyHistory}`} card={card} />
-            ))}
+            {workflows}
           </Section>
         </>
       )}

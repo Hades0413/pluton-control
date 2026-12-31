@@ -507,7 +507,7 @@ fn a_first_load_bigger_than_a_pass_reports_progress_and_finishes() {
 
     assert_eq!(shown.code, exit::OK, "{}", shown.err);
     assert!(
-        shown.err.contains("30 datos pedidos, quedan 120"),
+        shown.err.contains("60 datos pedidos, quedan 90"),
         "{}",
         shown.err
     );

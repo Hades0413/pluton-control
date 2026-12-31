@@ -48,6 +48,8 @@ pub enum NoDiff {
     TooLarge,
     /// GitHub no las manda, o mandan algo que no se entiende.
     NotSent,
+    /// Se miran sin los espacios y no cambia nada más.
+    OnlySpaces,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

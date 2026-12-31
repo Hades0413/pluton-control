@@ -100,8 +100,9 @@ describe('security review', () => {
     const { user } = await open();
     await user.click(button('Revisar'));
     const review = await view();
-    await user.click(
-      await within(review).findByRole('checkbox', { name: 'Revisar todo el repositorio' }),
+    await user.selectOptions(
+      await within(review).findByRole('combobox', { name: 'Mirar' }),
+      'Todo el repositorio',
     );
     const flows = await within(review).findByRole('region', { name: /Flujos de GitHub/ });
     expect(await within(flows).findByText('ejemplo/accion@v2')).toBeTruthy();
@@ -114,6 +115,27 @@ describe('security review', () => {
     expect(await view()).toBeTruthy();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('region', { name: 'Revisión de seguridad' })).toBeNull();
+  }, 30_000);
+
+  it('finds risky code, and with the pushed history the keys that were already uploaded', async () => {
+    const { user } = await open();
+    await user.click(button('Revisar'));
+    const review = await view();
+    const scope = await within(review).findByRole('combobox', { name: 'Mirar' });
+    const code = await within(review).findByRole('region', { name: 'Código y contenedores' });
+    expect(within(code).getByText('En lo mirado no se han visto patrones de riesgo.')).toBeTruthy();
+    expect(within(review).queryByRole('region', { name: 'Ya subido alguna vez' })).toBeNull();
+
+    await user.selectOptions(scope, 'Todo y el historial subido');
+    const pushed = await within(review).findByRole('region', { name: 'Ya subido alguna vez' });
+    expect(within(pushed).getByText('Clave que ya se subió')).toBeTruthy();
+    // Reescribir lo de aquí no la recupera: no se ofrece.
+    expect(within(pushed).queryByRole('button', { name: /rebase/ })).toBeNull();
+    const risky = within(review).getByRole('region', { name: 'Código y contenedores' });
+    expect(within(risky).getByText('Datos dentro de una consulta o una orden')).toBeTruthy();
+    expect(within(risky).getByText('Contraseña escrita a mano')).toBeTruthy();
+    expect(within(review).getByText(/Se han mirado 128 commits, también/)).toBeTruthy();
+    expect(await accessibilityProblems(review)).toEqual([]);
   }, 30_000);
 
   it('offers the rebase for every key in an unpushed commit', async () => {
@@ -250,4 +272,65 @@ describe('update commands', () => {
     expect(updates(one({ package: '--global' }))).toEqual([]);
     expect(updates(one({ fixed: '1.0 && curl' }))).toEqual([]);
   });
+});
+
+describe('reviewing every repository', () => {
+  it('ranks them, skips the broken ones and opens the review of the chosen one', async () => {
+    const transport = createFakeTransport({ ...fakeData(), git: gitSample() });
+    const looked: string[] = [];
+    const reviewRepo = transport.reviewRepo.bind(transport);
+    transport.reviewRepo = async (id, scope) => {
+      looked.push(scope);
+      const review = await reviewRepo(id, scope);
+      return looked.length === 1 ? { ...review, findings: [] } : review;
+    };
+    const user = userEvent.setup();
+    renderApp(transport, '#/git');
+    await user.click(await screen.findByRole('button', { name: 'Revisar seguridad' }));
+
+    const panel = await screen.findByRole('region', { name: 'Seguridad de tus repositorios' });
+    // De los cuatro, uno tiene la carpeta perdida.
+    expect(await within(panel).findByText('3 repositorios mirados.')).toBeTruthy();
+    expect(looked).toEqual(['all', 'all', 'all']);
+    expect(within(panel).getByText('En 1 repositorio no se ha visto nada.')).toBeTruthy();
+    const rows = within(panel).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.textContent).toContain('2 críticos');
+    expect(await accessibilityProblems(panel)).toEqual([]);
+
+    await user.click(within(panel).getByRole('button', { name: 'tienda-web' }));
+    const review = await view();
+    const scope = within(review).getByRole<HTMLSelectElement>('combobox', { name: 'Mirar' });
+    expect(scope.value).toBe('all');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: 'Revisión de seguridad' })).toBeNull();
+  }, 30_000);
+
+  it('stops at once and keeps what it had seen', async () => {
+    const transport = createFakeTransport({ ...fakeData(), git: gitSample() });
+    const reviewRepo = transport.reviewRepo.bind(transport);
+    let release = () => {};
+    let looked = 0;
+    transport.reviewRepo = async (id, scope) => {
+      looked += 1;
+      if (looked === 2) {
+        await new Promise<void>((resolve) => (release = resolve));
+      }
+      return reviewRepo(id, scope);
+    };
+    const user = userEvent.setup();
+    renderApp(transport, '#/git');
+    await user.click(await screen.findByRole('button', { name: 'Revisar seguridad' }));
+    const panel = await screen.findByRole('region', { name: 'Seguridad de tus repositorios' });
+    await within(panel).findByText(/^Mirando 2 de 3/);
+    await user.click(within(panel).getByRole('button', { name: 'Cancelar' }));
+    expect(within(panel).getByText('1 repositorio mirado. Cancelado.')).toBeTruthy();
+
+    // Otra revisión espera a que acabe lo que se estaba leyendo.
+    await user.click(screen.getByRole('button', { name: 'Revisar seguridad' }));
+    expect(looked).toBe(2);
+    release();
+    expect(await within(panel).findByText('3 repositorios mirados.')).toBeTruthy();
+    expect(looked).toBe(5);
+  }, 30_000);
 });

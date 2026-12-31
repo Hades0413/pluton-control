@@ -1,10 +1,13 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CommitCi } from '../../bindings/CommitCi';
 import type { RepoRef } from '../../bindings/RepoRef';
 import type { PullRequestDetail } from '../../bindings/PullRequestDetail';
 import { Age } from '../../components/Age';
 import { Badge, type Tone } from '../../components/Badge';
+import { Button } from '../../components/Button';
 import { FileDiffs } from '../diff/FileDiffs';
+import { ChangesViewer } from '../diff/viewer';
 import { useTransport } from '../../transport/transport';
 import styles from './Detail.module.css';
 import { Branches, Facts, Folded, Loaded, Prose, Section, Status } from './parts';
@@ -45,6 +48,40 @@ export function verdict({ state, draft, mergeable, mergeState }: PullRequestDeta
     return { key: 'clean', tone: 'ok' } as const;
   }
   return { key: 'unknown', tone: 'neutral' } as const;
+}
+
+/** Todos los archivos del PR seguidos, como en GitHub. */
+function Viewer({ data }: { data: PullRequestDetail }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={styles['action']}>
+      <Button variant="primary" onClick={() => setOpen(true)}>
+        {t('viewer.open')}
+      </Button>
+      {open && (
+        <ChangesViewer
+          data={{
+            title: data.title,
+            body: data.description,
+            bodyTruncated: data.descriptionTruncated,
+            author: data.author,
+            date: data.createdAt,
+            sha: null,
+            parents: [],
+            files: data.files,
+            additions: data.additions,
+            deletions: data.deletions,
+            changedFiles: data.changedFiles,
+            verified: null,
+            url: data.url,
+            moreFiles: data.moreFiles,
+          }}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </div>
+  );
 }
 
 function Content({ data }: { data: PullRequestDetail }) {
@@ -88,6 +125,7 @@ function Content({ data }: { data: PullRequestDetail }) {
       />
       {data.files.length > 0 && (
         <Section title={t('detail.pull.changed')} count={data.changedFiles}>
+          <Viewer key={`${data.repo.id}#${data.number}`} data={data} />
           <FileDiffs
             key={`${data.repo.id}.${data.number}`}
             id={`files.${data.repo.id}.${data.number}`}

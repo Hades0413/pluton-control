@@ -3,6 +3,7 @@
  * de qué va, con qué está hecho, qué se ha tocado y quién contribuye.
  */
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCi } from '../../app/queries';
 import { href } from '../../app/router';
@@ -17,6 +18,9 @@ import { OpenLink } from '../../components/OpenLink';
 import { Available, Empty, ErrorState, Loading } from '../../components/States';
 import { workflowName } from '../../format/format';
 import { errorCode, useTransport } from '../../transport/transport';
+import { ChangesViewer } from '../diff/viewer';
+import { commitLoad } from '../graph/useCommit';
+import { pullKey } from '../pulls/pulls';
 import { openGraph } from '../ci/openGraph';
 import { runLabel, runTone } from '../ci/status';
 import detail from '../detail/Detail.module.css';
@@ -55,6 +59,7 @@ function size(kb: number, locale: string): string {
 function Pulls({ repo, health }: { repo: Repo; health: Health }) {
   const { t } = useTranslation();
   const transport = useTransport();
+  const session = useSession();
   const { data } = useQuery({
     queryKey: ['core', 'pulls'],
     queryFn: () => transport.pulls(),
@@ -74,21 +79,28 @@ function Pulls({ repo, health }: { repo: Repo; health: Health }) {
         <Available value={known}>{() => <p>{t('repoCard.noPulls')}</p>}</Available>
       ) : (
         <>
-          <ul className={detail['rows']}>
+          <ul className={styles['list']}>
             {items.slice(0, PULLS_SHOWN).map((item) => (
-              <li key={item.number} className={styles['entry']}>
-                <strong>{item.title}</strong>
-                <span className={styles['meta']}>
-                  <Badge tone={CI_TONES[item.ci] ?? 'neutral'}>
-                    {t(`detail.pull.ciState.${item.ci}`)}
-                  </Badge>
-                  {item.draft && <span>{t('repoCard.draft')}</span>}
-                  <span>{item.author}</span>
-                  {item.createdAt !== null && <Age at={item.createdAt} />}
-                </span>
-                <span>
-                  <OpenLink url={item.url} label={`#${item.number}`} subject={item.title} />
-                </span>
+              <li key={item.number}>
+                <button
+                  type="button"
+                  className={styles['row']}
+                  onClick={() => {
+                    session.set('detail.pulls', pullKey(item));
+                    window.location.hash = href('pulls');
+                  }}
+                >
+                  <strong>{item.title}</strong>
+                  <code>#{item.number}</code>
+                  <span className={styles['meta']}>
+                    <Badge tone={CI_TONES[item.ci] ?? 'neutral'}>
+                      {t(`detail.pull.ciState.${item.ci}`)}
+                    </Badge>
+                    {item.draft && <span>{t('repoCard.draft')}</span>}
+                    <span>{item.author}</span>
+                    {item.createdAt !== null && <Age at={item.createdAt} />}
+                  </span>
+                </button>
               </li>
             ))}
           </ul>
@@ -183,6 +195,46 @@ function Languages({
   );
 }
 
+/** Cada cambio se abre dentro de la aplicación; desde allí se pasa al anterior y al siguiente. */
+function Commits({ commits, repoId }: { commits: RepoOverview['recentCommits']; repoId: string }) {
+  const { t } = useTranslation();
+  const transport = useTransport();
+  const session = useSession();
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <>
+      <ul className={styles['list']}>
+        {commits.map((commit) => (
+          <li key={commit.sha}>
+            <button type="button" className={styles['row']} onClick={() => setOpen(commit.sha)}>
+              <strong>{commit.title}</strong>
+              <code>{commit.sha.slice(0, 7)}</code>
+              <span className={styles['meta']}>
+                <span>{commit.author ?? t('repoCard.unknown')}</span>
+                <Age at={commit.date} />
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className={detail['action']}>
+        <Button onClick={() => openGraph(session, repoId, null)}>{t('viewer.allInGraph')}</Button>
+      </div>
+      {open !== null && (
+        <ChangesViewer
+          load={commitLoad(
+            transport,
+            repoId,
+            open,
+            commits.map((commit) => commit.sha),
+          )}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </>
+  );
+}
+
 function Loaded({ overview, repo }: { overview: RepoOverview; repo: Repo }) {
   const { t, i18n } = useTranslation();
   const name = `${repo.owner}/${repo.name}`;
@@ -239,24 +291,7 @@ function Loaded({ overview, repo }: { overview: RepoOverview; repo: Repo }) {
         {overview.recentCommits.length === 0 ? (
           <p>{none('repoCard.noCommits')}</p>
         ) : (
-          <ul className={detail['rows']}>
-            {overview.recentCommits.map((commit) => (
-              <li key={commit.sha} className={styles['entry']}>
-                <strong>{commit.title}</strong>
-                <span className={styles['meta']}>
-                  <span>{commit.author ?? t('repoCard.unknown')}</span>
-                  <Age at={commit.date} />
-                </span>
-                <span>
-                  <OpenLink
-                    url={commit.url}
-                    label={commit.sha.slice(0, 7)}
-                    subject={commit.title}
-                  />
-                </span>
-              </li>
-            ))}
-          </ul>
+          <Commits commits={overview.recentCommits} repoId={repo.id} />
         )}
       </Section>
       <Section title={t('repoCard.contributors')}>

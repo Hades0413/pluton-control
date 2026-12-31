@@ -13,6 +13,7 @@ Ubuntu 24.04, x86-64. The user guide is
 - **Local Git** works on the repositories of your computer that you add, with your own `git` (2.31 or newer), its
   configuration, signing, hooks and credentials. It connects to a remote only when you press fetch, pull, push or
   clone. It never skips hooks or signing and never force-pushes blindly; discarding changes leaves a copy in the stash.
+  «Open in…» only starts editors and terminals from a fixed list, found in your `PATH`, and only when you ask.
 - Tokens and API keys are stored only in the system keyring.
 - No telemetry. It only talks to GitHub, unless you turn the optional AI assistant on; then it also sends what you ask
   about to the provider you chose. The first time for each destination you have to see the preview of exactly what
@@ -119,12 +120,12 @@ cuentas de GitHub en una sola bandeja priorizada. Solo lee. Cambios de cada vers
 
 Descarga el `.deb` y `SHA256SUMS` de la última versión de
 [Releases](https://github.com/Hades0413/pluton-control/releases) en una misma carpeta y compruébalos. En estas órdenes,
-cambia `0.3.0` por la versión que hayas descargado:
+cambia `0.4.0` por la versión que hayas descargado:
 
 ```sh
 sha256sum --check SHA256SUMS
-gh attestation verify pluton-control_0.3.0_amd64.deb --repo Hades0413/pluton-control \
-  --signer-workflow Hades0413/pluton-control/.github/workflows/release.yml --source-ref refs/tags/v0.3.0
+gh attestation verify pluton-control_0.4.0_amd64.deb --repo Hades0413/pluton-control \
+  --signer-workflow Hades0413/pluton-control/.github/workflows/release.yml --source-ref refs/tags/v0.4.0
 ```
 
 El primer comando detecta una descarga dañada. El segundo (con [GitHub CLI](https://cli.github.com) y la sesión
@@ -132,7 +133,7 @@ iniciada) comprueba que el paquete lo compiló el flujo de publicación de este 
 instales.
 
 ```sh
-sudo apt install ./pluton-control_0.3.0_amd64.deb
+sudo apt install ./pluton-control_0.4.0_amd64.deb
 ```
 
 Instala la aplicación «Plutón Control» y la orden `pluton`. Las licencias y los avisos de copyright del código de

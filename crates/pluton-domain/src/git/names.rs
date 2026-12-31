@@ -45,6 +45,7 @@ pub const MAX_MESSAGE: usize = 64 * 1024;
 pub const MAX_PATHS: usize = 2000;
 /// Commits que se ordenan a mano o se copian de una vez.
 pub const MAX_STEPS: usize = 200;
+const MAX_CO_AUTHORS: usize = 20;
 /// Un archivo arreglado desde la ventana.
 pub const MAX_CONFLICT: usize = 2 * 1024 * 1024;
 
@@ -126,8 +127,13 @@ impl super::GitAction {
             Action::Commit {
                 message: text,
                 amend,
+                co_authors,
                 ..
-            } => written(text) || *amend && message(text),
+            } => {
+                (written(text) || *amend && message(text))
+                    && co_authors.len() <= MAX_CO_AUTHORS
+                    && co_authors.iter().all(|id| is_token(id))
+            }
             Action::CreateBranch {
                 name: new, from, ..
             } => name(new) && from.as_ref().is_none_or(|from| sha(from) || name(from)),

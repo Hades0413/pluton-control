@@ -128,8 +128,13 @@ export function missingData(sources: DataStatus['sources']): MissingData[] {
 export type DataState =
   'requested' | 'offline' | 'problem' | 'updating' | 'never' | 'stale' | 'partial' | 'ok';
 
-/** `refreshing`: el núcleo está atendiendo un «Actualizar ahora». */
-export function dataState(data: DataStatus, now: number, refreshing: boolean): DataState {
+/** `refreshing`: el núcleo está atendiendo un «Actualizar ahora». `catching`: se está poniendo al día por su cuenta. */
+export function dataState(
+  data: DataStatus,
+  now: number,
+  refreshing: boolean,
+  catching = false,
+): DataState {
   if (refreshing) {
     return 'requested';
   }
@@ -141,6 +146,10 @@ export function dataState(data: DataStatus, now: number, refreshing: boolean): D
   }
   if (data.pendingRepos > 0) {
     return 'updating';
+  }
+  // Tras horas cerrada los datos son viejos, pero ya se están leyendo: eso es lo que hay que decir.
+  if (catching) {
+    return 'requested';
   }
   if (data.updatedAt === null) {
     return 'never';

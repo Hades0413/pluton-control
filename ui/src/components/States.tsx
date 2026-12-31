@@ -12,7 +12,7 @@ export function Loading() {
   const { t } = useTranslation();
   return (
     <p className={styles['loading']} role="status">
-      {t('state.loading')}
+      <span>{t('state.loading')}</span>
     </p>
   );
 }

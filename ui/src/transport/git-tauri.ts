@@ -17,15 +17,22 @@ export function gitTransport(call: Call): GitTransport {
       call('add_local_repos', (await schemas()).localReposSchema, { ids }),
     removeLocalRepo: async (id) =>
       call('remove_local_repo', (await schemas()).localReposSchema, { id }),
+    groupLocalRepos: async (ids, group) =>
+      call('group_local_repos', (await schemas()).localReposSchema, { ids, group }),
     cloneRepo: async (repoId, ssh) =>
       call('clone_repo', (await schemas()).cloneOutcomeSchema, { repoId, ssh }),
     gitState: async (id) => call('get_git_state', (await schemas()).gitOutcomeSchema, { id }),
-    localHistory: async (id, limit, path) =>
-      call('get_local_history', (await schemas()).localHistorySchema, { id, limit, path }),
+    localHistory: async (id, limit, path, focused = false) =>
+      call('get_local_history', (await schemas()).localHistorySchema, {
+        id,
+        limit,
+        path,
+        focused,
+      }),
     localCommit: async (id, sha) =>
       call('get_local_commit', (await schemas()).localCommitSchema, { id, sha }),
-    localDiff: async (id, area, path) =>
-      call('get_local_diff', (await schemas()).localDiffSchema, { id, area, path }),
+    localDiff: async (id, area, path, spaces = true) =>
+      call('get_local_diff', (await schemas()).localDiffSchema, { id, area, path, spaces }),
     blame: async (id, path) => call('get_blame', (await schemas()).blameSchema, { id, path }),
     rebasePlan: async (id, base) =>
       call('get_rebase_plan', (await schemas()).rebasePlanSchema, { id, base }),
@@ -33,8 +40,8 @@ export function gitTransport(call: Call): GitTransport {
       call('get_conflict', (await schemas()).conflictFileSchema, { id, path }),
     mergePreview: async (id, branch) =>
       call('preview_merge', (await schemas()).mergePreviewSchema, { id, branch }),
-    compareCommits: async (id, from, to) =>
-      call('compare_commits', (await schemas()).gitCompareSchema, { id, from, to }),
+    compareCommits: async (id, from, to, spaces = true) =>
+      call('compare_commits', (await schemas()).gitCompareSchema, { id, from, to, spaces }),
     lostCommits: async (id) =>
       call('get_lost_commits', (await schemas()).lostCommitsSchema, { id }),
     addWorktree: async (id, branch) =>
@@ -49,5 +56,14 @@ export function gitTransport(call: Call): GitTransport {
       call('git_act', (await schemas()).gitOutcomeSchema, { id, action }),
     cancelGit: (id) => run('cancel_git', { id }),
     openLocalFolder: (id) => run('open_local_folder', { id }),
+    localApps: async () => call('list_local_apps', (await schemas()).localAppsSchema),
+    openLocalIn: (id, app, path) => run('open_local_in', { id, app, path }),
+    createLocalRepo: async (name) =>
+      call('create_local_repo', (await schemas()).cloneOutcomeSchema, { name }),
+    commitHelp: async (id) => call('get_commit_help', (await schemas()).commitHelpSchema, { id }),
+    pullPreview: async (id, base) =>
+      call('get_pull_preview', (await schemas()).pullPreviewSchema, { id, base }),
+    localImages: async (id, source, path, previous) =>
+      call('get_local_images', (await schemas()).gitImagesSchema, { id, source, path, previous }),
   };
 }

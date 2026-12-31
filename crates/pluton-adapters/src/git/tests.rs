@@ -211,6 +211,7 @@ fn commit(message: &str) -> GitAction {
         message: message.to_owned(),
         amend: false,
         allow_secrets: false,
+        co_authors: Vec::new(),
     }
 }
 
@@ -233,6 +234,13 @@ fn dangerous_options_and_logging_never_appear_in_the_sources() {
         include_str!("guard.rs"),
         include_str!("copies.rs"),
         include_str!("cut.rs"),
+        include_str!("extra.rs"),
+        include_str!("worktree.rs"),
+        include_str!("ops.rs"),
+        include_str!("rebase.rs"),
+        include_str!("lines.rs"),
+        include_str!("conflict.rs"),
+        include_str!("compare.rs"),
     ];
     for source in sources {
         let code: String = source
@@ -300,15 +308,18 @@ fn reading_runs_nothing_that_the_repository_declares() {
 
     world.git.summary(&world.repo);
     let state = world.state();
-    world.git.history(&world.repo, 10, None).unwrap();
-    world.git.history(&world.repo, 10, Some("a.txt")).unwrap();
+    world.git.history(&world.repo, 10, None, false).unwrap();
+    world
+        .git
+        .history(&world.repo, 10, Some("a.txt"), false)
+        .unwrap();
     world.git.commit(&world.repo, &sha).unwrap();
     let diff = world
         .git
-        .diff(&world.repo, Area::Unstaged, "a.txt")
+        .diff(&world.repo, Area::Unstaged, "a.txt", true)
         .unwrap();
     world.git.blame(&world.repo, "a.txt").unwrap();
-    world.git.compare(&world.repo, &sha, None).unwrap();
+    world.git.compare(&world.repo, &sha, None, true).unwrap();
     world.git.preview_merge(&world.repo, "main").unwrap();
     world.git.lost_commits(&world.repo).unwrap();
     world.git.rebase_plan(&world.repo, &sha).unwrap();
@@ -391,7 +402,10 @@ fn a_rename_is_listed_shown_and_unstaged_whole() {
     let state = world.state();
     assert_eq!(state.staged[0].status, FileState::Renamed);
     assert_eq!(state.staged[0].previous_path.as_deref(), Some("a.txt"));
-    let diff = world.git.diff(&world.repo, Area::Staged, "b.txt").unwrap();
+    let diff = world
+        .git
+        .diff(&world.repo, Area::Staged, "b.txt", true)
+        .unwrap();
     assert_eq!(diff.file.status, FileStatus::Renamed);
     assert_eq!(diff.hunks.len(), 0);
     world.done(GitAction::Unstage {
@@ -410,7 +424,7 @@ fn a_renamed_and_changed_file_keeps_its_two_halves() {
     world.write("b.txt", "one\ntwo\nthree\nfour\nfive\n6\n");
     world.write("new.txt", "new\n");
 
-    let diff = |area, path| world.git.diff(&world.repo, area, path);
+    let diff = |area, path| world.git.diff(&world.repo, area, path, true);
     let staged = diff(Area::Staged, "b.txt").unwrap();
     assert_eq!(staged.file.status, FileStatus::Renamed);
     assert_eq!(diff(Area::Unstaged, "b.txt").unwrap().hunks.len(), 1);
@@ -456,7 +470,7 @@ fn an_empty_repository_can_stage_commit_and_undo_its_first_commit() {
     assert_eq!(
         world
             .git
-            .history(&world.repo, 10, None)
+            .history(&world.repo, 10, None, false)
             .unwrap()
             .commits
             .len(),
@@ -523,7 +537,7 @@ fn hunks_are_staged_byte_for_byte() {
 
     let diff = world
         .git
-        .diff(&world.repo, Area::Unstaged, "f.txt")
+        .diff(&world.repo, Area::Unstaged, "f.txt", true)
         .unwrap();
     assert_eq!(diff.hunks.len(), 2);
     let Diff::Lines { hunks, .. } = &diff.file.diff else {
@@ -547,7 +561,10 @@ fn hunks_are_staged_byte_for_byte() {
         }),
         GitProblem::Changed
     );
-    let staged = world.git.diff(&world.repo, Area::Staged, "f.txt").unwrap();
+    let staged = world
+        .git
+        .diff(&world.repo, Area::Staged, "f.txt", true)
+        .unwrap();
     world.done(GitAction::UnstageHunk {
         path: "f.txt".to_owned(),
         hunk: staged.hunks[0].clone(),
@@ -566,7 +583,7 @@ fn a_hunk_that_changed_since_it_was_seen_is_not_applied() {
     world.write("a.txt", "two\n");
     let seen = world
         .git
-        .diff(&world.repo, Area::Unstaged, "a.txt")
+        .diff(&world.repo, Area::Unstaged, "a.txt", true)
         .unwrap();
     world.write("a.txt", "three\n");
 
@@ -652,6 +669,7 @@ fn a_commit_with_credentials_is_stopped_until_it_is_allowed() {
         message: "add".to_owned(),
         amend: false,
         allow_secrets: true,
+        co_authors: Vec::new(),
     });
     assert_eq!(world.run(&["rev-list", "--count", "HEAD"]), "2");
 }
@@ -708,6 +726,7 @@ fn amending_without_a_message_keeps_it() {
         message: String::new(),
         amend: true,
         allow_secrets: false,
+        co_authors: Vec::new(),
     });
 
     assert_eq!(world.run(&["log", "--format=%s"]), "first");
@@ -844,7 +863,7 @@ fn a_merge_conflict_is_resolved_by_side_or_by_hand() {
     }
     world
         .git
-        .diff(&world.repo, Area::Unstaged, "a.txt")
+        .diff(&world.repo, Area::Unstaged, "a.txt", true)
         .unwrap();
     world.done(GitAction::AbortOperation);
     assert_eq!(world.state().operation, None);
@@ -1235,7 +1254,7 @@ fn contents_are_masked_and_secret_files_withheld() {
     world.write(".env", "PASSWORD=other\n");
     world.write("new.bin", [0_u8, 1, 2]);
 
-    let shown = |area, path| world.git.diff(&world.repo, area, path).unwrap();
+    let shown = |area, path| world.git.diff(&world.repo, area, path, true).unwrap();
     let Diff::Lines { hunks, .. } = shown(Area::Unstaged, "code.rs").file.diff else {
         panic!("no diff");
     };
@@ -1276,7 +1295,7 @@ fn a_symbolic_link_does_not_lead_outside() {
     assert!(blame.withheld && blame.lines.is_empty());
     let diff = world
         .git
-        .diff(&world.repo, Area::Unstaged, "dir/f.txt")
+        .diff(&world.repo, Area::Unstaged, "dir/f.txt", true)
         .unwrap();
     assert!(!format!("{:?}", diff.file).contains("private"));
     let Diff::Lines { hunks, .. } = diff.file.diff else {
@@ -1302,7 +1321,7 @@ fn history_shows_branches_tags_and_the_commit_detail() {
         "git@github.com:example-org/app.git",
     ]);
 
-    let history = world.git.history(&world.repo, 10, None).unwrap();
+    let history = world.git.history(&world.repo, 10, None, false).unwrap();
 
     assert_eq!(history.commits.len(), 3);
     assert!(!history.truncated);
@@ -1315,7 +1334,7 @@ fn history_shows_branches_tags_and_the_commit_detail() {
     assert_eq!(main.remote_branches, ["origin/main"]);
     assert_eq!(main.tags, ["v1"]);
     assert_eq!(history.commits.last().unwrap().message, "first");
-    let short = world.git.history(&world.repo, 1, None).unwrap();
+    let short = world.git.history(&world.repo, 1, None, false).unwrap();
     assert!(short.truncated && short.commits.len() == 1);
     let detail = world.git.commit(&world.repo, &main.sha).unwrap();
     assert_eq!(detail.title, "main");
@@ -1441,6 +1460,7 @@ fn the_search_stays_shallow_and_does_not_follow_links() {
     assert_eq!(world.git.find(&root.join("one")).paths, [root.join("one")]);
 }
 
+mod extras;
 mod history_tools;
 mod interrupted;
 mod journal;

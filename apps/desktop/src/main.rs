@@ -9,6 +9,7 @@ mod extras;
 mod git;
 mod github_app;
 mod insights;
+mod launch;
 mod lean;
 mod notices;
 mod planning;

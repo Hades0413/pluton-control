@@ -240,8 +240,10 @@ impl GitCli {
         message: &str,
         amend: bool,
         allow_secrets: bool,
+        co_authors: &[String],
         cancel: &AtomicBool,
     ) -> GitResult<()> {
+        let trailers = self.co_authors(repo, co_authors)?;
         let status = self.full_status(repo)?;
         if !status.conflicts.is_empty() {
             return refused(GitProblem::Conflicts);
@@ -276,6 +278,7 @@ impl GitCli {
         } else {
             &["--cleanup=whitespace", "-F", "-"]
         });
+        args.extend(trailers.iter().map(String::as_str));
         let mut call = Call::new(repo, args).cancel(cancel);
         if !keep {
             call = call.input(message.as_bytes().to_vec());
@@ -905,7 +908,8 @@ impl GitCli {
                 message,
                 amend,
                 allow_secrets,
-            } => self.commit_changes(repo, message, *amend, *allow_secrets, cancel),
+                co_authors,
+            } => self.commit_changes(repo, message, *amend, *allow_secrets, co_authors, cancel),
             GitAction::UndoCommit => self.undo_commit(repo, cancel),
             GitAction::CreateBranch { name, from, switch } => {
                 self.create_branch(repo, name, from.as_deref(), *switch, cancel)

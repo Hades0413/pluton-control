@@ -230,3 +230,8 @@
     content: attr(data-label);
   }
 }
+
+.form {
+  display: grid;
+  gap: var(--space-3);
+}

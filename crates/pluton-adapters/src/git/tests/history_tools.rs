@@ -54,14 +54,17 @@ fn two_places_are_compared_and_secret_files_withheld() {
     world.commit_file(".env", "KEY=value\n", "env");
     let to = world.commit_file("a.txt", "one\ntwo\n", "two");
 
-    let compare = world.git.compare(&world.repo, &from, Some(&to)).unwrap();
+    let compare = world
+        .git
+        .compare(&world.repo, &from, Some(&to), true)
+        .unwrap();
     assert_eq!((compare.ahead, compare.behind), (2, 0));
     assert_eq!(compare.files.len(), 2);
     assert_eq!(compare.files[0].diff, Diff::Withheld(NoDiff::SecretsFile));
     assert_eq!(compare.files[1].additions, 1);
 
     world.write("a.txt", "one\ntwo\nthree\n");
-    let working = world.git.compare(&world.repo, &to, None).unwrap();
+    let working = world.git.compare(&world.repo, &to, None, true).unwrap();
     assert_eq!(working.files.len(), 1);
     assert_eq!(working.files[0].additions, 1);
 }

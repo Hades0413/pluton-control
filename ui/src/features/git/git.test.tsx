@@ -71,15 +71,18 @@ describe('local git', () => {
 
   it('lists every repository with what is pending, and why one cannot be opened', async () => {
     const { user } = await open('normal', null);
-    const table = await screen.findByRole('table', { name: 'Mis repositorios' });
-    expect(within(table).getByRole('row', { name: /tienda-web/ }).textContent).toContain('main621');
-    expect(within(table).getByText('La carpeta ya no está.')).toBeTruthy();
+    const list = await screen.findByRole('region', { name: 'Sin grupo' });
+    const row = within(list).getByRole('button', { name: 'tienda-web' }).closest('li')!;
+    expect(row.textContent).toContain('main');
+    expect(row.textContent).toContain('6 cambios');
+    expect(row.textContent).toContain('2 commits por subir');
+    expect(within(list).getByText('La carpeta ya no está.')).toBeTruthy();
 
-    await user.click(within(table).getByRole('button', { name: 'prototipo-antiguo' }));
+    await user.click(within(list).getByRole('button', { name: 'prototipo-antiguo' }));
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('No se puede abrir el repositorio.');
     await user.click(within(alert).getByRole('button', { name: 'Quitar de la lista' }));
-    await screen.findByRole('table', { name: 'Mis repositorios' });
+    await screen.findByRole('region', { name: 'Sin grupo' });
     expect(screen.queryByRole('button', { name: 'prototipo-antiguo' })).toBeNull();
   });
 
@@ -99,6 +102,7 @@ describe('local git', () => {
       message: 'Añade cupones',
       amend: false,
       allowSecrets: false,
+      coAuthors: [],
     });
     expect(transport.calls.filter((call) => call === 'gitState').length).toBe(asked);
     const history = screen.getByRole('list', { name: 'Historial de commits' });
@@ -413,7 +417,7 @@ describe('local git', () => {
 
   it('is reachable from the palette', async () => {
     const { user } = await open('normal', null);
-    await screen.findByRole('table');
+    await screen.findByRole('region', { name: 'Sin grupo' });
     await user.keyboard('{Control>}k{/Control}');
     const palette = await screen.findByRole('dialog');
     await user.type(within(palette).getByRole('combobox'), 'git local api-pagos');

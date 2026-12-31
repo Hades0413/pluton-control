@@ -50,7 +50,7 @@ export default function guide(t: TFunction): GuideSection[] {
             'En GitHub, crea un token de tipo «fine-grained» para tu usuario o tu organización y elige sus repositorios.',
             'Dale los permisos de abajo, todos de solo lectura. En una organización puede que un administrador tenga que aprobarlo.',
             `En Ajustes, pulsa «${t('accounts.connect')}», escribe el propietario y pega el token.`,
-            'Los datos llegan por tandas. La primera lectura tarda unos minutos.',
+            'Los datos van entrando poco a poco, primero los repositorios activos. La primera lectura tarda un par de minutos.',
           ],
         },
         'Hace falta un token por cada usuario u organización. Si tu instalación lo ofrece, puedes usar «Conectar con GitHub» en vez de crear tokens.',
@@ -204,6 +204,24 @@ export default function guide(t: TFunction): GuideSection[] {
             'El botón derecho sobre un commit permite ordenar los commits desde ahí (rebase interactivo), compararlo, copiarlo, revertirlo o volver a él. Con Ctrl y clic marcas varios para copiarlos a tu rama.',
             `En los archivos de un commit, «${t('git.detail.restore')}» recupera esa versión.`,
             `En «${t('git.bar.more')}», «${t('git.bar.lost')}» encuentra lo que se quedó sin rama.`,
+          ],
+        },
+        { heading: 'Grupos y limpieza de ramas' },
+        {
+          list: [
+            `En «${t('git.repo.all')}», los repositorios de un mismo proyecto se ven juntos (back, front, móvil…). Se deduce del nombre y de la carpeta; si no acierta, usa «${t('git.group.move')}» en el menú «⋯» o arrastra la fila. No se mueve nada en el disco.`,
+            `Con uno abierto, los demás de su grupo salen arriba para saltar de uno a otro (Alt + 1 a 9). «${t('git.group.fetch')}» mira las novedades de todos, de uno en uno.`,
+            `«${t('git.prune.open')}» aparece bajo las ramas cuando alguna ya está mezclada o se borró en el remoto. Tú eliges cuáles; «${t('git.bar.undo')}» las recupera una a una mientras la aplicación siga abierta.`,
+          ],
+        },
+        { heading: 'Atajos de trabajo' },
+        {
+          list: [
+            `«${t('git.openIn.button')}» abre el repositorio o un archivo en tu editor o en la terminal (Ctrl + Mayús + A y Ctrl + Ñ).`,
+            `La flecha junto al botón de guardar deja puesto «${t('git.commit.modePush')}». Debajo del mensaje puedes añadir «${t('git.coauthors.button')}».`,
+            `«${t('git.bar.pr')}» enseña qué llevaría tu rama a la principal y si chocaría, y abre GitHub para confirmarlo.`,
+            `«${t('git.history.near')}» deja en el historial solo lo de tu rama y la principal. Marca un tramo seguido de commits para verlos juntos.`,
+            `«${t('git.repo.create')}» crea un proyecto vacío desde cero.`,
           ],
         },
         { heading: 'Si algo sale mal' },

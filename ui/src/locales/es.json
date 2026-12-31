@@ -41,6 +41,8 @@
     },
     "progress": "{{done}} de {{total}} repositorios leídos",
     "progressLabel": "Repositorios leídos",
+    "catching": "Datos leídos",
+    "before": "Lo de antes, de",
     "state": {
       "requested": "Actualizando",
       "offline": "Sin conexión",
@@ -52,9 +54,9 @@
       "partial": "Datos incompletos"
     },
     "why": {
-      "requested": "Pedido a GitHub. Los datos llegan por tandas en unos minutos.",
+      "requested": "Lo nuevo va entrando, primero los repositorios activos. Puedes seguir usando la aplicación.",
       "offline": "Se reintenta solo en unos 5 minutos.",
-      "never": "La primera lectura tarda unos minutos.",
+      "never": "La primera lectura tarda un par de minutos.",
       "staleSource": "Lo más atrasado: {{resource}} de {{owner}}.",
       "stale": "La aplicación solo lee mientras está abierta o en la bandeja.",
       "partial": "Falta algo por leer: que no salga aquí no significa que esté bien."
@@ -673,7 +675,7 @@
     "intro": "Plutón Control solo lee. El token se guarda en el llavero del sistema.",
     "create": "Crea en GitHub un token fine-grained para tu usuario u organización, con acceso a sus repositorios.",
     "permissions": "Dale estos permisos, todos de solo lectura:",
-    "paste": "Pégalo aquí. Los datos llegan por tandas en unos minutos."
+    "paste": "Pégalo aquí. Los datos van entrando en un par de minutos."
   },
   "tray": {
     "status": {
@@ -2072,7 +2074,8 @@
       "secretsFile": "Es un archivo que suele guardar claves.",
       "binary": "No es un archivo de texto.",
       "tooLarge": "Es demasiado grande para enseñarlo aquí.",
-      "notSent": "GitHub no envía sus diferencias."
+      "notSent": "GitHub no envía sus diferencias.",
+      "onlySpaces": "Solo cambian los espacios."
     }
   },
   "pulls": {
@@ -2285,7 +2288,9 @@
         "notTrusted": "Git no se fía de esta carpeta: es de otro usuario.",
         "unreadable": "No se puede leer la carpeta."
       },
-      "gone": "Recupera la carpeta o quítalo de la lista. Quitarlo no borra nada del disco."
+      "gone": "Recupera la carpeta o quítalo de la lista. Quitarlo no borra nada del disco.",
+      "create": "Repositorio nuevo",
+      "addShort": "Añadir"
     },
     "empty": {
       "title": "Trabaja con tus repositorios sin salir de aquí",
@@ -2330,7 +2335,17 @@
       "behind": "Por bajar",
       "open": "Abrir {{name}}",
       "remove": "Quitar {{name}} de la lista",
-      "note": "Los números «por subir» y «por bajar» son de la última vez que se habló con GitHub."
+      "note": "Los números «por subir» y «por bajar» son de la última vez que se habló con GitHub.",
+      "filters": "Filtrar repositorios",
+      "filter": {
+        "all": "Todos {{count}}",
+        "changed": "Con cambios {{count}}",
+        "ahead": "Por subir {{count}}",
+        "behind": "Por bajar {{count}}"
+      },
+      "search": "Nombre, carpeta, rama o grupo",
+      "nothing": "Ningún repositorio coincide.",
+      "reset": "Ver todos"
     },
     "tabs": {
       "label": "Partes del repositorio",
@@ -2372,7 +2387,9 @@
       "lost": "Recuperar commits perdidos…",
       "shortcuts": "Atajos de teclado",
       "review": "Revisar",
-      "reviewHint": "Busca claves, archivos delicados y dependencias con fallos antes de subir."
+      "reviewHint": "Busca claves, código de riesgo, archivos delicados y dependencias con fallos antes de subir.",
+      "pr": "Pedir fusión…",
+      "prHint": "Mira qué llevaría tu rama a la principal antes de abrir el pull request."
     },
     "busy": {
       "fetch": "Trayendo…",
@@ -2670,7 +2687,15 @@
       "picked_other": "{{count}} commits marcados",
       "pickAll": "Copiar a {{branch}} (cherry-pick)",
       "unmark": "Quitar marcas",
-      "commitMenu": "Acciones del commit {{sha}}"
+      "commitMenu": "Acciones del commit {{sha}}",
+      "near": "Cercanas",
+      "nearWhy": "Solo la rama actual, su copia en el remoto y la principal.",
+      "allBranches": "Todas las ramas",
+      "together": {
+        "go": "Ver los {{count}} juntos",
+        "gap": "Para verlos juntos, marca un tramo seguido de una misma rama.",
+        "root": "Para verlos juntos, el tramo no puede incluir el primer commit."
+      }
     },
     "changes": {
       "title": "Cambios",
@@ -2727,11 +2752,20 @@
       "signs": "Se firmará como {{author}}.",
       "as": "A nombre de {{author}}.",
       "hiddenMessage": "El mensaje anterior no se muestra porque llevaba una credencial. Déjalo vacío para conservarlo, o escribe otro.",
-      "shortcut": "Ctrl+Intro para guardar",
+      "shortcut": "Ctrl+Intro para guardar.",
       "duringOperation": "Para guardar, resuelve los conflictos y pulsa «Continuar».",
       "thisBranch": "la rama actual",
       "stagedOnly": "Todo preparado. Revisa el título del commit y guárdalo.",
-      "saveAll": "Guardar todo lo preparado en {{branch}}"
+      "saveAll": "Guardar todo lo preparado en {{branch}}",
+      "modes": "Qué hacer al guardar",
+      "modeSave": "Guardar",
+      "modePush": "Guardar y subir",
+      "modePublish": "Guardar y publicar la rama",
+      "savePush": "Guardar y subir {{branch}}",
+      "savePublish": "Guardar y publicar {{branch}}",
+      "amendPush": "Corregir y subir {{branch}}",
+      "savedNotPushed": "Guardado aquí; no se ha podido subir.",
+      "template": "Usar la plantilla del repositorio"
     },
     "palette": {
       "open": "Git local: {{name}}",
@@ -2774,7 +2808,8 @@
       "rebaseHere": "Rebase interactivo desde aquí (ordenar commits)",
       "compareFolder": "Comparar con la carpeta",
       "compareWith": "Comparar con otro commit…",
-      "restore": "Dejarlo como estaba aquí"
+      "restore": "Dejarlo como estaba aquí",
+      "viewAll": "Ver los cambios"
     },
     "file": {
       "label": "Archivo {{path}}",
@@ -2976,18 +3011,20 @@
         "Shift": "Mayús",
         "Enter": "Intro",
         "Click": "clic"
-      }
+      },
+      "siblings": "Saltar entre los repositorios del grupo",
+      "openEditor": "Abrir en el editor",
+      "openTerminal": "Abrir en la terminal"
     },
     "close": "Cerrar",
     "review": {
       "title": "Revisión de seguridad",
-      "all": "Revisar todo el repositorio",
       "again": "Volver a revisar",
       "before": "Antes de subir",
       "workflows": "Flujos de GitHub Actions",
       "nothingBefore": "En lo mirado no se han visto claves ni archivos delicados.",
       "noWorkflows": "En lo mirado no se han visto avisos en los flujos.",
-      "noWorkflowsNew": "En lo que vas a subir no se han visto avisos. Marca «Revisar todo el repositorio» para mirar todos los flujos.",
+      "noWorkflowsNew": "En lo que vas a subir no se han visto avisos. Elige «Todo el repositorio» para mirar todos los flujos.",
       "unchecked": "No se han podido comprobar las dependencias.",
       "fix": "Arreglarlo",
       "held": {
@@ -3017,7 +3054,9 @@
         "incomplete": "Algo no se ha podido mirar entero (un archivo muy grande, por ejemplo): que no salga aquí no significa que no esté.",
         "unasked": "Las dependencias todavía no se han comprobado.",
         "limits": "Busca patrones conocidos: no garantiza que no haya nada más.",
-        "unread": "Hay dependencias que no se pueden comprobar."
+        "unread": "Hay dependencias que no se pueden comprobar.",
+        "history_one": "Se ha mirado {{count}} commit, también lo ya subido.",
+        "history_other": "Se han mirado {{count}} commits, también lo ya subido."
       },
       "severity": {
         "critical": "Crítica",
@@ -3081,6 +3120,90 @@
             "Sustituye la etiqueta por el identificador completo del commit y deja la versión en un comentario.",
             "Deja que Dependabot proponga las subidas."
           ]
+        },
+        "leakedSecret": {
+          "title": "Clave que ya se subió",
+          "why": "Aunque se borrara después, sigue en los commits: quien tenga acceso o una copia del repositorio puede leerla.",
+          "steps": [
+            "Dala por perdida: cambia la clave en el servicio que la dio y revisa si alguien la ha usado.",
+            "Solo después, si quieres, limpia el historial. Limpiarlo sin cambiarla no protege."
+          ]
+        },
+        "leakedFile": {
+          "title": "Archivo de claves que ya se subió",
+          "why": "Lo que llevara dentro está en los commits subidos, aunque el archivo ya no esté.",
+          "steps": [
+            "Abre el commit y mira qué claves tenía.",
+            "Cámbialas todas en sus servicios y añade el archivo a .gitignore."
+          ]
+        },
+        "scriptInjection": {
+          "title": "Un flujo ejecuta un texto que escribe cualquiera",
+          "why": "El título, el cuerpo o la rama se copian tal cual en la orden: quien los escriba puede colar la suya.",
+          "steps": ["Pasa el dato por una variable en «env:» y úsala entre comillas: \"$TITULO\"."]
+        },
+        "hardcodedPassword": {
+          "title": "Contraseña escrita a mano",
+          "why": "Queda a la vista de quien tenga el código y no se puede cambiar sin tocarlo.",
+          "steps": [
+            "Léela de una variable de entorno o de un gestor de secretos.",
+            "Si es de verdad y ya la confirmaste, cámbiala: está en el historial."
+          ]
+        },
+        "insecureTls": {
+          "title": "No se comprueba con quién se habla",
+          "why": "Con el certificado sin comprobar, alguien en medio de la red puede leer o cambiar lo que se envía.",
+          "steps": [
+            "Quita ese ajuste.",
+            "Si el servidor usa un certificado propio, añade su autoridad en lugar de apagar la comprobación."
+          ]
+        },
+        "codeInjection": {
+          "title": "Datos dentro de una consulta o una orden",
+          "why": "Si el dato viene de fuera, puede cambiar lo que hace la consulta o ejecutar otra cosa.",
+          "steps": [
+            "En SQL, usa parámetros en lugar de unir texto.",
+            "En órdenes, pasa los argumentos como lista y sin intérprete.",
+            "Para leer YAML u objetos de fuera, usa el lector seguro."
+          ]
+        },
+        "unsafeHtml": {
+          "title": "HTML que entra sin limpiar",
+          "why": "Si el texto lo escribe otra persona, puede llevar un programa que se ejecute en el navegador de quien lo vea.",
+          "steps": [
+            "Muéstralo como texto si no necesitas formato.",
+            "Si lo necesitas, límpialo antes con una librería de saneado."
+          ]
+        },
+        "openSettings": {
+          "title": "Ajuste abierto o de desarrollo",
+          "why": "En producción da a cualquiera más acceso o más información de la que debería.",
+          "steps": [
+            "Déjalo cerrado por defecto y ábrelo solo en desarrollo.",
+            "Si es un permiso de red o de origen, pon los sitios concretos."
+          ]
+        },
+        "weakCrypto": {
+          "title": "Cifrado o azar que ya no protege",
+          "why": "Se puede romper o adivinar con medios corrientes.",
+          "steps": [
+            "Para contraseñas usa Argon2 o bcrypt; para resúmenes, SHA-256 o mejor.",
+            "Para claves y códigos, usa el generador seguro de tu lenguaje.",
+            "Si solo sirve para comparar archivos, no hay riesgo."
+          ]
+        },
+        "unsafeContainer": {
+          "title": "Contenedor con demasiado poder",
+          "why": "Si alguien entra en él, le resulta más fácil llegar al equipo que lo aloja.",
+          "steps": [
+            "Crea un usuario sin privilegios y termina el Dockerfile con «USER».",
+            "Evita «privileged» y montar el socket de Docker."
+          ]
+        },
+        "unpinnedImage": {
+          "title": "Imagen sin versión",
+          "why": "Cada construcción puede traer algo distinto sin avisar.",
+          "steps": ["Pon una versión concreta y, si puedes, su huella (@sha256:…)."]
         }
       },
       "dependencies": {
@@ -3115,7 +3238,243 @@
       "copy": "Copiar orden",
       "folder": "En la carpeta {{folder}}",
       "run": "La aplicación no la ejecuta. Si sigue apareciendo, lo trae otro paquete: actualiza ese.",
-      "requirements": "Cambia también la versión en {{file}}: {{pin}}"
+      "requirements": "Cambia también la versión en {{file}}: {{pin}}",
+      "scope": {
+        "label": "Mirar",
+        "outgoing": "Lo que voy a subir",
+        "all": "Todo el repositorio",
+        "history": "Todo y el historial subido"
+      },
+      "published": "Ya subido alguna vez",
+      "nothingPublished": "En los commits ya subidos que se han mirado no se han visto claves.",
+      "code": "Código y contenedores",
+      "codeAbout": "Son avisos, no certezas: ábrelos y decide. Se mira cada archivo como está en tu carpeta, sin pruebas, documentación, ejemplos, código generado ni de otros. Para callar uno revisado, escribe pluton:ignore en su línea o en un comentario justo encima.",
+      "noCode": "En lo mirado no se han visto patrones de riesgo."
+    },
+    "role": {
+      "backend": "Back",
+      "frontend": "Front",
+      "mobile": "Móvil",
+      "desktop": "Escritorio",
+      "admin": "Panel",
+      "data": "Datos",
+      "infra": "Infra",
+      "docs": "Docs",
+      "other": "Otro"
+    },
+    "group": {
+      "none": "Sin grupo",
+      "auto": "Automático",
+      "new": "Grupo nuevo…",
+      "move": "Mover a grupo…",
+      "moveOf": "Grupo de {{name}}",
+      "moveNote": "Automático: se decide por el nombre y la carpeta.",
+      "siblings": "Repositorios de {{name}}",
+      "repos_one": "{{count}} repositorio",
+      "repos_other": "{{count}} repositorios",
+      "conflicts_one": "{{count}} en conflicto",
+      "conflicts_other": "{{count}} en conflicto",
+      "rename": "Cambiar el nombre del grupo",
+      "renameItem": "Cambiar nombre…",
+      "renameGo": "Cambiar nombre",
+      "newTitle": "Grupo nuevo",
+      "create": "Crear grupo",
+      "name": "Nombre del grupo",
+      "nameHint": "Hasta 40 letras. Solo cambia cómo se ven aquí: en el disco no se mueve nada.",
+      "dissolve": "Deshacer grupo",
+      "fetch": "Traer todos (fetch)",
+      "fetchOf": "Traer todos (fetch) de {{name}}",
+      "fetchHint": "Mira qué hay nuevo en cada remoto, sin tocar tus archivos.",
+      "fetching": "Trayendo {{index}} de {{total}}: {{name}}",
+      "fetched_one": "Traído: {{done}} de {{count}}.",
+      "fetched_other": "Traídos: {{done}} de {{count}}.",
+      "stoppedKey": "Se ha parado: sin la clave SSH, los demás fallarían igual.",
+      "stopped": "Cancelado.",
+      "cancel": "Cancelar"
+    },
+    "clean": {
+      "title": "Todo guardado",
+      "on": "En la rama {{branch}}, sin cambios pendientes.",
+      "detached": "Sin rama, sin cambios pendientes.",
+      "last": "Último commit",
+      "lastOpen": "Ver el último commit",
+      "empty": "Todavía no hay ningún commit. Cambia o añade archivos y aparecerán aquí.",
+      "ahead_one": "{{count}} commit sin subir: solo está en este equipo.",
+      "ahead_other": "{{count}} commits sin subir: solo están en este equipo.",
+      "behind_one": "{{count}} commit nuevo en el remoto, sin bajar.",
+      "behind_other": "{{count}} commits nuevos en el remoto, sin bajar.",
+      "publish": "Esta rama no está en el remoto: publícala para tener copia fuera de este equipo.",
+      "synced": "Al día con el remoto (según la última vez que se miró).",
+      "noRemote": "Este repositorio no tiene remoto: todo vive solo en este equipo.",
+      "push_one": "Subir {{count}} commit",
+      "push_other": "Subir {{count}} commits",
+      "pull_one": "Bajar {{count}} commit",
+      "pull_other": "Bajar {{count}} commits",
+      "publishGo": "Publicar rama",
+      "amend": "Corregir el último commit"
+    },
+    "prune": {
+      "all": "Marcar todas",
+      "open": "Limpiar ramas…",
+      "title": "Limpiar ramas",
+      "about": "Borra ramas de este equipo que ya no hacen falta: las ya mezcladas y las que se borraron en el remoto. El remoto no se toca.",
+      "undo": "Si te equivocas, «Deshacer» las recupera una a una (hasta las 20 últimas) mientras la aplicación siga abierta y el repositorio no cambie por otro lado.",
+      "merged": "Ya mezclada",
+      "gone": "Borrada en el remoto",
+      "lastAt": "último commit {{date}}",
+      "warn": "Tiene commits que no están en {{branch}}: si la borras, pueden perderse.",
+      "go_one": "Borrar {{count}} rama",
+      "go_other": "Borrar {{count}} ramas",
+      "goNone": "Marca alguna rama",
+      "unsafe_one": "{{count}} de las marcadas tiene commits que no están en {{branch}}.",
+      "unsafe_other": "{{count}} de las marcadas tienen commits que no están en {{branch}}.",
+      "busy": "Borrando {{index}} de {{total}}…",
+      "done_one": "{{count}} rama borrada.",
+      "done_other": "{{count}} ramas borradas.",
+      "failed": "No se pudo borrar: {{names}}.",
+      "close": "Cerrar"
+    },
+    "split": {
+      "refs": "Ancho de las ramas",
+      "side": "Ancho de los cambios"
+    },
+    "folder": {
+      "count_one": "{{count}} rama",
+      "count_other": "{{count}} ramas"
+    },
+    "create": {
+      "title": "Repositorio nuevo",
+      "about": "Crea una carpeta vacía con git dentro, para empezar a guardar el historial de un proyecto. Después eliges dónde ponerla.",
+      "name": "Nombre",
+      "go": "Elegir carpeta y crear",
+      "notPossible": "Ya hay algo con ese nombre ahí, o la carpeta está dentro de otro repositorio. Prueba otro nombre u otra carpeta.",
+      "invalid": "Ese nombre no vale para una carpeta."
+    },
+    "openIn": {
+      "button": "Abrir en…",
+      "editor": "Editor: {{name}}",
+      "terminal": "Terminal: {{name}}",
+      "nothing": "No se ha encontrado ningún editor ni terminal conocidos.",
+      "failed": "No se ha podido abrir.",
+      "none": {
+        "editor": "No se ha encontrado ningún editor conocido.",
+        "terminal": "No se ha encontrado ninguna terminal conocida."
+      }
+    },
+    "coauthors": {
+      "button": "Coautores",
+      "why": "Para que conste quién más ha hecho este cambio.",
+      "chosen": "Coautores elegidos",
+      "remove": "Quitar a {{name}}",
+      "search": "Buscar persona",
+      "none": "Nadie coincide en los últimos commits."
+    },
+    "request": {
+      "title": "Pedir fusión de {{branch}}",
+      "about": "Un pull request pide que lo de tu rama entre en otra. Aquí se ve qué llevaría; mirarlo no toca nada.",
+      "base": "Fusionar en",
+      "noBase": "No hay otra rama en la que fusionar.",
+      "noClash": "No chocaría con {{base}}.",
+      "behind_one": "{{base}} tiene {{count}} commit que tu rama no.",
+      "behind_other": "{{base}} tiene {{count}} commits que tu rama no.",
+      "commits_one": "{{count}} commit",
+      "commits_other": "{{count}} commits",
+      "nothing": "Tu rama no tiene nada que {{base}} no tenga ya.",
+      "more": "Hay más commits de los que se enseñan.",
+      "files_one": "Ver {{count}} archivo cambiado",
+      "files_other": "Ver {{count}} archivos cambiados",
+      "changes": "{{branch}} frente a {{base}}",
+      "existing": "Ya hay un pull request abierto de esta rama: #{{number}}, {{title}}",
+      "see": "Ver el #{{number}}",
+      "confirm": "En GitHub se escribe el título y se confirma: aquí no se crea nada.",
+      "publishFirst": "Publica la rama primero: GitHub solo puede comparar lo que está allí.",
+      "open": "Abrir en GitHub",
+      "update": "Actualizar mi rama desde {{base}}",
+      "onMain": "Estás en {{branch}}. Lo normal es pedir la fusión desde otra rama; si es lo que quieres, elige en cuál.",
+      "choose": "Elige una rama"
+    },
+    "branchStatus": {
+      "ok": "Última comprobación: bien",
+      "failed": "Última comprobación: con fallos",
+      "running": "Comprobándose ahora",
+      "other": "Última comprobación: sin resultado",
+      "pull": "Ver el pull request #{{number}}"
+    },
+    "reviewAll": {
+      "close": "Cerrar",
+      "title": "Seguridad de tus repositorios",
+      "go": "Revisar seguridad",
+      "hint": "Busca claves, código de riesgo y flujos inseguros en los repositorios que ves. Todo en este equipo.",
+      "looking": "Mirando {{index}} de {{total}}: {{name}}",
+      "done_one": "{{count}} repositorio mirado.",
+      "done_other": "{{count}} repositorios mirados.",
+      "critical_one": "{{count}} crítico",
+      "critical_other": "{{count}} críticos",
+      "high_one": "{{count}} alto",
+      "high_other": "{{count}} altos",
+      "other_one": "{{count}} aviso más",
+      "other_other": "{{count}} avisos más",
+      "partial": "No se ha podido mirar entero",
+      "failed": "No se ha podido revisar",
+      "clean_one": "En {{count}} repositorio no se ha visto nada.",
+      "clean_other": "En {{count}} repositorios no se ha visto nada.",
+      "limits": "Las dependencias se comprueban dentro de cada repositorio, porque se pregunta a GitHub. Busca patrones conocidos: no garantiza que no haya nada más."
     }
+  },
+  "viewer": {
+    "moreFilesLocal": "Hay más archivos de los que se enseñan.",
+    "ignoreSpaces": "Ignorar espacios",
+    "ignoreSpacesBlocks": "Así no se puede preparar por bloques: solo cambia lo que ves.",
+    "image": {
+      "mode": "Cómo comparar la imagen",
+      "sides": "Lado a lado",
+      "swipe": "Deslizar",
+      "onion": "Superponer",
+      "swipeRange": "Desliza: a la izquierda, antes; a la derecha, ahora",
+      "onionRange": "Cuánto se ve la de ahora",
+      "size": "{{width}} × {{height}} píxeles",
+      "missing": "No está en esta versión.",
+      "tooBig": "Es demasiado grande para enseñarla.",
+      "other": "No es una imagen que se pueda enseñar."
+    },
+    "title": "Ver los cambios",
+    "open": "Ver los cambios",
+    "close": "Cerrar",
+    "back": "Volver",
+    "previous": "Cambio anterior",
+    "next": "Cambio siguiente",
+    "position": "{{at}} de {{total}}",
+    "copySha": "Copiar el identificador del cambio",
+    "parents_one": "Viene de",
+    "parents_other": "Une",
+    "openParent": "Abrir el cambio {{sha}}, del que viene este",
+    "moreMessage": "Ver todo el mensaje",
+    "lessMessage": "Plegar el mensaje",
+    "files_one": "{{formatted}} archivo cambiado",
+    "files_other": "{{formatted}} archivos cambiados",
+    "tree": "Archivos",
+    "treeToggle": "Lista de archivos",
+    "filter": "Filtrar archivos",
+    "noFiles": "Ningún archivo coincide.",
+    "search": "Buscar en el código",
+    "noMatches": "Sin coincidencias",
+    "matchesMany": "{{at}} de más de {{total}}",
+    "previousMatch": "Coincidencia anterior",
+    "nextMatch": "Coincidencia siguiente",
+    "layout": "Columnas",
+    "split": "Dos columnas",
+    "unified": "Una columna",
+    "wrap": "Ajustar líneas",
+    "foldAll": "Plegar todo",
+    "unfoldAll": "Desplegar todo",
+    "copyPath": "Copiar la ruta de {{path}}",
+    "large": "Archivo muy grande: sus diferencias están plegadas.",
+    "showLarge": "Mostrar diferencias",
+    "noLines": "No cambió ninguna línea.",
+    "moreLines_one": "Ver {{count}} línea más",
+    "moreLines_other": "Ver {{count}} líneas más",
+    "empty": "Este cambio no toca ningún archivo.",
+    "moreFiles": "Hay más archivos: el resto se ve en GitHub.",
+    "allInGraph": "Ver todos en el grafo"
   }
 }

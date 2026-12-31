@@ -1011,7 +1011,7 @@ async fn the_size_is_bounded_without_a_content_length() {
 }
 
 #[tokio::test]
-async fn at_most_four_requests_at_once() {
+async fn requests_at_once_are_bounded() {
     let empty = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n[]";
     let server = raw_server(empty, Duration::from_millis(100)).await;
     let client = GitHubClient::with(server.config()).unwrap();
@@ -1019,7 +1019,10 @@ async fn at_most_four_requests_at_once() {
 
     tokio::join!(ask(), ask(), ask(), ask(), ask(), ask(), ask(), ask());
 
-    assert_eq!(server.peak.load(Ordering::SeqCst), 4);
+    assert_eq!(
+        server.peak.load(Ordering::SeqCst),
+        super::transport::CONCURRENCY
+    );
 }
 
 #[tokio::test]
@@ -2737,4 +2740,24 @@ async fn a_package_of_unknown_length_stops_at_the_limit() {
 
     assert_eq!((result, received), (Err(INVALID), 0));
     serving.join().unwrap();
+}
+
+/// Un dato puede costar muchas peticiones: el tope va por petición y por token.
+#[tokio::test(start_paused = true)]
+async fn the_requests_of_a_token_never_pass_the_limit_of_a_minute() {
+    let config = Config {
+        base: "https://example.test",
+        ..Config::default()
+    };
+    let transport = super::transport::Transport::new(config).unwrap();
+    let session = transport.session(&token()).unwrap();
+    let start = tokio::time::Instant::now();
+    let mut sent = 0;
+    while start.elapsed() < std::time::Duration::from_mins(1) {
+        tokio::time::sleep(session.turn()).await;
+        sent += 1;
+    }
+    assert!((700..=815).contains(&sent), "{sent}");
+    let other = transport.anonymous();
+    assert!(other.turn().is_zero());
 }

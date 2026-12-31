@@ -142,6 +142,18 @@ export function useActions(id: string, onHeld: (held: Held) => void) {
       ),
     [perform, transport, id, reviewDependencies],
   );
+  /** Dos acciones seguidas: sin commit no se sube; si falla la subida, se dice que el commit ya está. */
+  const commitAndPush = useCallback(
+    async (commit: GitAction) => {
+      if (
+        (await act(commit)) &&
+        !(await act({ kind: 'push', replace: false, anyKey: false, allowSecrets: false }))
+      ) {
+        setFailure((failed) => failed && { ...failed, saved: true });
+      }
+    },
+    [act],
+  );
   const addWorktree = useCallback(
     (branch: string) => perform('addWorktree', null, () => transport.addWorktree(id, branch)),
     [perform, transport, id],
@@ -152,5 +164,5 @@ export function useActions(id: string, onHeld: (held: Held) => void) {
     setBroken(null);
   }, []);
 
-  return { running, failure, broken, done, act, addWorktree, dismiss };
+  return { running, failure, broken, done, act, commitAndPush, addWorktree, dismiss };
 }
