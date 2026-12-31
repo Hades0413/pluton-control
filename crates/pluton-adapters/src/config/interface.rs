@@ -7,11 +7,12 @@ use pluton_domain::interface::{
 };
 use toml_edit::{Array, InlineTable, Item, Value};
 
-pub(super) const KEYS: [&str; 8] = [
+pub(super) const KEYS: [&str; 9] = [
     "selected_owner",
     "page_size",
     "show_help",
     "review_dependencies",
+    "act_on_labeled",
     "start_screen",
     "module_order",
     "hidden_modules",
@@ -106,6 +107,7 @@ pub(super) fn read(key: &str, item: &Item, into: &mut InterfaceSettings) -> Opti
             .map(|size| into.page_size = size),
         "show_help" => item.as_bool().map(|show| into.show_help = show),
         "review_dependencies" => item.as_bool().map(|on| into.review_dependencies = on),
+        "act_on_labeled" => item.as_bool().map(|on| into.act_on_labeled = on),
         "start_screen" => named(&MODULES, item.as_str()).map(|screen| into.start_screen = screen),
         "module_order" => modules(item, &mut into.module_order, |_| true),
         "hidden_modules" => modules(item, &mut into.hidden_modules, Module::can_hide),

@@ -1,5 +1,6 @@
 /** El manual de la aplicación. Cada idioma va en su propio trozo y solo se carga el que se usa. */
-import { lazy, useEffect } from 'react';
+import { useEffect } from 'react';
+import { ready } from '../../app/ready';
 import { useTranslation } from 'react-i18next';
 import { href } from '../../app/router';
 import { useSession, useSessionState } from '../../app/session';
@@ -16,9 +17,9 @@ import { GUIDE_KEY } from './open';
 import type { Block, GuideContent, GuideId, GuideSection, Sample } from './types';
 
 const manual = (load: () => Promise<GuideContent>) =>
-  lazy(async () => {
+  ready(async () => {
     const content = await load();
-    return { default: () => <Manual content={content} /> };
+    return () => <Manual content={content} />;
   });
 const Spanish = manual(() => import('./content.es'));
 const English = manual(() => import('./content.en'));

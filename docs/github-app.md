@@ -53,7 +53,8 @@ Sin *client ID* la opción no se ofrece.
   el llavero no deja guardar la renovada, se usa desde memoria y se reintenta.
 - Si GitHub rechaza la renovación, la sesión queda como **caducada**: no se vuelve a preguntar y se ofrece entrar de
   nuevo. Sin red no se pierde.
-- Las únicas peticiones que no son `GET` son `POST` a dos rutas: `github.com/login/device/code` (al empezar) y
+- Así la aplicación solo lee: para actuar en GitHub desde ella hace falta un token clásico. Las únicas peticiones que no
+  son `GET` son `POST` a dos rutas: `github.com/login/device/code` (al empezar) y
   `github.com/login/oauth/access_token` (cada 5 segundos o más mientras se espera tu permiso, y en cada renovación).
 - `pluton account github --sign-out` borra la sesión de este equipo. Para retirar la autorización, hazlo en GitHub.
-- El token *fine-grained* sigue valiendo como opción avanzada, y se puede mezclar: unas cuentas con token y otras no.
+- Los tokens siguen valiendo como opción avanzada, y se puede mezclar: unas cuentas con token y otras no.

@@ -7,8 +7,10 @@ and CI/CD across your GitHub accounts, in one prioritized inbox. Linux first (Ta
 Ubuntu 24.04, x86-64. The user guide is
 [in Spanish](#guía-en-español).
 
-- Read-only on the GitHub API: it only sends `GET` requests to it. The optional «Connect with GitHub» also sends `POST` to
-  two paths on github.com (`/login/device/code` and `/login/oauth/access_token`): to sign in, while polling for your
+- On the GitHub API it reads with `GET`. It writes only through a closed list (merge, approve, request changes on,
+  comment on, close, reopen or create a pull request; re-run or cancel an Actions run), only after you confirm each one,
+  never twice by itself, and each one is recorded on your computer. With a read-only token it cannot write at all. The
+  optional «Connect with GitHub» also sends `POST` to two paths on github.com (`/login/device/code` and `/login/oauth/access_token`): to sign in, while polling for your
   approval and every time the session is renewed.
 - **Local Git** works on the repositories of your computer that you add, with your own `git` (2.31 or newer), its
   configuration, signing, hooks and credentials. It connects to a remote only when you press fetch, pull, push or
@@ -62,8 +64,10 @@ carries only data; warnings go to standard error. No colours.
 
 ### Token
 
-One *fine-grained* token per owner, with **read-only** repository permissions: Metadata, Actions, Contents,
-Pull requests, Deployments, Dependabot alerts and Secret scanning alerts. No Administration. Never pass it as an
+One **classic** token with `repo`, `workflow` and `read:org` works for your user and all your organizations, and lets you
+act on GitHub from the app. It can write to everything you can, so give it an expiry. If you only want to look, use one
+*fine-grained* token per owner with **read-only** repository permissions instead: Metadata, Actions, Contents,
+Pull requests, Deployments, Dependabot alerts and Secret scanning alerts. No Administration. Never pass a token as an
 argument or environment variable. Instead of a token you can use a GitHub App: see
 [docs/github-app.md](docs/github-app.md) (in Spanish).
 
@@ -108,13 +112,13 @@ sign off every commit with `git commit -s`. See [CONTRIBUTING.md](CONTRIBUTING.m
 ## Guía en español
 
 Centro de mando de escritorio que responde a «¿cómo va?»: salud de los repos, alertas de seguridad y CI/CD de tus
-cuentas de GitHub en una sola bandeja priorizada. Solo lee. Cambios de cada versión: [CHANGELOG.md](CHANGELOG.md).
+cuentas de GitHub en una sola bandeja priorizada, y las acciones de cada día sin abrir el navegador. Cambios de cada versión: [CHANGELOG.md](CHANGELOG.md).
 
 ### Requisitos
 
 - Ubuntu 24.04 (x86-64). Otras distribuciones y versiones no se han probado.
 - Un llavero compatible con *Secret Service* (GNOME Keyring viene con Ubuntu) y desbloqueado.
-- Un token *fine-grained* de GitHub de solo lectura por cada usuario u organización.
+- Un token de GitHub: uno clásico para todo, o uno *fine-grained* de solo lectura por cada usuario u organización.
 
 ### Instalar
 
@@ -159,11 +163,15 @@ quítala con `cargo uninstall pluton-cli`.
 
 ### Conectar la primera cuenta
 
-1. En GitHub, *Settings → Developer settings → Fine-grained tokens*: elige el propietario, sus repositorios y, solo de
-   **lectura**, Metadata, Actions, Contents, Pull requests, Deployments, Dependabot alerts y Secret scanning alerts.
-   Sin Administration. En una organización puede que un administrador tenga que aprobarlo.
+1. Crea el token en GitHub. Hay dos maneras:
+   - **Uno clásico para todo** (lo más sencillo): *Settings → Developer settings → Tokens (classic)*, con `repo`,
+     `workflow` y `read:org`. Vale para tu usuario y tus organizaciones, y deja actuar desde la aplicación. Puede escribir
+     en todo lo que tú puedes: ponle caducidad. Con SSO, autorízalo para cada organización.
+   - **Uno *fine-grained* por propietario, si solo quieres mirar**: elige sus repositorios y, solo de **lectura**, Metadata, Actions, Contents, Pull requests, Deployments, Dependabot alerts y Secret scanning alerts.
+     Sin Administration. En una organización puede que un administrador tenga que aprobarlo.
 2. En la aplicación, **Ajustes → Conectar cuenta**: escribe el propietario y pega el token. También vale
-   `pluton account add <propietario>`, que lo pide sin mostrarlo.
+   `pluton account add <propietario>`, que lo pide sin mostrarlo. Si el token llega a más cuentas, al terminar te ofrece
+   conectarlas sin volver a pegarlo.
 
 ### Usar la aplicación
 
@@ -193,6 +201,12 @@ quítala con `cargo uninstall pluton-cli`.
   o borra. Vienen hechas «Solo críticos», «Clientes» y, en «Repos», «Sin vigilar».
 - **A tu manera.** Se recuerdan el propietario elegido y «Mostrar explicaciones». En **Ajustes → Menú** se elige qué
   secciones se ven, su orden y la pantalla de inicio («Hoy» y «Ajustes» siempre se ven).
+- **Actuar en GitHub.** En el detalle de un pull request: **Fusionar…**, **Responder…** (aprobar, pedir cambios o
+  comentar), **Cerrar…** y **Reabrir…**. En una ejecución: relanzar lo fallido, relanzar todo o cancelar. En «Git local»,
+  **Pedir fusión… → Crear aquí**. Cada acción se confirma, se envía una sola vez y queda en **Ajustes → Lo hecho en
+  GitHub**. Fusionar solo se ofrece si GitHub no ve impedimentos y solo entra el commit que has visto. En los
+  repositorios con etiqueta «trabajo» o «cliente» está apagado hasta que lo actives en **Ajustes → Etiquetas y
+  exclusiones**.
 - **Paleta.** **Ctrl+K**, o **Buscar** en la cabecera: ir a una pantalla, abrir un repositorio, aplicar una
   vista, actualizar ahora, cambiar de propietario o de tema. No distingue mayúsculas ni tildes y no borra nada.
 - **Tendencias.** Una foto al día de las alertas por gravedad, los PR abiertos y los repos con la rama principal en
@@ -241,13 +255,14 @@ quítala con `cargo uninstall pluton-cli`.
 | Reglas elegidas y repos que conservas (`planning.json`); caducidades apuntadas (`expirations.json`) | `~/.local/state/pluton-control/` (solo tu usuario) |
 | Tokens gastados y repos incluidos en el asistente (`ai.json`); foto de cada semana para la nota (`note.json`) | `~/.local/state/pluton-control/` |
 | La evolución para «Tendencias»: solo números y días (`trends.json`) | `~/.local/state/pluton-control/` |
+| Lo hecho en GitHub desde aquí: qué, dónde y cuándo, sin los textos (`remote.json`, las últimas 300) | `~/.local/state/pluton-control/` (solo tu usuario) |
 | Tus temas | `~/.config/pluton-control/themes/` (solo tu usuario) |
 | La nota semanal | La carpeta que elijas (`note_folder`) |
 | El paquete de una actualización, si lo descargas (se guarda solo el último) | `~/.cache/pluton-control/updates/` (solo tu usuario) |
 | Datos del motor web (WebKitGTK) | `~/.local/share/io.github.hades0413.plutoncontrol/` |
 
-No hay telemetría. Con el asistente apagado (como viene), la aplicación solo se conecta a GitHub, con peticiones de
-lectura («Conectar con GitHub», si lo usas, envía además las dos peticiones de inicio de sesión a github.com). Como mucho una vez al día puede
+No hay telemetría. Con el asistente apagado (como viene), la aplicación solo se conecta a GitHub: para leer y,
+cuando lo confirmas, para la acción que has pedido («Conectar con GitHub», si lo usas, envía además las dos peticiones de inicio de sesión a github.com). Como mucho una vez al día puede
 mirar si hay una versión nueva, sin token (GitHub ve tu dirección IP); se apaga con `check_updates = false`. Los
 registros de un trabajo los sirve GitHub desde su almacenamiento, en otro servidor, que nunca recibe el token. Si pides
 comprobar las dependencias de un repositorio local, los nombres y versiones de sus paquetes públicos se envían a la base
@@ -317,7 +332,8 @@ buscando `pluton-control`. Un token borrado aquí sigue siendo válido en GitHub
 
 ### Límites conocidos
 
-- Solo lee: no fusiona, relanza ni cambia nada.
+- En GitHub solo hace las acciones de «Actuar en GitHub»: no cambia ajustes, no borra ramas ni repositorios y no salta la
+  protección de una rama. Un token de solo lectura no puede hacer ninguna.
 - La cuenta de un propietario excluido no se enseña ni se abren sus enlaces; para desconectarla desde la aplicación,
   vuelve a incluirlo (o usa `pluton account remove`).
 - Si un propietario cambia de nombre en GitHub, vuelve a conectarlo: la cuenta no se duplica y el token antiguo se

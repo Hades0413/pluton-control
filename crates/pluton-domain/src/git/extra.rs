@@ -27,6 +27,16 @@ pub struct PullCommit {
 
 /// Cómo quedaría una petición de fusión de la rama actual.
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PullTarget {
+    pub branch: String,
+    pub base: String,
+    /// La rama está en GitHub con lo mismo que aquí: lo que se enseña es lo que llevaría.
+    pub in_sync: bool,
+    /// La página de GitHub para abrirla.
+    pub url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PullPreview {
     /// Donde se separaron: lo que cambia es de aquí a `head`.
     pub start: String,
@@ -36,8 +46,8 @@ pub struct PullPreview {
     pub more_commits: bool,
     /// Qué pasaría al mezclar las dos.
     pub merge: MergePreview,
-    /// La página de GitHub para abrirla, si las dos ramas están allí.
-    pub url: Option<String>,
+    /// Las dos ramas tal como se llaman en GitHub, si están allí.
+    pub target: Option<PullTarget>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

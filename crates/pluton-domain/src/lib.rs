@@ -33,6 +33,7 @@ pub mod preferences;
 pub mod profile;
 pub mod pull_request;
 pub mod release;
+pub mod remote;
 pub mod repo;
 pub mod status;
 pub mod sync;

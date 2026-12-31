@@ -8,7 +8,7 @@ use std::sync::atomic::AtomicBool;
 
 use pluton_domain::git::extra::{
     CommitHelp, Image, ImageKind, ImagePair, ImageSide, ImageSource, Person, PullCommit,
-    PullPreview,
+    PullPreview, PullTarget,
 };
 use pluton_domain::git::{Area, GitProblem, GitResult, parse};
 use pluton_domain::link::GitHubUrl;
@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 use super::act::{is_plain, refused};
 use super::guard::read_small;
 use super::read::one_line;
-use super::{Call, GitCli, RepoConfig};
+use super::{Call, GitCli};
 use crate::github::secret_file;
 
 /// Commits en los que se buscan personas.
@@ -184,8 +184,14 @@ impl GitCli {
         })
     }
 
-    /// La página de comparar de GitHub, con las dos ramas ya elegidas.
-    fn pull_url(&self, repo: &Path, config: &RepoConfig, base: &str) -> GitResult<Option<String>> {
+    /// Las dos ramas en GitHub y la página de compararlas, con la referencia de la base de allí; `None` si alguna no está allí.
+    fn pull_target(
+        &self,
+        repo: &Path,
+        head: &str,
+        base: &str,
+    ) -> GitResult<Option<(String, PullTarget)>> {
+        let config = self.config(repo)?;
         let Some(branch) = self.current_branch(repo)? else {
             return Ok(None);
         };
@@ -196,29 +202,48 @@ impl GitCli {
             .strip_prefix(&format!("{remote}/"))
             .unwrap_or(base)
             .to_owned();
-        for name in [&branch, &base] {
-            if !self.exists(repo, &format!("refs/remotes/{remote}/{name}"))? {
-                return Ok(None);
-            }
+        let base_ref = format!("refs/remotes/{remote}/{base}");
+        if !self.exists(repo, &base_ref)? {
+            return Ok(None);
         }
+        let there = format!("refs/remotes/{remote}/{branch}^{{commit}}");
+        let args = ["rev-parse", "-q", "--verify", "--end-of-options", &there];
+        let found = self.look(Call::new(repo, args))?;
+        if !found.ok() {
+            return Ok(None);
+        }
+        let in_sync = found.line() == head;
         Ok(config
             .get(&format!("remote.{remote}.url"))
             .and_then(parse::github_slug)
             .and_then(|slug| {
                 let (owner, name) = slug.split_once('/')?;
                 let home = GitHubUrl::repository(owner, name)?;
-                let (base, branch) = (encoded(&base), encoded(&branch));
-                Some(format!(
-                    "{}/compare/{base}...{branch}?expand=1",
-                    home.as_str()
-                ))
+                let url = format!(
+                    "{}/compare/{}...{}?expand=1",
+                    home.as_str(),
+                    encoded(&base),
+                    encoded(&branch)
+                );
+                let target = PullTarget {
+                    branch,
+                    base,
+                    in_sync,
+                    url,
+                };
+                Some((base_ref, target))
             }))
     }
 
     pub(super) fn read_pull(&self, repo: &Path, base: &str) -> GitResult<PullPreview> {
-        let other = self.branch_ref(repo, base)?;
+        let chosen = self.branch_ref(repo, base)?;
         let Some(head) = self.head(repo)? else {
             return refused(GitProblem::NotPossible);
+        };
+        // Contra la base de GitHub, no contra la copia de aquí: es con la que se fusionará.
+        let (other, target) = match self.pull_target(repo, &head, base)? {
+            Some((there, target)) => (there, Some(target)),
+            None => (chosen, None),
         };
         let found = self.look(Call::new(repo, ["merge-base", &head, &other]))?;
         if !found.ok() {
@@ -233,6 +258,7 @@ impl GitCli {
         entries.truncate(MAX_PULL_COMMITS);
         Ok(PullPreview {
             start: found.line(),
+            target,
             head,
             commits: entries
                 .into_iter()
@@ -247,7 +273,6 @@ impl GitCli {
                 .collect(),
             more_commits,
             merge: self.preview_of(repo, &other)?,
-            url: self.pull_url(repo, &self.config(repo)?, base)?,
         })
     }
 

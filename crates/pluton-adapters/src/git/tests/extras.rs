@@ -85,7 +85,7 @@ fn a_pull_request_is_seen_before_it_is_opened() {
     assert_eq!(titles, ["second", "mine"]);
     assert_eq!((preview.merge.own, preview.merge.incoming), (2, 1));
     assert_eq!(preview.merge.conflicts, ["a.txt"]);
-    assert_eq!(preview.url, None);
+    assert_eq!(preview.target, None);
 
     world.run(&["remote", "add", "origin", "git@github.com:example/app.git"]);
     for name in ["main", "feature/uno"] {
@@ -93,7 +93,7 @@ fn a_pull_request_is_seen_before_it_is_opened() {
     }
     let preview = world.git.pull_preview(&world.repo, "origin/main").unwrap();
     assert_eq!(
-        preview.url.as_deref(),
+        preview.target.map(|target| target.url).as_deref(),
         Some("https://github.com/example/app/compare/main...feature/uno?expand=1")
     );
     world.run(&["checkout", "-q", "--orphan", "sola"]);
@@ -313,7 +313,32 @@ fn a_tag_named_like_the_branch_does_not_hide_its_page() {
     }
     let preview = world.git.pull_preview(&world.repo, "main").unwrap();
     assert_eq!(
-        preview.url.as_deref(),
+        preview.target.map(|target| target.url).as_deref(),
         Some("https://github.com/example/app/compare/main...uno?expand=1")
     );
+}
+
+/// El PR se fusiona con la base de GitHub: comparar con la copia local escondería commits.
+#[test]
+fn a_pull_request_is_compared_with_the_base_that_is_on_github() {
+    let world = World::seeded();
+    world.run(&["remote", "add", "github", "git@github.com:example/app.git"]);
+    world.run(&["update-ref", "refs/remotes/github/main", "main"]);
+    world.commit_file("x.txt", "x\n", "sin subir");
+    world.run(&["switch", "-q", "-c", "uno"]);
+    world.commit_file("b.txt", "b\n", "b");
+    world.run(&["update-ref", "refs/remotes/github/uno", "uno"]);
+
+    let preview = world.git.pull_preview(&world.repo, "main").unwrap();
+    let titles: Vec<_> = preview.commits.iter().map(|c| c.title.as_str()).collect();
+    assert_eq!(titles, ["b", "sin subir"]);
+    assert!(
+        preview
+            .target
+            .is_some_and(|target| target.in_sync && target.base == "main")
+    );
+
+    world.commit_file("c.txt", "c\n", "c");
+    let preview = world.git.pull_preview(&world.repo, "main").unwrap();
+    assert!(preview.target.is_some_and(|target| !target.in_sync));
 }

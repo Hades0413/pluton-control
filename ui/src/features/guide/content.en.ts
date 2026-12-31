@@ -39,20 +39,21 @@ export default function guide(t: TFunction): GuideSection[] {
       title: 'Getting started',
       blocks: [
         'Plutón Control answers one question: how are my repositories doing? A repository is the folder of a project on GitHub, with all its history.',
-        'With your token it only reads: it never merges, re-runs or changes anything through the GitHub API. For that, follow the “View on GitHub” link. In “Local Git” you can push your commits with git, and only when you ask.',
+        'It reads by itself. On GitHub it changes something only when you ask for it and confirm: merging or responding to a pull request, creating one, and re-running or cancelling a run. What was sent is kept in “Settings”, under “Done on GitHub”.',
         { heading: 'Connecting an account' },
         {
           steps: [
-            'On GitHub, create a “fine-grained” token for your user or organization and pick its repositories.',
-            'Give it the permissions below, all read-only. An organization may require an administrator to approve it.',
+            'On GitHub, create a classic token. The “Create the token on GitHub” button already ticks repo, workflow and read:org.',
+            'Give it an expiry: it can write to everything you can. If your organization uses SSO, authorize it there.',
             `In Settings, press “${t('accounts.connect')}”, type the owner and paste the token.`,
             'Data comes in little by little, active repositories first. The first read takes a couple of minutes.',
           ],
         },
-        'You need one token per user or organization. If your installation offers it, you can use “Connect with GitHub” instead of tokens.',
-        { heading: 'Token permissions and what they are for' },
+        'The same token works for your user and your organizations: after connecting the first one, the others are offered. If your installation offers it, you can use “Connect with GitHub” instead of tokens, but that way it only reads.',
+        { heading: 'If you only want to look' },
+        'Use one “fine-grained” token per user or organization, with these read-only permissions. It cannot act on GitHub.',
         { words: PERMISSIONS.map((name) => [name, WHY_PERMISSION[name]] as const) },
-        'No Administration and no write permission is needed. Without a permission, what depends on it shows as “No permission”, never as zero.',
+        'No Administration permission is needed. Without a permission, what depends on it shows as “No permission”, never as zero.',
         {
           go: 'settings',
           settings: 'accounts',
@@ -302,7 +303,25 @@ export default function guide(t: TFunction): GuideSection[] {
           ).map(([group, tone, text]) => ({ tone, label: t(`pulls.group.${group}`), text })),
         },
         `You can see all, only “${t('pulls.people')}” or only “${t('pulls.bots')}” (opened by a program such as Dependabot), pick a repository or search by title, number, author or repository. Automatic ones updating the same library are grouped and say in how many repositories they are.`,
-        'Merging is done on GitHub: the app only reads. Passing checks do not mean it can be merged; opening the PR shows what GitHub says (conflicts, whether branch protection blocks it, whether it is behind the main branch) and the files it changes, with their diffs.',
+        'Passing checks do not mean it can be merged; opening the PR shows what GitHub says (conflicts, whether branch protection blocks it, whether it is behind the main branch) and the files it changes, with their diffs.',
+        { heading: 'Merging and responding' },
+        {
+          words: [
+            [
+              t('remote.merge.open'),
+              'Only possible if GitHub sees nothing in the way. You choose how, and exactly the commit you saw goes in: if the branch changes first, nothing is done.',
+            ],
+            [
+              t('remote.answer.open'),
+              'Approve, request changes or comment. You cannot approve your own.',
+            ],
+            [
+              t('remote.close.open'),
+              'Closed without merging. The branch stays and it can be reopened.',
+            ],
+          ],
+        },
+        'Each action is sent only once. If GitHub does not answer, you are told it is not known whether it was done: check there before repeating it.',
         { go: 'pulls' },
       ],
     },

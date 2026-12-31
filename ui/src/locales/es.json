@@ -19,7 +19,12 @@
     "pc": "Mi PC",
     "calendar": "Caducidades",
     "pulls": "Pull requests",
-    "guide": "Guía"
+    "guide": "Guía",
+    "group": {
+      "github": "En GitHub",
+      "local": "En tu equipo",
+      "follow": "Seguimiento"
+    }
   },
   "state": {
     "loading": "Cargando…",
@@ -164,7 +169,21 @@
     "entryCredential": "No se ha guardado: algo parece una clave o un token. Bórralo y describe solo para qué sirve.",
     "entryFull": "No caben más caducidades. Borra alguna que ya no uses.",
     "exportPath": "Esa ruta no vale. Debe empezar por / o ~/, acabar en .ics y estar en una carpeta que exista.",
-    "exportFailed": "No se pudo escribir el archivo. Revisa los permisos y el espacio libre."
+    "exportFailed": "No se pudo escribir el archivo. Revisa los permisos y el espacio libre.",
+    "remoteInvalid": "Falta algo o hay un dato que GitHub no admite. Revísalo y vuelve a intentarlo.",
+    "remoteCredential": "El texto parece llevar una clave o un token. No se ha enviado: quítalo antes.",
+    "remoteForbidden": "GitHub no te deja hacerlo: al token le falta permiso o no puedes escribir en este repositorio.",
+    "remoteNotReady": "GitHub no permite fusionarlo ahora: tiene conflictos, le falta una revisión o alguna comprobación no está en verde.",
+    "remoteHeadMoved": "Ha cambiado desde que lo abriste: tiene commits nuevos u otra rama de destino. No se ha hecho nada; mira lo nuevo y vuelve a intentarlo.",
+    "remoteNotRecorded": "No se ha podido apuntar la acción en este equipo, así que no se ha enviado. Revisa el espacio libre.",
+    "remoteUncertain": "GitHub no ha contestado y no se sabe si se ha hecho. Compruébalo en GitHub antes de repetirlo.",
+    "remoteOwnPull": "GitHub no deja aprobar ni pedir cambios en tu propio pull request. Sí puedes comentar.",
+    "remoteAlreadyExists": "Ya hay un pull request abierto de esta rama.",
+    "remoteNothingToMerge": "No hay nada que fusionar entre esas dos ramas.",
+    "remoteRunState": "Esa ejecución ya no admite esta acción: puede que haya terminado, que siga en marcha o que sea muy antigua.",
+    "remoteRejected": "GitHub no ha aceptado la acción. Ábrelo en GitHub para ver el motivo.",
+    "remoteLabelLocked": "Es un repositorio de trabajo o de cliente. Para actuar en ellos, actívalo en Ajustes, en «Etiquetas y exclusiones».",
+    "remoteBusy": "Ya hay una acción enviándose. Espera a que termine."
   },
   "syncError": {
     "network": "Sin red",
@@ -557,14 +576,25 @@
     "owner": "Propietario",
     "ownerHint": "Usuario u organización de GitHub.",
     "token": "Token",
-    "tokenHint": "Fine-grained y de solo lectura. Se guarda en el llavero del sistema.",
+    "tokenHint": "Uno clásico vale para todas tus cuentas. Se guarda en el llavero del sistema.",
     "disconnect": "Desconectar",
     "disconnectOf": "Desconectar {{owner}}",
     "disconnectTitle": "¿Desconectar {{owner}}?",
     "disconnectWarning": "Se borran su token del llavero y sus datos de la caché.",
     "expires": "Caduca",
     "createToken": "Crear el token en GitHub",
-    "permissions": "Permisos que necesita, todos de solo lectura:"
+    "permissions": "Al crearlo, estos permisos ya salen marcados:",
+    "classicWarning": "Este token puede escribir en todo lo que tú puedes: ponle caducidad y no lo compartas. La aplicación solo cambia algo en GitHub cuando lo confirmas, y lo apunta en Ajustes.",
+    "scope": {
+      "repo": "Ver tus repositorios y sus avisos, y actuar en sus pull requests y ejecuciones.",
+      "workflow": "Fusionar cambios que tocan los flujos de CI.",
+      "org": "Saber a qué organizaciones perteneces."
+    },
+    "readOnly": {
+      "title": "Prefiero un token que solo lea",
+      "about": "Con un token fine-grained de solo lectura se ve todo, pero no se puede actuar en GitHub. Hace falta uno por cada usuario u organización, con estos permisos de lectura:",
+      "create": "Crear un token de solo lectura"
+    }
   },
   "access": {
     "granted": "Con acceso",
@@ -672,9 +702,9 @@
   },
   "onboarding": {
     "title": "Conecta tu primera cuenta",
-    "intro": "Plutón Control solo lee. El token se guarda en el llavero del sistema.",
-    "create": "Crea en GitHub un token fine-grained para tu usuario u organización, con acceso a sus repositorios.",
-    "permissions": "Dale estos permisos, todos de solo lectura:",
+    "intro": "Con un solo token ves tus repositorios y actúas en ellos. Se guarda en el llavero del sistema.",
+    "create": "Crea en GitHub un token clásico. Sirve para tu usuario y tus organizaciones.",
+    "permissions": "Comprueba que lleva estos permisos:",
     "paste": "Pégalo aquí. Los datos van entrando en un par de minutos."
   },
   "tray": {
@@ -907,7 +937,6 @@
       "noDescription": "Sin descripción.",
       "files_one": "{{count}} archivo",
       "files_other": "{{count}} archivos",
-      "readOnly": "Se fusiona en GitHub: la aplicación solo lee.",
       "verdict": {
         "merged": "Ya está fusionado",
         "closed": "Cerrado sin fusionar",
@@ -1108,7 +1137,9 @@
     "include": "Quitar exclusión",
     "includeOf": "Quitar exclusión: {{name}}",
     "local": "En este equipo",
-    "excludeRepoOf": "Excluir repositorio {{name}}"
+    "excludeRepoOf": "Excluir repositorio {{name}}",
+    "act": "Actuar en GitHub también en los repositorios de trabajo y de cliente",
+    "actWhy": "Apagado, en lo que lleva esas etiquetas no se puede fusionar, responder ni relanzar nada desde aquí: evita un cambio sin querer en lo que no es solo tuyo."
   },
   "noticeSettings": {
     "title": "Avisos del escritorio",
@@ -1205,7 +1236,7 @@
     "runQueued": "No empezará hasta que haya un runner libre que pueda ejecutarlo.",
     "deployments": "Qué versión está publicada en cada entorno.",
     "dependabotOff": "Sin él, aquí no aparecerá ningún fallo de sus librerías aunque lo haya.",
-    "accounts": "De estas cuentas se lee todo. Solo se lee: no se cambia nada en GitHub.",
+    "accounts": "De estas cuentas se lee todo. En GitHub solo cambia algo si lo pides y lo confirmas.",
     "sync": "Cuándo respondió bien cada fuente y, si falla, qué hacer.",
     "ciPull": "Fallan las comprobaciones de un PR de Dependabot: no conviene unirlo así, y la librería sigue como estaba.",
     "note": "Un resumen por semana en un archivo tuyo, para mirar atrás o compartirlo.",
@@ -1564,7 +1595,7 @@
     "useToken": "Usar un token (opción avanzada)",
     "signInAgain": "Volver a entrar con GitHub",
     "newCode": "Pedir otro código",
-    "onboarding": "Plutón Control solo lee. Autorízalo en GitHub y elige qué cuentas quieres ver; si lo prefieres, también puedes usar un token.",
+    "onboarding": "Autoriza Plutón Control en GitHub y elige qué cuentas quieres ver. Así solo lee; para actuar en GitHub desde aquí, usa un token clásico.",
     "code": {
       "open": "Abre {{address}} en el navegador.",
       "openAction": "Abrir GitHub",
@@ -1635,7 +1666,8 @@
     "up": "Subir {{name}}",
     "down": "Bajar {{name}}",
     "moved": "{{name}}: posición {{position}} de {{total}}.",
-    "start": "Pantalla de inicio"
+    "start": "Pantalla de inicio",
+    "reset": "Volver al orden de fábrica"
   },
   "palette": {
     "open": "Ir a…",
@@ -3419,12 +3451,15 @@
       "changes": "{{branch}} frente a {{base}}",
       "existing": "Ya hay un pull request abierto de esta rama: #{{number}}, {{title}}",
       "see": "Ver el #{{number}}",
-      "confirm": "En GitHub se escribe el título y se confirma: aquí no se crea nada.",
+      "confirm": "Este repositorio no es de una cuenta conectada: el título se escribe y se confirma en GitHub.",
       "publishFirst": "Publica la rama primero: GitHub solo puede comparar lo que está allí.",
       "open": "Abrir en GitHub",
       "update": "Actualizar mi rama desde {{base}}",
       "onMain": "Estás en {{branch}}. Lo normal es pedir la fusión desde otra rama; si es lo que quieres, elige en cuál.",
-      "choose": "Elige una rama"
+      "choose": "Elige una rama",
+      "confirmHere": "Escribe aquí el título y créalo, o hazlo en GitHub.",
+      "outOfSync": "Lo que tienes en este equipo no es lo que hay en GitHub: sube o trae los cambios y vuelve a mirarlo.",
+      "pushFirst": "Subir cambios"
     },
     "branchStatus": {
       "ok": "Última comprobación: bien",
@@ -3520,5 +3555,125 @@
     "empty": "Este cambio no toca ningún archivo.",
     "moreFiles": "Hay más archivos: el resto se ve en GitHub.",
     "allInGraph": "Ver todos en el grafo"
+  },
+  "remote": {
+    "label": "Acciones en GitHub",
+    "sending": "Enviando…",
+    "readOnlyToken": "El token de esta cuenta solo lee. Para actuar desde aquí, conéctala con un token clásico.",
+    "changeToken": "Ir a Ajustes",
+    "noPush": "No tienes permiso de escritura en este repositorio.",
+    "merge": {
+      "open": "Fusionar…",
+      "title": "Fusionar #{{number}}",
+      "go": "Fusionar en {{base}}",
+      "body": "{{head}} entra en {{base}}, hasta el commit {{sha}}. Si la rama cambia antes, no se fusiona.",
+      "method": "Cómo se fusiona"
+    },
+    "method": {
+      "merge": "Commit de fusión",
+      "squash": "Un solo commit",
+      "rebase": "Commits uno a uno"
+    },
+    "methodWhy": {
+      "merge": "Conserva todos los commits y añade uno que los une.",
+      "squash": "Junta todos los commits en uno: historial más corto.",
+      "rebase": "Pone cada commit encima de la rama de destino, sin commit de unión."
+    },
+    "answer": {
+      "open": "Responder…",
+      "title": "Responder a #{{number}}",
+      "what": "Respuesta",
+      "approve": "Aprobar",
+      "requestChanges": "Pedir cambios",
+      "comment": "Solo comentar",
+      "optional": "Comentario (opcional)",
+      "text": "Comentario",
+      "public": "Lo verá cualquiera que pueda ver {{name}}.",
+      "go": {
+        "approve": "Aprobar",
+        "requestChanges": "Pedir cambios",
+        "comment": "Comentar"
+      },
+      "commit": "Sobre el commit {{sha}}."
+    },
+    "close": {
+      "open": "Cerrar…",
+      "title": "¿Cerrar #{{number}} sin fusionar?",
+      "go": "Cerrar sin fusionar",
+      "body": "Sus cambios no entran. La rama se queda y se puede reabrir."
+    },
+    "reopen": {
+      "open": "Reabrir…",
+      "title": "¿Reabrir #{{number}}?",
+      "go": "Reabrir",
+      "body": "Vuelve a la lista de abiertos, con sus comentarios."
+    },
+    "create": {
+      "open": "Crear aquí",
+      "name": "Título",
+      "body": "Descripción (opcional)",
+      "draft": "Crear como borrador",
+      "go": "Crear hacia {{base}}",
+      "done": "Pull request #{{number}} creado hacia {{base}}."
+    },
+    "run": {
+      "failed": {
+        "open": "Relanzar lo fallido…",
+        "title": "¿Relanzar lo fallido?",
+        "go": "Relanzar lo fallido",
+        "body": "Se repiten solo los trabajos que fallaron de «{{workflow}}», en {{branch}}. Gasta minutos de Actions."
+      },
+      "all": {
+        "open": "Relanzar todo…",
+        "title": "¿Relanzar todo?",
+        "go": "Relanzar todo",
+        "body": "Se repite «{{workflow}}» entero, en {{branch}}. Si publica o despliega algo, lo hará otra vez."
+      },
+      "cancel": {
+        "open": "Cancelar ejecución…",
+        "title": "¿Cancelar la ejecución?",
+        "go": "Cancelar ejecución",
+        "body": "Se para «{{workflow}}», en {{branch}}. Lo que ya haya hecho no se deshace."
+      }
+    },
+    "done": {
+      "merge": "Fusionado.",
+      "approve": "Aprobado.",
+      "requestChanges": "Cambios pedidos.",
+      "comment": "Comentario enviado.",
+      "close": "Cerrado sin fusionar.",
+      "reopen": "Reabierto.",
+      "create": "Pull request creado.",
+      "rerun": "Relanzada. Tarda unos segundos en empezar.",
+      "cancel": "Cancelación pedida. Puede tardar un momento en parar."
+    },
+    "kind": {
+      "merge": "Fusionar",
+      "approve": "Aprobar",
+      "requestChanges": "Pedir cambios",
+      "comment": "Comentar",
+      "close": "Cerrar",
+      "reopen": "Reabrir",
+      "create": "Crear pull request",
+      "rerun": "Relanzar CI",
+      "cancel": "Cancelar CI"
+    },
+    "outcome": {
+      "done": "Hecho",
+      "refused": "Rechazado",
+      "uncertain": "Sin confirmar",
+      "notSent": "No enviado"
+    },
+    "history": {
+      "title": "Lo hecho en GitHub",
+      "why": "Cada acción enviada desde aquí. Se guarda solo en este equipo, sin los textos que escribes.",
+      "empty": "Todavía no has hecho nada en GitHub desde aquí."
+    },
+    "owners": {
+      "about": "Este token también llega a otras cuentas. Conéctalas sin volver a pegarlo:",
+      "connect": "Conectar {{owner}}",
+      "done": "{{owner}} conectada"
+    },
+    "labelLocked": "Es un repositorio de trabajo o de cliente: actuar en ellos está apagado."
   }
 }

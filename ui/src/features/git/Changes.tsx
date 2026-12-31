@@ -1,14 +1,5 @@
 /** Los cambios sin guardar: lo que no irá en el commit, lo que sí, y la caja para guardarlo. */
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type RefObject,
-} from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ready } from '../../app/ready';
 import { useSessionState } from '../../app/session';
@@ -30,12 +21,8 @@ export const CleanState = ready(async () => (await import('./CleanState')).Clean
 
 // Lista al primer uso: se trae al pintar los archivos.
 const IgnoreTracked = ready(async () => (await import('./tools/IgnoreTracked')).IgnoreTracked);
-const CommitExtras = lazy(async () => ({
-  default: (await import('./tools/CommitExtras')).CommitExtras,
-}));
-const OpenInMenu = lazy(async () => ({
-  default: (await import('./tools/OpenInMenu')).OpenInMenu,
-}));
+const CommitExtras = ready(async () => (await import('./tools/CommitExtras')).CommitExtras);
+const OpenInMenu = ready(async () => (await import('./tools/OpenInMenu')).OpenInMenu);
 type Ignoring = import('./tools/IgnoreTracked').Ignoring;
 
 const TITLE = 72;
@@ -181,17 +168,15 @@ function Files({
           {t('git.changes.showMore', { count: files.length - shown })}
         </Button>
       )}
-      <Suspense>
-        {ignoring && <IgnoreTracked {...ignoring} onClose={() => setIgnoring(null)} />}
-        {opening && (
-          <OpenInMenu
-            id={state.repo.id}
-            {...opening}
-            onError={() => say(t('git.openIn.failed'))}
-            onClose={() => setOpening(null)}
-          />
-        )}
-      </Suspense>
+      {ignoring && <IgnoreTracked {...ignoring} onClose={() => setIgnoring(null)} />}
+      {opening && (
+        <OpenInMenu
+          id={state.repo.id}
+          {...opening}
+          onError={() => say(t('git.openIn.failed'))}
+          onClose={() => setOpening(null)}
+        />
+      )}
     </>
   );
 }
@@ -311,19 +296,17 @@ function CommitBox({ focusRef }: { focusRef: RefObject<boolean> }) {
         />
       </div>
       <div className={styles['extras']}>
-        <Suspense>
-          <CommitExtras
-            id={repo.id}
-            wanted={writing}
-            empty={subject.trim() === '' && body.trim() === ''}
-            chosen={draft.coAuthors ?? []}
-            onChosen={(coAuthors) => setDraft({ ...draft, coAuthors })}
-            onTemplate={(text) => {
-              const [first = '', ...rest] = text.split('\n');
-              setDraft({ ...draft, subject: first, body: rest.join('\n').trim() });
-            }}
-          />
-        </Suspense>
+        <CommitExtras
+          id={repo.id}
+          wanted={writing}
+          empty={subject.trim() === '' && body.trim() === ''}
+          chosen={draft.coAuthors ?? []}
+          onChosen={(coAuthors) => setDraft({ ...draft, coAuthors })}
+          onTemplate={(text) => {
+            const [first = '', ...rest] = text.split('\n');
+            setDraft({ ...draft, subject: first, body: rest.join('\n').trim() });
+          }}
+        />
         <Checkbox
           label={t('git.commit.amend')}
           checked={amend}
@@ -420,14 +403,12 @@ export function Changes({ selected }: { selected: FileChoice | null }) {
   if (clean && state.operation === null && !draft.amend) {
     return (
       <div className={styles['changes']}>
-        <Suspense>
-          <CleanState
-            onAmend={() => {
-              focusRef.current = true;
-              setDraft(amending(draft, state.lastMessage));
-            }}
-          />
-        </Suspense>
+        <CleanState
+          onAmend={() => {
+            focusRef.current = true;
+            setDraft(amending(draft, state.lastMessage));
+          }}
+        />
       </div>
     );
   }

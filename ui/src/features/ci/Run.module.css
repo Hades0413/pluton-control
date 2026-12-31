@@ -2,6 +2,11 @@
   padding: var(--space-2) var(--space-3);
 }
 
+/* Las columnas dependen de lo que mide la lista, no la ventana: con el detalle abierto queda la mitad. */
+.overview {
+  container-type: inline-size;
+}
+
 .cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

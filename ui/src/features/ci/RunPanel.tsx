@@ -2,6 +2,7 @@
  * Una ejecución, de lo que importa a lo que casi nunca hace falta: qué ha pasado, dónde, sus trabajos, desde cuándo,
  * el archivo del flujo y los datos técnicos. Se actualiza sola.
  */
+import { ready } from '../../app/ready';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSession } from '../../app/session';
@@ -27,6 +28,10 @@ import { runLabel, runTone } from './status';
 import { useLiveRun } from './useLiveRun';
 import { FailureCause } from './Why';
 import { WorkflowSource } from './WorkflowSource';
+
+const RunActions = ready(async () => (await import('../remote/RunActions')).RunActions);
+// Se pide a la vez que la ejecución, no después.
+void RunActions.preload();
 
 function Technical({ detail }: { detail: RunDetail }) {
   const { t } = useTranslation();
@@ -115,7 +120,15 @@ function FailedBand({ detail }: { detail: RunDetail }) {
   return <Band detail={detail} since={history.data?.firstBad?.startedAt ?? null} />;
 }
 
-function Loaded({ detail, onGraph }: { detail: RunDetail; onGraph: () => void }) {
+function Loaded({
+  detail,
+  onGraph,
+  onActed,
+}: {
+  detail: RunDetail;
+  onGraph: () => void;
+  onActed: () => void;
+}) {
   const { t } = useTranslation();
   const { run, repo, jobs, jobsUpdatedAt, error, finished, info, diagnosis } = detail;
   const failedSteps = jobs.flatMap((job) =>
@@ -128,6 +141,7 @@ function Loaded({ detail, onGraph }: { detail: RunDetail; onGraph: () => void })
   return (
     <>
       {failed ? <FailedBand detail={detail} /> : <Band detail={detail} />}
+      <RunActions detail={detail} onDone={onActed} />
       {todo && <Todo steps={[todo]} />}
       {info === null ? (
         <p className={styles['muted']} role="status">
@@ -179,16 +193,24 @@ function Loaded({ detail, onGraph }: { detail: RunDetail; onGraph: () => void })
 
 export function RunPanel({ repoId, runId }: { repoId: string; runId: string }) {
   const session = useSession();
-  const { update, failure } = useLiveRun(repoId, runId);
-  if (failure) {
-    return <ErrorState code={failure} />;
-  }
+  const [round, setRound] = useState(0);
+  const { update, failure } = useLiveRun(repoId, runId, round);
   if (!update) {
-    return <Loading />;
+    return failure ? <ErrorState code={failure} /> : <Loading />;
   }
   if (update.kind === 'failed') {
     return <ErrorState code={update.error} />;
   }
   const { detail } = update;
-  return <Loaded detail={detail} onGraph={() => openGraph(session, repoId, detail.run.sha)} />;
+  const again = () => setRound((before) => before + 1);
+  return (
+    <>
+      {failure && <ErrorState code={failure} onRetry={again} />}
+      <Loaded
+        detail={detail}
+        onGraph={() => openGraph(session, repoId, detail.run.sha)}
+        onActed={again}
+      />
+    </>
+  );
 }

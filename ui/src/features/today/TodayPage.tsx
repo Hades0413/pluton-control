@@ -1,4 +1,4 @@
-import { Suspense, lazy, useDeferredValue, useEffect, useState, useSyncExternalStore } from 'react';
+import { useDeferredValue, useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useRepos, useToday } from '../../app/queries';
@@ -8,7 +8,6 @@ import type { TodayReport } from '../../bindings/TodayReport';
 import { useInterface } from '../../app/remember';
 import { showIndex } from '../../components/pages';
 import { QueryView } from '../../components/QueryView';
-import { Loading } from '../../components/States';
 import { useSelection } from '../detail/selection';
 import { AllHidden } from '../owner/OwnerSelect';
 import { useOwner } from '../owner/scope';
@@ -33,13 +32,9 @@ import {
 import styles from './Today.module.css';
 
 // Solo hacen falta en el primer uso: no van en la carga inicial.
-const Onboarding = lazy(async () => ({
-  default: (await import('../accounts/Onboarding')).Onboarding,
-}));
+const Onboarding = ready(async () => (await import('../accounts/Onboarding')).Onboarding);
 const TodayDetail = ready(async () => (await import('./TodayDetail')).TodayDetail);
-const ConnectDialog = lazy(async () => ({
-  default: (await import('../accounts/ConnectDialog')).ConnectDialog,
-}));
+const ConnectDialog = ready(async () => (await import('../accounts/ConnectDialog')).ConnectDialog);
 
 function Inbox({ report }: { report: TodayReport }) {
   const { t } = useTranslation();
@@ -180,18 +175,16 @@ function Inbox({ report }: { report: TodayReport }) {
           <LazyUndo />
         </div>
         <Actions actions={actions} onOpen={openFirst} />
-        <Suspense>
-          <Filters
-            searchable={report.items.length + report.postponed.length > 0}
-            filters={filters}
-            shown={items.length}
-            total={pending}
-            totals={scoped.priorities}
-            shownByPriority={counted.priorities}
-            data={data}
-            onChange={changeFilters}
-          />
-        </Suspense>
+        <Filters
+          searchable={report.items.length + report.postponed.length > 0}
+          filters={filters}
+          shown={items.length}
+          total={pending}
+          totals={scoped.priorities}
+          shownByPriority={counted.priorities}
+          data={data}
+          onChange={changeFilters}
+        />
         <div className={styles['sections']} data-filtering={searching || undefined}>
           {searching && items.length === 0 && <p role="status">{t('today.noMatch')}</p>}
           {found.map((section) => (
@@ -206,12 +199,10 @@ function Inbox({ report }: { report: TodayReport }) {
         </div>
       </div>
       {selection.selected !== null && (
-        <Suspense>
-          <TodayDetail
-            found={all.find((each) => each.key === selection.selected)}
-            selection={selection}
-          />
-        </Suspense>
+        <TodayDetail
+          found={all.find((each) => each.key === selection.selected)}
+          selection={selection}
+        />
       )}
     </>
   );
@@ -229,19 +220,13 @@ export function TodayPage() {
           report.data.sources.length === 0 && report.data.hiddenOwners > 0 ? (
             <AllHidden />
           ) : report.data.sources.length === 0 ? (
-            <Suspense fallback={<Loading />}>
-              <Onboarding onConnect={() => setConnecting(true)} />
-            </Suspense>
+            <Onboarding onConnect={() => setConnecting(true)} />
           ) : (
             <Inbox report={report} />
           )
         }
       </QueryView>
-      {connecting && (
-        <Suspense>
-          <ConnectDialog onClose={() => setConnecting(false)} />
-        </Suspense>
-      )}
+      {connecting && <ConnectDialog onClose={() => setConnecting(false)} />}
     </>
   );
 }

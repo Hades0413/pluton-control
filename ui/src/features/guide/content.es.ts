@@ -43,20 +43,21 @@ export default function guide(t: TFunction): GuideSection[] {
       title: 'Primeros pasos',
       blocks: [
         'Plutón Control responde a una pregunta: ¿cómo van mis repositorios? Un repositorio es la carpeta de un proyecto en GitHub, con todo su historial.',
-        'Con tu token solo lee: no fusiona, no relanza ni cambia nada por la API de GitHub. Para eso, abre el enlace «Ver en GitHub». En «Git local» sí puedes subir tus commits con git, y solo cuando lo pides.',
+        'Leer lo hace sola. En GitHub solo cambia algo cuando lo pides y lo confirmas: fusionar o responder a un pull request, crearlo, y relanzar o cancelar una ejecución. Lo enviado queda en «Ajustes», en «Lo hecho en GitHub».',
         { heading: 'Conectar una cuenta' },
         {
           steps: [
-            'En GitHub, crea un token de tipo «fine-grained» para tu usuario o tu organización y elige sus repositorios.',
-            'Dale los permisos de abajo, todos de solo lectura. En una organización puede que un administrador tenga que aprobarlo.',
+            'En GitHub, crea un token clásico. El botón «Crear el token en GitHub» ya lleva marcados repo, workflow y read:org.',
+            'Ponle caducidad: con él se puede escribir en todo lo que tú puedes. Si tu organización usa SSO, autorízalo para ella.',
             `En Ajustes, pulsa «${t('accounts.connect')}», escribe el propietario y pega el token.`,
             'Los datos van entrando poco a poco, primero los repositorios activos. La primera lectura tarda un par de minutos.',
           ],
         },
-        'Hace falta un token por cada usuario u organización. Si tu instalación lo ofrece, puedes usar «Conectar con GitHub» en vez de crear tokens.',
-        { heading: 'Permisos del token y para qué sirven' },
+        'El mismo token vale para tu usuario y tus organizaciones: al conectar el primero se ofrecen los demás. Si tu instalación lo ofrece, puedes usar «Conectar con GitHub» en vez de crear tokens, pero así solo se lee.',
+        { heading: 'Si solo quieres mirar' },
+        'Usa un token «fine-grained» por cada usuario u organización, con estos permisos de solo lectura. Con él no se puede actuar en GitHub.',
         { words: PERMISSIONS.map((name) => [name, WHY_PERMISSION[name]] as const) },
-        'No hace falta el permiso Administration ni ninguno de escritura. Si falta un permiso, lo que dependa de él sale como «Sin permiso», nunca como cero.',
+        'No hace falta el permiso Administration. Si falta un permiso, lo que dependa de él sale como «Sin permiso», nunca como cero.',
         {
           go: 'settings',
           settings: 'accounts',
@@ -314,7 +315,25 @@ export default function guide(t: TFunction): GuideSection[] {
           ).map(([group, tone, text]) => ({ tone, label: t(`pulls.group.${group}`), text })),
         },
         `Puedes ver todos, solo los de «${t('pulls.people')}» o solo los «${t('pulls.bots')}» (de un programa como Dependabot), elegir un repositorio o buscar por título, número, autor o repositorio. Los automáticos que actualizan la misma librería se agrupan y dicen en cuántos repositorios están.`,
-        'Fusionar se hace en GitHub: la aplicación solo lee. Que las comprobaciones pasen no quiere decir que se pueda fusionar; al abrir el PR se ve lo que dice GitHub (conflictos, si la protección de la rama lo impide, si le faltan cambios de la rama principal) y los archivos que cambia, con sus diferencias.',
+        'Que las comprobaciones pasen no quiere decir que se pueda fusionar; al abrir el PR se ve lo que dice GitHub (conflictos, si la protección de la rama lo impide, si le faltan cambios de la rama principal) y los archivos que cambia, con sus diferencias.',
+        { heading: 'Fusionar y responder' },
+        {
+          words: [
+            [
+              t('remote.merge.open'),
+              'Solo se puede si GitHub no ve impedimentos. Eliges cómo, y entra justo el commit que has visto: si la rama cambia antes, no se hace nada.',
+            ],
+            [
+              t('remote.answer.open'),
+              'Aprobar, pedir cambios o comentar. No se puede aprobar uno propio.',
+            ],
+            [
+              t('remote.close.open'),
+              'Se cierra sin fusionar. La rama se queda y se puede reabrir.',
+            ],
+          ],
+        },
+        'Cada acción se envía una sola vez. Si GitHub no contesta, se dice que no se sabe si se hizo: compruébalo allí antes de repetirla.',
         { go: 'pulls' },
       ],
     },

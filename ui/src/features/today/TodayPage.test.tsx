@@ -160,7 +160,7 @@ describe('first use', () => {
 
     expect(await screen.findByRole('heading', { name: 'Conecta tu primera cuenta' })).toBeDefined();
     expect(screen.queryByText('Todo bien.')).toBeNull();
-    expect(screen.getByText('Secret scanning alerts')).toBeDefined();
+    expect(screen.getByText('read:org')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: /^Crear el token en GitHub/ }));
     expect(view.transport.calls).toContain('openLink');
     const opener = screen.getByRole('button', { name: 'Conectar cuenta' });

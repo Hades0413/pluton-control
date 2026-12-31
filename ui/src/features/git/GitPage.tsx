@@ -1,12 +1,12 @@
 /** «Git local»: los repositorios de este equipo. Uno abierto, todos por grupos, o cómo empezar. */
-import { lazy, Suspense, useState } from 'react';
+import { ready } from '../../app/ready';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSessionState } from '../../app/session';
 import type { LocalRepo } from '../../bindings/LocalRepo';
 import { Button } from '../../components/Button';
 import { Glyph } from '../../components/Icon';
 import { QueryView } from '../../components/QueryView';
-import { Loading } from '../../components/States';
 import { Select } from '../../components/Select';
 import { errorCode, useTransport, type TransportErrorCode } from '../../transport/transport';
 import { GitError } from './Problem';
@@ -19,8 +19,8 @@ import { REPO_KEY, useLocalRepos, useStoreRepos } from './queries';
 import { TitleAside } from './TitleAside';
 import { Workspace } from './Workspace';
 
-const Siblings = lazy(async () => ({ default: (await import('./Siblings')).Siblings }));
-const AllRepos = lazy(async () => ({ default: (await import('./AllRepos')).AllRepos }));
+const Siblings = ready(async () => (await import('./Siblings')).Siblings);
+const AllRepos = ready(async () => (await import('./AllRepos')).AllRepos);
 
 function useOptionText() {
   const { t } = useTranslation();
@@ -129,16 +129,12 @@ function Repos({ repos }: { repos: readonly LocalRepo[] }) {
       <TitleAside>{picker}</TitleAside>
       {broken && <GitError code={broken} />}
       {family && family.repos.length > 1 && (
-        <Suspense>
-          <Siblings group={family} current={selected} onOpen={setSelected} />
-        </Suspense>
+        <Siblings group={family} current={selected} onOpen={setSelected} />
       )}
       {selected ? (
         <Workspace key={selected} id={selected} onRemove={() => remove(selected)} />
       ) : (
-        <Suspense fallback={<Loading />}>
-          <AllRepos repos={repos} onOpen={setSelected} onRemove={remove} />
-        </Suspense>
+        <AllRepos repos={repos} onOpen={setSelected} onRemove={remove} />
       )}
       {add.dialogs}
     </>

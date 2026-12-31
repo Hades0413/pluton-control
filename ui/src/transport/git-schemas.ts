@@ -299,7 +299,9 @@ export const pullPreviewSchema = contract<PullPreview>()(
     commits: z.array(z.object({ sha: z.string(), title: z.string() })),
     moreCommits: z.boolean(),
     merge: mergePreview,
-    url: z.nullable(z.string()),
+    target: z.nullable(
+      z.object({ branch: z.string(), base: z.string(), inSync: z.boolean(), url: z.string() }),
+    ),
   }),
 );
 

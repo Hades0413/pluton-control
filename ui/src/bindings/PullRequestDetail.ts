@@ -6,7 +6,11 @@ import type { Mergeable } from "./Mergeable";
 import type { PullState } from "./PullState";
 import type { RepoRef } from "./RepoRef";
 
-export type PullRequestDetail = { repo: RepoRef, number: number, title: string, author: string, state: PullState, draft: boolean, baseBranch: string, headBranch: string, description: string, descriptionTruncated: boolean, additions: number, deletions: number, changedFiles: number, 
+export type PullRequestDetail = { repo: RepoRef, number: number, title: string, author: string, state: PullState, draft: boolean, baseBranch: string, headBranch: string, 
+/**
+ * El último commit de la rama: lo que se fusiona o se aprueba.
+ */
+headSha: string, description: string, descriptionTruncated: boolean, additions: number, deletions: number, changedFiles: number, 
 /**
  * Como mucho los 100 primeros.
  */

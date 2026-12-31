@@ -44,6 +44,7 @@ use pluton_domain::profile::RepoProfile;
 use pluton_domain::pull_request::PullRequest;
 use pluton_domain::release::Package;
 use pluton_domain::release::{Release, UpdateRecord};
+use pluton_domain::remote::{ActionEntry, ActionOutcome, PullNow, RemoteAction, RemotePowers};
 use pluton_domain::repo::Repo;
 use pluton_domain::sync::{Resource, SyncError, SyncFailure, SyncState};
 use pluton_domain::time::Timestamp;
@@ -107,6 +108,99 @@ pub trait IdentityProvider: Send + Sync {
         token: &SecretString,
         rules: &LabelRules,
     ) -> impl Future<Output = Result<Vec<Resource>, FetchError>> + Send;
+
+    /// A qué propietarios llega un mismo token: quien lo creó y sus organizaciones. Vacío si el token es de un solo
+    /// propietario (los *fine-grained* y los de la GitHub App).
+    fn owners(
+        &self,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<Vec<String>, FetchError>> + Send;
+}
+
+/// Por qué no salió una escritura en GitHub.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum WriteError {
+    /// No llegó a salir, o GitHub la rechazó por algo que no es de la acción (token, límite…).
+    #[error(transparent)]
+    Fetch(#[from] FetchError),
+    /// Se envió y no se sabe si se hizo. No se repite: podría hacerse dos veces.
+    #[error("the action was sent but its result is unknown")]
+    Uncertain,
+    /// GitHub dice que no se puede fusionar.
+    #[error("the pull request cannot be merged")]
+    NotMergeable,
+    #[error("the branch has moved")]
+    HeadMoved,
+    /// No se puede aprobar ni pedir cambios en un PR propio.
+    #[error("the pull request is your own")]
+    OwnPull,
+    #[error("there is already a pull request for that branch")]
+    AlreadyExists,
+    #[error("there is nothing to merge between those branches")]
+    NothingToMerge,
+    /// La ejecución ya terminó, sigue en marcha o es demasiado antigua.
+    #[error("the run does not admit that now")]
+    RunState,
+    #[error("GitHub rejected the action")]
+    Rejected,
+}
+
+/// Lo único que escribe en GitHub, y solo lo que cabe en [`RemoteAction`].
+pub trait RemoteWriter: Send + Sync {
+    fn powers(
+        &self,
+        repo: &Repo,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<RemotePowers, FetchError>> + Send;
+
+    /// El PR tal como está ahora: nunca de la caché.
+    fn pull_now(
+        &self,
+        repo: &Repo,
+        number: u32,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<PullNow, FetchError>> + Send;
+
+    /// El último commit de una rama tal como está ahora: nunca de la caché.
+    fn branch_now(
+        &self,
+        repo: &Repo,
+        branch: &str,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<String, FetchError>> + Send;
+
+    /// Lo envía una sola vez. Devuelve el número del PR creado.
+    fn act(
+        &self,
+        repo: &Repo,
+        action: &RemoteAction,
+        token: &SecretString,
+    ) -> impl Future<Output = Result<Option<u32>, WriteError>> + Send;
+}
+
+/// El registro local de lo hecho en GitHub.
+pub trait RemoteJournal: Send + Sync {
+    /// Apunta una acción a punto de enviarse y devuelve su número. `entry.id` no cuenta.
+    ///
+    /// # Errors
+    ///
+    /// Si no se puede guardar.
+    fn begin(&self, entry: ActionEntry) -> Result<u64, DataError>;
+
+    /// Cómo acabó y, si no lo tenía, sobre qué número.
+    ///
+    /// # Errors
+    ///
+    /// Si no se puede guardar.
+    fn finish(&self, id: u64, outcome: ActionOutcome, target: Option<u64>)
+    -> Result<(), DataError>;
+
+    /// De la más antigua a la más reciente.
+    ///
+    /// # Errors
+    ///
+    /// Si no se puede leer.
+    fn entries(&self) -> Result<Vec<ActionEntry>, DataError>;
 }
 
 pub trait RepoSource: Send + Sync {

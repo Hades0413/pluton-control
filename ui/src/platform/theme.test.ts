@@ -37,7 +37,7 @@ it('applies the preferences to the document', () => {
   expect(root.dataset).toMatchObject({ theme: 'light', density: 'compact' });
   expect(root.lang).toBe('en');
   expect(Number.parseFloat(root.style.fontSize)).toBeCloseTo(114.29, 1);
-  expect(root.style.getPropertyValue('--font-ui')).toBe('"Example Sans", system-ui, sans-serif');
+  expect(root.style.getPropertyValue('--font-ui')).toBe('"Example Sans", sans-serif');
 
   applyAppearance({ ...preferences, fontUi: null }, null);
   expect(root.style.getPropertyValue('--font-ui')).toBe('');

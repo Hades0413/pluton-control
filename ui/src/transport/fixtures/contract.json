@@ -743,12 +743,13 @@
           "fontUi": null,
           "hiddenOwners": [],
           "interface": {
+            "actOnLabeled": false,
             "hiddenModules": [],
             "moduleOrder": [],
             "pageSize": 25,
+            "reviewDependencies": false,
             "selectedOwner": "",
             "showHelp": true,
-            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },
@@ -796,12 +797,13 @@
           "fontUi": null,
           "hiddenOwners": [],
           "interface": {
+            "actOnLabeled": false,
             "hiddenModules": [],
             "moduleOrder": [],
             "pageSize": 25,
+            "reviewDependencies": false,
             "selectedOwner": "",
             "showHelp": true,
-            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },
@@ -844,12 +846,13 @@
           "fontUi": null,
           "hiddenOwners": [],
           "interface": {
+            "actOnLabeled": false,
             "hiddenModules": [],
             "moduleOrder": [],
             "pageSize": 25,
+            "reviewDependencies": false,
             "selectedOwner": "",
             "showHelp": true,
-            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },
@@ -895,12 +898,13 @@
           "fontUi": null,
           "hiddenOwners": [],
           "interface": {
+            "actOnLabeled": false,
             "hiddenModules": [],
             "moduleOrder": [],
             "pageSize": 25,
+            "reviewDependencies": false,
             "selectedOwner": "",
             "showHelp": true,
-            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },
@@ -946,12 +950,13 @@
           "fontUi": null,
           "hiddenOwners": [],
           "interface": {
+            "actOnLabeled": false,
             "hiddenModules": [],
             "moduleOrder": [],
             "pageSize": 25,
+            "reviewDependencies": false,
             "selectedOwner": "",
             "showHelp": true,
-            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },
@@ -1164,12 +1169,13 @@
           "fontUi": null,
           "hiddenOwners": [],
           "interface": {
+            "actOnLabeled": false,
             "hiddenModules": [],
             "moduleOrder": [],
             "pageSize": 25,
+            "reviewDependencies": false,
             "selectedOwner": "",
             "showHelp": true,
-            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },
@@ -1302,6 +1308,7 @@
         "draft": false,
         "files": [],
         "headBranch": "feature",
+        "headSha": "abc",
         "mergeState": "clean",
         "mergeable": "yes",
         "moreFiles": false,
@@ -1707,6 +1714,72 @@
     },
     {
       "args": {
+        "repoId": "10"
+      },
+      "command": "get_remote_powers",
+      "response": {
+        "labelLocked": false,
+        "methods": [
+          "squash",
+          "merge"
+        ],
+        "push": true,
+        "token": "yes"
+      }
+    },
+    {
+      "args": {
+        "repoId": "999"
+      },
+      "command": "get_remote_powers",
+      "error": {
+        "code": "notFound"
+      }
+    },
+    {
+      "args": {
+        "action": {
+          "kind": "close",
+          "number": 7
+        },
+        "repoId": "10"
+      },
+      "command": "act_on_github",
+      "response": {
+        "created": null
+      }
+    },
+    {
+      "args": {
+        "action": {
+          "body": "",
+          "kind": "comment",
+          "number": 7
+        },
+        "repoId": "10"
+      },
+      "command": "act_on_github",
+      "error": {
+        "code": "remoteInvalid"
+      }
+    },
+    {
+      "args": {},
+      "command": "get_remote_history",
+      "response": [
+        {
+          "at": 10000000,
+          "id": "1",
+          "kind": "close",
+          "outcome": "done",
+          "owner": "example-user",
+          "repo": "alpha",
+          "target": "7"
+        }
+      ]
+    },
+    {
+      "args": {
         "force": false
       },
       "command": "check_update",
@@ -1954,12 +2027,13 @@
           "fontUi": null,
           "hiddenOwners": [],
           "interface": {
+            "actOnLabeled": false,
             "hiddenModules": [],
             "moduleOrder": [],
             "pageSize": 25,
+            "reviewDependencies": false,
             "selectedOwner": "",
             "showHelp": true,
-            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },
@@ -2021,12 +2095,13 @@
           "fontUi": null,
           "hiddenOwners": [],
           "interface": {
+            "actOnLabeled": false,
             "hiddenModules": [],
             "moduleOrder": [],
             "pageSize": 25,
+            "reviewDependencies": false,
             "selectedOwner": "",
             "showHelp": true,
-            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },
@@ -2082,12 +2157,13 @@
           "fontUi": null,
           "hiddenOwners": [],
           "interface": {
+            "actOnLabeled": false,
             "hiddenModules": [],
             "moduleOrder": [],
             "pageSize": 25,
+            "reviewDependencies": false,
             "selectedOwner": "",
             "showHelp": true,
-            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },
@@ -2144,12 +2220,13 @@
           "fontUi": null,
           "hiddenOwners": [],
           "interface": {
+            "actOnLabeled": false,
             "hiddenModules": [],
             "moduleOrder": [],
             "pageSize": 25,
+            "reviewDependencies": false,
             "selectedOwner": "",
             "showHelp": true,
-            "reviewDependencies": false,
             "startScreen": "today",
             "views": []
           },

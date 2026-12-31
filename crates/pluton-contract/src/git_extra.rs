@@ -2,6 +2,7 @@
 
 use pluton_domain::git::extra::{
     CommitHelp, ImageKind, ImagePair, ImageSide, ImageSource, Person, PullCommit, PullPreview,
+    PullTarget,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -37,6 +38,30 @@ pub struct PullPreviewCommitDto {
     pub title: String,
 }
 
+/// Las dos ramas tal como se llaman en GitHub.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "PullTarget")]
+pub struct PullTargetDto {
+    pub branch: String,
+    pub base: String,
+    /// Allí está lo mismo que aquí: el pull request llevaría justo lo que se enseña.
+    pub in_sync: bool,
+    /// Para abrirla en GitHub.
+    pub url: String,
+}
+
+impl From<PullTarget> for PullTargetDto {
+    fn from(target: PullTarget) -> Self {
+        Self {
+            branch: target.branch,
+            base: target.base,
+            in_sync: target.in_sync,
+            url: target.url,
+        }
+    }
+}
+
 /// Cómo quedaría una petición de fusión de la rama actual.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -50,8 +75,8 @@ pub struct PullPreviewDto {
     pub more_commits: bool,
     /// `incoming`: lo que la base tiene y la rama no.
     pub merge: MergePreviewDto,
-    /// Para abrirla en GitHub; `null` si alguna de las dos ramas no está allí.
-    pub url: Option<String>,
+    /// `null` si alguna de las dos ramas no está en GitHub.
+    pub target: Option<PullTargetDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
@@ -205,7 +230,7 @@ impl From<PullPreview> for PullPreviewDto {
             commits: all(preview.commits),
             more_commits: preview.more_commits,
             merge: preview.merge.into(),
-            url: preview.url,
+            target: preview.target.map(Into::into),
         }
     }
 }

@@ -36,11 +36,11 @@ use super::{Config, GitHubClient};
 const SENTINEL: &str = "fake-token-SENTINEL";
 const NOW: &str = "2026-12-27T10:00:00Z";
 
-fn token() -> SecretString {
+pub(super) fn token() -> SecretString {
     SecretString::from(SENTINEL)
 }
 
-fn config(server: &MockServer) -> Config {
+pub(super) fn config(server: &MockServer) -> Config {
     let base: &'static str = Box::leak(server.uri().into_boxed_str());
     Config {
         base,
@@ -51,11 +51,11 @@ fn config(server: &MockServer) -> Config {
     }
 }
 
-fn client(server: &MockServer) -> GitHubClient {
+pub(super) fn client(server: &MockServer) -> GitHubClient {
     GitHubClient::with(config(server)).unwrap()
 }
 
-fn repo() -> Repo {
+pub(super) fn repo() -> Repo {
     Repo {
         id: RepoId(7),
         account_id: AccountId(1),
@@ -2148,19 +2148,31 @@ async fn deployment_statuses_are_bounded_per_repository() {
     }
 }
 
-// --- Solo GET y el token ---
+// --- Por dónde se sale y el token ---
 
+/// Todo lo que lee solo sabe `GET`, y se escribe por una única puerta que solo usa `write.rs`.
 #[test]
-fn the_source_can_only_send_get() {
-    let sources = [
+fn the_source_only_writes_through_its_closed_list() {
+    let readers = [
         include_str!("../github.rs"),
+        include_str!("audit.rs"),
         include_str!("cache.rs"),
+        include_str!("details.rs"),
+        include_str!("diff.rs"),
         include_str!("dto.rs"),
+        include_str!("insight.rs"),
+        include_str!("profile.rs"),
+        include_str!("redact.rs"),
         include_str!("sources.rs"),
         include_str!("time.rs"),
-        include_str!("transport.rs"),
-    ];
-    let code = sources.concat();
+        include_str!("workflow.rs"),
+    ]
+    .concat()
+        // Guardar en la caché de avisos no es una petición.
+        + &include_str!("advisories.rs").replace(".advisories.put(", "");
+    // `MergeMethod` es cómo se fusiona, no un verbo.
+    let writer = &include_str!("write.rs").replace("MergeMethod::", "");
+    let transport = include_str!("transport.rs");
     for forbidden in [
         ".post(",
         ".put(",
@@ -2168,17 +2180,25 @@ fn the_source_can_only_send_get() {
         ".delete(",
         ".head(",
         ".execute(",
-        "Method::POST",
-        "Method::PUT",
-        "Method::PATCH",
         "Method::DELETE",
         "from_bytes(",
     ] {
-        assert!(!code.contains(forbidden), "{forbidden}");
+        for code in [readers.as_str(), writer.as_str(), transport] {
+            assert!(!code.contains(forbidden), "{forbidden}");
+        }
     }
-    // Una sola puerta de salida, con el método fijado.
-    assert_eq!(code.matches(".request(").count(), 1);
-    assert_eq!(code.matches(".request(Method::GET, url)").count(), 1);
+    for only_in_transport in [".request(", "Method::"] {
+        assert!(!readers.contains(only_in_transport) && !writer.contains(only_in_transport));
+    }
+    for only_to_write in [".change(", "Verb::"] {
+        assert!(!readers.contains(only_to_write), "{only_to_write}");
+    }
+    assert_eq!(writer.matches(".change(").count(), 1);
+    // Dos puertas de salida: la de leer, con el método fijado, y la de escribir.
+    assert_eq!(transport.matches(".request(").count(), 2);
+    assert_eq!(transport.matches(".request(Method::GET, url)").count(), 1);
+    assert_eq!(transport.matches(".request(method, url)").count(), 1);
+    assert_eq!(transport.matches("fn change(").count(), 1);
 }
 
 #[derive(Clone, Default)]
@@ -2514,7 +2534,8 @@ async fn a_dependency_alert_brings_versions_score_and_plain_text() {
 
 #[tokio::test]
 async fn a_fresh_detail_costs_nothing_unless_mergeability_is_unknown() {
-    for (mergeable, expected) in [(json!(true), 2), (Value::Null, 3)] {
+    // Si se vuelve a leer el PR, también sus archivos: podrían ser de otro commit.
+    for (mergeable, expected) in [(json!(true), 3), (Value::Null, 6)] {
         let server = MockServer::start().await;
         let route = format!("{BASE}/pulls/3");
         let cached = |body: &Value| ok(body).insert_header("etag", "\"example\"");

@@ -2,7 +2,8 @@
  * Las ramas, las etiquetas y lo guardado aparte. Cada fila: su nombre (la enseña en el historial; doble clic cambia de
  * rama) y un «⋯» con lo que se puede hacer, que también abre el botón derecho.
  */
-import { lazy, memo, Suspense, useRef, useState, type ReactNode } from 'react';
+import { ready } from '../../app/ready';
+import { memo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSessionState } from '../../app/session';
 import { Button } from '../../components/Button';
@@ -26,10 +27,8 @@ import { hiddenNames } from './tools/graph';
 import { useHighlight } from './tools/highlight';
 import { useBranchView } from './tools/view';
 
-const BranchStatus = lazy(async () => ({
-  default: (await import('./tools/BranchStatus')).BranchStatus,
-}));
-const Worktrees = lazy(async () => ({ default: (await import('./tools/Worktrees')).Worktrees }));
+const BranchStatus = ready(async () => (await import('./tools/BranchStatus')).BranchStatus);
+const Worktrees = ready(async () => (await import('./tools/Worktrees')).Worktrees);
 
 const PAGE = 100;
 
@@ -423,9 +422,7 @@ export const Refs = memo(function Refs({ onShow }: { onShow: (sha: string) => vo
       extra={
         branch.current &&
         state.repo.github !== null && (
-          <Suspense>
-            <BranchStatus github={state.repo.github} branch={branch.name} />
-          </Suspense>
+          <BranchStatus github={state.repo.github} branch={branch.name} />
         )
       }
     >
@@ -591,11 +588,7 @@ export const Refs = memo(function Refs({ onShow }: { onShow: (sha: string) => vo
             />
           )}
         />
-        {state.worktrees.length > 0 && !searching && (
-          <Suspense>
-            <Worktrees />
-          </Suspense>
-        )}
+        {state.worktrees.length > 0 && !searching && <Worktrees />}
         <Explain term="branch" />
       </div>
     </div>

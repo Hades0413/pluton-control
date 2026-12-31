@@ -25,6 +25,7 @@ export function Select<T extends string>({
   options,
   onChange,
   hideLabel = false,
+  disabled = false,
 }: {
   label: string;
   value: T;
@@ -32,6 +33,7 @@ export function Select<T extends string>({
   onChange: (value: T) => void;
   /** La etiqueta solo para el lector de pantalla: las opciones ya dicen qué se elige. */
   hideLabel?: boolean;
+  disabled?: boolean;
 }) {
   const id = useId();
   return (
@@ -44,6 +46,7 @@ export function Select<T extends string>({
           id={id}
           className={styles['input']}
           value={value}
+          disabled={disabled}
           onChange={(event) => {
             // Solo se admite lo que está en la lista.
             const chosen = options

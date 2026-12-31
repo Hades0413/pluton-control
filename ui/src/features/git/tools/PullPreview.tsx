@@ -1,8 +1,10 @@
 /** «Pedir fusión»: qué llevaría la petición y si chocaría, antes de abrirla en GitHub. Mirarlo no toca nada. */
+import { ready } from '../../../app/ready';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { href } from '../../../app/router';
+import { useRepos } from '../../../app/queries';
 import { useSession } from '../../../app/session';
 import { Button } from '../../../components/Button';
 import { Dialog, DialogActions } from '../../../components/Dialog';
@@ -16,6 +18,8 @@ import { useGit } from '../context';
 import { GitError } from '../Problem';
 import styles from './PullPreview.module.css';
 
+const CreatePull = ready(async () => (await import('../../remote/CreatePull')).CreatePull);
+
 const MAIN = ['main', 'master', 'develop'];
 const SHOWN = 20;
 const goTo = (hash: string) => {
@@ -26,7 +30,7 @@ export function PullPreview({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const transport = useTransport();
   const session = useSession();
-  const { state, running, act } = useGit();
+  const { state, running, act, say } = useGit();
   const { repo, branches, remoteBranches, head } = state;
   const current = repo.branch ?? '';
   const others = [...remoteBranches, ...branches]
@@ -34,13 +38,24 @@ export function PullPreview({ onClose }: { onClose: () => void }) {
     .filter((name) => name !== current && name !== state.upstream && !name.endsWith('/HEAD'));
   // La principal, por defecto, y la del remoto antes que la de aquí. Desde la propia principal no se adivina.
   const onMain = MAIN.includes(current);
+  // El remoto de esta rama, se llame como se llame.
+  const remote = state.upstream?.split('/')[0] ?? 'origin';
   const [base, setBase] = useState(() =>
     onMain
       ? ''
-      : (MAIN.flatMap((name) => [`origin/${name}`, name]).find((name) => others.includes(name)) ??
-        ''),
+      : (MAIN.flatMap((name) => [`${remote}/${name}`, `origin/${name}`, name]).find((name) =>
+          others.includes(name),
+        ) ?? ''),
   );
   const [viewing, setViewing] = useState(false);
+  const [writing, setWriting] = useState<{
+    repoId: string;
+    branch: string;
+    base: string;
+    commit: string;
+    suggested: string;
+  } | null>(null);
+  const [sending, setSending] = useState(false);
   const preview = useQuery({
     queryKey: ['git', 'pullPreview', repo.id, base, head],
     queryFn: () => transport.pullPreview(repo.id, base),
@@ -63,7 +78,14 @@ export function PullPreview({ onClose }: { onClose: () => void }) {
       item.branch === current &&
       `${item.repo.owner}/${item.repo.name}`.toLowerCase() === repo.github?.toLowerCase(),
   );
-  const short = base.replace(/^origin\//, '');
+  // Solo se puede crear desde aquí en un repositorio de una cuenta conectada.
+  const known = useRepos().data?.repos.find(
+    ({ repo: each }) => `${each.owner}/${each.name}`.toLowerCase() === repo.github?.toLowerCase(),
+  )?.repo;
+  const target = data?.target ?? null;
+  // Tal como se llama en GitHub; sin saberlo, el nombre de aquí.
+  const short =
+    target?.base ?? (base.startsWith(`${remote}/`) ? base.slice(remote.length + 1) : base);
   const changes: ViewerChanges | null =
     files.data && data
       ? {
@@ -81,10 +103,31 @@ export function PullPreview({ onClose }: { onClose: () => void }) {
           moreFiles: files.data.moreFiles,
         }
       : null;
-  const published = data !== undefined && data.url !== null;
+  // Con lo de aquí sin subir (o lo de allí sin traer), el pull request no llevaría lo que se enseña.
+  const synced = target?.inSync ?? false;
+  const push = (label: string) => (
+    <ActionButton
+      variant="primary"
+      blocked={running !== null}
+      busy={running === 'push'}
+      onClick={() =>
+        void act({ kind: 'push', replace: false, anyKey: false, allowSecrets: false }).then(
+          // El motivo sale en la pantalla, que el diálogo taparía.
+          (sent) => (sent ? void preview.refetch() : onClose()),
+        )
+      }
+    >
+      {label}
+    </ActionButton>
+  );
 
   return (
-    <Dialog title={t('git.request.title', { branch: current })} wide onClose={onClose}>
+    <Dialog
+      title={t('git.request.title', { branch: writing?.branch ?? current })}
+      wide
+      busy={sending}
+      onClose={onClose}
+    >
       <p className={styles['muted']}>{t('git.request.about')}</p>
       {others.length === 0 ? (
         <p role="status">{t('git.request.noBase')}</p>
@@ -94,6 +137,7 @@ export function PullPreview({ onClose }: { onClose: () => void }) {
           <Select
             label={t('git.request.base')}
             value={base}
+            disabled={writing !== null}
             options={[
               ...(base === '' ? [['', t('git.request.choose')] as const] : []),
               ...others.map((name) => [name, name] as const),
@@ -159,67 +203,109 @@ export function PullPreview({ onClose }: { onClose: () => void }) {
           {files.isError && <GitError code={errorCode(files.error)} />}
         </>
       )}
-      {existing ? (
+      {writing ? null : existing ? (
         <p className={styles['existing']}>
           {t('git.request.existing', { number: existing.number, title: existing.title })}
         </p>
       ) : (
         data && (
           <p className={styles['muted']}>
-            {t(published ? 'git.request.confirm' : 'git.request.publishFirst')}
+            {t(
+              !target
+                ? 'git.request.publishFirst'
+                : !synced
+                  ? 'git.request.outOfSync'
+                  : known
+                    ? 'git.request.confirmHere'
+                    : 'git.request.confirm',
+            )}
           </p>
         )
       )}
-      <DialogActions>
-        <Button onClick={onClose}>{t('git.close')}</Button>
-        {data && data.merge.incoming > 0 && (
-          <ActionButton
-            blocked={running !== null || state.operation !== null}
-            onClick={() => {
-              onClose();
-              void act({ kind: 'merge', branch: base });
-            }}
-          >
-            {t('git.request.update', { base: short })}
-          </ActionButton>
-        )}
-        {existing ? (
-          <Button
-            variant="primary"
-            onClick={() => {
-              onClose();
-              session.set('detail.pulls', pullKey(existing));
-              goTo(href('pulls'));
-            }}
-          >
-            {t('git.request.see', { number: existing.number })}
-          </Button>
-        ) : (
-          data &&
-          (published ? (
+      {writing ? (
+        <CreatePull
+          repoId={writing.repoId}
+          head={writing.branch}
+          base={writing.base}
+          commit={writing.commit}
+          suggested={writing.suggested}
+          stale={!synced || target?.branch !== writing.branch || data?.head !== writing.commit}
+          onSending={setSending}
+          onCreated={(number) => {
+            onClose();
+            say(
+              number === null
+                ? t('remote.done.create')
+                : t('remote.create.done', { number, base: writing.base }),
+            );
+          }}
+          onClose={() => setWriting(null)}
+        />
+      ) : (
+        <DialogActions>
+          <Button onClick={onClose}>{t('git.close')}</Button>
+          {data && data.merge.incoming > 0 && (
+            <ActionButton
+              blocked={running !== null || state.operation !== null}
+              onClick={() => {
+                onClose();
+                // Se ha comparado con lo que hay en GitHub: es lo que hay que traer, no la copia de aquí.
+                const there = `${remote}/${short}`;
+                void act({
+                  kind: 'merge',
+                  branch: target && others.includes(there) ? there : base,
+                });
+              }}
+            >
+              {t('git.request.update', { base: short })}
+            </ActionButton>
+          )}
+          {existing ? (
             <Button
               variant="primary"
-              onClick={() => void transport.openLink(data.url!).catch(() => undefined)}
+              onClick={() => {
+                onClose();
+                session.set('detail.pulls', pullKey(existing));
+                goTo(href('pulls'));
+              }}
             >
-              {t('git.request.open')}
+              {t('git.request.see', { number: existing.number })}
             </Button>
           ) : (
-            <ActionButton
-              variant="primary"
-              blocked={running !== null}
-              busy={running === 'push'}
-              onClick={() =>
-                void act({ kind: 'push', replace: false, anyKey: false, allowSecrets: false }).then(
-                  // El motivo sale en la pantalla, que el diálogo taparía.
-                  (sent) => (sent ? void preview.refetch() : onClose()),
-                )
-              }
-            >
-              {t('git.clean.publishGo')}
-            </ActionButton>
-          ))
-        )}
-      </DialogActions>
+            data &&
+            (target ? (
+              <>
+                <Button
+                  variant={known || !synced ? 'secondary' : 'primary'}
+                  onClick={() => void transport.openLink(target.url).catch(() => undefined)}
+                >
+                  {t('git.request.open')}
+                </Button>
+                {!synced && repo.behind === 0 && push(t('git.request.pushFirst'))}
+                {known && synced && (
+                  <Button
+                    variant="primary"
+                    disabled={data.commits.length === 0}
+                    onClick={() =>
+                      setWriting({
+                        repoId: known.id,
+                        branch: target.branch,
+                        base: target.base,
+                        commit: data.head,
+                        suggested: data.commits.length === 1 ? (data.commits[0]?.title ?? '') : '',
+                      })
+                    }
+                  >
+                    {t('remote.create.open')}
+                  </Button>
+                )}
+              </>
+            ) : (
+              push(t('git.clean.publishGo'))
+            ))
+          )}
+        </DialogActions>
+      )}
       {viewing && changes && <ChangesViewer data={changes} onClose={() => setViewing(false)} />}
     </Dialog>
   );

@@ -854,8 +854,13 @@ export function createGitFake(data: () => GitFakeData, answer: Answer): GitTrans
           })),
           moreCommits: false,
           merge: { ...fakePreview(base), own: commits.length },
-          url: entry.repo.github
-            ? `https://github.com/${entry.repo.github}/compare/${base.replace('origin/', '')}...${branch}?expand=1`
+          target: entry.repo.github
+            ? {
+                branch,
+                base: base.replace('origin/', ''),
+                inSync: true,
+                url: `https://github.com/${entry.repo.github}/compare/${base.replace('origin/', '')}...${branch}?expand=1`,
+              }
             : null,
         };
       }),

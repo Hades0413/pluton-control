@@ -603,6 +603,35 @@ impl IdentityProvider for GitHubClient {
         }
         Ok(readable)
     }
+
+    async fn owners(&self, token: &SecretString) -> Result<Vec<String>, FetchError> {
+        let session = self.transport.session(token)?;
+        if !session.is_classic() {
+            return Ok(Vec::new());
+        }
+        let url = self.transport.url(&["user"], &[])?;
+        let own = session.fetch::<dto::Login>(url, Target::Query).await?;
+        let mut owners = vec![own.data.login.clone()];
+        let url = self
+            .transport
+            .url(&["user", "orgs"], &[("per_page", "100")])?;
+        // Sin `read:org` no se pueden leer: queda el propio usuario.
+        match session
+            .fetch_all::<Vec<dto::Login>>(url, &[], Target::Query)
+            .await
+        {
+            Ok(pages) => owners.extend(
+                pages
+                    .iter()
+                    .flat_map(|page| page.iter())
+                    .map(|org| org.login.clone())
+                    .filter(|login| is_owner(login)),
+            ),
+            Err(FetchError::NoPermission) => {}
+            Err(error) => return Err(error),
+        }
+        Ok(owners)
+    }
 }
 
 impl InstallationSource for GitHubClient {

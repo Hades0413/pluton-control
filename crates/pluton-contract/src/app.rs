@@ -67,6 +67,29 @@ pub enum ErrorCodeDto {
     /// La ruta del calendario no vale.
     ExportPath,
     ExportFailed,
+    /// Falta algo en la acción, o es demasiado larga.
+    RemoteInvalid,
+    /// Lo escrito lleva una credencial y se iba a publicar.
+    RemoteCredential,
+    /// El token o la cuenta no dejan hacerlo.
+    RemoteForbidden,
+    /// Conflictos, comprobaciones sin pasar, aprobaciones que faltan…
+    RemoteNotReady,
+    /// Hay otra acción enviándose.
+    RemoteBusy,
+    /// Es de trabajo o de cliente y no se ha activado actuar en ellos.
+    RemoteLabelLocked,
+    /// La rama ha cambiado desde que se miró.
+    RemoteHeadMoved,
+    /// Sin poder apuntarla, no se hace.
+    RemoteNotRecorded,
+    /// Se envió y no se sabe si se hizo.
+    RemoteUncertain,
+    RemoteOwnPull,
+    RemoteAlreadyExists,
+    RemoteNothingToMerge,
+    RemoteRunState,
+    RemoteRejected,
     Internal,
 }
 

@@ -14,6 +14,7 @@ mod lean;
 mod notices;
 mod planning;
 mod release;
+mod remote;
 mod session;
 mod settings;
 #[cfg(test)]
@@ -46,7 +47,7 @@ const SYNC_CHANGED: &str = "sync-changed";
 fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt().init();
     // Lo primero: después ya habría hilos y una ventana.
-    lean::restart_without_gpu();
+    lean::restart_lean();
 
     let start_hidden = std::env::args_os().any(|arg| arg == HIDDEN_ARGUMENT);
     let session = Arc::new(Session::new(desktop::open_in_browser));

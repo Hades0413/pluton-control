@@ -21,6 +21,7 @@ import { useJump } from '../assistant/jump';
 import { GitHubSession } from '../github/GitHubSession';
 import { NoteSection } from '../note/NoteSection';
 import { NEW_TOKEN_URL } from '../accounts/permissions';
+import { RemoteHistory } from '../remote/RemoteHistory';
 import { OWNER_KEY, useOwner } from '../owner/scope';
 import { DisconnectDialog } from './DisconnectDialog';
 import { Notices } from './Notices';
@@ -141,17 +142,21 @@ function Hide({ account }: { account: Account }) {
 
 /** Las secciones, en el orden de la página; cada una es el `id` de su título. */
 const SECTIONS = [
+  // GitHub: con qué cuentas, qué se ha hecho, qué se mira y cómo va.
   ['accounts', 'accounts.title'],
+  ['actions', 'remote.history.title'],
   ['rules', 'rules.title'],
-  ['notices', 'noticeSettings.title'],
-  ['note', 'note.title'],
-  ['assistant', 'assistant.title'],
+  ['sync', 'sync.title'],
+  // La aplicación.
   ['appearance', 'preferences.title'],
   ['menu', 'menu.title'],
   ['mypc', 'pc.title'],
   ['startup', 'startup.title'],
   ['files', 'config.title'],
-  ['sync', 'sync.title'],
+  // Lo que avisa o ayuda.
+  ['notices', 'noticeSettings.title'],
+  ['note', 'note.title'],
+  ['assistant', 'assistant.title'],
   ['version', 'update.title'],
 ] as const;
 
@@ -236,7 +241,20 @@ export function SettingsPage() {
             </div>
             <GitHubSession onSignIn={() => setConnecting(true)} />
           </section>
+          <section className={styles['section']} aria-labelledby="actions">
+            <h2 id="actions">{t('remote.history.title')}</h2>
+            <Why>{t('remote.history.why')}</Why>
+            <RemoteHistory />
+          </section>
           <Rules />
+          <section className={styles['section']} aria-labelledby="sync">
+            <h2 id="sync">{t('sync.title')}</h2>
+            <Why>{t('why.sync')}</Why>
+            <QueryView query={status}>
+              {(data) => <Sources data={data} accounts={accounts.data?.accounts ?? []} />}
+            </QueryView>
+          </section>
+          <Preferences />
           <Notices />
           <section className={styles['section']} aria-labelledby="note">
             <h2 id="note">{t('note.title')}</h2>
@@ -246,14 +264,6 @@ export function SettingsPage() {
           <section className={styles['section']} aria-labelledby="assistant">
             <h2 id="assistant">{t('assistant.title')}</h2>
             <AssistantSettings />
-          </section>
-          <Preferences />
-          <section className={styles['section']} aria-labelledby="sync">
-            <h2 id="sync">{t('sync.title')}</h2>
-            <Why>{t('why.sync')}</Why>
-            <QueryView query={status}>
-              {(data) => <Sources data={data} accounts={accounts.data?.accounts ?? []} />}
-            </QueryView>
           </section>
           <Updates />
         </div>

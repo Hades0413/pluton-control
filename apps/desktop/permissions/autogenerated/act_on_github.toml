@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-act-on-github"
+description = "Enables the act_on_github command without any pre-configured scope."
+commands.allow = ["act_on_github"]
+
+[[permission]]
+identifier = "deny-act-on-github"
+description = "Denies the act_on_github command without any pre-configured scope."
+commands.deny = ["act_on_github"]

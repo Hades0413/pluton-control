@@ -91,6 +91,12 @@
   color: var(--color-danger);
 }
 
+.menu > [data-separate]:not(:first-of-type) {
+  border-block-start: var(--border-width) solid var(--color-border);
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
 .check {
   display: inline-block;
   width: var(--check-size);

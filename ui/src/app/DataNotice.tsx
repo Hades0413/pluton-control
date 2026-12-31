@@ -1,5 +1,6 @@
 /** El único sitio donde se dice cómo están los datos, y desde donde se pueden pedir de nuevo. */
-import { lazy, Suspense, useEffect, useId, useState } from 'react';
+import { ready } from './ready';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DataStatus } from '../bindings/DataStatus';
 import { Age } from '../components/Age';
@@ -26,7 +27,7 @@ import {
 import { useAccounts, useDataStatus, useRefreshCore, useRepos, useSyncActivity } from './queries';
 
 // Solo se enseñan cuando algo falla: no van en la carga inicial.
-const Failures = lazy(async () => ({ default: (await import('./Failures')).Failures }));
+const Failures = ready(async () => (await import('./Failures')).Failures);
 
 const GLYPHS: Partial<Record<DataState, GlyphName>> = {
   offline: 'offline',
@@ -178,11 +179,7 @@ function Bar({ data: latest }: { data: DataStatus }) {
               {t('data.why.offline')}
             </span>
           )}
-          {failed && lines.length > 0 && (
-            <Suspense>
-              <Failures lines={lines} rest={restUpToDate(data, now)} />
-            </Suspense>
-          )}
+          {failed && lines.length > 0 && <Failures lines={lines} rest={restUpToDate(data, now)} />}
           {catching && data.pendingRepos === 0 && (
             <Catching done={activity.done} total={activity.total} />
           )}

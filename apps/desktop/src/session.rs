@@ -13,11 +13,12 @@ use pluton_application::{
     SchedulerStatus, SecretString, SyncActivity, SyncData,
 };
 use pluton_contract::{
-    AppStatusDto, ConnectedAccountDto, ErrorCodeDto, FeatureCodeDto, RemovedAccountDto,
-    RunUpdateDto,
+    AppStatusDto, ConnectedAccountDto, ErrorCodeDto, FeatureCodeDto, RemoteDoneDto,
+    RemovedAccountDto, RunUpdateDto,
 };
 use pluton_domain::id::{AccountId, RepoId, RunId};
 use pluton_domain::link::GitHubUrl;
+use pluton_domain::remote::RemoteAction;
 use pluton_domain::triage::Postpone;
 use tauri::async_runtime;
 use tokio::sync::{Notify, watch};
@@ -35,6 +36,8 @@ const SHUTDOWN: Duration = Duration::from_secs(3);
 const SETTLE: Duration = Duration::from_secs(25);
 /// Las direcciones de GitHub son mucho más cortas.
 const MAX_URL: usize = 2048;
+/// Tras relanzar o cancelar una ejecución: cuánto se espera antes de cada relectura.
+const RUN_SETTLES: [Duration; 2] = [Duration::from_secs(4), Duration::from_secs(8)];
 
 type Notifier = Box<dyn Fn() + Send + Sync>;
 type Opener = fn(&str) -> io::Result<()>;
@@ -74,6 +77,8 @@ pub struct Session {
     opener: Opener,
     /// Conectar y desconectar van de uno en uno.
     accounts: tokio::sync::Mutex<()>,
+    /// Lo que se hace en GitHub, también.
+    actions: tokio::sync::Mutex<()>,
 }
 
 /// Los cerrojos son cortos y protegen datos sustituibles: envenenados, se siguen usando.
@@ -96,6 +101,7 @@ impl Session {
             on_activity: OnceLock::new(),
             opener,
             accounts: tokio::sync::Mutex::default(),
+            actions: tokio::sync::Mutex::default(),
         }
     }
 
@@ -246,6 +252,46 @@ impl Session {
         running.refresh.request();
         self.changed();
         Ok(connected)
+    }
+
+    /// Conecta otro propietario con el token de una cuenta que ya está.
+    pub async fn connect_same_token(
+        &self,
+        account: AccountId,
+        owner: &str,
+    ) -> Result<ConnectedAccountDto, ErrorCodeDto> {
+        let running = self.running().await?;
+        let _turn = self.accounts.lock().await;
+        let connected = running.backend.connect_same_token(account, owner).await?;
+        running.refresh.request();
+        self.changed();
+        Ok(connected)
+    }
+
+    /// De una en una y sin cola: una segunda pulsación no debe acabar en un segundo envío. Haya salido como haya salido, se vuelve a leer ese repositorio.
+    pub async fn act_on_github(
+        &self,
+        repo: RepoId,
+        action: RemoteAction,
+    ) -> Result<RemoteDoneDto, ErrorCodeDto> {
+        let running = self.running().await?;
+        let Ok(_turn) = self.actions.try_lock() else {
+            return Err(ErrorCodeDto::RemoteBusy);
+        };
+        let about_run = action.pull().is_none() && action.target().is_some();
+        let done = running.backend.act_on_github(repo, action).await;
+        running.refresh.touch(repo);
+        if about_run {
+            // GitHub tarda unos segundos en dar por movida una ejecución: con una lectura no basta.
+            let refresh = running.refresh.clone();
+            tokio::spawn(async move {
+                for wait in RUN_SETTLES {
+                    tokio::time::sleep(wait).await;
+                    refresh.touch(repo);
+                }
+            });
+        }
+        done
     }
 
     pub async fn disconnect(&self, account: &str) -> Result<RemovedAccountDto, ErrorCodeDto> {

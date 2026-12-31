@@ -1,3 +1,4 @@
+import { ready } from '../../app/ready';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CommitCi } from '../../bindings/CommitCi';
@@ -12,6 +13,10 @@ import { useTransport } from '../../transport/transport';
 import styles from './Detail.module.css';
 import { Branches, Facts, Folded, Loaded, Prose, Section, Status } from './parts';
 import { useDetailQuery } from './remote';
+
+const PullActions = ready(async () => (await import('../remote/PullActions')).PullActions);
+// Se pide a la vez que el pull request, no después.
+void PullActions.preload();
 
 /** Lo justo para pedirlo: sirve un aviso de Hoy y una fila de la lista de PR. */
 type Item = { repo: RepoRef; number: number };
@@ -56,9 +61,7 @@ function Viewer({ data }: { data: PullRequestDetail }) {
   const [open, setOpen] = useState(false);
   return (
     <div className={styles['action']}>
-      <Button variant="primary" onClick={() => setOpen(true)}>
-        {t('viewer.open')}
-      </Button>
+      <Button onClick={() => setOpen(true)}>{t('viewer.open')}</Button>
       {open && (
         <ChangesViewer
           data={{
@@ -109,6 +112,7 @@ function Content({ data }: { data: PullRequestDetail }) {
         <p>{t(`detail.pull.why.${merge.key}`, { base: data.baseBranch })}</p>
         <p className={styles['muted']}>{t('detail.pull.onlyActions')}</p>
       </Status>
+      <PullActions data={data} ready={merge.key === 'clean'} />
       <Facts
         items={[
           [t('detail.pull.author'), data.author],
@@ -150,17 +154,13 @@ function Content({ data }: { data: PullRequestDetail }) {
 }
 
 export function PullDetail({ item }: { item: Item }) {
-  const { t } = useTranslation();
   const transport = useTransport();
   const query = useDetailQuery('pullRequest', item.repo.id, item.number, () =>
     transport.pullRequest(item.repo.id, item.number),
   );
   return (
-    <>
-      <Loaded query={query} kind="pullRequest">
-        {(data) => <Content data={data} />}
-      </Loaded>
-      <p className={styles['muted']}>{t('detail.pull.readOnly')}</p>
-    </>
+    <Loaded query={query} kind="pullRequest">
+      {(data) => <Content key={`${data.repo.id}#${data.number}`} data={data} />}
+    </Loaded>
   );
 }

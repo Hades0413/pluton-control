@@ -1,10 +1,11 @@
 /** El botón y Ctrl+K. La paleta en sí se carga al abrirla. */
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { ready } from '../../app/ready';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Glyph } from '../../components/Icon';
 import styles from './PaletteHost.module.css';
 
-const Palette = lazy(async () => ({ default: (await import('./Palette')).Palette }));
+const Palette = ready(async () => (await import('./Palette')).Palette);
 
 export function PaletteHost() {
   const { t } = useTranslation();
@@ -40,11 +41,7 @@ export function PaletteHost() {
         <span>{t('palette.open')}</span>
         <kbd aria-hidden="true">{t('palette.shortcut')}</kbd>
       </button>
-      {open && (
-        <Suspense>
-          <Palette onClose={() => setOpen(false)} />
-        </Suspense>
-      )}
+      {open && <Palette onClose={() => setOpen(false)} />}
     </>
   );
 }

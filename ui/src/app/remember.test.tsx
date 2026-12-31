@@ -6,6 +6,8 @@ import { fakeData } from '../test/fixtures';
 import { renderApp } from '../test/render';
 import { createFakeTransport } from '../transport/fake';
 import type { InterfacePreferences } from '../bindings/InterfacePreferences';
+import type { Module } from '../bindings/Module';
+import { groupStarts, orderedModules } from './remember';
 
 afterEach(cleanup);
 
@@ -44,13 +46,20 @@ describe('what is remembered', () => {
     expect(links()).toEqual([
       'CI/CD',
       'Hoy',
-      'Git local',
       'Pull requests',
+      'Git local',
       'Caducidades',
       'Tendencias',
       'Guía',
       'Ajustes',
     ]);
+  });
+
+  it('titles the groups of the menu only while each one is whole', () => {
+    const titled = (...first: Module[]) => [...groupStarts(orderedModules(first)).values()];
+    expect(titled()).toEqual(['github', 'local', 'follow']);
+    expect(titled('git')).toEqual([]);
+    expect(titled('git', 'pc')).toEqual(['local', 'github', 'follow']);
   });
 
   it('restores the chosen owner and saves a new one', async () => {
@@ -68,7 +77,7 @@ describe('what is remembered', () => {
     const transport = remembering();
     renderApp(transport, '#/settings');
     fireEvent.click(await screen.findByRole('button', { name: 'Bajar Hoy' }));
-    await waitFor(() => expect(links()?.slice(0, 2)).toEqual(['Repos', 'Hoy']));
+    await waitFor(() => expect(links()?.slice(0, 2)).toEqual(['Pull requests', 'Hoy']));
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'CI/CD' }));
     await waitFor(() => expect(saved(transport).hiddenModules).toEqual(['ci']));

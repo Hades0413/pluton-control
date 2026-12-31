@@ -2,7 +2,8 @@
  * «Todos»: los repositorios por grupos (los de un mismo proyecto juntos), en qué rama está cada uno y qué le queda por
  * guardar, subir o traer.
  */
-import { lazy, Suspense, useId, useRef, useState } from 'react';
+import { ready } from '../../app/ready';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSession, useSessionState } from '../../app/session';
 import type { LocalRepo } from '../../bindings/LocalRepo';
@@ -25,13 +26,9 @@ import { useStoreRepos } from './queries';
 import { useRowDrag } from './rowDrag';
 import { REVIEW_NOW, useReviewAll, type Reviewed } from './tools/reviewAll';
 
-const OpenInMenu = lazy(async () => ({
-  default: (await import('./tools/OpenInMenu')).OpenInMenu,
-}));
+const OpenInMenu = ready(async () => (await import('./tools/OpenInMenu')).OpenInMenu);
 
-const ReviewAll = lazy(async () => ({
-  default: (await import('./tools/ReviewAll')).ReviewAll,
-}));
+const ReviewAll = ready(async () => (await import('./tools/ReviewAll')).ReviewAll);
 
 const NAME_LENGTH = 40;
 const FILTERS = ['all', 'changed', 'ahead', 'behind'] as const;
@@ -190,7 +187,7 @@ function Row({
               run: () => void transport.openLocalFolder(repo.id).catch(() => undefined),
             },
             { label: t('git.openIn.button'), disabled: repo.problem !== null, run: onOpenIn },
-            { label: t('git.group.move'), run: onMove },
+            { label: t('git.group.move'), separate: true, run: onMove },
             { label: t('git.all.remove', { name: repo.name }), danger: true, run: onRemove },
           ]}
         />
@@ -457,14 +454,12 @@ export function AllRepos({
         </div>
       )}
       {review.run && !review.run.closed && (
-        <Suspense>
-          <ReviewAll
-            run={review.run}
-            onStop={review.stop}
-            onClose={review.dismiss}
-            onOpen={openReview}
-          />
-        </Suspense>
+        <ReviewAll
+          run={review.run}
+          onStop={review.stop}
+          onClose={review.dismiss}
+          onOpen={openReview}
+        />
       )}
       {shown.length === 0 && (
         <p className={styles['nothing']} role="status">
@@ -546,14 +541,12 @@ export function AllRepos({
         />
       )}
       {opening && (
-        <Suspense>
-          <OpenInMenu
-            {...opening}
-            path={null}
-            onError={() => setBroken('internal')}
-            onClose={() => setOpening(null)}
-          />
-        </Suspense>
+        <OpenInMenu
+          {...opening}
+          path={null}
+          onError={() => setBroken('internal')}
+          onClose={() => setOpening(null)}
+        />
       )}
       {naming && (
         <NameDialog

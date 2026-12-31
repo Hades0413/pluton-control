@@ -19,7 +19,12 @@
     "pc": "This PC",
     "calendar": "Expiries",
     "pulls": "Pull requests",
-    "guide": "Guide"
+    "guide": "Guide",
+    "group": {
+      "github": "On GitHub",
+      "local": "On this computer",
+      "follow": "Follow-up"
+    }
   },
   "state": {
     "loading": "Loading…",
@@ -164,7 +169,21 @@
     "entryCredential": "Not saved: something looks like a key or token. Remove it and just say what it is for.",
     "entryFull": "No room for more expiries. Delete one you no longer use.",
     "exportPath": "That path cannot be used. Start with / or ~/, end in .ics and use an existing folder.",
-    "exportFailed": "The file could not be written. Check permissions and free space."
+    "exportFailed": "The file could not be written. Check permissions and free space.",
+    "remoteInvalid": "Something is missing or GitHub does not accept a value. Check it and try again.",
+    "remoteCredential": "The text seems to contain a key or token. It was not sent: remove it first.",
+    "remoteForbidden": "GitHub does not let you do this: the token lacks permission or you cannot write to this repository.",
+    "remoteNotReady": "GitHub does not allow merging it now: it has conflicts, needs a review or some check is not passing.",
+    "remoteHeadMoved": "It has changed since you opened it: it has new commits or another target branch. Nothing was done; look at what is new and try again.",
+    "remoteNotRecorded": "The action could not be recorded on this computer, so it was not sent. Check the free space.",
+    "remoteUncertain": "GitHub did not answer and it is not known whether it was done. Check on GitHub before repeating it.",
+    "remoteOwnPull": "GitHub does not let you approve or request changes on your own pull request. You can comment.",
+    "remoteAlreadyExists": "There is already an open pull request from this branch.",
+    "remoteNothingToMerge": "There is nothing to merge between those two branches.",
+    "remoteRunState": "That run no longer allows this action: it may have finished, still be running or be too old.",
+    "remoteRejected": "GitHub did not accept the action. Open it on GitHub to see why.",
+    "remoteLabelLocked": "This is a work or client repository. To act on them, turn it on in Settings, under “Labels and exclusions”.",
+    "remoteBusy": "Another action is being sent. Wait for it to finish."
   },
   "syncError": {
     "network": "No network",
@@ -557,14 +576,25 @@
     "owner": "Owner",
     "ownerHint": "GitHub user or organization.",
     "token": "Token",
-    "tokenHint": "Fine-grained and read-only. It is stored in the system keyring.",
+    "tokenHint": "A classic one works for all your accounts. It is stored in the system keyring.",
     "disconnect": "Disconnect",
     "disconnectOf": "Disconnect {{owner}}",
     "disconnectTitle": "Disconnect {{owner}}?",
     "disconnectWarning": "Its token is removed from the keyring and its data from the cache.",
     "expires": "Expires",
     "createToken": "Create the token on GitHub",
-    "permissions": "Permissions it needs, all read-only:"
+    "permissions": "When you create it, these permissions are already ticked:",
+    "classicWarning": "This token can write to everything you can: give it an expiry and do not share it. The application only changes something on GitHub when you confirm it, and records it in Settings.",
+    "scope": {
+      "repo": "See your repositories and their alerts, and act on their pull requests and runs.",
+      "workflow": "Merge changes that touch CI workflows.",
+      "org": "Know which organizations you belong to."
+    },
+    "readOnly": {
+      "title": "I prefer a token that only reads",
+      "about": "With a read-only fine-grained token you see everything but cannot act on GitHub. You need one per user or organization, with these read permissions:",
+      "create": "Create a read-only token"
+    }
   },
   "access": {
     "granted": "Access granted",
@@ -672,9 +702,9 @@
   },
   "onboarding": {
     "title": "Connect your first account",
-    "intro": "Plutón Control only reads. The token is kept in the system keyring.",
-    "create": "On GitHub, create a fine-grained token for your user or organization, with access to its repositories.",
-    "permissions": "Give it these permissions, all read-only:",
+    "intro": "With a single token you see your repositories and act on them. It is stored in the system keyring.",
+    "create": "Create a classic token on GitHub. It works for your user and your organizations.",
+    "permissions": "Check that it has these permissions:",
     "paste": "Paste it here. Data comes in over a couple of minutes."
   },
   "tray": {
@@ -907,7 +937,6 @@
       "noDescription": "No description.",
       "files_one": "{{count}} file",
       "files_other": "{{count}} files",
-      "readOnly": "It is merged on GitHub: this app only reads.",
       "verdict": {
         "merged": "Already merged",
         "closed": "Closed without merging",
@@ -1108,7 +1137,9 @@
     "include": "Remove exclusion",
     "includeOf": "Remove exclusion: {{name}}",
     "local": "On this computer",
-    "excludeRepoOf": "Exclude repository {{name}}"
+    "excludeRepoOf": "Exclude repository {{name}}",
+    "act": "Act on GitHub in work and client repositories too",
+    "actWhy": "When off, nothing with those labels can be merged, answered or re-run from here: it avoids an unintended change in what is not only yours."
   },
   "noticeSettings": {
     "title": "Desktop notifications",
@@ -1205,7 +1236,7 @@
     "runQueued": "It will not start until a runner able to run it is free.",
     "deployments": "Which version is published in each environment.",
     "dependabotOff": "Without it, no flaw in their libraries will show up here even if there is one.",
-    "accounts": "Everything is read from these accounts. It only reads: nothing changes on GitHub.",
+    "accounts": "Everything is read from these accounts. On GitHub, something changes only if you ask for it and confirm.",
     "sync": "When each source last answered and, if it fails, what to do.",
     "ciPull": "The checks of a Dependabot PR are failing: better not to merge it like this, and the library is unchanged.",
     "note": "One summary per week in a file of yours, to look back or share.",
@@ -1564,7 +1595,7 @@
     "useToken": "Use a token (advanced)",
     "signInAgain": "Sign in with GitHub again",
     "newCode": "Get another code",
-    "onboarding": "Plutón Control only reads. Authorize it on GitHub and choose which accounts to see; you can also use a token if you prefer.",
+    "onboarding": "Authorize Plutón Control on GitHub and choose which accounts to see. This way it only reads; to act on GitHub from here, use a classic token.",
     "code": {
       "open": "Open {{address}} in your browser.",
       "openAction": "Open GitHub",
@@ -1635,7 +1666,8 @@
     "up": "Move {{name}} up",
     "down": "Move {{name}} down",
     "moved": "{{name}}: position {{position}} of {{total}}.",
-    "start": "Start screen"
+    "start": "Start screen",
+    "reset": "Restore the default order"
   },
   "palette": {
     "open": "Go to…",
@@ -3419,12 +3451,15 @@
       "changes": "{{branch}} against {{base}}",
       "existing": "There is already an open pull request from this branch: #{{number}}, {{title}}",
       "see": "See #{{number}}",
-      "confirm": "You write the title and confirm on GitHub: nothing is created here.",
+      "confirm": "This repository does not belong to a connected account: you write the title and confirm on GitHub.",
       "publishFirst": "Publish the branch first: GitHub can only compare what is there.",
       "open": "Open on GitHub",
       "update": "Update my branch from {{base}}",
       "onMain": "You are on {{branch}}. A merge is usually requested from another branch; if that is what you want, choose the target.",
-      "choose": "Choose a branch"
+      "choose": "Choose a branch",
+      "confirmHere": "Write the title and create it here, or do it on GitHub.",
+      "outOfSync": "What you have on this computer is not what is on GitHub: push or pull the changes and look again.",
+      "pushFirst": "Push changes"
     },
     "branchStatus": {
       "ok": "Latest check: passing",
@@ -3520,5 +3555,125 @@
     "empty": "This change touches no file.",
     "moreFiles": "There are more files: see the rest on GitHub.",
     "allInGraph": "See all in the graph"
+  },
+  "remote": {
+    "label": "Actions on GitHub",
+    "sending": "Sending…",
+    "readOnlyToken": "This account’s token only reads. To act from here, connect it with a classic token.",
+    "changeToken": "Go to Settings",
+    "noPush": "You do not have write access to this repository.",
+    "merge": {
+      "open": "Merge…",
+      "title": "Merge #{{number}}",
+      "go": "Merge into {{base}}",
+      "body": "{{head}} goes into {{base}}, up to commit {{sha}}. If the branch changes first, it is not merged.",
+      "method": "How to merge"
+    },
+    "method": {
+      "merge": "Merge commit",
+      "squash": "Single commit (squash)",
+      "rebase": "Commits one by one (rebase)"
+    },
+    "methodWhy": {
+      "merge": "Keeps every commit and adds one that joins them.",
+      "squash": "Puts all the commits into one: a shorter history.",
+      "rebase": "Places each commit on top of the target branch, with no joining commit."
+    },
+    "answer": {
+      "open": "Respond…",
+      "title": "Respond to #{{number}}",
+      "what": "Response",
+      "approve": "Approve",
+      "requestChanges": "Request changes",
+      "comment": "Comment only",
+      "optional": "Comment (optional)",
+      "text": "Comment",
+      "public": "Anyone who can see {{name}} will see it.",
+      "go": {
+        "approve": "Approve",
+        "requestChanges": "Request changes",
+        "comment": "Comment"
+      },
+      "commit": "On commit {{sha}}."
+    },
+    "close": {
+      "open": "Close…",
+      "title": "Close #{{number}} without merging?",
+      "go": "Close without merging",
+      "body": "Its changes do not go in. The branch stays and it can be reopened."
+    },
+    "reopen": {
+      "open": "Reopen…",
+      "title": "Reopen #{{number}}?",
+      "go": "Reopen",
+      "body": "It returns to the open list, with its comments."
+    },
+    "create": {
+      "open": "Create here",
+      "name": "Title",
+      "body": "Description (optional)",
+      "draft": "Create as draft",
+      "go": "Create into {{base}}",
+      "done": "Pull request #{{number}} created into {{base}}."
+    },
+    "run": {
+      "failed": {
+        "open": "Re-run failed…",
+        "title": "Re-run what failed?",
+        "go": "Re-run failed",
+        "body": "Only the failed jobs of “{{workflow}}” run again, on {{branch}}. It uses Actions minutes."
+      },
+      "all": {
+        "open": "Re-run all…",
+        "title": "Re-run everything?",
+        "go": "Re-run all",
+        "body": "The whole of “{{workflow}}” runs again, on {{branch}}. If it publishes or deploys something, it will do so again."
+      },
+      "cancel": {
+        "open": "Cancel run…",
+        "title": "Cancel the run?",
+        "go": "Cancel run",
+        "body": "“{{workflow}}” stops, on {{branch}}. What it has already done is not undone."
+      }
+    },
+    "done": {
+      "merge": "Merged.",
+      "approve": "Approved.",
+      "requestChanges": "Changes requested.",
+      "comment": "Comment sent.",
+      "close": "Closed without merging.",
+      "reopen": "Reopened.",
+      "create": "Pull request created.",
+      "rerun": "Re-run requested. It takes a few seconds to start.",
+      "cancel": "Cancellation requested. It may take a moment to stop."
+    },
+    "kind": {
+      "merge": "Merge",
+      "approve": "Approve",
+      "requestChanges": "Request changes",
+      "comment": "Comment",
+      "close": "Close",
+      "reopen": "Reopen",
+      "create": "Create pull request",
+      "rerun": "Re-run CI",
+      "cancel": "Cancel CI"
+    },
+    "outcome": {
+      "done": "Done",
+      "refused": "Refused",
+      "uncertain": "Unconfirmed",
+      "notSent": "Not sent"
+    },
+    "history": {
+      "title": "Done on GitHub",
+      "why": "Every action sent from here. It is kept only on this computer, without the texts you write.",
+      "empty": "You have not done anything on GitHub from here yet."
+    },
+    "owners": {
+      "about": "This token also reaches other accounts. Connect them without pasting it again:",
+      "connect": "Connect {{owner}}",
+      "done": "{{owner}} connected"
+    },
+    "labelLocked": "This is a work or client repository: acting on them is off."
   }
 }

@@ -10,4 +10,8 @@ selectedOwner: string, pageSize: number, showHelp: boolean,
 /**
  * Preguntar también por las dependencias cada vez que se sube.
  */
-reviewDependencies: boolean, startScreen: Module, moduleOrder: Array<Module>, hiddenModules: Array<Module>, views: Array<SavedView>, };
+reviewDependencies: boolean, 
+/**
+ * Actuar en GitHub también en lo etiquetado como de trabajo o de cliente.
+ */
+actOnLabeled: boolean, startScreen: Module, moduleOrder: Array<Module>, hiddenModules: Array<Module>, views: Array<SavedView>, };

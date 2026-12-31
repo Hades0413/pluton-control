@@ -199,7 +199,7 @@ describe('pull request preview', () => {
       const real = fake.pullPreview.bind(fake);
       fake.pullPreview = async (id, base) => {
         const data = await real(id, base);
-        return { ...data, url: null, merge: { ...data.merge, incoming: 2 } };
+        return { ...data, target: null, merge: { ...data.merge, incoming: 2 } };
       };
     });
     const dialog = await dialogOf(user);
