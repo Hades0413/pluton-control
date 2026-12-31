@@ -7,11 +7,12 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use pluton_adapters::{GitCli, LocalState, desktop_bus};
+use pluton_adapters::desktop_bus::{self, Pick};
+use pluton_adapters::{GitCli, LocalState};
 use pluton_application::{LocalGit, LocalGitError};
 use pluton_contract::{
-    BlameDto, CloneOutcomeDto, CommandErrorDto, CommitHelpDto, ConflictFileDto, ErrorCodeDto,
-    FoundReposDto, GitActionDto, GitAreaDto, GitCompareDto, GitDependencyReportDto,
+    BlameDto, CloneOutcomeDto, CodeSearchDto, CommandErrorDto, CommitHelpDto, ConflictFileDto,
+    ErrorCodeDto, FoundReposDto, GitActionDto, GitAreaDto, GitCompareDto, GitDependencyReportDto,
     GitImageSourceDto, GitImagesDto, GitOutcomeDto, GitReviewDto, GitReviewScopeDto, LocalAppDto,
     LocalCommitDetailDto, LocalFileDiffDto, LocalHistoryDto, LocalRepoDto, LocalReposDto,
     LostCommitsDto, MergePreviewDto, PullPreviewDto, RebasePlanDto,
@@ -29,18 +30,19 @@ type Answer<T> = Result<T, CommandErrorDto>;
 type Desk<'a> = State<'a, Arc<GitDesk>>;
 type Git = LocalGit<GitCli, LocalState>;
 
-/// El selector de carpetas, con su título.
+/// El selector de carpetas o archivos, con su título.
 pub type Picker =
-    fn(&'static str) -> Pin<Box<dyn Future<Output = Result<Option<PathBuf>, ()>> + Send>>;
+    fn(&'static str, Pick) -> Pin<Box<dyn Future<Output = Result<Option<PathBuf>, ()>> + Send>>;
 type Opener = fn(&str) -> io::Result<()>;
 
 /// El del escritorio, por el portal.
-pub fn pick_folder(
+pub fn pick(
     title: &'static str,
+    what: Pick,
 ) -> Pin<Box<dyn Future<Output = Result<Option<PathBuf>, ()>> + Send>> {
     Box::pin(async move {
         let bus = desktop_bus::session_bus().await.ok_or(())?;
-        desktop_bus::pick_folder(&bus, title).await.map_err(|_| ())
+        desktop_bus::pick(&bus, title, what).await.map_err(|_| ())
     })
 }
 
@@ -60,11 +62,17 @@ impl GitDesk {
     }
 
     async fn pick(&self, language: Language) -> Answer<Option<PathBuf>> {
-        let title = match language {
-            Language::Spanish => "Elige una carpeta",
-            Language::English => "Choose a folder",
+        self.pick_what(language, Pick::Folder).await
+    }
+
+    async fn pick_what(&self, language: Language, what: Pick) -> Answer<Option<PathBuf>> {
+        let title = match (language, what) {
+            (Language::Spanish, Pick::Folder) => "Elige una carpeta",
+            (Language::English, Pick::Folder) => "Choose a folder",
+            (Language::Spanish, Pick::File) => "Elige un parche",
+            (Language::English, Pick::File) => "Choose a patch",
         };
-        Ok((self.picker)(title)
+        Ok((self.picker)(title, what)
             .await
             .map_err(|()| ErrorCodeDto::SourceUnavailable)?)
     }
@@ -257,6 +265,44 @@ pub async fn compare_commits(
 pub async fn get_lost_commits(desk: Desk<'_>, id: String) -> Answer<LostCommitsDto> {
     Ok(desk
         .blocking(move |git| git.lost_commits(&id))
+        .await?
+        .into())
+}
+
+/// En qué commits entró o salió un código.
+#[tauri::command]
+pub async fn search_local_code(desk: Desk<'_>, id: String, text: String) -> Answer<CodeSearchDto> {
+    Ok(desk
+        .blocking(move |git| git.search_code(&id, &text))
+        .await?
+        .into())
+}
+
+/// La persona elige la carpeta. Contesta el nombre del archivo; nada si cierra el selector.
+#[tauri::command]
+pub async fn save_patch(
+    desk: Desk<'_>,
+    desktop: State<'_, Arc<Desktop>>,
+    id: String,
+    sha: String,
+) -> Answer<Option<String>> {
+    let folder = desk.pick(desktop.preferences().language).await?;
+    desk.blocking(move |git| git.save_patch(&id, &sha, folder.as_deref()))
+        .await
+}
+
+/// La persona elige el archivo; la ventana no ve ni manda rutas.
+#[tauri::command]
+pub async fn apply_patch(
+    desk: Desk<'_>,
+    desktop: State<'_, Arc<Desktop>>,
+    id: String,
+) -> Answer<GitOutcomeDto> {
+    let file = desk
+        .pick_what(desktop.preferences().language, Pick::File)
+        .await?;
+    Ok(desk
+        .blocking(move |git| git.apply_patch(&id, file.as_deref()))
         .await?
         .into())
 }

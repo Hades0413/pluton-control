@@ -196,6 +196,7 @@ export default function guide(t: TFunction): GuideSection[] {
             'Right click on a commit to reorder commits from there (interactive rebase), compare it, copy it, revert it or go back to it. Ctrl and click marks several to copy them to your branch.',
             `On the files of a commit, “${t('git.detail.restore')}” brings that version back.`,
             `Under “${t('git.bar.more')}”, “${t('git.bar.lost')}” finds what was left without a branch.`,
+            `To find out when some code came in or went out, type it in the history search and press the button that shows below. With a right click, “${t('git.detail.patch')}” takes a commit to a file; “${t('git.bar.applyPatch')}” brings it in, not committed yet.`,
           ],
         },
         { heading: 'Groups and branch cleanup' },
@@ -203,6 +204,7 @@ export default function guide(t: TFunction): GuideSection[] {
           list: [
             `In “${t('git.repo.all')}”, the repositories of one project show together (back, front, mobile…). It is worked out from the name and the folder; if it gets it wrong, use “${t('git.group.move')}” in the “⋯” menu or drag the row. Nothing moves on disk.`,
             `With one open, the others of its group show at the top so you can jump between them (Alt + 1 to 9). “${t('git.group.fetch')}” checks all of them for news, one by one.`,
+            `“${t('git.group.update')}” fetches all of them and moves forward the ones with nothing of yours in the way; it says why it leaves the rest.`,
             `“${t('git.prune.open')}” shows under the branches when one is already merged or was deleted on the remote. You choose which; “${t('git.bar.undo')}” brings them back one by one while the app stays open.`,
           ],
         },

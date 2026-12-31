@@ -527,6 +527,8 @@ pub enum GitProblemDto {
     IgnoredFiles,
     /// La aplicación no lo hace aquí por seguridad (submódulos, clon superficial…).
     NotPossible,
+    /// El parche no encaja con lo que hay en la carpeta.
+    PatchRejected,
     BranchExists,
     BranchNotMerged,
     /// En el remoto hay commits que faltan aquí.

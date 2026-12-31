@@ -75,7 +75,7 @@ function Tool({
 
 export function Toolbar({ onCancel }: { onCancel: () => void }) {
   const { t } = useTranslation();
-  const { state, running, act, ask, openReview, say } = useGit();
+  const { state, running, act, ask, openReview, applyPatch, say } = useGit();
   const [opening, setOpening] = useState<{ x: number; y: number } | null>(null);
   const { repo, upstream, remotes, head, lastPushed, fetchedAt, branches, conflicts } = state;
   const step = useUndoStep();
@@ -239,6 +239,11 @@ export function Toolbar({ onCancel }: { onCancel: () => void }) {
                   label: t('git.bar.undoCommit'),
                   disabled: blocked || head === null,
                   run: dropCommit,
+                },
+                {
+                  label: t('git.bar.applyPatch'),
+                  disabled: blocked,
+                  run: () => void applyPatch(),
                 },
                 { label: t('git.bar.lost'), run: () => ask({ kind: 'lost' }) },
                 { label: t('git.bar.shortcuts'), run: () => ask({ kind: 'shortcuts' }) },

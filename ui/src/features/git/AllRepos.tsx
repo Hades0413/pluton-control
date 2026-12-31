@@ -6,6 +6,7 @@ import { lazy, Suspense, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSession, useSessionState } from '../../app/session';
 import type { LocalRepo } from '../../bindings/LocalRepo';
+import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field } from '../../components/Field';
@@ -15,14 +16,14 @@ import { fold } from '../../format/text';
 import { errorCode, useTransport, type TransportErrorCode } from '../../transport/transport';
 import { ActionButton } from './Action';
 import styles from './AllRepos.module.css';
-import { useFetchGroup, type Fetching } from './fetchGroup';
+import { EVERY, useFetchGroup, type Fetching } from './fetchGroup';
 import { GitIcon } from './GitIcon';
 import { groupKey, groupRepos, totals, type Group, type Member } from './groups';
 import { FloatingMenu, Menu, type MenuItem } from './Menu';
 import { GitError, ProblemText } from './Problem';
 import { useStoreRepos } from './queries';
 import { useRowDrag } from './rowDrag';
-import { REVIEW_NOW, useReviewAll } from './tools/reviewAll';
+import { REVIEW_NOW, useReviewAll, type Reviewed } from './tools/reviewAll';
 
 const OpenInMenu = lazy(async () => ({
   default: (await import('./tools/OpenInMenu')).OpenInMenu,
@@ -84,12 +85,17 @@ function NameDialog({
 
 function Row({
   member: { repo, role },
+  reviewed,
+  onReview,
   onOpen,
   onRemove,
   onMove,
   onOpenIn,
 }: {
   member: Member;
+  /** Lo que se vio en la última revisión de seguridad de esta sesión. */
+  reviewed: Reviewed | undefined;
+  onReview: () => void;
   onOpenIn: () => void;
   onOpen: () => void;
   onRemove: () => void;
@@ -97,6 +103,7 @@ function Row({
 }) {
   const { t } = useTranslation();
   const transport = useTransport();
+  const serious = reviewed ? reviewed.critical + reviewed.high : 0;
   const count = (side: 'ahead' | 'behind') => (
     <span className={styles[side]} data-zero={repo[side] === 0 || undefined}>
       {repo[side] > 0 && (
@@ -118,15 +125,30 @@ function Row({
           {t(`git.role.${role}`)}
         </span>
       </span>
-      <button
-        type="button"
-        className={styles['name']}
-        // Toda la fila es este botón: lo que se corte en ella se lee aquí.
-        title={[repo.folder, repo.branch].filter(Boolean).join('\n')}
-        onClick={onOpen}
-      >
-        {repo.name}
-      </button>
+      <span className={styles['title']}>
+        <button
+          type="button"
+          className={styles['name']}
+          // Toda la fila es este botón: lo que se corte en ella se lee aquí.
+          title={[repo.folder, repo.branch].filter(Boolean).join('\n')}
+          onClick={onOpen}
+        >
+          {repo.name}
+        </button>
+        {reviewed && serious > 0 && (
+          <button
+            type="button"
+            className={styles['risk']}
+            title={t('git.reviewAll.lastSeen')}
+            aria-label={`${t('git.reviewAll.risks', { count: serious })} ${t('git.reviewAll.riskOf', { name: repo.name })}`}
+            onClick={onReview}
+          >
+            <Badge tone={reviewed.critical > 0 ? 'danger' : 'warning'}>
+              {t('git.reviewAll.risks', { count: serious })}
+            </Badge>
+          </button>
+        )}
+      </span>
       <span className={styles['folder']} title={repo.folder}>
         <bdi>{repo.folder}</bdi>
       </span>
@@ -181,13 +203,15 @@ function Progress({
   fetching,
   onCancel,
   onClose,
+  onOpen,
 }: {
   fetching: Fetching;
+  onOpen: (id: string) => void;
   onCancel: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const { current, done, total, failures, stopped } = fetching;
+  const { current, done, total, failures, stopped, advance, advanced, left } = fetching;
   return (
     <div className={styles['progress']} data-failed={failures.length > 0 || undefined}>
       <div className={styles['progressLine']}>
@@ -195,6 +219,7 @@ function Progress({
           {current
             ? t('git.group.fetching', { index: current.index, total, name: current.name })
             : t('git.group.fetched', { done, count: total })}
+          {!current && advance && ` ${t('git.group.advanced', { count: advanced })}`}
           {stopped === 'key' && ` ${t('git.group.stoppedKey')}`}
           {stopped === 'cancelled' && ` ${t('git.group.stopped')}`}
         </p>
@@ -202,6 +227,21 @@ function Progress({
           {t(current ? 'git.group.cancel' : 'git.problem.close')}
         </Button>
       </div>
+      {!current && left.length > 0 && (
+        <div className={styles['left']}>
+          <p>{t('git.group.leftTitle')}</p>
+          <ul>
+            {left.map(({ id, name, why }) => (
+              <li key={id}>
+                <button type="button" onClick={() => onOpen(id)}>
+                  {name}
+                </button>{' '}
+                {t(`git.group.left.${why}`)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {failures.length > 0 && (
         <ul className={styles['failures']} role="alert">
           {failures.map((failure) => (
@@ -226,6 +266,7 @@ function Block({
   open,
   onToggle,
   fetch,
+  onOpen,
   items,
   children,
 }: {
@@ -235,6 +276,7 @@ function Block({
   open: boolean;
   onToggle: () => void;
   fetch: ReturnType<typeof useFetchGroup>;
+  onOpen: (id: string) => void;
   items: readonly MenuItem[];
   children: React.ReactNode;
 }) {
@@ -270,7 +312,7 @@ function Block({
             title={t('git.group.fetchHint')}
             blocked={Boolean(fetching?.current) || group.repos.every(({ repo }) => repo.problem)}
             busy={Boolean(mine?.current)}
-            onClick={() => fetch.start(group)}
+            onClick={() => fetch.start(group.key, group.repos)}
           >
             <GitIcon name="fetch" />
             {t('git.group.fetch')}
@@ -282,7 +324,9 @@ function Block({
           )}
         </span>
       </div>
-      {mine && <Progress fetching={mine} onCancel={fetch.cancel} onClose={fetch.dismiss} />}
+      {mine && (
+        <Progress fetching={mine} onCancel={fetch.cancel} onClose={fetch.dismiss} onOpen={onOpen} />
+      )}
       {open && repos.length > 0 && <ul className={styles['rows']}>{children}</ul>}
     </section>
   );
@@ -335,6 +379,16 @@ export function AllRepos({
     return members.length > 0 ? [{ group, members }] : [];
   });
 
+  const visible = shown.flatMap(({ members }) => members);
+  const everyone = fetch.fetching?.key === EVERY ? fetch.fetching : null;
+
+  const openReview = (id: string) => {
+    session.set(REVIEW_NOW, id);
+    session.set(`git.review.scope.${id}`, 'all');
+    session.set('git.tab', 'history');
+    onOpen(id);
+  };
+
   const movingRepo = moving && repos.find((repo) => repo.id === moving.id);
   const moveItems = ({ id, group }: LocalRepo): MenuItem[] => {
     const here = groups.find((each) => each.repos.some(({ repo }) => repo.id === id))!;
@@ -371,13 +425,20 @@ export function AllRepos({
         </div>
         <div className={styles['add']}>
           <ActionButton
+            title={t('git.group.updateHint')}
+            blocked={Boolean(fetch.fetching?.current) || visible.every(({ repo }) => repo.problem)}
+            busy={Boolean(everyone?.current)}
+            onClick={() => fetch.start(EVERY, visible, true)}
+          >
+            <GitIcon name="pull" />
+            {t('git.group.update')}
+          </ActionButton>
+          <ActionButton
             title={t('git.reviewAll.hint')}
             blocked={shown.length === 0}
             busy={Boolean(review.run?.current)}
             // Con un filtro puesto, solo los que se ven.
-            onClick={() =>
-              review.start(shown.flatMap(({ members }) => members.map(({ repo }) => repo)))
-            }
+            onClick={() => review.start(visible.map(({ repo }) => repo))}
           >
             <GitIcon name="shield" />
             {t('git.reviewAll.go')}
@@ -385,18 +446,23 @@ export function AllRepos({
         </div>
       </div>
       {broken && <GitError code={broken} />}
-      {review.run && (
+      {everyone && (
+        <div className={styles['group']}>
+          <Progress
+            fetching={everyone}
+            onCancel={fetch.cancel}
+            onClose={fetch.dismiss}
+            onOpen={onOpen}
+          />
+        </div>
+      )}
+      {review.run && !review.run.closed && (
         <Suspense>
           <ReviewAll
             run={review.run}
             onStop={review.stop}
             onClose={review.dismiss}
-            onOpen={(id) => {
-              session.set(REVIEW_NOW, id);
-              session.set(`git.review.scope.${id}`, 'all');
-              session.set('git.tab', 'history');
-              onOpen(id);
-            }}
+            onOpen={openReview}
           />
         </Suspense>
       )}
@@ -427,6 +493,7 @@ export function AllRepos({
             )
           }
           fetch={fetch}
+          onOpen={onOpen}
           items={
             group.key === ''
               ? []
@@ -451,6 +518,8 @@ export function AllRepos({
             <Row
               key={member.repo.id}
               member={member}
+              reviewed={review.seen[member.repo.id]}
+              onReview={() => openReview(member.repo.id)}
               onOpen={() => onOpen(member.repo.id)}
               onRemove={() => onRemove(member.repo.id)}
               onOpenIn={() => {

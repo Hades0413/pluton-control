@@ -38,7 +38,7 @@ same_variants!(GitProblem => GitProblemDto {
     GitMissing, RepoUnavailable, Invalid, Changed, NothingToCommit, NoAuthor, Secrets,
     SigningFailed, HookFailed, Conflicts, DirtyTree, BranchExists, BranchNotMerged, RemoteAhead,
     Diverged, NoRemote, AgentEmpty, AuthFailed, Network, Rejected, TimedOut, Cancelled, Locked,
-    IgnoredFiles, NotPossible, Failed
+    IgnoredFiles, NotPossible, PatchRejected, Failed
 });
 same_variants!(GitAreaDto => Area { Staged, Unstaged });
 same_variants!(PullModeDto => PullMode { FastForward, Merge, Rebase });

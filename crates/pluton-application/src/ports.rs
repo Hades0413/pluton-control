@@ -27,7 +27,7 @@ use pluton_domain::git::extra::{CommitHelp, ImagePair, ImageSource, PullPreview}
 use pluton_domain::git::lockfiles::Declared;
 use pluton_domain::git::review::{Advisory, Package as Dependency, Review, ReviewScope};
 use pluton_domain::git::{
-    Area, Blame, Compare, ConflictFile, FileDiff, Found, GitAction, GitResult, History,
+    Area, Blame, CodeSearch, Compare, ConflictFile, FileDiff, Found, GitAction, GitResult, History,
     LocalCommitDetail, LostCommits, MergePreview, RebasePlan, RepoState, RepoSummary, Rewind,
     StoredRepo,
 };
@@ -984,6 +984,12 @@ pub trait GitWorkspace: Send + Sync {
     /// Un repositorio vacío en `target`, que no debe existir.
     fn init(&self, target: &Path, cancel: &AtomicBool) -> GitResult<()>;
     fn lost_commits(&self, repo: &Path) -> GitResult<LostCommits>;
+    /// Los commits que añadieron o quitaron ese texto.
+    fn search_code(&self, repo: &Path, text: &str) -> GitResult<CodeSearch>;
+    /// Guarda el commit como parche en `folder`, sin pisar nada. Devuelve el nombre del archivo.
+    fn save_patch(&self, repo: &Path, sha: &str, folder: &Path) -> GitResult<String>;
+    /// Pone los cambios del parche en la carpeta de trabajo: entero o nada.
+    fn apply_patch(&self, repo: &Path, file: &Path, cancel: &AtomicBool) -> GitResult<()>;
     /// Crea en `parent` otra carpeta de trabajo con esa rama.
     fn add_worktree(
         &self,

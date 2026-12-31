@@ -12,6 +12,7 @@ export const GIT_COMMANDS = [
   'undo',
   'redo',
   'review',
+  'applyPatch',
   'lost',
   'shortcuts',
 ] as const;

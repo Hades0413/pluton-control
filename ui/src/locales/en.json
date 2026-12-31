@@ -2389,7 +2389,8 @@
       "review": "Review",
       "reviewHint": "Looks for keys, risky code, sensitive files and flawed dependencies before pushing.",
       "pr": "Request merge…",
-      "prHint": "See what your branch would bring to the main one before opening the pull request."
+      "prHint": "See what your branch would bring to the main one before opening the pull request.",
+      "applyPatch": "Apply a patch…"
     },
     "busy": {
       "fetch": "Fetching…",
@@ -2444,7 +2445,8 @@
       "cherryPickMany": "Commits copied to your branch.",
       "restoreFile": "File restored: review it and commit.",
       "deleteRemoteBranch": "Remote branch deleted.",
-      "removeWorktree": "Worktree removed."
+      "removeWorktree": "Worktree removed.",
+      "applyPatch": "Patch applied: review the changes and commit them."
     },
     "undoDiscard": "Undo (get the changes back)",
     "problem": {
@@ -2554,6 +2556,10 @@
       "failed": {
         "title": "Git could not do it.",
         "todo": "See what git said."
+      },
+      "patchRejected": {
+        "title": "The patch does not fit what you have.",
+        "todo": "Nothing was touched. It usually means it is already applied or was made on another version: switch to that branch or update it and try again."
       }
     },
     "fix": {
@@ -2695,6 +2701,20 @@
         "go": "View the {{count}} together",
         "gap": "To view them together, mark a continuous stretch of one branch.",
         "root": "To view them together, the stretch cannot include the first commit."
+      },
+      "code": {
+        "go": "Search “{{text}}” in the code",
+        "hint": "Finds the commits that added or removed that text, ignoring case. A merge may show up even if it only joins branches that touch it.",
+        "looking": "Searching the code of the commits…",
+        "failed": "The search failed. Use one line of 2 to 200 letters and try again.",
+        "found_zero": "No commit added or removed “{{text}}”.",
+        "found_one": "{{count}} commit added or removed “{{text}}”.",
+        "found_other": "{{count}} commits added or removed “{{text}}”.",
+        "unseen_one": "{{count}} is on branches not shown now.",
+        "unseen_other": "{{count}} are on branches not shown now.",
+        "partial_one": "There was only time to look at {{count}}.",
+        "partial_other": "There was only time to look at the {{count}} most recent.",
+        "back": "Search by message"
       }
     },
     "changes": {
@@ -2781,7 +2801,8 @@
         "redo": "Redo",
         "lost": "Recover lost commits",
         "shortcuts": "Local git shortcuts",
-        "review": "Security review"
+        "review": "Security review",
+        "applyPatch": "Apply a patch"
       }
     },
     "error": {
@@ -2809,7 +2830,8 @@
       "compareFolder": "Compare with the folder",
       "compareWith": "Compare with another commit…",
       "restore": "Restore it as it was here",
-      "viewAll": "View the changes"
+      "viewAll": "View the changes",
+      "patch": "Save as patch…"
     },
     "file": {
       "label": "File {{path}}",
@@ -3290,7 +3312,18 @@
       "fetched_other": "Fetched: {{done}} of {{count}}.",
       "stoppedKey": "Stopped: without the SSH key the others would fail too.",
       "stopped": "Cancelled.",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "update": "Bring up to date",
+      "updateHint": "Fetches the repositories you see and moves their branch forward when nothing of yours is in the way. The rest stay as they are.",
+      "advanced_one": "{{count}} branch moved forward.",
+      "advanced_other": "{{count}} branches moved forward.",
+      "leftTitle": "With news, but left alone:",
+      "left": {
+        "changed": "has unsaved changes.",
+        "diverged": "has its own unpushed commits: merge or rebase it.",
+        "busy": "has something half done."
+      },
+      "advanced_zero": "No branch to move forward."
     },
     "clean": {
       "title": "Everything saved",
@@ -3418,7 +3451,18 @@
       "failed": "Could not be checked",
       "clean_one": "Nothing was seen in {{count}} repository.",
       "clean_other": "Nothing was seen in {{count}} repositories.",
-      "limits": "Dependencies are checked inside each repository, because that asks GitHub. It looks for known patterns: it does not guarantee there is nothing else."
+      "limits": "Dependencies are checked inside each repository, because that asks GitHub. It looks for known patterns: it does not guarantee there is nothing else.",
+      "copy": "Copy summary",
+      "nothing": "nothing seen",
+      "lastSeen": "Critical and high in the last review of this session. Click to see them.",
+      "risks_one": "{{count}} risk",
+      "risks_other": "{{count}} risks",
+      "riskOf": "in {{name}}: open its review",
+      "halfway": "Stopped before the end: some repositories were not looked at."
+    },
+    "patch": {
+      "saved": "Saved as {{file}}.",
+      "notSaved": "The patch could not be saved. Check that you can write to that folder and that the commit changes some file."
     }
   },
   "viewer": {

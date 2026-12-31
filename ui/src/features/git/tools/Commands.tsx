@@ -21,7 +21,7 @@ export function Commands({
 }) {
   const { t } = useTranslation();
   const session = useSession();
-  const { state, running, act, ask, say, openReview } = useGit();
+  const { state, running, act, ask, say, openReview, applyPatch } = useGit();
   const step = useUndoStep();
   const pull = usePull();
   const openIn = useOpenIn();
@@ -39,6 +39,7 @@ export function Commands({
     undo: idle && state.undo !== null,
     redo: idle && state.redo !== null,
     review: true,
+    applyPatch: idle,
     lost: true,
     shortcuts: true,
   };
@@ -109,6 +110,9 @@ export function Commands({
         return step.run(command);
       case 'review':
         openReview();
+        break;
+      case 'applyPatch':
+        void applyPatch();
         break;
       case 'lost':
         ask({ kind: 'lost' });

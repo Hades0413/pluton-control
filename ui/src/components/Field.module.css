@@ -127,7 +127,9 @@
 }
 
 /* El de borrar es el nuestro, igual en todos los motores y con tamaño para pulsarlo. */
+/* WebKitGTK lo dibuja igual aunque se le quite el aspecto. */
 .searchBox > input::-webkit-search-cancel-button {
+  display: none;
   -webkit-appearance: none;
   appearance: none;
 }

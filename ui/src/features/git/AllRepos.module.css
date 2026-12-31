@@ -168,9 +168,28 @@
   font-size: var(--font-size-small);
 }
 
-.name {
+.title {
   grid-area: name;
-  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Por encima del botón que cubre la fila. */
+.risk {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  min-height: var(--target-size);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.name {
   min-width: 0;
   max-width: 100%;
   min-height: var(--target-size);
@@ -341,6 +360,22 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-3);
+}
+
+.left ul {
+  list-style: none;
+}
+
+.left button {
+  padding: 0;
+  min-height: var(--target-size);
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .failures {

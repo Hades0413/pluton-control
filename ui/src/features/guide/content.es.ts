@@ -204,6 +204,7 @@ export default function guide(t: TFunction): GuideSection[] {
             'El botón derecho sobre un commit permite ordenar los commits desde ahí (rebase interactivo), compararlo, copiarlo, revertirlo o volver a él. Con Ctrl y clic marcas varios para copiarlos a tu rama.',
             `En los archivos de un commit, «${t('git.detail.restore')}» recupera esa versión.`,
             `En «${t('git.bar.more')}», «${t('git.bar.lost')}» encuentra lo que se quedó sin rama.`,
+            `Para saber cuándo entró o salió un código, escríbelo en el buscador del historial y pulsa el botón que aparece debajo. Con el botón derecho, «${t('git.detail.patch')}» lleva un commit a un archivo; «${t('git.bar.applyPatch')}» lo trae, sin guardarlo todavía.`,
           ],
         },
         { heading: 'Grupos y limpieza de ramas' },
@@ -211,6 +212,7 @@ export default function guide(t: TFunction): GuideSection[] {
           list: [
             `En «${t('git.repo.all')}», los repositorios de un mismo proyecto se ven juntos (back, front, móvil…). Se deduce del nombre y de la carpeta; si no acierta, usa «${t('git.group.move')}» en el menú «⋯» o arrastra la fila. No se mueve nada en el disco.`,
             `Con uno abierto, los demás de su grupo salen arriba para saltar de uno a otro (Alt + 1 a 9). «${t('git.group.fetch')}» mira las novedades de todos, de uno en uno.`,
+            `«${t('git.group.update')}» trae lo nuevo de todos y avanza los que no tienen nada tuyo de por medio; de los demás dice por qué los deja.`,
             `«${t('git.prune.open')}» aparece bajo las ramas cuando alguna ya está mezclada o se borró en el remoto. Tú eliges cuáles; «${t('git.bar.undo')}» las recupera una a una mientras la aplicación siga abierta.`,
           ],
         },

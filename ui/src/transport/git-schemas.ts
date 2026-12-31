@@ -2,6 +2,7 @@
 import { z } from 'zod/mini';
 import type { Blame } from '../bindings/Blame';
 import type { CloneOutcome } from '../bindings/CloneOutcome';
+import type { CodeSearch } from '../bindings/CodeSearch';
 import type { CommitHelp } from '../bindings/CommitHelp';
 import type { ConflictFile } from '../bindings/ConflictFile';
 import type { FoundRepos } from '../bindings/FoundRepos';
@@ -70,6 +71,7 @@ const problem = z.enum([
   'dirtyTree',
   'ignoredFiles',
   'notPossible',
+  'patchRejected',
   'branchExists',
   'branchNotMerged',
   'remoteAhead',
@@ -326,6 +328,12 @@ export const gitImagesSchema = contract<GitImages>()(
 export const gitCompareSchema = contract<GitCompare>()(
   z.object({ files: z.array(changedFile), moreFiles: z.boolean(), ahead: count, behind: count }),
 );
+
+export const codeSearchSchema = contract<CodeSearch>()(
+  z.object({ shas: strings, searched: count, complete: z.boolean() }),
+);
+
+export const patchNameSchema = z.nullable(z.string());
 
 export const lostCommitsSchema = contract<LostCommits>()(
   z.object({

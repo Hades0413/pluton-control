@@ -2389,7 +2389,8 @@
       "review": "Revisar",
       "reviewHint": "Busca claves, código de riesgo, archivos delicados y dependencias con fallos antes de subir.",
       "pr": "Pedir fusión…",
-      "prHint": "Mira qué llevaría tu rama a la principal antes de abrir el pull request."
+      "prHint": "Mira qué llevaría tu rama a la principal antes de abrir el pull request.",
+      "applyPatch": "Aplicar un parche…"
     },
     "busy": {
       "fetch": "Trayendo…",
@@ -2444,7 +2445,8 @@
       "cherryPickMany": "Commits copiados a tu rama.",
       "restoreFile": "Archivo dejado como estaba: revísalo y guárdalo.",
       "deleteRemoteBranch": "Rama del remoto borrada.",
-      "removeWorktree": "Carpeta de trabajo quitada."
+      "removeWorktree": "Carpeta de trabajo quitada.",
+      "applyPatch": "Parche aplicado: revisa los cambios y guárdalos."
     },
     "undoDiscard": "Deshacer (recuperar lo descartado)",
     "problem": {
@@ -2554,6 +2556,10 @@
       "failed": {
         "title": "Git no ha podido hacerlo.",
         "todo": "Mira lo que dijo git."
+      },
+      "patchRejected": {
+        "title": "El parche no encaja con lo que tienes.",
+        "todo": "No se ha tocado nada. Suele pasar si ya está aplicado o si se hizo sobre otra versión: ponte en esa rama o ponla al día y repite."
       }
     },
     "fix": {
@@ -2695,6 +2701,20 @@
         "go": "Ver los {{count}} juntos",
         "gap": "Para verlos juntos, marca un tramo seguido de una misma rama.",
         "root": "Para verlos juntos, el tramo no puede incluir el primer commit."
+      },
+      "code": {
+        "go": "Buscar «{{text}}» en el código",
+        "hint": "Encuentra los commits que añadieron o quitaron ese texto, sin distinguir mayúsculas. Una mezcla puede salir aunque solo junte ramas que lo tocan.",
+        "looking": "Buscando en el código de los commits…",
+        "failed": "No se ha podido buscar. Usa una línea de 2 a 200 letras y vuelve a intentarlo.",
+        "found_zero": "Ningún commit añadió ni quitó «{{text}}».",
+        "found_one": "{{count}} commit añadió o quitó «{{text}}».",
+        "found_other": "{{count}} commits añadieron o quitaron «{{text}}».",
+        "unseen_one": "{{count}} está en ramas que ahora no se ven.",
+        "unseen_other": "{{count}} están en ramas que ahora no se ven.",
+        "partial_one": "Solo ha dado tiempo a mirar {{count}}.",
+        "partial_other": "Solo ha dado tiempo a mirar los {{count}} más recientes.",
+        "back": "Buscar por mensaje"
       }
     },
     "changes": {
@@ -2781,7 +2801,8 @@
         "redo": "Rehacer",
         "lost": "Recuperar commits perdidos",
         "shortcuts": "Atajos de Git local",
-        "review": "Revisión de seguridad"
+        "review": "Revisión de seguridad",
+        "applyPatch": "Aplicar un parche"
       }
     },
     "error": {
@@ -2809,7 +2830,8 @@
       "compareFolder": "Comparar con la carpeta",
       "compareWith": "Comparar con otro commit…",
       "restore": "Dejarlo como estaba aquí",
-      "viewAll": "Ver los cambios"
+      "viewAll": "Ver los cambios",
+      "patch": "Guardar como parche…"
     },
     "file": {
       "label": "Archivo {{path}}",
@@ -3290,7 +3312,18 @@
       "fetched_other": "Traídos: {{done}} de {{count}}.",
       "stoppedKey": "Se ha parado: sin la clave SSH, los demás fallarían igual.",
       "stopped": "Cancelado.",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "update": "Poner al día",
+      "updateHint": "Trae lo nuevo de los repositorios que ves y avanza su rama si no tienes nada propio de por medio. Lo demás se queda como está.",
+      "advanced_one": "{{count}} rama avanzada.",
+      "advanced_other": "{{count}} ramas avanzadas.",
+      "leftTitle": "Con novedades, pero sin tocar:",
+      "left": {
+        "changed": "tiene cambios sin guardar.",
+        "diverged": "tiene commits propios sin subir: hay que mezclar o recolocar.",
+        "busy": "tiene algo a medias."
+      },
+      "advanced_zero": "Ninguna rama que avanzar."
     },
     "clean": {
       "title": "Todo guardado",
@@ -3418,7 +3451,18 @@
       "failed": "No se ha podido revisar",
       "clean_one": "En {{count}} repositorio no se ha visto nada.",
       "clean_other": "En {{count}} repositorios no se ha visto nada.",
-      "limits": "Las dependencias se comprueban dentro de cada repositorio, porque se pregunta a GitHub. Busca patrones conocidos: no garantiza que no haya nada más."
+      "limits": "Las dependencias se comprueban dentro de cada repositorio, porque se pregunta a GitHub. Busca patrones conocidos: no garantiza que no haya nada más.",
+      "copy": "Copiar resumen",
+      "nothing": "no se ha visto nada",
+      "lastSeen": "Críticos y altos en la última revisión de esta sesión. Pulsa para verlos.",
+      "risks_one": "{{count}} riesgo",
+      "risks_other": "{{count}} riesgos",
+      "riskOf": "en {{name}}: abrir su revisión",
+      "halfway": "Parado antes de terminar: faltan repositorios por mirar."
+    },
+    "patch": {
+      "saved": "Guardado como {{file}}.",
+      "notSaved": "No se ha podido guardar el parche. Comprueba que puedes escribir en esa carpeta y que el commit cambia algún archivo."
     }
   },
   "viewer": {

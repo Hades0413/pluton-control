@@ -235,3 +235,16 @@ pub enum IgnoreScopeDto {
     /// La carpeta en la que está.
     Folder,
 }
+
+/// En qué commits entró o salió un código.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "CodeSearch")]
+pub struct CodeSearchDto {
+    /// El más reciente primero.
+    pub shas: Vec<String>,
+    /// Commits en los que se ha mirado.
+    pub searched: u32,
+    /// Ha dado tiempo a mirarlos todos.
+    pub complete: bool,
+}

@@ -1,16 +1,16 @@
 //! De lo avanzado del dominio a lo que viaja a la ventana.
 
 use pluton_domain::git::tools::{
-    Compare, ConflictBlock, ConflictFile, ConflictPiece, IgnoreScope, LostCommit, LostCommits,
-    MergePreview, RebaseBlock, RebaseChoice, RebaseCommit, RebasePlan, RebaseStep, StepKind,
-    UndoStep, Worktree,
+    CodeSearch, Compare, ConflictBlock, ConflictFile, ConflictPiece, IgnoreScope, LostCommit,
+    LostCommits, MergePreview, RebaseBlock, RebaseChoice, RebaseCommit, RebasePlan, RebaseStep,
+    StepKind, UndoStep, Worktree,
 };
 
 use crate::git_from::{all, same_variants};
 use crate::git_tools::{
-    ConflictBlockDto, ConflictFileDto, ConflictPieceDto, GitCompareDto, GitStepDto, GitUndoDto,
-    GitWorktreeDto, IgnoreScopeDto, LostCommitDto, LostCommitsDto, MergePreviewDto, RebaseBlockDto,
-    RebaseChoiceDto, RebaseCommitDto, RebasePlanDto, RebaseStepDto,
+    CodeSearchDto, ConflictBlockDto, ConflictFileDto, ConflictPieceDto, GitCompareDto, GitStepDto,
+    GitUndoDto, GitWorktreeDto, IgnoreScopeDto, LostCommitDto, LostCommitsDto, MergePreviewDto,
+    RebaseBlockDto, RebaseChoiceDto, RebaseCommitDto, RebasePlanDto, RebaseStepDto,
 };
 
 same_variants!(StepKind => GitStepDto {
@@ -140,6 +140,16 @@ impl From<LostCommit> for LostCommitDto {
             message: value.message,
             author: value.author,
             date: value.date,
+        }
+    }
+}
+
+impl From<CodeSearch> for CodeSearchDto {
+    fn from(value: CodeSearch) -> Self {
+        Self {
+            shas: value.shas,
+            searched: value.searched,
+            complete: value.complete,
         }
     }
 }

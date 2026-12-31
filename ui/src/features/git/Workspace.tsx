@@ -82,7 +82,8 @@ function Open({
   const { t } = useTranslation();
   const transport = useTransport();
   const { id } = state.repo;
-  const { running, failure, broken, done, act, commitAndPush, addWorktree, dismiss } = actions;
+  const { running, failure, broken, done, act, commitAndPush, addWorktree, applyPatch, dismiss } =
+    actions;
   const [picked, setPicked] = useSessionState<string>(`git.picked.${id}`, CHANGES);
   const [tab, setTab] = useSessionState<Tab>('git.tab', 'changes');
   const [file, setFile] = useState<FileChoice | null>(null);
@@ -208,6 +209,12 @@ function Open({
       act,
       commitAndPush,
       addWorktree,
+      applyPatch: async () => {
+        if (await applyPatch()) {
+          setPicked(CHANGES);
+          setTab('changes');
+        }
+      },
       ask: setAsk,
       openFile,
       openCommit,
@@ -224,6 +231,9 @@ function Open({
       act,
       commitAndPush,
       addWorktree,
+      applyPatch,
+      setPicked,
+      setTab,
       openFile,
       openCommit,
       openRebase,

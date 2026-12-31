@@ -298,7 +298,21 @@ describe('reviewing every repository', () => {
     expect(rows[0]!.textContent).toContain('2 críticos');
     expect(await accessibilityProblems(panel)).toEqual([]);
 
-    await user.click(within(panel).getByRole('button', { name: 'tienda-web' }));
+    // El resumen lleva nombres y números, nunca lo encontrado.
+    await user.click(within(panel).getByRole('button', { name: 'Copiar resumen' }));
+    const copied = await navigator.clipboard.readText();
+    expect(copied.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(3);
+    expect(copied).toContain('Las dependencias se comprueban dentro');
+    expect(copied).toContain('- tienda-web: 2 críticos');
+
+    // Cerrado el resumen, cada fila sigue diciendo lo suyo.
+    await user.click(within(panel).getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByRole('region', { name: 'Seguridad de tus repositorios' })).toBeNull();
+    expect(screen.getAllByText(/^\d+ riesgos?$/)).toHaveLength(2);
+
+    await user.click(
+      screen.getByRole('button', { name: /riesgos? en tienda-web: abrir su revisión/ }),
+    );
     const review = await view();
     const scope = within(review).getByRole<HTMLSelectElement>('combobox', { name: 'Mirar' });
     expect(scope.value).toBe('all');

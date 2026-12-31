@@ -19,6 +19,17 @@
   min-width: 0;
 }
 
+/* Las flechas, junto a su caja si cabe lo que se escribe. */
+@container (min-width: 23rem) {
+  .searchRow > :first-child {
+    flex-wrap: nowrap;
+  }
+
+  .searchRow > :first-child > :first-child {
+    flex: 1 1 0;
+  }
+}
+
 /* Sin avisos, la fila de en medio no ocupa nada. */
 .banners {
   display: grid;
@@ -36,6 +47,10 @@
   border: var(--border-width) solid var(--color-accent);
   border-radius: var(--radius);
   background: var(--color-accent-soft);
+}
+
+.offer {
+  display: flex;
 }
 
 .scroll {
