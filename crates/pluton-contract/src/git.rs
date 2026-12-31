@@ -29,6 +29,8 @@ pub struct LocalRepoDto {
     pub name: String,
     /// Con `~` en lugar de la carpeta personal.
     pub folder: String,
+    /// El grupo elegido a mano: `null`, automático por el nombre; vacío, ninguno.
+    pub group: Option<String>,
     /// `null` si no está en ninguna rama.
     pub branch: Option<String>,
     pub ahead: u32,
@@ -349,6 +351,8 @@ pub enum GitActionDto {
         amend: bool,
         /// Ya se avisó de que parece haber credenciales y se quiere seguir.
         allow_secrets: bool,
+        /// Los `id` de `GitPerson` con quienes se ha hecho.
+        co_authors: Vec<String>,
     },
     /// Quita el último commit y deja sus cambios preparados.
     UndoCommit,

@@ -20,17 +20,17 @@ import { Button } from '../../components/Button';
 import { Loading } from '../../components/States';
 import { Tabs } from '../../components/Tabs';
 import { errorCode, useTransport } from '../../transport/transport';
-import { Changes } from './Changes';
+import { Changes, CleanState } from './Changes';
 import { GitContext, type FileChoice, type FileView as View, type GitRepo } from './context';
 import type { Ask } from './Dialogs';
 import { CHANGES, History, type Reveal } from './History';
-import { GitError, Problem, ProblemText } from './Problem';
+import { GitError, ProblemText } from './Problem';
 import { useGitState } from './queries';
 import { Refs } from './Refs';
 import { TitleAside } from './TitleAside';
 import { Toolbar } from './Toolbar';
-import { Commands } from './tools/Commands';
 import { Highlight, HighlightContext } from './tools/highlight';
+import { REVIEW_NOW } from './tools/reviewAll';
 import { useActions, type Held } from './tools/useActions';
 import { useFill } from './useFill';
 import styles from './Workspace.module.css';
@@ -41,9 +41,12 @@ const BranchDrag = lazy(async () => ({
 }));
 // Lo que se abre con un clic: se trae ya pintado el repositorio, y al pulsar no hay que esperar.
 const CommitPanel = ready(async () => (await import('./CommitPanel')).CommitPanel);
+const Splitter = ready(async () => (await import('./Splitter')).Splitter);
 const Dialogs = ready(async () => (await import('./Dialogs')).Dialogs);
 const FileView = ready(async () => (await import('./FileView')).FileView);
 const Operation = lazy(async () => ({ default: (await import('./Operation')).Operation }));
+const Problem = lazy(async () => ({ default: (await import('./ProblemBanner')).Problem }));
+const Commands = lazy(async () => ({ default: (await import('./tools/Commands')).Commands }));
 const CompareView = lazy(async () => ({
   default: (await import('./tools/CompareView')).CompareView,
 }));
@@ -79,14 +82,18 @@ function Open({
   const { t } = useTranslation();
   const transport = useTransport();
   const { id } = state.repo;
-  const { running, failure, broken, done, act, addWorktree, dismiss } = actions;
+  const { running, failure, broken, done, act, commitAndPush, addWorktree, dismiss } = actions;
   const [picked, setPicked] = useSessionState<string>(`git.picked.${id}`, CHANGES);
   const [tab, setTab] = useSessionState<Tab>('git.tab', 'changes');
   const [file, setFile] = useState<FileChoice | null>(null);
   const [view, setView] = useState<View>('diff');
   const [ask, setAsk] = useState<Ask | null>(null);
   const [reveal, setReveal] = useState<Reveal | null>(null);
-  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const [wanted, setWanted] = useSessionState<string | null>(REVIEW_NOW, null);
+  // Desde «Revisar seguridad» de todos se llega ya a la revisión.
+  const [overlay, setOverlay] = useState<Overlay | null>(() =>
+    wanted === id ? { kind: 'review' } : null,
+  );
   const [comparing, setComparing] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [highlight] = useState(() => new Highlight());
@@ -140,13 +147,18 @@ function Open({
     [setTab],
   );
   useEffect(() => {
-    for (const piece of [CommitPanel, FileView, Dialogs]) {
+    for (const piece of [CommitPanel, FileView, Dialogs, CleanState, Splitter]) {
       void piece.preload();
     }
   }, []);
   const openRebase = useCallback((base: string) => open({ kind: 'rebase', base }), [open]);
   const openConflict = useCallback((path: string) => open({ kind: 'conflict', path }), [open]);
   const openReview = useCallback(() => open({ kind: 'review' }), [open]);
+  useEffect(() => {
+    if (wanted !== null) {
+      setWanted(null);
+    }
+  }, [wanted, setWanted]);
   // Una subida parada abre la revisión, venga del botón, del atajo o de la paleta.
   useEffect(() => {
     heldRef.current = (held) => open({ kind: 'review', held });
@@ -194,6 +206,7 @@ function Open({
       state,
       running,
       act,
+      commitAndPush,
       addWorktree,
       ask: setAsk,
       openFile,
@@ -209,6 +222,7 @@ function Open({
       state,
       running,
       act,
+      commitAndPush,
       addWorktree,
       openFile,
       openCommit,
@@ -254,7 +268,11 @@ function Open({
               <Operation compact={overlay?.kind === 'conflict'} />
             </Suspense>
           )}
-          {failure && <Problem failure={failure} onClose={dismiss} />}
+          {failure && (
+            <Suspense>
+              <Problem failure={failure} onClose={dismiss} />
+            </Suspense>
+          )}
           {broken && <GitError code={broken} />}
           {/* Siempre presente y en la línea del título: se anuncia sin mover nada. */}
           <TitleAside>
@@ -318,7 +336,7 @@ function Open({
               }
             }}
           >
-            <div className={styles['refs']}>
+            <div className={styles['refs']} data-pane="refs">
               <h2 className="visually-hidden">{t('git.refs.title')}</h2>
               <Refs onShow={show} />
             </div>
@@ -353,7 +371,7 @@ function Open({
                 </Suspense>
               )}
             </div>
-            <div className={styles['side']}>
+            <div className={styles['side']} data-pane="side">
               {current ? (
                 <Suspense fallback={<Loading />}>
                   <CommitPanel
@@ -373,9 +391,15 @@ function Open({
                 </>
               )}
             </div>
+            <Suspense>
+              <Splitter pane="refs" />
+              {!whole && <Splitter pane="side" />}
+            </Suspense>
           </div>
         </div>
-        <Commands editing={editing} onChanges={showChanges} />
+        <Suspense>
+          <Commands editing={editing} onChanges={showChanges} />
+        </Suspense>
         <Suspense>
           <BranchDrag area={panes} />
         </Suspense>

@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 
+use pluton_domain::git::extra::{CommitHelp, ImagePair, ImageSource, PullPreview};
 use pluton_domain::git::lockfiles::Declared;
 use pluton_domain::git::review::{
     Advisory, AffectedRange, Package, PackageEcosystem, Review, ReviewScope,
@@ -25,6 +26,7 @@ use crate::ports::{
 struct Fake {
     /// Lo que se le ha pedido.
     acted: Mutex<usize>,
+    looked: Mutex<usize>,
     cloned: Mutex<Vec<(String, PathBuf)>>,
     /// Si está, `act` espera a que la prueba diga.
     gate: Option<Mutex<(mpsc::Sender<()>, mpsc::Receiver<()>)>>,
@@ -35,12 +37,13 @@ impl GitWorkspace for Fake {
         Some("2.0.0".to_owned())
     }
     fn summary(&self, _repo: &Path) -> RepoSummary {
+        *self.looked.lock().unwrap() += 1;
         RepoSummary::default()
     }
     fn state(&self, _repo: &Path) -> GitResult<RepoState> {
         Ok(RepoState::default())
     }
-    fn history(&self, _: &Path, _: u32, _: Option<&str>) -> GitResult<History> {
+    fn history(&self, _: &Path, _: u32, _: Option<&str>, _: bool) -> GitResult<History> {
         Ok(History {
             commits: Vec::new(),
             truncated: false,
@@ -49,7 +52,7 @@ impl GitWorkspace for Fake {
     fn commit(&self, _: &Path, _: &str) -> GitResult<LocalCommitDetail> {
         Err(GitProblem::Changed.into())
     }
-    fn diff(&self, _: &Path, _: Area, _: &str) -> GitResult<FileDiff> {
+    fn diff(&self, _: &Path, _: Area, _: &str, _: bool) -> GitResult<FileDiff> {
         Err(GitProblem::Changed.into())
     }
     fn blame(&self, _: &Path, _: &str) -> GitResult<Blame> {
@@ -89,7 +92,23 @@ impl GitWorkspace for Fake {
     fn preview_merge(&self, _: &Path, _: &str) -> GitResult<MergePreview> {
         Err(GitProblem::Changed.into())
     }
-    fn compare(&self, _: &Path, _: &str, _: Option<&str>) -> GitResult<Compare> {
+    fn commit_help(&self, _: &Path) -> GitResult<CommitHelp> {
+        Ok(CommitHelp::default())
+    }
+    fn pull_preview(&self, _: &Path, _: &str) -> GitResult<PullPreview> {
+        Err(GitProblem::Changed.into())
+    }
+    fn images(&self, _: &Path, _: &ImageSource, _: &str, _: Option<&str>) -> GitResult<ImagePair> {
+        Err(GitProblem::Changed.into())
+    }
+    fn init(&self, target: &Path, _: &AtomicBool) -> GitResult<()> {
+        self.cloned
+            .lock()
+            .unwrap()
+            .push(("init".to_owned(), target.to_owned()));
+        Ok(())
+    }
+    fn compare(&self, _: &Path, _: &str, _: Option<&str>, _: bool) -> GitResult<Compare> {
         Err(GitProblem::Changed.into())
     }
     fn lost_commits(&self, _: &Path) -> GitResult<LostCommits> {
@@ -136,6 +155,7 @@ impl LocalRepoStore for Store {
                 repos.push(StoredRepo {
                     id,
                     path: path.clone(),
+                    group: None,
                 });
             }
         }
@@ -143,6 +163,14 @@ impl LocalRepoStore for Store {
     }
     fn remove_local_repo(&self, id: &str) -> Result<(), DataError> {
         self.0.lock().unwrap().retain(|repo| repo.id != id);
+        Ok(())
+    }
+    fn group_local_repos(&self, ids: &[String], group: Option<&str>) -> Result<(), DataError> {
+        for repo in self.0.lock().unwrap().iter_mut() {
+            if ids.contains(&repo.id) {
+                repo.group = group.map(str::to_owned);
+            }
+        }
         Ok(())
     }
 }
@@ -181,9 +209,12 @@ fn an_unknown_id_or_an_invalid_input_never_reaches_git() {
 
     assert_eq!(git.state("/srv/app"), Err(LocalGitError::NotFound));
     let invalid = Err(LocalGitError::Git(GitProblem::Invalid));
-    assert_eq!(git.diff("r1", Area::Staged, "../x").map(drop), invalid);
+    assert_eq!(
+        git.diff("r1", Area::Staged, "../x", true).map(drop),
+        invalid
+    );
     assert_eq!(git.blame("r1", "/etc/passwd").map(drop), invalid);
-    assert_eq!(git.history("r1", 1, Some("a\0")).map(drop), invalid);
+    assert_eq!(git.history("r1", 1, Some("a\0"), false).map(drop), invalid);
     assert_eq!(git.commit("r1", "HEAD").map(drop), invalid);
     for action in [
         GitAction::SwitchBranch {
@@ -354,4 +385,72 @@ fn without_public_packages_nothing_is_asked_and_errors_pass_through() {
     assert!(run(check.execute(empty)).unwrap().complete);
     assert_eq!(*source.1.lock().unwrap(), 0);
     assert_eq!(run(check.execute(declared())), Err(AppError::Source(error)));
+}
+
+#[test]
+fn repositories_are_put_in_a_group_and_taken_out_of_it() {
+    let git = git(Fake::default());
+    let found = git.find(Some(Path::new("/home/someone/a"))).unwrap();
+    let ids: Vec<String> = found.repos.iter().map(|repo| repo.id.clone()).collect();
+    let id = git.add(&ids).unwrap().repos[0].id.clone();
+    let ids = [id];
+    let group = |name: Option<&str>| {
+        git.group(&ids, name)
+            .map(|list| list.repos[0].group.clone())
+    };
+
+    assert_eq!(group(Some("  Aurora ")), Ok(Some("Aurora".to_owned())));
+    assert_eq!(group(Some("")), Ok(Some(String::new())));
+    assert_eq!(group(None), Ok(None));
+    for bad in ["a\nb", &"x".repeat(41)] {
+        assert_eq!(
+            group(Some(bad)),
+            Err(LocalGitError::Git(GitProblem::Invalid))
+        );
+    }
+}
+
+#[test]
+fn a_new_repository_needs_a_plain_name_and_a_folder() {
+    let git = git(Fake::default());
+    let parent = Path::new("/home/someone");
+    assert_eq!(git.create("app", None), CloneOutcome::NoFolder);
+    for bad in ["", "..", ".git", "a/b", "../x", "-x", "a\nb", "a b/"] {
+        assert!(
+            matches!(
+                git.create(bad, Some(parent)),
+                CloneOutcome::Failed {
+                    problem: GitProblem::Invalid,
+                    ..
+                }
+            ),
+            "{bad}"
+        );
+    }
+    let CloneOutcome::Done(repo) = git.create(" mi-app ", Some(parent)) else {
+        panic!("not created");
+    };
+    assert_eq!(repo.name, "mi-app");
+}
+
+/// Cambiar la lista no cambia los repositorios: solo se mira el que no se conocía.
+#[test]
+fn grouping_and_removing_look_at_no_repository_again() {
+    let git = git(Fake::default());
+    let paths = ["/srv/a", "/srv/b", "/srv/c"].map(PathBuf::from);
+    git.store.add_local_repos(&paths).unwrap();
+    let looked = || *git.workspace.looked.lock().unwrap();
+
+    git.list().unwrap();
+    assert_eq!(looked(), 3);
+    let grouped = git.group(&["r1".to_owned()], Some("Tienda")).unwrap();
+    assert_eq!(grouped.repos[0].group.as_deref(), Some("Tienda"));
+    assert_eq!(git.remove("r2").unwrap().repos.len(), 2);
+    assert_eq!(looked(), 3);
+    let found = git.find(Some(Path::new("/srv/new"))).unwrap();
+    git.add(&[found.repos[0].id.clone()]).unwrap();
+    assert_eq!(looked(), 4);
+    // Pedirla sí mira todos.
+    git.list().unwrap();
+    assert_eq!(looked(), 7);
 }

@@ -1394,7 +1394,7 @@ fn advanced_git_commands(app: &App, id: &Value) {
         ("preview_merge", json!({ "id": id, "branch": "--x" })),
         (
             "compare_commits",
-            json!({ "id": id, "from": "HEAD", "to": null }),
+            json!({ "id": id, "from": "HEAD", "to": null, "spaces": true }),
         ),
     ] {
         assert_eq!(app.code(command, &args), "invalidId", "{command}");
@@ -1453,6 +1453,65 @@ fn review_commands(app: &App, id: &Value, folder: &Path) {
     }
 }
 
+/// Lo que rodea al commit: ni rutas de fuera ni programas que no sean de la lista.
+fn around_the_commit(app: &App, id: &Value) {
+    let help = app.call("get_commit_help", &json!({ "id": id })).unwrap();
+    assert_eq!(help, json!({ "template": null, "people": [] }));
+    let images = |source: Value, path: &str| {
+        let args = json!({ "id": id, "source": source, "path": path, "previous": null });
+        app.call("get_local_images", &args)
+    };
+    let staged = json!({ "kind": "area", "area": "staged" });
+    assert_eq!(
+        images(staged.clone(), "a.txt").unwrap(),
+        json!({ "before": { "kind": "missing" }, "after": { "kind": "other" } })
+    );
+    assert!(images(staged, "../a.txt").is_err());
+    assert!(images(json!({ "kind": "commit", "sha": "--all" }), "a.txt").is_err());
+    for (command, args, code) in [
+        (
+            "get_pull_preview",
+            json!({ "id": id, "base": "--x" }),
+            "invalidId",
+        ),
+        (
+            "get_pull_preview",
+            json!({ "id": "../x", "base": "main" }),
+            "notFound",
+        ),
+        (
+            "open_local_in",
+            json!({ "id": id, "app": "sh", "path": null }),
+            "openLinkFailed",
+        ),
+        (
+            "open_local_in",
+            json!({ "id": id, "app": "code", "path": "../../etc/passwd" }),
+            "invalidId",
+        ),
+        (
+            "open_local_in",
+            json!({ "id": id, "app": "code", "path": "no-esta.txt" }),
+            "notFound",
+        ),
+    ] {
+        assert_eq!(app.code(command, &args), code, "{command} {args}");
+    }
+    assert!(app.call("list_local_apps", &json!({})).unwrap().is_array());
+    // La carpeta de prueba no es un repositorio, así que se puede crear uno dentro.
+    let made = app
+        .call("create_local_repo", &json!({ "name": "nuevo" }))
+        .unwrap();
+    assert_eq!(made["kind"], "done", "{made}");
+    assert_eq!(made["repo"]["name"], "nuevo");
+    let again = app
+        .call("create_local_repo", &json!({ "name": "nuevo" }))
+        .unwrap();
+    assert_eq!(again["problem"], "notPossible");
+    app.call("remove_local_repo", &json!({ "id": made["repo"]["id"] }))
+        .unwrap();
+}
+
 /// El recorrido de «Git local» por las órdenes: la ventana solo manda ids.
 #[test]
 fn the_local_git_commands_work_by_id_only() {
@@ -1501,20 +1560,21 @@ fn the_local_git_commands_work_by_id_only() {
     let diff = app
         .call(
             "get_local_diff",
-            &json!({ "id": id, "area": "staged", "path": "a.txt" }),
+            &json!({ "id": id, "area": "staged", "path": "a.txt", "spaces": true }),
         )
         .unwrap();
     assert_eq!(diff["file"]["additions"], 1);
     let history = app
         .call(
             "get_local_history",
-            &json!({ "id": id, "limit": 10, "path": null }),
+            &json!({ "id": id, "limit": 10, "path": null, "focused": true }),
         )
         .unwrap();
     assert_eq!(history["commits"], json!([]));
     app.call("cancel_git", &json!({ "id": id })).unwrap();
     advanced_git_commands(&app, &id);
     review_commands(&app, &id, &code.join("app"));
+    around_the_commit(&app, &id);
     app.call("open_local_folder", &json!({ "id": id })).unwrap();
     assert!(
         OPENED

@@ -114,6 +114,9 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
   const scoped = !['settings', 'assistant', 'calendar', 'trends', 'pc', 'guide', 'git'].includes(
     route,
   );
+  // «Guía» y «Ajustes» no son de cada día: si van al final, bajan al pie del menú.
+  const daily = routes.findLastIndex((each) => each !== 'guide' && each !== 'settings');
+  const tail = daily < routes.length - 1 ? daily + 1 : -1;
   useNumberKeys(routes);
   useOpenFromNotice();
   useRelease();
@@ -160,8 +163,8 @@ function Shell({ cacheRecreated }: { cacheRecreated: boolean }) {
           </span>
           <nav aria-label={t('nav.label')}>
             <ul className={styles['nav']}>
-              {routes.map((each) => (
-                <li key={each}>
+              {routes.map((each, at) => (
+                <li key={each} data-tail={at === tail || undefined}>
                   <a
                     className={styles['link']}
                     href={href(each)}

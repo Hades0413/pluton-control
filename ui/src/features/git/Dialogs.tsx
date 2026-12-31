@@ -16,6 +16,12 @@ import type { Incoming } from './tools/PreviewDialog';
 const PreviewDialog = lazy(async () => ({
   default: (await import('./tools/PreviewDialog')).PreviewDialog,
 }));
+const CleanBranches = lazy(async () => ({
+  default: (await import('./CleanBranches')).CleanBranches,
+}));
+const PullPreview = lazy(async () => ({
+  default: (await import('./tools/PullPreview')).PullPreview,
+}));
 const LostDialog = lazy(async () => ({ default: (await import('./tools/LostDialog')).LostDialog }));
 const ShortcutsDialog = lazy(async () => ({
   default: (await import('./tools/ShortcutsDialog')).ShortcutsDialog,
@@ -29,6 +35,8 @@ export type Ask =
   | { kind: 'stash' }
   | { kind: 'reset'; sha: string; message: string; branch: string }
   | { kind: 'incoming'; mode: Incoming; branch: string; run: () => void }
+  | { kind: 'cleanBranches' }
+  | { kind: 'pullPreview' }
   | { kind: 'lost' }
   | { kind: 'shortcuts' };
 
@@ -280,6 +288,18 @@ export function Dialogs({
             run={ask.run}
             onClose={onClose}
           />
+        </Suspense>
+      );
+    case 'cleanBranches':
+      return (
+        <Suspense>
+          <CleanBranches onClose={onClose} />
+        </Suspense>
+      );
+    case 'pullPreview':
+      return (
+        <Suspense>
+          <PullPreview onClose={onClose} />
         </Suspense>
       );
     case 'lost':

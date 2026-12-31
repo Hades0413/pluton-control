@@ -4,12 +4,14 @@
  */
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
+import { useSessionState } from '../../app/session';
 import type { GitOutcome } from '../../bindings/GitOutcome';
 import type { GitState } from '../../bindings/GitState';
 import type { LocalRepos } from '../../bindings/LocalRepos';
 import { useTransport } from '../../transport/transport';
 
 export const EVERY_MS = 15_000;
+const FRESH_MS = 5000;
 /** Con qué se recuerda en la sesión el repositorio abierto. */
 export const REPO_KEY = 'git.repo';
 export const HISTORY_LIMIT = 2000;
@@ -29,7 +31,8 @@ export function useLocalRepos(staleTime = 0) {
     queryKey: REPOS,
     queryFn: () => transport.localRepos(),
     staleTime,
-    refetchOnWindowFocus: true,
+    // Ir y volver en un momento no lanza git otra vez en todos.
+    refetchOnWindowFocus: ({ state }) => Date.now() - state.dataUpdatedAt > FRESH_MS,
   });
 }
 
@@ -81,9 +84,9 @@ export function useGitState(id: string, busy: boolean) {
 }
 
 /** Lo que deja una acción es el estado nuevo: se usa sin volver a pedirlo. */
-export function useStoreState(id: string): (outcome: GitOutcome) => Promise<void> {
+export function useStoreOutcome(): (id: string, outcome: GitOutcome) => Promise<void> {
   const client = useQueryClient();
-  return async (outcome) => {
+  return async (id, outcome) => {
     if (outcome.state) {
       // Una lectura que ya iba de camino traería lo de antes.
       await client.cancelQueries({ queryKey: stateKey(id) });
@@ -91,6 +94,11 @@ export function useStoreState(id: string): (outcome: GitOutcome) => Promise<void
       patchRepo(client, outcome.state);
     }
   };
+}
+
+export function useStoreState(id: string): (outcome: GitOutcome) => Promise<void> {
+  const store = useStoreOutcome();
+  return (outcome) => store(id, outcome);
 }
 
 const signatures = new WeakMap<GitState, string>();
@@ -123,12 +131,16 @@ function signature(state: GitState): string {
   return made;
 }
 
+/** «Solo las ramas cercanas», recordado por repositorio. */
+export const focusedKey = (id: string) => `git.focused.${id}`;
+
 export function useHistory(state: GitState) {
   const transport = useTransport();
   const { id } = state.repo;
+  const [focused] = useSessionState(focusedKey(id), false);
   return useQuery({
-    queryKey: ['git', 'history', id, signature(state)],
-    queryFn: () => transport.localHistory(id, HISTORY_LIMIT, null),
+    queryKey: ['git', 'history', id, signature(state), focused],
+    queryFn: () => transport.localHistory(id, HISTORY_LIMIT, null, focused),
     staleTime: Infinity,
     gcTime: 60_000,
     // Mientras llega la nueva se ve la anterior, pero nunca la de otro repositorio.

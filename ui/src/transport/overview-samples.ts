@@ -133,7 +133,33 @@ export function sampleChangedFiles(): ChangedFile[] {
 /** El cambio `sha` del grafo de ejemplo; si no está allí, uno cualquiera con ese identificador. */
 export function sampleCommitDetail(repo: RepoRef, sha: string): CommitDetail {
   const found = sampleBranchGraph(repo).commits.find((commit) => commit.sha === sha);
-  const files = sampleChangedFiles();
+  // Además, uno en una cadena de carpetas, que el árbol enseña junta.
+  const files: ChangedFile[] = [
+    ...sampleChangedFiles(),
+    {
+      path: 'api/src/main/java/org/example/SearchController.java',
+      previousPath: null,
+      status: 'modified',
+      additions: 2,
+      deletions: 1,
+      diff: {
+        kind: 'lines',
+        truncated: false,
+        hunks: [
+          {
+            header: '@@ -8,3 +8,4 @@ public class SearchController {',
+            lines: [
+              context(8, 8, '  public List<Result> search(String text) {'),
+              removed(9, '    return service.find(text);'),
+              added(9, '    return service.find(text.trim());'),
+              added(10, '    // filtered on the server'),
+              context(10, 11, '  }'),
+            ],
+          },
+        ],
+      },
+    },
+  ];
   return {
     repo,
     sha,

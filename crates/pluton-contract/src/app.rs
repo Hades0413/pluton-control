@@ -78,6 +78,9 @@ pub struct SyncActivityDto {
     pub syncing: bool,
     /// Se está atendiendo un «actualizar ahora».
     pub refreshing: bool,
+    /// Puesta al día en varias tandas: datos leídos de `total`. Con `total` 0 no hay ninguna.
+    pub done: u32,
+    pub total: u32,
 }
 
 /// Respuesta a «actualizar ahora».

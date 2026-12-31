@@ -26,15 +26,21 @@ use crate::ports::{
 use crate::scope;
 use crate::sync::{SyncData, SyncReport, SyncScope};
 
-/// Cada cuánto se mira qué toca con algo en marcha a la vista o con datos vencidos que no cupieron en la pasada.
+/// Cada cuánto se mira qué toca con algo en marcha a la vista.
 const TICK: Duration = Duration::from_secs(5);
 /// Con la ventana a la vista y sin prisa: el plazo más corto es entonces de minutos.
 const CALM_TICK: Duration = Duration::from_secs(20);
 /// Con la ventana oculta. Al volver a verse se mira en el acto.
 const HIDDEN_TICK: Duration = Duration::from_mins(2);
-/// Datos pedidos como mucho en una pasada: con [`TICK`], no más de 360 por minuto aun al arrancar o al volver de una
+/// Datos pedidos como mucho en una pasada: con [`SPACING`], no más de 600 por minuto aun al arrancar o al volver de una
 /// suspensión, cuando todo ha vencido a la vez. Un dato puede necesitar varias peticiones y GitHub admite 900 por minuto.
-const MAX_PER_PASS: usize = 30;
+const MAX_PER_PASS: usize = 60;
+/// Entre el principio de dos pasadas seguidas cuando queda más por pedir: lo que tarda la pasada ya cuenta.
+const SPACING: Duration = Duration::from_secs(6);
+/// Segundos en los que un dato leído durante la puesta al día vale como recién pedido.
+const FRESH_ENOUGH: i64 = 120;
+/// Y aunque la pasada haya tardado más, un respiro.
+const BREATH: Duration = Duration::from_millis(250);
 const PASS_TIMEOUT: Duration = Duration::from_mins(2);
 /// Lo que falló se reintenta como mucho a este plazo, aunque su cadencia sea más lenta: así una caída de red no deja
 /// datos viejos una hora después de recuperarse.
@@ -54,6 +60,9 @@ pub struct SyncActivity {
     pub syncing: bool,
     /// Se está atendiendo un «actualizar ahora».
     pub refreshing: bool,
+    /// Datos leídos de los `total` de una puesta al día en varias pasadas; `total` 0, ninguna.
+    pub done: u32,
+    pub total: u32,
 }
 
 /// Qué se ha hecho con un «actualizar ahora».
@@ -251,6 +260,10 @@ pub struct Scheduler<'a, I, G, S, D, C, K> {
     forced: Option<Timestamp>,
     /// Queda por atender un «actualizar ahora».
     serving: bool,
+    /// Desde cuándo se está poniendo al día, si no cabe en una pasada.
+    catching: Option<Timestamp>,
+    /// Lo más que ha llegado a faltar en esta puesta al día.
+    total: usize,
     ended: Ended,
     /// Hay alguna ejecución en cola o en marcha.
     running: bool,
@@ -281,6 +294,8 @@ where
             requests: RefreshRequests::default(),
             forced: None,
             serving: false,
+            catching: None,
+            total: 0,
             ended: Ended::Settled,
             running: false,
             once: false,
@@ -328,6 +343,7 @@ where
         let mut shown = *visible.borrow_and_update();
         let requests = self.requests.clone();
         loop {
+            let started = Instant::now();
             let outcome = {
                 let mut pass = pin!(self.tick(shown));
                 loop {
@@ -346,7 +362,7 @@ where
                 lock(&self.pauses).release_keyring();
                 continue;
             }
-            let wait = self.pace(shown);
+            let wait = self.pace(shown, started.elapsed());
             tokio::select! {
                 () = tokio::time::sleep(wait) => {}
                 () = requests.0.wake.notified() => self.force(),
@@ -364,9 +380,9 @@ where
 
     /// Cuánto esperar tras una pasada. Lo que no cupo se pide enseguida también con la ventana oculta: es menos rato
     /// despierto, y a tandas lentas lo que vence a la vez acabaría pareciendo antiguo.
-    fn pace(&self, visible: bool) -> Duration {
+    fn pace(&self, visible: bool, spent: Duration) -> Duration {
         match self.ended {
-            Ended::More => TICK,
+            Ended::More => SPACING.saturating_sub(spent).max(BREATH),
             Ended::Broken if visible => TICK,
             _ if visible && self.running => TICK,
             _ if visible => CALM_TICK,
@@ -374,8 +390,12 @@ where
         }
     }
 
+    /// Lo que se acaba de leer en la puesta al día en curso no se vuelve a pedir. En una muy larga, lo del principio sí:
+    /// ya no es de ahora.
     fn force(&mut self) {
-        self.forced = Some(self.sync.clock.now());
+        let now = self.sync.clock.now();
+        let recent = Timestamp(now.0 - FRESH_ENOUGH);
+        self.forced = Some(self.catching.map_or(now, |since| since.max(recent)));
         self.serving = true;
         self.requests.update(|activity| activity.refreshing = true);
         self.attempts.clear();
@@ -396,11 +416,29 @@ where
             Some((_, PassOutcome::Failed(_))) => Ended::Broken,
             _ => Ended::Settled,
         };
+        // Lo que cuenta es lo que falta, no lo que se pidió: lo que vence por el camino no hace retroceder la barra.
+        if pending {
+            let left = done.as_ref().map_or(0, |(plan, _)| plan.remaining);
+            self.report(left);
+        } else {
+            self.catching = None;
+            self.total = 0;
+            self.report(0);
+        }
         if self.serving && !pending {
             self.serving = false;
             self.requests.update(|activity| activity.refreshing = false);
         }
         done.map(|(_, outcome)| outcome)
+    }
+
+    fn report(&self, left: usize) {
+        let count = |value: usize| u32::try_from(value).unwrap_or(u32::MAX);
+        let (done, total) = (self.total.saturating_sub(left), self.total);
+        self.requests.update(|activity| {
+            activity.done = count(done);
+            activity.total = count(total);
+        });
     }
 
     /// Da por hecha la lista de repositorios que la caché dice que se pidió bien, para que un proceso recién
@@ -454,6 +492,12 @@ where
         }
         if plan.scope.discover.is_empty() && plan.scope.items.is_empty() {
             return None;
+        }
+        if plan.remaining > 0 || self.catching.is_some() {
+            let left = plan.scope.items.len() + plan.remaining;
+            self.catching.get_or_insert(now);
+            self.total = self.total.max(left);
+            self.report(left);
         }
         let _syncing = Syncing::start(&self.requests);
         let pass = self.sync.execute_only(&self.ctx, &plan.scope);
@@ -646,7 +690,7 @@ where
             .map(|account| account.id)
             .collect();
 
-        // Primero lo que está en marcha, luego las ejecuciones y después lo más antiguo.
+        // Primero lo que está en marcha, luego los repositorios activos y, en cada grupo, las ejecuciones y lo más antiguo.
         let mut due = Vec::new();
         for repo in &repos {
             let runs = activity.get(&repo.id);
@@ -682,7 +726,12 @@ where
                     .is_some_and(|at| last.is_none_or(|last| last < at));
                 if allowed && (forced || is_due(last, now, period)) {
                     let is_runs = resource == RepoResource::Runs;
-                    let order = (!(is_runs && level == Activity::Running), !is_runs, last);
+                    let order = (
+                        !(is_runs && level == Activity::Running),
+                        level == Activity::Resting,
+                        !is_runs,
+                        last,
+                    );
                     due.push((order, key, repo.account_id));
                 }
             }

@@ -96,6 +96,12 @@
   --git-picker: 22rem;
   --git-menu: 16rem;
   --git-tool: 9rem;
+  /* La vista de grupos: papel, ↑↓ y buscador; y los mínimos al ensanchar las zonas. */
+  --git-role: 7rem;
+  --git-num: 3rem;
+  --git-search: 28rem;
+  --git-refs-min: 10rem;
+  --git-side-min: 18rem;
 }
 
 :root[data-density='compact'] {

@@ -62,6 +62,8 @@ struct Config {
     connect_timeout: Duration,
     /// Lo que se espera antes de repetir una petición que se quedó sin conexión.
     retry_wait: Duration,
+    /// Hueco entre peticiones de un mismo token.
+    gap: Duration,
     timeout: Duration,
     max_response: usize,
     /// Cuánto se conserva de un registro (su final).
@@ -93,6 +95,7 @@ impl Default for Config {
             insecure: false,
             connect_timeout: Duration::from_secs(10),
             retry_wait: Duration::from_secs(1),
+            gap: transport::GAP,
             timeout: Duration::from_secs(30),
             max_response: 10 * 1024 * 1024,
             max_log: 1024 * 1024,

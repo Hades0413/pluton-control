@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use pluton_application::ports::{Clock, FetchError, RepoResource, SecretError};
 use pluton_application::{
-    GetDataStatus, PassOutcome, Refresh, RefreshStep, Scheduler, SchedulerStatus, SyncActivity,
-    SyncData,
+    GetDataStatus, PassOutcome, Refresh, RefreshRequests, RefreshStep, Scheduler, SchedulerStatus,
+    SyncActivity, SyncData,
 };
 use pluton_domain::ci::RunStatus;
 use pluton_domain::id::{AccountId, RepoId};
@@ -215,7 +215,7 @@ async fn neither_starting_nor_waking_up_causes_a_storm() {
     // Sin caché, la primera pasada solo descubre los repositorios.
     assert_eq!(next_pass(&rig, &mut scheduler).await, 0);
     advance(Duration::from_secs(5)).await;
-    assert_eq!(next_pass(&rig, &mut scheduler).await, 30);
+    assert_eq!(next_pass(&rig, &mut scheduler).await, 60);
     // Las ejecuciones van primero.
     assert_eq!(
         rig.world
@@ -224,14 +224,14 @@ async fn neither_starting_nor_waking_up_causes_a_storm() {
             .iter()
             .filter(|c| c.starts_with("Runs:"))
             .count(),
-        30
+        60
     );
     rig.tick_for(&mut scheduler, 40, true).await;
     assert_eq!(next_pass(&rig, &mut scheduler).await, 0);
 
     // Tres horas suspendido: vence todo, pero se reparte.
     rig.clock.suspended.fetch_add(3 * HOUR, Ordering::Relaxed);
-    assert_eq!(next_pass(&rig, &mut scheduler).await, 30);
+    assert_eq!(next_pass(&rig, &mut scheduler).await, 60);
 }
 
 #[tokio::test(start_paused = true)]
@@ -631,10 +631,7 @@ async fn catching_up_takes_several_passes_and_asks_for_each_datum_once() {
         assert!(steps.len() < 20, "{steps:?}");
     }
 
-    assert_eq!(
-        steps,
-        [(0, 0), (30, 120), (30, 90), (30, 60), (30, 30), (30, 0)]
-    );
+    assert_eq!(steps, [(0, 0), (60, 90), (60, 30), (30, 0)]);
     let mut calls = item_calls(&rig);
     assert_eq!(calls.len(), 150);
     calls.dedup();
@@ -876,4 +873,136 @@ async fn what_is_being_done_is_said_while_it_lasts() {
     task.abort();
     wait(1).await;
     assert!(!requests.activity().syncing);
+}
+
+/// Lo que pide el planificador en marcha, segundo a segundo, hasta acabar la puesta al día.
+async fn by_second(rig: &Rig, requests: &RefreshRequests, press_at: Option<u64>) -> Vec<usize> {
+    let mut seconds = Vec::new();
+    for second in 0..120 {
+        if press_at == Some(second) {
+            assert_eq!(requests.request(), Refresh::Accepted);
+        }
+        // Con el reloj en pausa, dormir avanza de temporizador en temporizador; saltar un segundo se comería respuestas.
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        seconds.push(item_calls(rig).len());
+        if second > 10 && requests.activity().total == 0 {
+            break;
+        }
+    }
+    seconds
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_long_catch_up_says_how_far_it_is_and_respects_the_pace() {
+    // Como una cuenta real: 113 repositorios, 565 datos.
+    let rig = Rig::new(connected(113));
+    let scheduler = rig.scheduler();
+    let requests = scheduler.refresh_requests();
+    let (_window, visible) = watch::channel(true);
+    let (status, _) = watch::channel(SchedulerStatus::default());
+    let task = tokio::spawn(scheduler.run(visible, status));
+    wait(8).await;
+    let SyncActivity { done, total, .. } = requests.activity();
+    assert!(
+        total == 565 && (60..565).contains(&done),
+        "{done} de {total}"
+    );
+
+    let seconds = by_second(&rig, &requests, None).await;
+
+    assert_eq!(seconds.last(), Some(&565));
+    assert!(seconds.len() < 60, "tarda {} s", seconds.len());
+    // GitHub admite 900 peticiones por minuto, y un dato puede necesitar más de una.
+    for start in 0..seconds.len() {
+        let end = (start + 60).min(seconds.len() - 1);
+        assert!(seconds[end] - seconds[start] <= 660);
+    }
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn asking_during_a_catch_up_does_not_start_it_again() {
+    let rig = Rig::new(connected(113));
+    let scheduler = rig.scheduler();
+    let requests = scheduler.refresh_requests();
+    let (_window, visible) = watch::channel(true);
+    let (status, _) = watch::channel(SchedulerStatus::default());
+    let task = tokio::spawn(scheduler.run(visible, status));
+
+    let seconds = by_second(&rig, &requests, Some(20)).await;
+    wait(10).await;
+
+    assert!(seconds.last() >= Some(&565));
+    assert_eq!(item_calls(&rig).len(), 565, "nada se pide dos veces");
+    assert!(!requests.activity().refreshing);
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn active_repositories_are_read_before_the_resting_ones() {
+    let world = connected(30);
+    {
+        let mut remote = world.remote();
+        let now = world.clock.0.lock().unwrap().to_owned();
+        for (at, repo) in remote.repos.iter_mut().enumerate() {
+            let age = if at >= 27 { DAY } else { 100 * DAY };
+            repo.last_activity = Some(Timestamp(now - age));
+        }
+    }
+    let rig = Rig::new(world);
+    let mut scheduler = rig.scheduler();
+    scheduler.tick(true).await;
+    advance(Duration::from_secs(5)).await;
+    rig.forget_calls();
+
+    scheduler.tick(true).await;
+
+    for repo in ["repo-27", "repo-28", "repo-29"] {
+        let read = item_calls(&rig);
+        assert_eq!(
+            read.iter()
+                .filter(|call| call.ends_with(&format!(":{repo}")))
+                .count(),
+            5
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn several_repositories_are_read_at_once() {
+    let rig = Rig::new(connected(113));
+    // Lo medido en una cuenta real. De uno en uno serían casi 4 minutos solo de esperas.
+    rig.world.remote().latency = Duration::from_millis(400);
+    let scheduler = rig.scheduler();
+    let requests = scheduler.refresh_requests();
+    let (_window, visible) = watch::channel(true);
+    let (status, _) = watch::channel(SchedulerStatus::default());
+    let task = tokio::spawn(scheduler.run(visible, status));
+
+    let seconds = by_second(&rig, &requests, None).await;
+
+    assert_eq!(seconds.last(), Some(&565));
+    assert!(seconds.len() <= 80, "tarda {} s", seconds.len());
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_that_never_answers_does_not_hold_back_the_others() {
+    let rig = Rig::new(connected(12));
+    rig.world
+        .remote()
+        .stall
+        .insert((RepoId(100), RepoResource::DependabotAlerts));
+    let mut scheduler = rig.scheduler();
+    scheduler.tick(true).await;
+    advance(Duration::from_secs(5)).await;
+
+    let outcome = scheduler.tick(true).await;
+
+    assert_eq!(outcome, Some(PassOutcome::TimedOut));
+    let alerts = item_calls(&rig)
+        .iter()
+        .filter(|call| call.starts_with("DependabotAlerts:"))
+        .count();
+    assert_eq!(alerts, 11);
 }

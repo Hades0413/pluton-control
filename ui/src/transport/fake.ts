@@ -459,7 +459,10 @@ export function createFakeTransport(data: FakeData): FakeTransport {
     syncNow: () =>
       answer('syncNow', () => fake.data.syncRequest ?? { accepted: true, retryAfterSecs: 0 }),
     syncActivity: () =>
-      answer('syncActivity', () => fake.data.syncActivity ?? { syncing: false, refreshing: false }),
+      answer(
+        'syncActivity',
+        () => fake.data.syncActivity ?? { syncing: false, refreshing: false, done: 0, total: 0 },
+      ),
     onSyncChanged: (listener) => {
       activityListeners.add(listener);
       return () => {

@@ -12,7 +12,11 @@ export type GitAction = { "kind": "stage", paths: Array<string>, } | { "kind": "
 /**
  * Ya se avisó de que parece haber credenciales y se quiere seguir.
  */
-allowSecrets: boolean, } | { "kind": "undoCommit" } | { "kind": "createBranch", name: string, from: string | null, switch: boolean, } | { "kind": "switchBranch", name: string, } | { "kind": "trackBranch", remoteBranch: string, } | { "kind": "renameBranch", name: string, newName: string, } | { "kind": "deleteBranch", name: string, force: boolean, } | { "kind": "merge", branch: string, } | { "kind": "rebase", onto: string, } | { "kind": "cherryPick", sha: string, } | { "kind": "revert", sha: string, } | { "kind": "resetTo", sha: string, mode: ResetMode, } | { "kind": "resolveConflict", path: string, side: ConflictSide, } | { "kind": "continueOperation" } | { "kind": "abortOperation" } | { "kind": "fetch", anyKey: boolean, } | { "kind": "pull", mode: PullMode, anyKey: boolean, } | { "kind": "push", 
+allowSecrets: boolean, 
+/**
+ * Los `id` de `GitPerson` con quienes se ha hecho.
+ */
+coAuthors: Array<string>, } | { "kind": "undoCommit" } | { "kind": "createBranch", name: string, from: string | null, switch: boolean, } | { "kind": "switchBranch", name: string, } | { "kind": "trackBranch", remoteBranch: string, } | { "kind": "renameBranch", name: string, newName: string, } | { "kind": "deleteBranch", name: string, force: boolean, } | { "kind": "merge", branch: string, } | { "kind": "rebase", onto: string, } | { "kind": "cherryPick", sha: string, } | { "kind": "revert", sha: string, } | { "kind": "resetTo", sha: string, mode: ResetMode, } | { "kind": "resolveConflict", path: string, side: ConflictSide, } | { "kind": "continueOperation" } | { "kind": "abortOperation" } | { "kind": "fetch", anyKey: boolean, } | { "kind": "pull", mode: PullMode, anyKey: boolean, } | { "kind": "push", 
 /**
  * Reescribe la del remoto, solo si nadie más ha subido nada (`--force-with-lease`).
  */

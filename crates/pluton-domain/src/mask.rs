@@ -448,6 +448,53 @@ pub fn free_text(text: &str) -> String {
     masked.join("\n")
 }
 
+/// El mensaje de un commit: como [`free_text`], pero sin tomar por credenciales lo que escribe el propio git: las firmas
+/// (`Co-authored-by:` lleva `auth`) y la rama de «Merge pull request #1 from persona/rama».
+#[must_use]
+pub fn commit_message(text: &str) -> String {
+    let clean = sanitize(text);
+    free_text(&clean)
+        .split('\n')
+        .zip(clean.split('\n'))
+        .map(|(masked, line)| {
+            written_by_git(line)
+                .filter(|_| masked.contains(MASK) && !known_credential(line))
+                .unwrap_or_else(|| masked.to_owned())
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Si un texto lleva algo que se taparía por ser una credencial; los correos no cuentan.
+#[must_use]
+pub fn has_credentials(text: &str) -> bool {
+    let shown = commit_message(text);
+    shown
+        .split('\n')
+        .zip(sanitize(text).split('\n'))
+        .any(|(shown, line)| shown != emails(line) && written_by_git(line).is_none())
+        || known_credential(text)
+}
+
+/// Una línea con la forma exacta de las que añade git, ya sin correos.
+fn written_by_git(line: &str) -> Option<String> {
+    if let Some(rest) = line.strip_prefix("Merge pull request #") {
+        let (number, branch) = rest.split_once(" from ")?;
+        let plain = number.bytes().all(|b| b.is_ascii_digit()) && !branch.contains([' ', '=', ':']);
+        return plain.then(|| format!("Merge pull request #{number} from {}", path(branch)));
+    }
+    let (name, who) = line.split_once(": ")?;
+    let person = who.strip_suffix('>')?.split_once(" <")?.0;
+    let trailer = name.len() <= 32
+        && name.to_ascii_lowercase().ends_with("-by")
+        && name.bytes().all(|b| b.is_ascii_alphabetic() || b == b'-');
+    // Un nombre de persona: palabras cortas, no una clave metida ahí.
+    let named = person.split(' ').all(|word| word.len() < 20);
+    // Entre los ángulos puede venir cualquier cosa, no solo un correo.
+    let plain = named && !person.contains(['=', ':', '<']);
+    (trailer && plain).then(|| format!("{name}: {} <{MASK}>", emails(person)))
+}
+
 /// Una ruta, rama o nombre: se mira tramo a tramo y solo se tapa lo que tiene prefijo de credencial o es una cadena
 /// larga sin separadores; un nombre como `release-2026-12-28` se queda.
 #[must_use]
@@ -653,7 +700,7 @@ impl Kept {
 
 #[cfg(test)]
 mod tests {
-    use super::{MASK, Unnamed, free_text, path};
+    use super::{MASK, Unnamed, commit_message, free_text, path};
 
     /// Se construye: el repositorio no lleva cadenas con forma de credencial.
     fn fake(prefix: &str) -> String {
@@ -684,6 +731,37 @@ mod tests {
             assert!(!masked.contains(hidden), "{hidden}: {masked}");
         }
         assert!(masked.contains(MASK));
+    }
+
+    #[test]
+    fn a_commit_message_keeps_what_git_wrote() {
+        let token = fake("ghp_");
+        let text = format!(
+            "Merge pull request #38 from Persona0413/develop\n\n\
+             Co-Authored-By: Ada Ejemplo 5.6 <ada@example.org>\n\
+             Signed-off-by: Persona0413 <1+persona@example.org>\n\
+             Merge pull request #1 from x/{token}\n\
+             Signed-off-by: {token} <a@example.org>\n\
+             Approved-by: A <password=hunter22>\n\
+             Signed-off-by: password=hunter22 <a@example.org>\n\
+             auth: hunter22"
+        );
+
+        let shown = commit_message(&text);
+
+        assert_eq!(
+            shown,
+            format!(
+                "Merge pull request #38 from Persona0413/develop\n\n\
+                 Co-Authored-By: Ada Ejemplo 5.6 <{MASK}>\n\
+                 Signed-off-by: Persona0413 <{MASK}>\n\
+                 Merge pull request #1 from {MASK}\n\
+                 Signed-off-by: {MASK} <{MASK}>\n\
+                 Approved-by: A <{MASK}>\n\
+                 Signed-off-by: password={MASK}\n\
+                 auth: {MASK}"
+            )
+        );
     }
 
     #[test]

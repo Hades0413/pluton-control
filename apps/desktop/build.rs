@@ -84,6 +84,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "find_local_repos",
             "add_local_repos",
             "remove_local_repo",
+            "group_local_repos",
             "clone_repo",
             "get_git_state",
             "get_local_history",
@@ -102,6 +103,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "open_worktree",
             "review_repo",
             "check_dependencies",
+            "list_local_apps",
+            "open_local_in",
+            "create_local_repo",
+            "get_commit_help",
+            "get_pull_preview",
+            "get_local_images",
         ]),
     ))?;
     Ok(())

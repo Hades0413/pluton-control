@@ -46,7 +46,7 @@ export default function guide(t: TFunction): GuideSection[] {
             'On GitHub, create a “fine-grained” token for your user or organization and pick its repositories.',
             'Give it the permissions below, all read-only. An organization may require an administrator to approve it.',
             `In Settings, press “${t('accounts.connect')}”, type the owner and paste the token.`,
-            'Data arrives in batches. The first read takes a few minutes.',
+            'Data comes in little by little, active repositories first. The first read takes a couple of minutes.',
           ],
         },
         'You need one token per user or organization. If your installation offers it, you can use “Connect with GitHub” instead of tokens.',
@@ -196,6 +196,24 @@ export default function guide(t: TFunction): GuideSection[] {
             'Right click on a commit to reorder commits from there (interactive rebase), compare it, copy it, revert it or go back to it. Ctrl and click marks several to copy them to your branch.',
             `On the files of a commit, “${t('git.detail.restore')}” brings that version back.`,
             `Under “${t('git.bar.more')}”, “${t('git.bar.lost')}” finds what was left without a branch.`,
+          ],
+        },
+        { heading: 'Groups and branch cleanup' },
+        {
+          list: [
+            `In “${t('git.repo.all')}”, the repositories of one project show together (back, front, mobile…). It is worked out from the name and the folder; if it gets it wrong, use “${t('git.group.move')}” in the “⋯” menu or drag the row. Nothing moves on disk.`,
+            `With one open, the others of its group show at the top so you can jump between them (Alt + 1 to 9). “${t('git.group.fetch')}” checks all of them for news, one by one.`,
+            `“${t('git.prune.open')}” shows under the branches when one is already merged or was deleted on the remote. You choose which; “${t('git.bar.undo')}” brings them back one by one while the app stays open.`,
+          ],
+        },
+        { heading: 'Shortcuts for daily work' },
+        {
+          list: [
+            `“${t('git.openIn.button')}” opens the repository or a file in your editor or terminal (Ctrl + Shift + A and Ctrl + Ñ or Ctrl + \`).`,
+            `The arrow next to the save button keeps “${t('git.commit.modePush')}” on. Under the message you can add “${t('git.coauthors.button')}”.`,
+            `“${t('git.bar.pr')}” shows what your branch would bring to the main one and whether it would conflict, and opens GitHub to confirm.`,
+            `“${t('git.history.near')}” leaves only your branch and the main one in history. Mark a continuous stretch of commits to view them together.`,
+            `“${t('git.repo.create')}” creates an empty project from scratch.`,
           ],
         },
         { heading: 'When something goes wrong' },

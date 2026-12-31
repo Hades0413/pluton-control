@@ -12,6 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+futures-util.workspace = true
 pluton-domain.workspace = true
 secrecy.workspace = true
 thiserror.workspace = true

@@ -4,6 +4,24 @@ import type { GitFindingKind } from '../../../bindings/GitFindingKind';
 import type { GitVulnerability } from '../../../bindings/GitVulnerability';
 import type { Severity } from '../../../bindings/Severity';
 
+/** En qué parte de la revisión se cuenta cada cosa: antes de subir, lo ya subido, el código o los flujos. */
+const PUBLISHED: readonly GitFindingKind[] = ['leakedSecret', 'leakedFile'];
+const WORKFLOWS: readonly GitFindingKind[] = [
+  'untrustedCode',
+  'broadPermissions',
+  'unpinnedAction',
+  'scriptInjection',
+];
+export type Area = 'before' | 'published' | 'code' | 'workflows';
+export const areaOf = ({ kind }: Pick<GitFinding, 'kind'>): Area =>
+  BEFORE_PUSH.includes(kind)
+    ? 'before'
+    : PUBLISHED.includes(kind)
+      ? 'published'
+      : WORKFLOWS.includes(kind)
+        ? 'workflows'
+        : 'code';
+
 const BEFORE_PUSH: readonly GitFindingKind[] = ['secret', 'sensitiveFile'];
 export const isBlocker = ({ kind }: GitFinding) => BEFORE_PUSH.includes(kind);
 
@@ -99,6 +117,8 @@ function command(ecosystem: string, file: string, name: string, fixed: string): 
       return `composer update ${name}`;
     case 'rubygems':
       return `bundle update ${name}`;
+    case 'pub':
+      return `dart pub upgrade ${name}`;
     default:
       return `dotnet add package ${name} --version ${fixed}`;
   }

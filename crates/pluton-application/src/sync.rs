@@ -2,6 +2,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use futures_util::StreamExt;
+use futures_util::stream::FuturesUnordered;
 use pluton_domain::access::AccessState;
 use pluton_domain::account::Account;
 use pluton_domain::id::{AccountId, RepoId};
@@ -19,6 +21,9 @@ use crate::ports::{
     SecretStore,
 };
 use crate::scope;
+
+/// Repositorios que se leen a la vez. El cliente de GitHub deja sitio para lo que pida la ventana mientras tanto.
+const PARALLEL: usize = 4;
 
 pub struct SyncData<'a, I, G, S, D, C, K> {
     pub identity: &'a I,
@@ -431,12 +436,17 @@ where
                 continue;
             }
             let mut failure = stopped;
-            let mut left = targets.as_slice();
+            let mut unread: HashSet<RepoId> = targets.iter().map(|repo| repo.id).collect();
+            // Varios a la vez: casi todo el tiempo de una lectura es esperar la respuesta. Se guardan de uno en uno.
+            let mut waiting = targets.iter().copied();
+            let mut reading = FuturesUnordered::new();
+            for repo in waiting.by_ref().take(PARALLEL) {
+                reading.push(self.read(resource, repo, token));
+            }
             while stopped.is_none()
-                && let [repo, rest @ ..] = left
+                && let Some((repo, fetched)) = reading.next().await
             {
-                left = rest;
-                let fetched = self.fetch(resource, repo, token).await;
+                unread.remove(&repo.id);
                 let now = self.clock.now();
                 let error = store(self.data, ctx, repo, resource, fetched, now).await?;
                 worked |= matches!(error, None | Some(SyncError::Forbidden));
@@ -447,9 +457,14 @@ where
                     let failed = SyncFailure { error, at: now };
                     recorder.mark(account.id, resource.into(), failed).await?;
                 }
+                if stopped.is_none()
+                    && let Some(repo) = waiting.next()
+                {
+                    reading.push(self.read(resource, repo, token));
+                }
             }
             if let Some(error) = stopped {
-                let unread: Vec<_> = left.iter().map(|repo| (repo.id, resource)).collect();
+                let unread: Vec<_> = unread.into_iter().map(|repo| (repo, resource)).collect();
                 recorder.pending(&unread, error).await?;
             }
             // Se anota al acabar cada recurso: si la pasada se corta, lo ya terminado no se pierde.
@@ -524,6 +539,16 @@ where
             set_access(self.data, ctx, account, AccessState::Unauthorized).await?;
         }
         recorder.record_all(account.id, error, asked).await
+    }
+
+    /// Como [`Self::fetch`], con el repositorio al que responde.
+    async fn read<'r>(
+        &self,
+        resource: RepoResource,
+        repo: &'r Repo,
+        token: &SecretString,
+    ) -> (&'r Repo, Result<RepoUpdate, FetchError>) {
+        (repo, self.fetch(resource, repo, token).await)
     }
 
     async fn fetch(

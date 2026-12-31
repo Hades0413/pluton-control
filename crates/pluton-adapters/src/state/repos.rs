@@ -10,7 +10,6 @@ use super::LocalState;
 
 const REPOS: &str = "repos.json";
 /// De sobra para una persona; más no se guardan.
-const MAX_REPOS: usize = 500;
 
 #[derive(Serialize, Deserialize, Default)]
 struct ReposFile {
@@ -25,6 +24,8 @@ struct ReposFile {
 struct RepoRecord {
     id: String,
     path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    group: Option<String>,
 }
 
 impl LocalRepoStore for LocalState {
@@ -36,6 +37,7 @@ impl LocalRepoStore for LocalState {
             .map(|repo| StoredRepo {
                 id: repo.id,
                 path: PathBuf::from(repo.path),
+                group: repo.group,
             })
             .collect())
     }
@@ -49,7 +51,7 @@ impl LocalRepoStore for LocalState {
                 if file.repos.iter().any(|repo| repo.path == path) {
                     continue;
                 }
-                if file.repos.len() >= MAX_REPOS {
+                if file.repos.len() >= Self::MAX {
                     full = true;
                     break;
                 }
@@ -57,6 +59,7 @@ impl LocalRepoStore for LocalState {
                 file.repos.push(RepoRecord {
                     id: format!("r{}", file.next),
                     path: path.to_owned(),
+                    group: None,
                 });
             }
             (file, full)
@@ -68,6 +71,16 @@ impl LocalRepoStore for LocalState {
         self.read::<ReposFile>(REPOS)?;
         self.rewrite(REPOS, |mut file: ReposFile| {
             file.repos.retain(|repo| repo.id != id);
+            (file, ())
+        })
+    }
+
+    fn group_local_repos(&self, ids: &[String], group: Option<&str>) -> Result<(), DataError> {
+        self.read::<ReposFile>(REPOS)?;
+        self.rewrite(REPOS, |mut file: ReposFile| {
+            for repo in file.repos.iter_mut().filter(|repo| ids.contains(&repo.id)) {
+                repo.group = group.map(str::to_owned);
+            }
             (file, ())
         })
     }
@@ -101,6 +114,17 @@ mod tests {
             .map(|r| r.id)
             .collect();
         assert_eq!(ids, ["r2", "r3"]);
+        // Un archivo de antes de los grupos se lee igual, y el grupo sobrevive a volver a abrirlo.
+        state
+            .group_local_repos(&["r3".to_owned()], Some("Aurora"))
+            .unwrap();
+        let groups: Vec<_> = LocalState::new(Some(dir.clone()))
+            .local_repos()
+            .unwrap()
+            .into_iter()
+            .map(|repo| repo.group)
+            .collect();
+        assert_eq!(groups, [None, Some("Aurora".to_owned())]);
         let file = dir.join("repos.json");
         assert!(fs::read_to_string(&file).unwrap().contains("\"version\":1"));
         assert_eq!(

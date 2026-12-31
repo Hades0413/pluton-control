@@ -7,6 +7,8 @@ export interface Failure {
   output: string | null;
   /** Lo que se intentaba; `null` si no fue una acción. */
   action: GitAction | null;
+  /** La subida de «Guardar y subir»: el commit ya está hecho. */
+  saved?: boolean;
 }
 
 /** Los que se arreglan solos repitiendo. */

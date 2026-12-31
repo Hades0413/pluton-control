@@ -8,7 +8,7 @@ use pluton_domain::git::tools::{ConflictBlock, ConflictPiece};
 use super::*;
 
 fn hunks(world: &World, area: Area, path: &str) -> Vec<String> {
-    world.git.diff(&world.repo, area, path).unwrap().hunks
+    world.git.diff(&world.repo, area, path, true).unwrap().hunks
 }
 
 fn staged(world: &World, path: &str) -> String {

@@ -178,6 +178,8 @@ pub struct Remote {
     pub deployments: Vec<Deployment>,
     pub jobs: Vec<Job>,
     pub errors: HashMap<(RepoId, RepoResource), FetchError>,
+    /// Lo que tarda GitHub en contestar cada dato.
+    pub latency: std::time::Duration,
     /// La lista de repositorios no responde nunca.
     pub hang: bool,
     pub jobs_error: Option<FetchError>,
@@ -221,7 +223,13 @@ pub struct FakeGitHub(pub Mutex<Remote>);
 impl FakeGitHub {
     /// Se queda sin responder, una sola vez, si la prueba lo pidió.
     async fn stall(&self, repo: &Repo, resource: RepoResource) {
-        let stalled = lock(&self.0).stall.remove(&(repo.id, resource));
+        let (stalled, latency) = {
+            let mut remote = lock(&self.0);
+            (remote.stall.remove(&(repo.id, resource)), remote.latency)
+        };
+        if !latency.is_zero() {
+            tokio::time::sleep(latency).await;
+        }
         if stalled {
             std::future::pending::<()>().await;
         }

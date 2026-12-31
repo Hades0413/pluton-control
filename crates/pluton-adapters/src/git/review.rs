@@ -17,6 +17,7 @@ use pluton_domain::git::lockfiles::{
 use pluton_domain::git::review::{
     Finding, FindingKind, Lockfile, MAX_FINDINGS, PackageEcosystem, Review, ReviewScope,
 };
+use pluton_domain::git::risks;
 use pluton_domain::git::{GitProblem, GitResult};
 use pluton_domain::mask;
 
@@ -37,6 +38,11 @@ const MAX_PATCHES: usize = 512 * 1024 * 1024;
 const MAX_LOCKFILES: usize = 32 * 1024 * 1024;
 /// Pasado esto no se empieza otra tanda.
 const DEADLINE: Duration = Duration::from_secs(20);
+/// Para recorrer lo ya subido, que puede ser toda la vida del repositorio.
+const HISTORY_DEADLINE: Duration = Duration::from_mins(1);
+/// De código propio: por archivo y entre todos.
+const MAX_SOURCE: u64 = 1024 * 1024;
+const MAX_SOURCES: usize = 256 * 1024 * 1024;
 /// Hallazgos distintos que se guardan; los demás solo se cuentan.
 const MAX_HITS: usize = 2000;
 /// Bytes de rutas en una sola orden.
@@ -236,6 +242,8 @@ struct Scan {
     hits: Hits,
     complete: bool,
     mixed: Vec<Mixed>,
+    /// Lo que tocan esos commits.
+    touched: HashSet<Vec<u8>>,
 }
 
 /// Lo que se sube y adónde.
@@ -245,6 +253,8 @@ struct Outgoing<'a> {
     from: &'a str,
     /// `None`, cualquier remoto.
     remote: Option<&'a str>,
+    /// Al revés: lo que ya está en los remotos.
+    published: bool,
     cancel: Option<&'a AtomicBool>,
 }
 
@@ -255,6 +265,7 @@ impl Scan {
             hits: Hits::default(),
             complete: true,
             mixed: Vec::new(),
+            touched: HashSet::new(),
         }
     }
 
@@ -277,6 +288,7 @@ impl Scan {
             return None;
         }
         let path = unquote(&line[tab + 1..]);
+        self.touched.insert(path.clone());
         if committed_secret_file(&String::from_utf8_lossy(&path)) {
             self.hits.add(
                 Vec::new(),
@@ -397,15 +409,18 @@ impl GitCli {
             || "--remotes".to_owned(),
             |name| format!("--remotes={name}"),
         );
-        let args = [
-            "--no-replace-objects",
-            "rev-list",
-            &max,
-            what.from,
-            "--not",
-            &remotes,
-            "--",
-        ];
+        let mut args = vec!["--no-replace-objects", "rev-list", &max];
+        if what.published {
+            args.push(&remotes);
+        } else {
+            args.extend_from_slice(&[what.from, "--not", &remotes]);
+        }
+        args.push("--");
+        let deadline = if what.published {
+            HISTORY_DEADLINE
+        } else {
+            DEADLINE
+        };
         let run = |call: Call<'_>| match what.cancel {
             Some(cancel) => self.read(call.cancel(cancel)),
             None => self.read(call),
@@ -430,7 +445,7 @@ impl GitCli {
         let mut read = 0;
         let mut pending: Vec<&[&[u8]]> = shas.chunks(BATCH).rev().collect();
         while let Some(batch) = pending.pop() {
-            if read > MAX_PATCHES || started.elapsed() > DEADLINE {
+            if read > MAX_PATCHES || started.elapsed() > deadline {
                 scan.complete = false;
                 break;
             }
@@ -579,6 +594,7 @@ impl GitCli {
             Outgoing {
                 from,
                 remote: Some(remote),
+                published: false,
                 cancel: Some(cancel),
             },
         )?;
@@ -763,8 +779,74 @@ impl GitCli {
             .flatten()
     }
 
-    fn workflows(repo: &Path, files: &[Tracked], scan: &mut Scan) {
+    /// Lo que se reconoce leyendo el código tal como está en la carpeta. Con `only`, solo esos archivos.
+    fn sources(repo: &Path, files: &[Tracked], only: Option<&HashSet<Vec<u8>>>, scan: &mut Scan) {
+        let started = Instant::now();
+        let mut read = 0;
         for file in files.iter().filter(|file| file.is_file()) {
+            let name = String::from_utf8_lossy(&file.path);
+            if only.is_some_and(|only| !only.contains(&file.path)) || !risks::readable(&name) {
+                continue;
+            }
+            if read > MAX_SOURCES || started.elapsed() > DEADLINE {
+                scan.complete = false;
+                return;
+            }
+            let Some(bytes) = Self::worktree_file(repo, &file.path, MAX_SOURCE) else {
+                // Borrado o un enlace no cuenta; enorme o ilegible queda sin mirar.
+                let there = std::fs::symlink_metadata(repo.join(OsStr::from_bytes(&file.path)));
+                scan.complete &= !there.is_ok_and(|found| found.is_file());
+                continue;
+            };
+            read += bytes.len();
+            let found = risks::risks(&name, &String::from_utf8_lossy(&bytes));
+            scan.complete &= found.len() < risks::MAX_PER_FILE;
+            for risk in found {
+                scan.hits.add(
+                    vec![format!("{}:{}", risk.line.unwrap_or_default(), risk.mark)],
+                    Hit {
+                        kind: risk.kind,
+                        path: file.path.clone(),
+                        line: risk.line,
+                        commit: None,
+                        only_history: false,
+                        detail: Some(risk.mark.to_owned()),
+                    },
+                );
+            }
+        }
+    }
+
+    /// Lo que ya se subió, aunque luego se borrara: quien clonó el repositorio lo tiene.
+    fn published(&self, repo: &Path, scan: &mut Scan) -> GitResult<()> {
+        let what = Outgoing {
+            from: "",
+            remote: None,
+            published: true,
+            cancel: None,
+        };
+        let mut old = self.outgoing(repo, what)?;
+        if self.mark_history(repo, &mut old.hits).is_err() {
+            old.complete = false;
+        }
+        scan.complete &= old.complete;
+        scan.commits = scan.commits.saturating_add(old.commits);
+        scan.hits.more = scan.hits.more.saturating_add(old.hits.more);
+        for ((_, _, tokens), mut hit) in old.hits.found {
+            hit.kind = match hit.kind {
+                FindingKind::Secret => FindingKind::LeakedSecret,
+                _ => FindingKind::LeakedFile,
+            };
+            scan.hits.add(tokens, hit);
+        }
+        Ok(())
+    }
+
+    fn workflows(repo: &Path, files: &[Tracked], only: Option<&HashSet<Vec<u8>>>, scan: &mut Scan) {
+        for file in files.iter().filter(|file| file.is_file()) {
+            if only.is_some_and(|only| !only.contains(&file.path)) {
+                continue;
+            }
             let name = String::from_utf8_lossy(&file.path);
             if !is_workflow(&name) || std::fs::symlink_metadata(repo.join(&*name)).is_err() {
                 continue;
@@ -1023,6 +1105,7 @@ impl GitCli {
                 let what = Outgoing {
                     from: &head,
                     remote: remote.as_deref(),
+                    published: false,
                     cancel: None,
                 };
                 self.outgoing(repo, what)?
@@ -1034,7 +1117,11 @@ impl GitCli {
         }
         let (files, truncated) = self.tracked(repo)?;
         scan.complete &= !truncated;
-        if scope == ReviewScope::All {
+        // Antes de subir, solo lo que tocan esos commits; si no, todo.
+        let touched = std::mem::take(&mut scan.touched);
+        let only = (scope == ReviewScope::Outgoing).then_some(&touched);
+        // Las claves van antes que los avisos: si se llena la lista, no son lo que se queda fuera.
+        if scope != ReviewScope::Outgoing {
             self.folder_secrets(repo, &mut scan)?;
             scan.complete &= self.all_present(repo)?;
             for file in files.iter().filter(|file| file.mode != b"160000") {
@@ -1052,8 +1139,12 @@ impl GitCli {
                     );
                 }
             }
-            Self::workflows(repo, &files, &mut scan);
         }
+        if scope == ReviewScope::History {
+            self.published(repo, &mut scan)?;
+        }
+        Self::workflows(repo, &files, only, &mut scan);
+        Self::sources(repo, &files, only, &mut scan);
         let (lockfiles, unread, _) = self.dependencies(repo, &files);
         let mut findings: Vec<Finding> = scan
             .hits
@@ -1071,6 +1162,7 @@ impl GitCli {
         findings.sort_by(|a, b| {
             (
                 Reverse(a.kind.severity()),
+                !a.kind.is_credential(),
                 &a.path,
                 a.line,
                 a.kind,
@@ -1078,6 +1170,7 @@ impl GitCli {
             )
                 .cmp(&(
                     Reverse(b.kind.severity()),
+                    !b.kind.is_credential(),
                     &b.path,
                     b.line,
                     b.kind,

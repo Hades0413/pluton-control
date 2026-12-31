@@ -1,4 +1,5 @@
 /** Un commit: qué se guardó, quién, en qué ramas, qué cambió y, si su CI falla, por qué. */
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GraphCommit } from '../../bindings/GraphCommit';
 import type { RepoRef } from '../../bindings/RepoRef';
@@ -7,8 +8,9 @@ import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { OpenLink } from '../../components/OpenLink';
 import { ErrorState, Loading } from '../../components/States';
-import { errorCode } from '../../transport/transport';
+import { errorCode, useTransport } from '../../transport/transport';
 import { FileDiffs } from '../diff/FileDiffs';
+import { ChangesViewer } from '../diff/viewer';
 import { useLiveRun } from '../ci/useLiveRun';
 import { describeOutcome, stillReading } from '../ci/outcome';
 import { FailureCause } from '../ci/Why';
@@ -17,7 +19,7 @@ import { Facts, Folded, Plain, Section, Status, Todo } from '../detail/parts';
 import type { Selection } from '../detail/selection';
 import { CI_TONES } from './CiState';
 import styles from './Graph.module.css';
-import { useCommit } from './useCommit';
+import { commitLoad, useCommit } from './useCommit';
 
 function Failure({ repoId, runId }: { repoId: string; runId: string }) {
   const { t } = useTranslation();
@@ -103,6 +105,22 @@ function Content({ repoId, sha }: { repoId: string; sha: string }) {
   );
 }
 
+function Viewer({ repoId, sha }: { repoId: string; sha: string }) {
+  const { t } = useTranslation();
+  const transport = useTransport();
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <Button variant="primary" onClick={() => setOpen(true)}>
+        {t('viewer.open')}
+      </Button>
+      {open && (
+        <ChangesViewer load={commitLoad(transport, repoId, sha)} onClose={() => setOpen(false)} />
+      )}
+    </div>
+  );
+}
+
 export function CommitDetail({
   commit,
   repo,
@@ -141,6 +159,7 @@ export function CommitDetail({
       >
         {!commit.ci && <p>{t('ci.graph.noChecks')}</p>}
       </Status>
+      <Viewer key={commit.sha} repoId={repo.id} sha={commit.sha} />
       {commit.ci?.status === 'failing' && (
         <Section title={t('ci.graph.checks')}>
           <Failure key={commit.ci.runId} repoId={repo.id} runId={commit.ci.runId} />

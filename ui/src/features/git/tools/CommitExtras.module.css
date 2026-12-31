@@ -1,0 +1,59 @@
+/* Fichas y lista, debajo de la fila de la que salen. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  order: 1;
+  flex-basis: 100%;
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.chips li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-3);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-round);
+  overflow-wrap: anywhere;
+}
+
+.chips button {
+  min-width: var(--target-size);
+  min-height: var(--target-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.chips button:hover {
+  background: var(--color-hover);
+  color: var(--color-text-strong);
+}
+
+.panel {
+  display: grid;
+  order: 1;
+  flex-basis: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+}
+
+.people {
+  max-height: calc(var(--control-height) * 4);
+  overflow: auto;
+  list-style: none;
+}
+
+.muted {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}

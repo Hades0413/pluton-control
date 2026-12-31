@@ -39,7 +39,7 @@ export interface GitSample {
 }
 
 export type GitVariant =
-  'normal' | 'empty' | 'conflict' | 'rebase' | 'agent' | 'many' | 'nogit' | 'bigdiff';
+  'normal' | 'empty' | 'conflict' | 'rebase' | 'agent' | 'many' | 'nogit' | 'bigdiff' | 'groups';
 
 const HOUR = 3600;
 
@@ -168,6 +168,7 @@ function repo(id: string, name: string, folder: string, more: Partial<LocalRepo>
     changed: 0,
     conflicts: 0,
     github: `example-org/${name}`,
+    group: null,
     problem: null,
     ...more,
   };
@@ -233,12 +234,96 @@ function shop(now: number, total: number): FakeRepo {
   };
 }
 
+/** Un proyecto de verdad: mensajes con cuerpo y ramas `feature/*`, algunas ya borradas en el remoto. */
+function aurora(now: number): FakeRepo {
+  const entry = shop(now, 60);
+  const { history, state } = entry;
+  entry.repo = repo('local-1', 'aurora-backend', '~/proyectos/aurora-backend', {
+    ahead: 2,
+    behind: 1,
+  });
+  const body =
+    'Antes el total se redondeaba en cada línea y podía desviarse un céntimo.\n\nAhora se redondea una sola vez, al final, y las pruebas lo comprueban con cien líneas.\nCierra la incidencia del recibo.';
+  for (const index of [0, 1, 4, 7]) {
+    history[index]!.message = `${history[index]!.message}\n\n${body}`;
+  }
+  history[1]!.remoteBranches = ['origin/feature/exportar-facturas-en-varios-formatos'];
+  history[6]!.branches = ['feature/avisos-por-correo'];
+  history[8]!.branches = ['feature/informe-mensual'];
+  history[10]!.branches = ['release/2.4'];
+  history[11]!.branches = ['release/2.3'];
+  const tip = (index: number) => history[index]!.sha;
+  state.branches.push(
+    branch('feature/avisos-por-correo', tip(6), {
+      upstreamGone: true,
+      merged: true,
+      updatedAt: now - 90 * HOUR,
+    }),
+    branch('feature/informe-mensual', tip(8), { upstreamGone: true, updatedAt: now - 300 * HOUR }),
+    branch('release/2.4', tip(10), { merged: true }),
+    branch('release/2.3', tip(11), { merged: true, upstreamGone: true }),
+  );
+  state.remoteBranches.push({
+    name: 'origin/feature/exportar-facturas-en-varios-formatos',
+    sha: tip(1),
+  });
+  return entry;
+}
+
+/** Dos proyectos con sus partes, dos sueltos y uno cuya carpeta ya no está. */
+function grouped(now: number): FakeRepo[] {
+  const part = (
+    id: number,
+    name: string,
+    folder: string,
+    more: Partial<LocalRepo>,
+    changed: readonly string[] = [],
+  ): FakeRepo => {
+    const history = fakeHistory(12, now - id * 5 * HOUR);
+    history[0]!.branches = [more.branch ?? 'main'];
+    const state = baseState(history, now);
+    state.branches = [
+      branch(more.branch ?? 'main', history[0]!.sha, {
+        current: true,
+        ahead: more.ahead ?? 0,
+        behind: more.behind ?? 0,
+      }),
+    ];
+    return {
+      repo: repo(`local-${id}`, name, folder, more),
+      files: changed.map((path) => fakeFile(path, 'modified')),
+      history,
+      state,
+    };
+  };
+  return [
+    aurora(now),
+    part(2, 'aurora-frontend', '~/proyectos/aurora-frontend', { behind: 3 }, [
+      'src/App.tsx',
+      'src/estilos.css',
+    ]),
+    part(3, 'aurora-movil', '~/proyectos/aurora-movil', { branch: 'feature/inicio-de-sesion' }),
+    part(4, 'back', '~/proyectos/nube/back', { ahead: 1 }, ['src/servidor.ts']),
+    part(5, 'front', '~/proyectos/nube/front', {}),
+    part(6, 'notas', '~/notas', { github: null }),
+    part(7, 'guiones-sueltos', '~/pruebas/guiones-sueltos', {}, ['copiar.sh']),
+    part(8, 'prototipo-antiguo', '~/pruebas/prototipo-antiguo', {
+      branch: null,
+      github: null,
+      problem: 'missing',
+    }),
+  ];
+}
+
 export function gitSample(variant: GitVariant = 'normal', now = 1_790_000_000): GitSample {
   if (variant === 'empty') {
     return { gitVersion: '2.45.0', repos: [] };
   }
   if (variant === 'nogit') {
     return { gitVersion: null, repos: [] };
+  }
+  if (variant === 'groups') {
+    return { gitVersion: '2.45.0', repos: grouped(now) };
   }
   const main = shop(now, variant === 'many' ? 2000 : 80);
   if (variant === 'conflict' || variant === 'rebase') {

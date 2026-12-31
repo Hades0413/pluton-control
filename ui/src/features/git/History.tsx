@@ -19,6 +19,7 @@ import { Button } from '../../components/Button';
 import { Empty, Loading } from '../../components/States';
 import { dateTime, shortDate } from '../../format/format';
 import { useNowText } from '../../format/now';
+import { useSessionState } from '../../app/session';
 import { fold } from '../../format/text';
 import { errorCode } from '../../transport/transport';
 import { CommitSearch } from '../graph/CommitSearch';
@@ -32,10 +33,11 @@ import { GitIcon } from './GitIcon';
 import styles from './History.module.css';
 import { FloatingMenu, Menu } from './Menu';
 import { useCommitItems } from './tools/commitItems';
+import { firstParentRun } from './tools/range';
 import { hiddenNames, lineOf, narrowed, visibleCommits } from './tools/graph';
 import { useHighlightedTip } from './tools/highlight';
 import { COLUMNS, useBranchView, useColumns } from './tools/view';
-import { HISTORY_LIMIT, useHistory } from './queries';
+import { focusedKey, HISTORY_LIMIT, useHistory } from './queries';
 import { gap, useVirtual } from './useVirtual';
 
 /** La fila de los cambios sin guardar. */
@@ -157,6 +159,8 @@ const Row = memo(function Row({
   onSelect: (sha: string, modifiers: Modifiers) => void;
 }) {
   const { t } = useTranslation();
+  // En la fila, la primera línea; el resto del mensaje, atenuado si sobra sitio. Entero está en el panel del commit.
+  const [subject = '', ...rest] = commit.message.split('\n').filter((line) => line.trim() !== '');
   return (
     <li data-vrow="" aria-posinset={index + 1} aria-setsize={total}>
       <button
@@ -168,13 +172,16 @@ const Row = memo(function Row({
         data-dim={dim || undefined}
         aria-current={selected ? 'true' : undefined}
         tabIndex={focusable ? 0 : -1}
-        title={quiet ? undefined : commit.message}
+        title={quiet ? undefined : [subject, ...rest.slice(0, 2)].join('\n')}
         onClick={(event) => onSelect(commit.sha, event)}
       >
         <GraphDrawing row={row} width={width} />
         <span className={styles['subject']}>
           <Refs commit={commit} lane={row.lane} hidden={hidden} />
-          <span className={styles['message']}>{commit.message}</span>
+          <span className={styles['message']}>
+            {subject}
+            {rest.length > 0 && <span className={styles['rest']}> {rest.join(' ')}</span>}
+          </span>
         </span>
         {marked && <span className="visually-hidden">{t('git.history.marked')}</span>}
         {commit.parents.length > 1 && (
@@ -225,6 +232,7 @@ export const History = memo(function History({
   const { t } = useTranslation();
   const { state, running, act, openCompare } = useGit();
   const query = useHistory(state);
+  const [focused, setFocused] = useSessionState(focusedKey(state.repo.id), false);
   const all = query.data?.commits;
   const { branches, remoteBranches, repo } = state;
   const { view, showAll } = useBranchView(repo.id);
@@ -427,9 +435,10 @@ export const History = memo(function History({
 
   // Del más antiguo al más nuevo, que es como se copian.
   const picks = (commits ?? []).filter(({ sha }) => marked.has(sha)).reverse();
+  const together = picks.length > 1 ? firstParentRun(picks) : null;
   const menuCommit = menu && commits?.find(({ sha }) => sha === menu.sha);
   const banner =
-    comparing !== null || picks.length > 0 || narrowed(view) ? (
+    comparing !== null || picks.length > 0 || focused || narrowed(view) ? (
       <div className={styles['banners']}>
         {comparing !== null && (
           <p className={styles['banner']}>
@@ -449,7 +458,21 @@ export const History = memo(function History({
             >
               {t('git.history.pickAll', { branch: repo.branch ?? t('git.commit.thisBranch') })}
             </ActionButton>
+            {together !== null &&
+              (typeof together === 'string' ? (
+                <span>{t(`git.history.together.${together}`)}</span>
+              ) : (
+                <Button onClick={() => openCompare(together.from, together.to)}>
+                  {t('git.history.together.go', { count: picks.length })}
+                </Button>
+              ))}
             <Button onClick={() => setMarked(NONE)}>{t('git.history.unmark')}</Button>
+          </p>
+        )}
+        {focused && (
+          <p className={styles['banner']}>
+            <span>{t('git.history.nearWhy')}</span>
+            <Button onClick={() => setFocused(false)}>{t('git.history.allBranches')}</Button>
           </p>
         )}
         {narrowed(view) && (
@@ -492,6 +515,14 @@ export const History = memo(function History({
             }
           }}
         />
+        <Button
+          aria-pressed={focused}
+          title={t('git.history.nearWhy')}
+          onClick={() => setFocused(!focused)}
+        >
+          <GitIcon name="branch" />
+          <span className={styles['nearLabel']}>{t('git.history.near')}</span>
+        </Button>
         <Menu
           label={t('git.history.columns')}
           items={COLUMNS.map((column) => ({

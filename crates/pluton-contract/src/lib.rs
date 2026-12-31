@@ -37,6 +37,7 @@ mod deployment;
 mod detail;
 mod extras;
 mod git;
+mod git_extra;
 mod git_from;
 mod git_review;
 mod git_tools;
@@ -85,6 +86,10 @@ pub use git::{
     GitProblemDto, GitStashDto, GitStateDto, GitTagDto, LocalBranchDto, LocalCommitDetailDto,
     LocalCommitDto, LocalFileDiffDto, LocalHistoryDto, LocalRepoDto, LocalRepoProblemDto,
     LocalReposDto, PullModeDto, RemoteBranchDto, ResetModeDto,
+};
+pub use git_extra::{
+    CommitHelpDto, GitImageSideDto, GitImageSourceDto, GitImagesDto, GitPersonDto, LocalAppDto,
+    LocalAppKindDto, PullPreviewCommitDto, PullPreviewDto,
 };
 pub use git_review::{
     GitDependencyReportDto, GitFindingDto, GitFindingKindDto, GitLockfileDto, GitReviewDto,

@@ -681,7 +681,7 @@ const diff = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('withheld'),
-    reason: z.enum(['secretsFile', 'binary', 'tooLarge', 'notSent']),
+    reason: z.enum(['secretsFile', 'binary', 'tooLarge', 'notSent', 'onlySpaces']),
   }),
 ]);
 
@@ -839,7 +839,12 @@ export const branchGraphSchema = contract<BranchGraph>()(
 );
 
 export const syncActivitySchema = contract<SyncActivity>()(
-  z.object({ syncing: z.boolean(), refreshing: z.boolean() }),
+  z.object({
+    syncing: z.boolean(),
+    refreshing: z.boolean(),
+    done: z.number(),
+    total: z.number(),
+  }),
 );
 
 export const syncRequestSchema = contract<SyncRequest>()(

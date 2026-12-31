@@ -5,7 +5,7 @@
       "command": "app_info",
       "response": {
         "name": "Plutón Control",
-        "version": "0.3.0"
+        "version": "0.4.0"
       }
     },
     {
@@ -1713,7 +1713,7 @@
       "response": {
         "automatic": true,
         "checkedAt": 10000000,
-        "currentVersion": "0.3.0",
+        "currentVersion": "0.4.0",
         "result": {
           "notes": "Example notes",
           "notesTruncated": false,

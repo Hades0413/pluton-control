@@ -18,8 +18,10 @@ pub enum GitReviewScopeDto {
     Outgoing,
     /// Todo lo que sigue git, más esos commits.
     All,
+    /// Además, los commits ya subidos.
+    History,
 }
-same_variants!(GitReviewScopeDto => ReviewScope { Outgoing, All });
+same_variants!(GitReviewScopeDto => ReviewScope { Outgoing, All, History });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -27,12 +29,24 @@ same_variants!(GitReviewScopeDto => ReviewScope { Outgoing, All });
 pub enum GitFindingKindDto {
     Secret,
     SensitiveFile,
+    LeakedSecret,
+    LeakedFile,
     UntrustedCode,
     BroadPermissions,
     UnpinnedAction,
+    ScriptInjection,
+    HardcodedPassword,
+    InsecureTls,
+    CodeInjection,
+    UnsafeHtml,
+    OpenSettings,
+    WeakCrypto,
+    UnsafeContainer,
+    UnpinnedImage,
 }
 same_variants!(FindingKind => GitFindingKindDto {
-    Secret, SensitiveFile, UntrustedCode, BroadPermissions, UnpinnedAction
+    Secret, SensitiveFile, LeakedSecret, LeakedFile, UntrustedCode, BroadPermissions, UnpinnedAction, ScriptInjection,
+    HardcodedPassword, InsecureTls, CodeInjection, UnsafeHtml, OpenSettings, WeakCrypto, UnsafeContainer, UnpinnedImage
 });
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -43,11 +57,11 @@ pub struct GitFindingDto {
     pub severity: SeverityDto,
     pub path: String,
     pub line: Option<u32>,
-    /// El commit sin subir que lo añadió; `null` si es de la carpeta.
+    /// El commit que lo añadió; `null` si es de la carpeta.
     pub commit: Option<String>,
     /// Ya no está en la versión actual, pero al subir iría en el historial.
     pub only_history: bool,
-    /// La acción, si se trata de una.
+    /// La acción o la regla que saltó, si dice algo más que la clase.
     pub detail: Option<String>,
 }
 
@@ -76,9 +90,10 @@ pub enum PackageEcosystemDto {
     Composer,
     Rubygems,
     Nuget,
+    Pub,
 }
 same_variants!(PackageEcosystem => PackageEcosystemDto {
-    Npm, Rust, Pip, Go, Composer, Rubygems, Nuget
+    Npm, Rust, Pip, Go, Composer, Rubygems, Nuget, Pub
 });
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]

@@ -36,8 +36,13 @@ const API_VERSION: (HeaderName, HeaderValue) = (
 const EXPIRATION: &str = "github-authentication-token-expiration";
 const REMAINING: &str = "x-ratelimit-remaining";
 const RESET: &str = "x-ratelimit-reset";
-/// Peticiones simultáneas como mucho.
-const CONCURRENCY: usize = 4;
+/// Peticiones simultáneas como mucho: las 4 de la sincronización y sitio para lo que se abra mientras.
+pub(super) const CONCURRENCY: usize = 6;
+/// Hueco entre peticiones de un mismo token: 750 por minuto, por debajo de las 900 que admite GitHub. Un dato puede costar
+/// muchas peticiones, así que se cuentan aquí, una a una.
+pub(super) const GAP: Duration = Duration::from_millis(80);
+/// Las que pueden salir seguidas sin esperar, tras un rato sin pedir.
+const BURST: u32 = 60;
 /// Espera ante un límite secundario sin `Retry-After`.
 const SECONDARY_WAIT: Duration = Duration::from_mins(1);
 /// Espera mínima tras un rechazo por límite, aunque GitHub diga que ya pasó (relojes desajustados).
@@ -116,6 +121,9 @@ pub(super) struct Transport {
     cache: Mutex<Cache>,
     /// Por huella de token: hasta cuándo no se puede volver a pedir.
     blocked: Mutex<HashMap<u64, Instant>>,
+    /// Por huella de token: cuándo le tocaría a la siguiente si fueran todas espaciadas. Con el reloj de quien espera:
+    /// con otro, los turnos se irían acumulando.
+    paced: Mutex<HashMap<u64, tokio::time::Instant>>,
     /// La última vez que ni repitiendo hubo conexión: entonces no se espera otra vez por cada petición.
     offline: Mutex<Option<Instant>>,
     /// Con semilla aleatoria: la huella identifica el token sin guardarlo.
@@ -265,6 +273,7 @@ impl Transport {
             base: Url::parse(config.base).map_err(|_| ClientError)?,
             cache: Mutex::new(Cache::new(config.cache_entries, config.cache_bytes)),
             blocked: Mutex::default(),
+            paced: Mutex::default(),
             offline: Mutex::default(),
             hasher: RandomState::new(),
             permits: Semaphore::new(CONCURRENCY),
@@ -446,6 +455,18 @@ impl Session<'_> {
         }
     }
 
+    /// Reserva su turno: cuánto falta para él.
+    pub(super) fn turn(&self) -> Duration {
+        let gap = self.transport.config.gap;
+        let now = tokio::time::Instant::now();
+        let mut paced = lock(&self.transport.paced);
+        let slot = paced.entry(self.fingerprint).or_insert(now);
+        *slot = (*slot).max(now) + gap;
+        let next = *slot;
+        drop(paced);
+        next.duration_since(now).saturating_sub(gap * BURST)
+    }
+
     /// Envía una petición a la API y respeta lo que diga de sus límites.
     async fn send(
         &self,
@@ -454,6 +475,12 @@ impl Session<'_> {
         etag: Option<&HeaderValue>,
     ) -> Result<Response, FetchError> {
         self.check_limit()?;
+        let wait = self.turn();
+        if !wait.is_zero() {
+            tokio::time::sleep(wait).await;
+            // Mientras tanto otra puede haber topado con el límite.
+            self.check_limit()?;
+        }
         let mut request = Transport::get(&self.transport.api, url)
             .header(ACCEPT, accept)
             .header(API_VERSION.0, API_VERSION.1);

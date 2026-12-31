@@ -18,6 +18,8 @@ export interface GitRepo {
   /** La acción en marcha; con una, las demás se bloquean. */
   running: Running | null;
   act: (action: GitAction, anyway?: boolean) => Promise<boolean>;
+  /** Guardar y, si ha salido bien, subir. */
+  commitAndPush: (commit: GitAction) => Promise<void>;
   /** La revisión de seguridad, en el centro. */
   openReview: () => void;
   /** Abre una confirmación o un formulario. */

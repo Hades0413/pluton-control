@@ -159,7 +159,8 @@
   }
 
   .rail nav {
-    flex: none;
+    display: grid;
+    flex: 1 0 auto;
   }
 
   .brand {
@@ -177,8 +178,18 @@
   }
 
   .nav {
-    display: grid;
+    flex-direction: column;
     gap: var(--space-1);
+  }
+
+  .nav li {
+    flex: none;
+  }
+
+  /* Lo que se usa de vez en cuando, al pie. */
+  .nav li[data-tail] {
+    margin-block-start: auto;
+    padding-block-start: var(--space-1);
   }
 
   .link {
@@ -298,6 +309,11 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-1) var(--space-4);
+}
+
+/* Con un desplegable al lado, a media altura los dos: por la línea del texto queda descolgado. */
+.title:has(select) {
+  align-items: center;
 }
 
 .notice {

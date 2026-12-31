@@ -1,8 +1,8 @@
 /** Lo de cada día en una fila: el término de git y, al lado, qué hace. */
+import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Age } from '../../components/Age';
 import { Button } from '../../components/Button';
-import { useTransport } from '../../transport/transport';
 import { ActionButton } from './Action';
 import { useGit } from './context';
 import styles from './Git.module.css';
@@ -11,6 +11,10 @@ import { Menu } from './Menu';
 import { TitleAside } from './TitleAside';
 import { usePull } from './tools/usePull';
 import { useUndoStep } from './tools/useUndoStep';
+
+const OpenInMenu = lazy(async () => ({
+  default: (await import('./tools/OpenInMenu')).OpenInMenu,
+}));
 
 /** «Subir (push)»: en estrecho, la palabra de git sobra a la vista, pero se sigue leyendo en la ayuda del botón. */
 function Name({ label }: { label: string }) {
@@ -71,8 +75,8 @@ function Tool({
 
 export function Toolbar({ onCancel }: { onCancel: () => void }) {
   const { t } = useTranslation();
-  const transport = useTransport();
-  const { state, running, act, ask, openReview } = useGit();
+  const { state, running, act, ask, openReview, say } = useGit();
+  const [opening, setOpening] = useState<{ x: number; y: number } | null>(null);
   const { repo, upstream, remotes, head, lastPushed, fetchedAt, branches, conflicts } = state;
   const step = useUndoStep();
   const pull = usePull();
@@ -212,6 +216,14 @@ export function Toolbar({ onCancel }: { onCancel: () => void }) {
             />
           ))}
           <Tool
+            icon="request"
+            label={t('git.bar.pr')}
+            hint={t('git.bar.prHint')}
+            compact
+            blocked={!current || noRemote || head === null}
+            onClick={() => ask({ kind: 'pullPreview' })}
+          />
+          <Tool
             icon="shield"
             label={t('git.bar.review')}
             hint={t('git.bar.reviewHint')}
@@ -242,11 +254,28 @@ export function Toolbar({ onCancel }: { onCancel: () => void }) {
           <span className={styles['aside']}>
             <Button
               title={repo.folder}
-              onClick={() => void transport.openLocalFolder(repo.id).catch(() => undefined)}
+              aria-haspopup="menu"
+              aria-expanded={opening !== null}
+              onClick={(event) => {
+                const at = event.currentTarget.getBoundingClientRect();
+                setOpening(opening ? null : { x: at.left, y: at.bottom });
+              }}
             >
               <GitIcon name="folder" />
-              {t('git.bar.folder')}
+              {t('git.openIn.button')}
             </Button>
+            {opening && (
+              <Suspense>
+                <OpenInMenu
+                  id={repo.id}
+                  path={null}
+                  folder
+                  {...opening}
+                  onError={() => say(t('git.openIn.failed'))}
+                  onClose={() => setOpening(null)}
+                />
+              </Suspense>
+            )}
             {!noRemote && (
               <span className={styles['fetched']}>
                 {fetchedAt === null ? (

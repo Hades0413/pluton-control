@@ -12,6 +12,8 @@ pub enum ReviewScope {
     Outgoing,
     /// Todo lo que sigue git, tal como está en la carpeta, más esos commits.
     All,
+    /// Además, los commits que ya están en un remoto.
+    History,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -20,23 +22,63 @@ pub enum FindingKind {
     Secret,
     /// Un archivo que suele guardar credenciales.
     SensitiveFile,
+    /// Una credencial en un commit ya subido: darla por perdida.
+    LeakedSecret,
+    /// Un archivo de credenciales en un commit ya subido.
+    LeakedFile,
     /// Un flujo que ejecuta el código de un PR ajeno con permisos.
     UntrustedCode,
     /// Un flujo sin límite de permisos.
     BroadPermissions,
     /// Una acción que no está fijada a un commit.
     UnpinnedAction,
+    /// Una orden de un flujo lleva dentro un texto que escribe cualquiera.
+    ScriptInjection,
+    /// Una contraseña escrita en el código o en unos ajustes.
+    HardcodedPassword,
+    /// No se comprueba con quién se habla.
+    InsecureTls,
+    /// Una consulta o una orden montada con texto.
+    CodeInjection,
+    /// HTML que entra sin limpiar.
+    UnsafeHtml,
+    /// Ajustes de desarrollo o abiertos a cualquiera.
+    OpenSettings,
+    /// Un resumen o cifrado que ya no protege.
+    WeakCrypto,
+    /// Un contenedor con más poder del necesario.
+    UnsafeContainer,
+    /// Una imagen sin versión.
+    UnpinnedImage,
 }
 
 impl FindingKind {
     #[must_use]
     pub const fn severity(self) -> Severity {
         match self {
-            Self::Secret => Severity::Critical,
-            Self::SensitiveFile | Self::UntrustedCode => Severity::High,
-            Self::BroadPermissions => Severity::Medium,
-            Self::UnpinnedAction => Severity::Low,
+            Self::Secret | Self::LeakedSecret => Severity::Critical,
+            Self::SensitiveFile
+            | Self::LeakedFile
+            | Self::UntrustedCode
+            | Self::ScriptInjection
+            | Self::HardcodedPassword
+            | Self::InsecureTls
+            | Self::CodeInjection => Severity::High,
+            Self::BroadPermissions
+            | Self::UnsafeHtml
+            | Self::OpenSettings
+            | Self::UnsafeContainer => Severity::Medium,
+            Self::UnpinnedAction | Self::WeakCrypto | Self::UnpinnedImage => Severity::Low,
         }
+    }
+
+    /// Una clave o su archivo: cierto, no un indicio.
+    #[must_use]
+    pub const fn is_credential(self) -> bool {
+        matches!(
+            self,
+            Self::Secret | Self::SensitiveFile | Self::LeakedSecret | Self::LeakedFile
+        )
     }
 
     /// Subirlo ya no tiene vuelta atrás: se para antes.
@@ -53,11 +95,11 @@ pub struct Finding {
     /// Con las credenciales del nombre tapadas.
     pub path: String,
     pub line: Option<u32>,
-    /// El commit sin subir que lo añadió; `None` si es de la carpeta.
+    /// El commit que lo añadió; `None` si es de la carpeta.
     pub commit: Option<String>,
     /// Ya no está en la versión actual, pero al subir iría en el historial.
     pub only_history: bool,
-    /// La acción, si se trata de una.
+    /// La acción o la regla que saltó, si dice algo más que la clase.
     pub detail: Option<String>,
 }
 
@@ -94,6 +136,7 @@ pub enum PackageEcosystem {
     Composer,
     Rubygems,
     Nuget,
+    Pub,
 }
 
 /// Un paquete público con su versión exacta.
